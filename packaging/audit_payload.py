@@ -46,6 +46,9 @@ PACKAGING_ALLOWLIST = {
 
 # The logo is not here, because the manifest names it.
 
+# Only an app that was signed has it: the checksums of all other files.
+SIGNATURE = "Contents/_CodeSignature/CodeResources"
+
 # Formats that only the game has: maps, blueprints, textures, sounds, compiled Lua. Never
 # allowed, not even if the manifest names one.
 RETAIL_SUFFIXES = (
@@ -198,7 +201,7 @@ def classify(bundle_root: Path) -> AuditResult:
             result.packaging_allowlisted.append(rel_str)
             continue
 
-        if rel_str in licences:
+        if rel_str in licences or rel_str == SIGNATURE:
             result.packaging_allowlisted.append(rel_str)
             continue
 

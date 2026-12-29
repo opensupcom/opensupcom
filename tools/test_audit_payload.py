@@ -44,6 +44,7 @@ def check(name, change, missing=(), unexpected=(), forbidden=()):
 
 
 check("a complete app", {})
+check("a signed app", {audit.SIGNATURE: "x"})
 check("without a library's licence", {ZLIB: None}, missing=[ZLIB])
 check("without the licence of the first author", {THEIRS: None}, missing=[THEIRS])
 check("an empty licence", {ZLIB: ""}, missing=[ZLIB + " (empty)"])

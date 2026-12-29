@@ -111,6 +111,7 @@ debug symbols (`CMakePresets.json`). Without a preset and without a `CMAKE_BUILD
 
 The app carries the Vulkan loader and MoltenVK and starts from Finder. It is not
 signed with a developer certificate, so on another Mac the system refuses it at first.
+[Making a release](releasing.md) says how one that others can open is made.
 
 It is made for macOS 26 and later, also on a newer system, and so are vcpkg's libraries. The number stands in
 `CMakeLists.txt` and in `cmake/triplets`. When it changes, the next build makes everything again once, which takes some

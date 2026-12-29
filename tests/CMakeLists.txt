@@ -487,6 +487,11 @@ add_test(NAME refs_names_only
 # What goes into the app, and that no licence is missing there.
 add_test(NAME audit_payload_fixtures
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_payload.py")
+# And that it runs on another Mac than this one.
+if(APPLE)
+    add_test(NAME installed_bundle_check_fixtures
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_check_app.py")
+endif()
 
 # The commit a program was built from, in small repositories with and without tags.
 add_test(NAME verify_stamp_fixtures
