@@ -73,14 +73,6 @@ const BootstrapAsset* BootstrapResources::asset(std::string_view role,
     return nullptr;
 }
 
-std::filesystem::path developer_resource_dir() {
-#ifdef OSC_BOOTSTRAP_DEV_RESOURCE_DIR
-    return std::filesystem::path(OSC_BOOTSTRAP_DEV_RESOURCE_DIR);
-#else
-    return {};
-#endif
-}
-
 const BootstrapAsset* BootstrapResources::body_font() const {
     if (const BootstrapAsset* outline = asset("font", "body")) return outline;
     return asset("font", "bodyBitmap");

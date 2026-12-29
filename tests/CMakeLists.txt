@@ -276,7 +276,8 @@ target_compile_definitions(osc_tests PRIVATE
 
 # The tables in tests/data are read when the tests run.
 target_compile_definitions(osc_tests PRIVATE
-    OSC_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    OSC_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    OSC_TEST_RESOURCE_DIR="${CMAKE_BINARY_DIR}/resources")
 
 include(Catch)
 # Silent. Not without sound altogether, or the tests of it would check nothing.

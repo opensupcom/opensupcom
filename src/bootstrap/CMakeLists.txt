@@ -147,7 +147,3 @@ add_custom_target(osc_bootstrap_bundle ALL
     COMMENT "Pruning unlisted files from the bootstrap bundle"
     VERBATIM)
 add_dependencies(osc_bootstrap osc_bootstrap_bundle)
-
-# The path in the build tree, for tests. See developer_resource_dir().
-target_compile_definitions(osc_bootstrap PUBLIC
-    OSC_BOOTSTRAP_DEV_RESOURCE_DIR="${CMAKE_BINARY_DIR}/resources")

@@ -40,6 +40,9 @@ else()
     add_compile_options(-ffp-contract=off)
     # A printf with a value too few reads whatever lies in memory.
     add_compile_options(-Werror=format)
+    # A message names its place in the code from this folder on, and the program does not say
+    # on whose computer, in which folder it was built.
+    add_compile_options("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=")
 endif()
 
 # AddressSanitizer and UBSan, for tests/run_asan_smoke.sh. Slow. It goes on after an error

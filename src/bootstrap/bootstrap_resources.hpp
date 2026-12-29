@@ -76,10 +76,6 @@ struct BootstrapResources {
 BootstrapResources load_bootstrap_resources(
     const std::filesystem::path& resource_dir);
 
-// The copy in the build folder. Only for tests and for runs from there; the finished program
-// goes by PlatformPaths::resource_dir().
-std::filesystem::path developer_resource_dir();
-
 // Our own init file for the game without FAF. Retail has none, because the list of its archives
 // is within the program. The manifest names the same file, and a test compares the two.
 std::filesystem::path bundled_retail_init(

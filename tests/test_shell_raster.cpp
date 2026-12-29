@@ -13,6 +13,7 @@
 #include "bootstrap/bootstrap_resources.hpp"
 #include "bootstrap/shell_raster.hpp"
 #include "bootstrap/text_face.hpp"
+#include "bootstrap_files.hpp"
 
 using namespace osc::bootstrap;
 

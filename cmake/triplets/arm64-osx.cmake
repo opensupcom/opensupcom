@@ -7,3 +7,9 @@ set(VCPKG_LIBRARY_LINKAGE static)
 set(VCPKG_CMAKE_SYSTEM_NAME Darwin)
 set(VCPKG_OSX_ARCHITECTURES arm64)
 set(VCPKG_OSX_DEPLOYMENT_TARGET 26.0)
+
+# The Vulkan loader looks for drivers in the folder of settings of its installation. That is
+# vcpkg's on the computer that builds it, and on every other computer one that anybody could make.
+if(PORT STREQUAL "vulkan-loader")
+    set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DCMAKE_INSTALL_SYSCONFDIR=/etc)
+endif()
