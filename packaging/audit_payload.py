@@ -46,8 +46,9 @@ PACKAGING_ALLOWLIST = {
 
 # The logo is not here, because the manifest names it.
 
-# Only an app that was signed has it: the checksums of all other files.
+# Only an app that was signed has them: the checksums of all other files, and Apple's ticket.
 SIGNATURE = "Contents/_CodeSignature/CodeResources"
+TICKET = "Contents/CodeResources"
 
 # Formats that only the game has: maps, blueprints, textures, sounds, compiled Lua. Never
 # allowed, not even if the manifest names one.
@@ -201,7 +202,7 @@ def classify(bundle_root: Path) -> AuditResult:
             result.packaging_allowlisted.append(rel_str)
             continue
 
-        if rel_str in licences or rel_str == SIGNATURE:
+        if rel_str in licences or rel_str in (SIGNATURE, TICKET):
             result.packaging_allowlisted.append(rel_str)
             continue
 

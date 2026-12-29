@@ -74,6 +74,9 @@ build() {
     state_is_a_public_tag
     # What an earlier build was told would count for this one as well.
     [ $trial = yes ] || [ ! -e build-rel ] || stop "build-rel is there already. Delete it, or take a new clone."
+    local tools=${DEVELOPER_DIR:-$(xcode-select -p)}
+    case $trial$tools in no*[Bb]eta*) stop "$tools is a beta of Apple's tools. Set DEVELOPER_DIR to the finished ones." ;; esac
+    echo "Apple's tools: $tools"
 
     # Nothing of this shell's settings gets in: another vcpkg, another MoltenVK, a compiler flag.
     say "Building $name"
@@ -112,6 +115,7 @@ is_signed() {
     case $says in *"Timestamp="*) ;; *) stop "the signature of $1 has no time stamp." ;; esac
 }
 
+# notarise <what Apple gets> <what its ticket is attached to>
 notarise() {
     local answer=$work/notary.plist id status
     # Its exit code does not say whether Apple has accepted it.
@@ -124,8 +128,8 @@ notarise() {
         xcrun notarytool log "$id" --keychain-profile "$profile"
         stop "Apple did not accept it."
     }
-    xcrun stapler staple "$1"
-    xcrun stapler validate "$1"
+    xcrun stapler staple "$2"
+    xcrun stapler validate "$2"
 }
 
 sign() {
@@ -172,6 +176,14 @@ sign() {
     [ $code -eq 0 ] || { cat "$out/start.txt"; stop "the signed app does not start here (code $code)."; }
     tail -1 "$out/start.txt"
 
+    if [ $trial = no ]; then
+        # The app as well as the .dmg, for whoever passes on the app alone to a Mac without network.
+        say "Having the app checked by Apple, which takes some minutes"
+        ditto -c -k --keepParent "$app" "$work/app.zip"
+        notarise "$work/app.zip" "$app"
+        syspolicy_check distribution "$app"
+    fi
+
     say "Packing"
     ditto "$app" "$work/dmg/OpenSupcom.app"
     ln -s /Applications "$work/dmg/Applications"
@@ -181,8 +193,8 @@ sign() {
     is_signed "$dmg"
 
     if [ $trial = no ]; then
-        say "Having it checked by Apple, which takes some minutes"
-        notarise "$dmg"
+        say "Having the .dmg checked by Apple"
+        notarise "$dmg" "$dmg"
         spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
     fi
 
@@ -203,6 +215,8 @@ sign() {
     rm -rf "$work"
     say "Done: $out/$name.dmg"
     (cd "$out" && shasum -a 256 "$name.dmg" | tee "$name.dmg.sha256")
+    # Under a name without the version, so that one address always leads to the newest release.
+    cp -X "$out/$name.dmg" "$out/OpenSupcom.dmg"
 }
 
 case $command in
