@@ -5,6 +5,7 @@
 /// read from the mounted corpus or from the other side, never written down.
 ///
 ///   I  entity ids, as both Lua states hand them out
+///   N  what FAF writes into the chat about an upgrade, and shows over the commander
 ///   E  an upgrade, from the order to the mark on the construction panel
 ///   Q  GetCommandQueue, which answers each state in its own way
 ///   T  one table per unit, for as long as the unit lives
@@ -127,6 +128,99 @@ void fill_stores(Fixture& f) {
     f.sim_eval("local b = ArmyBrains[1]\n"
                "b:GiveStorage('MASS', 1e7) b:GiveStorage('ENERGY', 1e7)\n"
                "b:GiveResource('MASS', 1e7) b:GiveResource('ENERGY', 1e7)");
+}
+
+/// N: FAF's notify.lua tells one's allies, and oneself, that an upgrade begins, ends or is
+/// stopped, and shows over the commander how far it is. The original game does neither. Both go
+/// by the chat, and what they say is in the profile from the second match on.
+void check_upgrade_notes(Fixture& f) {
+    const std::string bp = "uel0001";
+    std::string enh, slot;
+    std::istringstream(cheapest_upgrade(f, bp)) >> enh >> slot;
+    const osc::u32 id = f.spawn(bp);
+    const std::string note = f.ui_ask(script::gate_upgrade_note, bp, enh).text();
+    if (!f.g.check(!enh.empty() && id != 0,
+                   "N0 a commander, and " + enh + (note.empty() ? "" : ", which FAF calls '" + note + "'")))
+        return;
+
+    if (!note.empty()) {
+        const Answer kept = f.ui_ask(script::gate_upgrade_notes_kept);
+        f.g.check(kept.whole() > 0 && kept.text(1).empty(),
+                  "N1 the next match finds all " + kept.text() + " notes in the profile: " + kept.text(1));
+    }
+
+    struct Chat {
+        int texts;
+        std::string last;
+        int others;
+        std::string window;
+    };
+    const auto chat = [&] {
+        const Answer a = f.ui_ask(script::gate_chat_seen);
+        return Chat{a.whole(0), a.text(1), a.whole(2), a.text(3)};
+    };
+    const auto overlay = [&] { return f.ui_ask(script::gate_upgrade_overlay, std::to_string(id)).text(); };
+    const auto order = [&] {
+        select_units(f, {id});
+        f.ui_ask(script::gate_order_upgrade, enh);
+    };
+    // FAF's threads wait by the clock, so a tick takes as long as in a match.
+    const auto beats = [&](int most, const auto& until) {
+        int n = 0;
+        while (n < most && !until()) {
+            beat(f);
+            ++n;
+            pump_ui_frames_realtime(f.ctx.ui_lua_state, f.ctx.ui_thread_manager, f.ctx.ui_registry,
+                                    osc::sim::SimState::SECONDS_PER_TICK, f.ctx.ui_frame_count, nullptr);
+        }
+        return n;
+    };
+    const auto says = [&](const Chat& now, const Chat& was, const std::string& what) {
+        f.g.check(now.texts == was.texts + 1 && now.last.find(note) != std::string::npos &&
+                      now.window != was.window && now.window.find(now.last) != std::string::npos,
+                  what + ": '" + now.last + "', and the chat window has it: " + now.window);
+    };
+
+    fill_stores(f);
+    f.ui_ask(script::gate_chat_watch);
+    const Chat before = chat();
+    order();
+
+    if (note.empty()) {
+        for (int i = 0; i < 20; ++i) beat(f);
+        const Chat now = chat();
+        const auto* u = f.unit(id);
+        f.g.check(u && u->is_enhancing() && now.texts == 0 && now.others == 0 && now.window == before.window,
+                  "N2 the original game has begun it and says nothing");
+    } else {
+        int ticks = beats(20, [&] { return chat().texts > 0; });
+        const Chat begun = chat();
+        says(begun, before, "N2 it begins");
+
+        ticks += beats(60, [&] { return chat().others >= 5 && !overlay().empty(); });
+        const Chat busy = chat();
+        f.g.check(busy.others >= 5 && busy.others <= ticks && overlay().find(note) != std::string::npos,
+                  "N3 over the commander stands '" + overlay() + "', after " + std::to_string(busy.others) +
+                      " messages in " + std::to_string(ticks) + " ticks");
+        f.g.check(busy.texts == 1 && busy.window == begun.window, "N3 none of them is in the chat");
+
+        f.ui_eval("IssueCommand('UNITCOMMAND_Stop')");
+        beats(20, [&] { return chat().texts > 1 && overlay().empty(); });
+        const Chat stopped = chat();
+        says(stopped, busy, "N4 it is stopped");
+        f.g.check(stopped.last != begun.last && overlay().empty(), "N4 and nothing stands over the commander");
+
+        order();
+        beats(20, [&] { return chat().texts > 2; });
+        const Chat again = chat();
+        says(again, stopped, "N5 it begins again");
+        for (int i = 0; i < 6000 && chat().texts < 4; ++i) beat(f);
+        const Chat done = chat();
+        says(done, again, "N5 it is done");
+        f.g.check(done.last != begun.last && done.last != stopped.last && overlay().empty(),
+                  "N5 which is another text, and nothing stands over the commander");
+    }
+    f.ui_eval("rawset(_G, 'SessionSendChatMessage', __chat.send) rawset(_G, '__chat', nil)");
 }
 
 /// E: the shipped scripts carry an upgrade to the interface.
@@ -1100,6 +1194,7 @@ int run_live_units_gate(const osc::BootContext& ctx) {
     Fixture f(ctx, "liveunits");
     if (!f.stand_up()) return 1;
     check_ids(f);
+    check_upgrade_notes(f);
     check_enhancement(f);
     check_command_queue(f);
     check_descriptions(f);
