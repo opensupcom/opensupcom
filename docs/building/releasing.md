@@ -32,7 +32,8 @@ Neither is ever written into a file of this repository.
 
    This runs the same `build.sh` as everybody, without the settings of your shell. The result is
    `release/OpenSupcom-0.1.1-unsigned.zip`, and its checksum is printed. Keep the folder: `build-rel` there has the debug
-   symbols that belong to this release.
+   symbols that belong to this release. Where a beta of Xcode is the default, put
+   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before the command.
 4. **Sign,** in a clone of the same tag on the Mac that has the key. Compare the checksum of the zip first.
 
    ```bash
@@ -40,16 +41,18 @@ Neither is ever written into a file of this repository.
      --identity "Developer ID Application: <name> (<team>)"
    ```
 
-   It starts the signed app once without a window, sends the `.dmg` to Apple, waits for the answer, and writes
-   `release/OpenSupcom-0.1.1.dmg` and `OpenSupcom-0.1.1.dmg.sha256`.
+   It starts the signed app once without a window, sends first the app and then the `.dmg` to Apple, waits for the answers, and
+   writes `OpenSupcom-0.1.1.dmg`, `OpenSupcom-0.1.1.dmg.sha256` and `OpenSupcom.dmg` into `release`. The last is the same file
+   as the first.
 5. **Try it** as a stranger would, on a Mac that has never built it: download it with a browser, drag the app to *Applications*,
    open it from there, and choose a game folder in *Documents*, *Downloads* or on an external disk.
-6. **Offer it:** a release on GitHub at the tag, with both files.
+6. **Offer it:** a release on GitHub at the tag, with the three files. The website and the README lead to
+   `releases/latest/download/OpenSupcom.dmg`, which works only if that name is there and the release is no *pre-release*.
 
 ## What the script refuses
 
 - files that were changed or added, a commit without the tag of its version, a tag that GitHub does not have, and in `build` a
-  `build-rel` from before;
+  `build-rel` from before and a beta of Apple's tools;
 - an app with a file too many or too few (`packaging/audit_payload.py`);
 - an app that would run only on the Mac that built it (`packaging/check_app.py`): a library that is neither in the app nor in
   macOS, a library for a newer macOS or another processor, or a path of the building computer;
