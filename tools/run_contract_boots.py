@@ -69,7 +69,8 @@ def not_seen(files: dict[str, Rows], results: list[tuple[str, dict]]) -> list[st
 
 
 def only_skipped(files: dict[str, Rows], results: list[tuple[str, dict]]) -> list[str]:
-    """The rows that were there and never called, in any run."""
+    """The rows that every run which had them skipped, for want of an object to call them on or by
+    the table itself."""
     out = []
     for file, wanted in files.items():
         for key in sorted(wanted):
@@ -111,7 +112,7 @@ def main() -> int:
                   ", ".join(f"{n} {v}" for v, n in sorted(count.items())))
     wrong += not_seen(files, results)
     quiet = only_skipped(files, results)
-    print(f"{len(quiet)} names are looked up and never called: {', '.join(quiet)}")
+    print(f"{len(quiet)} names are only skipped: {', '.join(quiet)}")
     for line in wrong:
         print("FAIL:", line)
     print(f"{len(wrong)} fault(s)" if wrong else "PASS: every row has its answer in every run, and none fails")

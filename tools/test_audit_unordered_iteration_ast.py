@@ -225,7 +225,9 @@ def test_unknown_kinds():
     apple = A.SDK_ROOTS[1] + "CommandLineTools/SDKs/MacOSX.sdk/usr/include/objc/objc.h"
     said = "Unknown template argument kind %d"
     for kind, path, good in ((437, linux, True), (437, apple, True), (437, ours, False),
-                             (420, linux, False), (420, apple, True), (155, linux, False)):
+                             (420, linux, False), (420, apple, True), (155, linux, False),
+                             (437, "?", False), (437, "src/sim/unit.hpp", False),
+                             (437, str(A.REPO / "tools" / ".." / "src" / "sim" / "unit.hpp"), False)):
         check(f"kind {kind} in {path}: {'reviewed' if good else 'a fault'}",
               A.unknown_is_reviewed(said % kind, path) == good)
 

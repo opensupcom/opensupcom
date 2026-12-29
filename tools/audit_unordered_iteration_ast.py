@@ -75,8 +75,10 @@ def unknown_kind_id(detail: str):
 
 
 def unknown_is_reviewed(detail: str, path: str) -> bool:
-    if unknown_kind_id(detail) == FLAG_ENUM_KIND and not path.startswith(str(REPO / "src")):
-        return True
+    if unknown_kind_id(detail) == FLAG_ENUM_KIND:
+        # A place that is not known, or not in full, could be in our source.
+        place = pathlib.Path(path)
+        return place.is_absolute() and not place.resolve().is_relative_to((REPO / "src").resolve())
 
     if not any(path.startswith(r) for r in SDK_ROOTS):
         # Elsewhere nobody has looked at it.

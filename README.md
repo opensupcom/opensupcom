@@ -34,14 +34,14 @@ It plays like the original, but not every detail is the same. See the [known iss
 
 ## What you need
 
-- **A Mac with Apple Silicon**, tested on macOS 26 and 27
+- **A Mac with Apple Silicon**. Made for macOS 26 and later, tested on macOS 27
 - **Supreme Commander: Forged Alliance**, tested with version 1.6.6. [How to get the files onto a Mac](docs/game-files.md)
 - **Optional: the data folder of the FAF client**, tested with game version 3836. Treat it like a program: use the one from
   your own FAF client, not a copy from a stranger, because it contains scripts that can [access your files](SECURITY.md).
 
-**Windows and Linux are the goal too.** The code is written for all three and has build presets for them, but nobody has got it
-running there yet. Want to be the first? Start with [the Windows page](docs/building/windows.md), or on Linux with [the build
-recipe for Ubuntu](.github/workflows/build.yml).
+**Windows and Linux are the goal too.** The code is written for all three and has build presets for them, but we have not
+verified a working build on either yet. Want to be the first? Start with [the Windows page](docs/building/windows.md), or on
+Linux with [the build recipe for Ubuntu](.github/workflows/build.yml).
 
 ## Build and run
 
