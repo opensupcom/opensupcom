@@ -43,6 +43,13 @@ It plays like the original, but not every detail is the same. See the [known iss
 verified a working build on either yet. Want to be the first? Start with [the Windows page](docs/building/windows.md), or on
 Linux with [the build recipe for Ubuntu](.github/workflows/build.yml).
 
+## Download
+
+For a Mac with Apple Silicon: **[download OpenSupcom](https://github.com/opensupcom/opensupcom/releases/latest/download/OpenSupcom.dmg)**,
+open the file, drag OpenSupcom to *Applications* and start it from there. It is signed, and notarised by Apple. It does not
+update itself: new versions, and a checksum for each, are on the
+[page of releases](https://github.com/opensupcom/opensupcom/releases).
+
 ## Build and run
 
 ```bash
