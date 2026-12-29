@@ -26,7 +26,6 @@ The game starts in a window; the green button or `Ctrl+Cmd+F` fills the screen. 
 
 - In FAF, a Loyalist under heavy fire of tactical missiles may stop turning them away for the rest of the match. Its guns go
   on.
-- In FAF, the chat does not say by itself that you have begun an upgrade of your commander.
 
 ## Not a fault
 
