@@ -1036,7 +1036,7 @@ int main(int argc, char* argv[]) {
         const auto log = std::exchange(start_notice.log, {});
         const std::string build = osc::log::build_stamp();
         const std::string about =
-            fmt::format("OpenSupcom 0.1.0 ({}), {}",
+            fmt::format("OpenSupcom {} ({}), {}", osc::log::version(),
                         build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""),
                         osc::game_profile() == osc::GameProfile::FafExe
                             ? "FAF " + game_versions.faf

@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include "core/front_end_data.hpp"
+#include "core/log.hpp"
 #include "lua/engine_bindings.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
@@ -796,4 +797,18 @@ TEST_CASE("print is for the player's screen, LOG for the log alone", "[lua][cons
     lua_getglobal(state.raw(), "shown");
     CHECK(std::string(lua_tostring(state.raw(), -1)) == "<for\tthe player\t3>");
     lua_pop(state.raw(), 1);
+}
+
+TEST_CASE("GetVersion is the version of this program, three numbers as retail's", "[lua][version]") {
+    osc::lua::LuaState state;
+    osc::lua::register_blueprint_bindings(state);
+    REQUIRE(state.do_string(R"(
+        version = GetVersion()
+        shaped = string.find(version, '^%d+%.%d+%.%d+$')
+    )").ok());
+    lua_getglobal(state.raw(), "version");
+    CHECK(std::string(lua_tostring(state.raw(), -1)) == osc::log::version());
+    lua_getglobal(state.raw(), "shaped");
+    CHECK(lua_isnumber(state.raw(), -1));
+    lua_pop(state.raw(), 2);
 }

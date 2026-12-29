@@ -299,6 +299,7 @@ TEST_CASE("the head of the log names the system and not its owner", "[log][playe
     std::getline(lines, first);
     std::getline(lines, second);
     CHECK(first.find(osc::log::build_stamp()) != std::string::npos);
+    CHECK(first.find(std::string("OpenSupcom v") + osc::log::version() + " ") != std::string::npos);
     CHECK(second.find("System:") != std::string::npos);
     CHECK(second.find(facts) != std::string::npos);
 

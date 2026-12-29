@@ -203,9 +203,9 @@ function(_osc_apply_bundle_rules)
     # The project's own address, the other way round.
     set(MACOSX_BUNDLE_GUI_IDENTIFIER       "org.opensupcom.OpenSupcom")
     set(MACOSX_BUNDLE_ICON_FILE            "${OSC_BUNDLE_ICON_NAME}")
-    set(MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0")
-    set(MACOSX_BUNDLE_LONG_VERSION_STRING  "0.1.0")
-    set(MACOSX_BUNDLE_BUNDLE_VERSION       "0.1.0")
+    set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+    set(MACOSX_BUNDLE_LONG_VERSION_STRING  "${PROJECT_VERSION}")
+    set(MACOSX_BUNDLE_BUNDLE_VERSION       "${PROJECT_VERSION}")
     set(MACOSX_BUNDLE_COPYRIGHT            "OpenSupcom contributors. Licence: see LICENSE and NOTICE in Resources")
     # Into the build folder and copied from there, so that a build puts it back when it is
     # missing in the app.

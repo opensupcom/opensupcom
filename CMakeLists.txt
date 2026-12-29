@@ -1,6 +1,9 @@
 # 3.26 has `cmake -E copy_directory_if_different`, which stages the setup screen's files.
 cmake_minimum_required(VERSION 3.26)
-project(OpenSupcom VERSION 0.1.0 LANGUAGES C CXX)
+
+# The version stands here and nowhere else: osc::log::version(), Info.plist and the release
+# take it from here.
+project(OpenSupcom VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

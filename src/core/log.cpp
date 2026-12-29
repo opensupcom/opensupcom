@@ -253,7 +253,7 @@ void init(const std::filesystem::path& log_file,
     spdlog::flush_on(spdlog::level::warn);
     // The commit, and whether files were changed. tools/verify_stamp.sh looks for "build
     // <commit>" in the program.
-    spdlog::info("OpenSupcom v0.1.0 ({} {})", "build " OSC_COMMIT, __DATE__);
+    spdlog::info("OpenSupcom v{} ({} {})", version(), "build " OSC_COMMIT, __DATE__);
     if (!file_error.empty()) {
         spdlog::warn("no log file at {} ({}) — console only", log_file.string(),
                      file_error);
@@ -396,6 +396,8 @@ int l_ALERT(lua_State* L) {
 }
 
 const char* build_stamp() { return OSC_COMMIT; }
+
+const char* version() { return OSC_VERSION; }
 
 } // namespace osc::log
 

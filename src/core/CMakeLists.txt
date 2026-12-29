@@ -56,6 +56,10 @@ set_source_files_properties(${OSC_GIT_STAMP_HEADER} PROPERTIES GENERATED TRUE)
 target_sources(osc_core PRIVATE ${OSC_GIT_STAMP_HEADER})
 target_include_directories(osc_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
+# Only this file is compiled again for a new version.
+set_source_files_properties(log.cpp PROPERTIES
+    COMPILE_DEFINITIONS "OSC_VERSION=\"${PROJECT_VERSION}\"")
+
 # Once now, for the first build.
 execute_process(COMMAND ${CMAKE_COMMAND}
     -DSRC_DIR=${CMAKE_SOURCE_DIR}
