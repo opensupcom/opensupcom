@@ -1,0 +1,156 @@
+# Every loop over a hash table that tools/audit_unordered_iteration.py finds, and what it does with
+# the order. A new loop is a fault until a person has looked at it and written a row. A row whose
+# note begins with AST-ONLY is one that only audit_unordered_iteration_ast.py can see.
+#
+# The fingerprint is of the whole loop, so a loop that has changed needs a new look.
+#
+# order_source: where the order comes from
+#   unordered-hash     a hash table
+#   insertion-vector   a list, in the order in which it was filled
+#   canonical-id       by the ids of the entities
+#   explicitly-sorted  sorted before
+#
+# domain: what the loop can reach
+#   authoritative-sim  the match, which has to be the same on every computer
+#   lua-boundary       the game's scripts
+#   ui-presentation    what this player sees or hears
+#   diagnostic-test    tests and logs
+#   render-asset       a name or a file
+#   teardown           clearing up
+#
+# effect: what the order does
+#   commutative-reduction        a count, a sum of whole numbers, a largest one: nothing
+#   shared-commutative-mutation  writes something shared, but in any order the same
+#   pointwise-mutation           writes only the element itself
+#   callback                     calls Lua or something else that can be noticed
+#   ranked-choice                picks one
+#   returned-sequence            makes a list that somebody goes through
+#   fp-reduction                 a sum of floats, which depends on the order
+#   no-effect                    none
+#
+# disposition: why that is right
+#   canonicalized-here             goes through it in a fixed order
+#   explicit-tie-break             of two equal ones a second rule decides
+#   normalized-before-observation  sorted before anybody sees it
+#   proven-commutative             the result does not depend on the order
+#   out-of-lockstep-scope          cannot change the match
+#   open                           not solved yet
+#
+# file	function	fingerprint	order_source	domain	effect	disposition	note
+src/renderer/overlay_renderer.cpp	load_projectile_marker_textures	e4c01d3f1de3	unordered-hash	ui-presentation	shared-commutative-mutation	out-of-lockstep-scope	collects unique paths into an ordered map before loading; discovery order cannot alter the key set or upload order
+src/renderer/overlay_renderer.cpp	load_projectile_marker_textures	ad5bbf6d8575	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	assigns each independent blueprint style its resolved texture and dimensions; counters are integer sums
+src/renderer/pipeline_validation.cpp	descriptor_layout	68d9c66ddf56	insertion-vector	diagnostic-test	pointwise-mutation	out-of-lockstep-scope	out is a copied list of Vulkan layout bindings; only the pointer to a sampler in each copy is cleared
+src/audio/sound_manager.cpp	stop_all	74543a96a075	unordered-hash	teardown	pointwise-mutation	out-of-lockstep-scope	retail StopAllSounds (score.lua, end of every game): stops and uninits every active sound, then clears the map. Every element gets the identical treatment and none reads another, so the visit order is unobservable — same shape as the destructor row above, and it touches only the shared miniaudio device, never sim state
+src/audio/sound_manager.cpp	sweep_entity_loops	9058258e69a0	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	collects the loops whose owning entity is gone, then lets each fade out; touches the shared miniaudio device, so out of scope rather than independent
+src/audio/sound_manager.cpp	gc	0238068832c0	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	lets go of the voices that ended by themselves or have faded out; each by its own state, on the shared miniaudio device. The count of voices that duck others is a sum
+src/audio/sound_manager.cpp	apply_suppression	ef7adf7b8ad2	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	retail's PauseSound, PauseVoice, DisableWorldSounds: stops or resumes every active sound according to its own categories. None reads another, and only the shared miniaudio device is touched
+src/blueprints/blueprint_store.cpp	BlueprintStore	2affd629ad0e	unordered-hash	teardown	pointwise-mutation	out-of-lockstep-scope	constructor/destructor: the diagnostic id lookup and the Lua-ref release loop. Found by the AST tool, which named the destructor the text scanner had attributed to the function above it
+src/blueprints/blueprint_store.cpp	get_all	a830c56a8a4b	unordered-hash	lua-boundary	returned-sequence	canonicalized-here	CORRECTED: a returned sequence three Lua bindings walk to build unit lists. Now sorted by blueprint id at the source
+src/blueprints/blueprint_store.cpp	count	9f54b1f1ad33	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	integer count
+src/blueprints/blueprint_store.cpp	expose_to_lua	9e0593a40ecd	unordered-hash	lua-boundary	returned-sequence	canonicalized-here	CORRECTED: writing by key is not order-free. Insertion order shapes the Lua table layout the shipped Lua then walks with pairs(). Now inserted in sorted id order
+src/blueprints/blueprint_store.cpp	rebind	a981799098cc	unordered-hash	teardown	pointwise-mutation	proven-commutative	resets each entry's Lua ref and nothing else — the narrow shape pointwise-mutation is meant to describe
+src/core/front_end_data.cpp	clear	8111de34e8f3	unordered-hash	teardown	pointwise-mutation	out-of-lockstep-scope	ref teardown
+src/lua/smoke_test.cpp	generate_report	da57c0f33b76	unordered-hash	diagnostic-test	returned-sequence	out-of-lockstep-scope	smoke-test report text and count
+src/lua/smoke_test.cpp	total_count	3e31621974fa	unordered-hash	diagnostic-test	returned-sequence	out-of-lockstep-scope	smoke-test report text and count
+src/diagnostics/unit_gates.cpp	b5_blueprint_lookup_gate	9511143dabbb	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless gate count
+src/diagnostics/reload_select_gate.cpp	assert	6e262ffaa563	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/reload_select_gate.cpp	?	533943cae65a	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/reload_select_gate.cpp	SelectUnits	4407796a0d0b	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/reload_select_gate.cpp	SelectUnits	d512f3c891dc	unordered-hash	diagnostic-test	ranked-choice	out-of-lockstep-scope	--reload-select-test: takes the focus army's first commander as the unit of its own; any one will do
+src/diagnostics/reload_select_gate.cpp	Destroy	15561884d520	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--reload-select-test: counts the urb0101 and urb0201 of this army within 20 ogrids. The counts do not depend on the order; the id that is kept does, but the test only accepts one such unit, so there is no choice
+src/diagnostics/reload_select_gate.cpp	Destroy	7a12656fbe79	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--reload-select-test, when it has failed already: the nearest unit of another army, for the message. The order decides between two at the same distance; the simulation does not read it
+src/diagnostics/reload_select_gate.cpp	IssueFactoryRallyPoint	54d45a7d8b89	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/match_gates.cpp	rawset	c2dc2133ccc5	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/match_gates.cpp	rawset	7fa1b36e0042	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/building_site_gates.cpp	?	9e1256b04edc	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/lobby_gates.cpp	?	169895c839e6	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	headless test harness and diagnostic scans; not a shipped code path
+src/diagnostics/damage_gates.cpp	?	c4025bee12b4	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--weaponclass-test: finds the Sinker by its blueprint, to log its height. There is exactly one
+src/renderer/font_cache.cpp	set_render_scale	ee7f1682910e	unordered-hash	teardown	pointwise-mutation	out-of-lockstep-scope	glyph cache rescale/teardown
+src/renderer/font_cache.cpp	destroy	82a400b769c5	unordered-hash	teardown	pointwise-mutation	out-of-lockstep-scope	glyph cache rescale/teardown
+src/renderer/mesh_cache.cpp	destroy	fe3c96cf353b	unordered-hash	teardown	pointwise-mutation	out-of-lockstep-scope	mesh cache teardown
+src/renderer/renderer.cpp	?	4fb4bc47c17d	insertion-vector	ui-presentation	returned-sequence	out-of-lockstep-scope	a mesh with holes in its texture gets another pipeline in the shadow map. The order selects pipelines, push constants, descriptors and draws of depth; nothing reaches the simulation or Lua
+src/renderer/renderer.cpp	draw_decals	1727898c471c	insertion-vector	ui-presentation	returned-sequence	out-of-lockstep-scope	each group draws the passes of its technique row; within a group the sort order of the row is kept (ShieldFill 999 before ShieldUEF 1000). The order selects only state of the renderer and draws
+src/renderer/renderer.cpp	mesh_material_census	da0fcc2d70b4	insertion-vector	diagnostic-test	commutative-reduction	proven-commutative	for a capture: adds numbers of instances by ShaderName into an ordered map; the order of the groups cannot change a sum
+src/renderer/renderer.cpp	mesh_material_census	d10307501b41	explicitly-sorted	diagnostic-test	returned-sequence	canonicalized-here	for a capture: written out in the order of the std::map, so the text is always the same
+src/renderer/renderer.cpp	unimplemented_mesh_instance_count	ed65a1219873	insertion-vector	diagnostic-test	commutative-reduction	proven-commutative	for a capture: a sum of the instances in groups of the generic family; it is only logged
+src/renderer/strategic_icon_renderer.cpp	build_atlas_pixels	0507dfc80448	unordered-hash	ui-presentation	pointwise-mutation	proven-commutative	a picture that cannot be read changes only the icon of its own blueprint; the order cannot change what comes out
+src/renderer/texture_cache.cpp	destroy	6181f6ebbf78	unordered-hash	teardown	pointwise-mutation	out-of-lockstep-scope	texture cache teardown
+src/renderer/unit_renderer.cpp	preload_meshes	565e7ca88171	unordered-hash	ui-presentation	returned-sequence	out-of-lockstep-scope	the order decides only in which order meshes are asked for and logged; they are kept by their path, and nothing reaches the simulation or Lua
+src/sim/entity_registry.cpp	init_spatial_grid	8d5c4c57477c	unordered-hash	authoritative-sim	pointwise-mutation	proven-commutative	inserts each entity into its own cell; cell contents are sorted on query
+src/sim/entity_registry.cpp	init_spatial_grid	5bd3313ca249	unordered-hash	authoritative-sim	pointwise-mutation	proven-commutative	inserts each entity into its own cell; cell contents are sorted on query
+src/sim/entity_registry.cpp	init_spatial_grid	8d8821c6467c	unordered-hash	authoritative-sim	pointwise-mutation	proven-commutative	inserts each entity into its own cell; cell contents are sorted on query
+src/sim/entity_registry.hpp	for_each	5532890e12e0	unordered-hash	authoritative-sim	returned-sequence	normalized-before-observation	ordered_ids (sorts before returning) and the documented-UNORDERED for_each primitive itself
+src/sim/entity_registry.hpp	for_each	8d5c4c57477c	unordered-hash	authoritative-sim	returned-sequence	normalized-before-observation	ordered_ids (sorts before returning) and the documented-UNORDERED for_each primitive itself
+src/sim/lockstep_session.cpp	send_frame	3340a67d694d	insertion-vector	authoritative-sim	returned-sequence	proven-commutative	pending_ is a std::vector; broadcast order is local queue order, identical on every peer by construction
+src/sim/lockstep_session.cpp	receive_and_advance	f2396db0433e	unordered-hash	authoritative-sim	callback	canonicalized-here	drop detection walks peer sources in ascending id; dropped_/newly_dropped_/remove_source are network-authoritative
+src/sim/sim_state.cpp	update_sounds	d25a16064f53	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	the loops of units that are heard: each entity by itself, and a set of the live handles whose membership does not depend on the order. The order decides which of several loops of one cue gets a voice when the cue is at its limit; nothing of the simulation reads the sound manager
+src/sim/sim_state.cpp	compute_sync_checksum	d170eaedc783	unordered-hash	authoritative-sim	returned-sequence	normalized-before-observation	collects ids then std::sort before mixing. This loop IS the desync gate
+src/vfs/zip_mount.cpp	find_files	6be634867a5e	unordered-hash	lua-boundary	returned-sequence	canonicalized-here	directory listings sorted within the mount; blueprint and /schook precedence read them in order
+src/renderer/overlay_renderer.cpp	update	58e60b342b5b	unordered-hash	ui-presentation	returned-sequence	out-of-lockstep-scope	AST-ONLY: the text scanner does not see it, because a method returns the list. The lines between neighbours, from their drawn places. The order shows where they are transparent, but cannot desync the sim
+src/renderer/overlay_renderer.cpp	update	4dbe538c3353	unordered-hash	ui-presentation	returned-sequence	out-of-lockstep-scope	AST-ONLY (accessor-returned or otherwise invisible to the text scanner): overlay draw pass. Draw order IS visible under alpha, but cannot desync the sim
+src/sim/coverage_audit.cpp	sample_living_units	94eb75d7bf5c	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	coverage audit; unions blueprint ids into a set, order-independent by construction and log-only
+src/map/scmap_parser.cpp	skip_to_props	5eeb518c7c32	file-order	map-load	no-effect	out-of-lockstep-scope	walks the prop records in the order the .scmap stores them to find where they end. File order is fixed on disk and identical on every machine, so this is not unordered iteration in the sense the detector guards against
+src/renderer/mesh_cache.cpp	to_lower	fa583d3999ee	string-order	render-asset	no-effect	out-of-lockstep-scope	std::transform over the characters of a blueprint id to lowercase it. Element order is the string's own and the operation is per-character, so no order can change the result
+src/renderer/mesh_cache.cpp	to_lower	1859e728b8f0	string-order	render-asset	no-effect	out-of-lockstep-scope	std::transform over the characters of a blueprint id to lowercase it. Element order is the string's own and the operation is per-character, so no order can change the result
+src/lua/bindings/sim_ai.cpp	brain_GetCurrentUnits()	9c941795f4ee	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	OSC_GCU_SHADOW only, off by default: the count is made a second time by going through all units, to compare what the two cost. A sum, and it is thrown away
+src/diagnostics/weapon_gates.cpp	tok	03853bb8ff42	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--overcharge-test: finds the one unit of a named blueprint and sums the shots of its weapons
+src/diagnostics/air_gates.cpp	run_airbuild_gate	b12125832ece	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	finds the one factory of a named blueprint, in a test without a window
+src/diagnostics/construction_gates.cpp	run_factory_requeue_gate	b12125832ece	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	finds the one factory of a named blueprint, in a test without a window
+src/diagnostics/build_restriction_gate.cpp	run_build_restriction_gate	5d29405ce422	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	counts the units of a named blueprint, in a test without a window; a count does not depend on the order
+src/diagnostics/missile_gates.cpp	run_silo_fire_gate	4e706668bbc2	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	finds the missile that one named unit has launched and reads its DamageData, in a test without a window. An order launches one missile, and all shells of a salvo carry the same table
+src/sim/sim_state.cpp	compute_sync_digest	aceea72cb9d8	unordered-hash	authoritative-sim	returned-sequence	normalized-before-observation	the reserved deposits are copied into pairs (deposit, builder) and sorted before the digest takes them
+src/sim/sim_state.cpp	compute_sync_digest	38a65692e172	unordered-hash	authoritative-sim	returned-sequence	normalized-before-observation	AST-ONLY: the text scanner does not see it, because a method returns the map. The keys of intel_states() are collected and sorted, and each is looked up again before it is hashed
+src/diagnostics/move_census.cpp	move_census_sample_tick	f064fef1df70	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	only reads, and is off without OSC_MOVE_CENSUS. Sums, and values kept by the id of their unit
+src/diagnostics/move_census.cpp	move_census_sweep_structures	a1e5c954d6aa	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	only reads, once after the last tick: how each building stands to the water and to its BuildOnLayerCaps, counted in ordered maps by blueprint and army
+src/diagnostics/move_census.cpp	move_census_sweep_structures	6921774cd1da	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	the same after the last tick for killed aircraft that are still off the ground: counts in ordered maps, and the greatest height
+src/audio/sound_manager.cpp	check_voice_budgets	a551d8fd47a1	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	the limit of a cue: counts its voices. The order decides only which of several equal voices gives way, on the shared miniaudio device
+src/audio/sound_manager.cpp	check_voice_budgets	4a3cb3504c68	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	the limit of a cue: stops one of its voices, see the row above
+src/audio/sound_manager.cpp	check_voice_budgets	201b396c2f31	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	the limit of a category (SupCom.xgs): counts its voices, as for a cue
+src/audio/sound_manager.cpp	check_voice_budgets	14ac060905fb	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	the limit of a category: stops one of its voices, as for a cue
+src/audio/sound_manager.cpp	update_voice_gains	7b4dbb8d0deb	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	every frame, for each voice by itself: a loop beyond its cutoff is let go, the others get their place and their volume again from the listener and the curves; shared device only
+src/audio/sound_manager.cpp	frame	c998e4381f9c	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	a frame makes every voice that sounds older by the same time; none reads another
+src/audio/sound_manager.cpp	set_category_volume	9021c1a99b00	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	a slider moved, so each active sound gets the product of its own categories again, on the shared miniaudio device
+src/audio/sound_manager.cpp	active_voice_count	25d2e6b654da	unordered-hash	ui-presentation	pointwise-mutation	out-of-lockstep-scope	for tests: counts the voices that have begun and are not paused
+src/diagnostics/build_restriction_gate.cpp	run_build_restriction_gate	e59d6bb46313	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts the live units of one blueprint, before and after; only reads
+src/renderer/renderer.cpp	?	2c89c37fe27a	insertion-vector	ui-presentation	returned-sequence	out-of-lockstep-scope	the reflection draws every pass of the technique row, as the original does. The order selects only what is drawn when; nothing reaches the simulation or Lua
+src/diagnostics/air_gates.cpp	run_airbuild_gate	049a0ad32e4a	unordered-hash	diagnostic-test	first-match-by-id	proven-commutative	--airbuild-test: finds the factory it has just made, the only ueb0102 of army 0
+src/diagnostics/air_gates.cpp	run_airbuild_gate	9c2ad0e39ac3	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--airbuild-test: collects the ids of the finished uea0101 of army 0 into a std::set
+src/diagnostics/air_gates.cpp	run_aircrash_gate	4193b520c043	unordered-hash	diagnostic-test	max-by-id	proven-commutative	--aircrash-test: the highest id among the live uea0102 of army 0; a maximum does not depend on the order
+src/diagnostics/air_gates.cpp	run_collider_gate	f4625425e464	unordered-hash	diagnostic-test	partition-by-x	proven-commutative	finds the two uaa0310 it has made, each by its own place, 60 ogrids apart; only reads
+src/diagnostics/vision_gate.cpp	run_vision_gate	4abba9b222b9	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--vision-test: logs the one thing with intel that is no unit (the VizMarker) and its army
+src/diagnostics/vision_gate.cpp	run_vision_gate	364b112d5e7a	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	the vision gate: counts in-flight projectiles and non-unit intel carriers (VizMarkers); counts are order-independent, and the recorded last-marker position is diagnostic text only. Headless gate; nothing in the sim is derived from the order
+src/diagnostics/vision_gate.cpp	run_vision_gate	4abba9b222b9	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--vision-test: logs what has intel and is no unit, and counts the armies that see the marker. The test asks which armies these are, a set
+src/diagnostics/vision_gate.cpp	run_vision_gate	1aad4bc9d414	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--vision-test: counts the live units of each army
+src/renderer/overlay_renderer.cpp	update	e6ef5fe9464b	unordered-hash	ui-presentation	returned-sequence	out-of-lockstep-scope	AST-ONLY: the text scanner does not see it, because a method returns the list. The rings of a selected unit, as coloured lines. The order can change what is drawn on top; nothing reaches the simulation or Lua
+src/diagnostics/match_gates.cpp	run_phantom_army_test	3880f80a64dc	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts the units with the category COMMAND, in a test without a window
+src/sim/aa_stats.cpp	report	66e450b07ad7	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	counts what is left over into std::map and plain counters, for the log only. Whether a shot was at the air or the ground is its own flag
+src/sim/sim_state.cpp	SimState	95184356b4be	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	OSC_INTEL_PROBE only: counts the live units of each army for the log, after the last tick
+src/diagnostics/skirmish.cpp	units_of	e1ba9d26c86e	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts the living units of an army
+src/diagnostics/skirmish.cpp	log_pools	69af55ab3b3a	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts an army's living units, and those in no platoon
+src/diagnostics/skirmish_ai_report.cpp	factories	93e574afab52	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	describes four factories in the log; which four depends on the order, and nothing reads it but a person
+src/diagnostics/skirmish_ai_report.cpp	unfinished	7eb1dfe0c2b0	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	counts unfinished buildings and builders without a target; of two equally old ones the order decides which is named in the log
+src/diagnostics/skirmish_commander_upgrade.cpp	can_begin	ca6417fbb9b9	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	is there a living commander of army 1? Yes or no, never which
+src/diagnostics/skirmish_report.cpp	by_count	ff7568bbc548	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	an ordered std::map, copied into a list that is sorted right after
+src/diagnostics/skirmish_report.cpp	unit_counts	1ebd3b5cc394	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts finished units by army
+src/diagnostics/skirmish_report.cpp	unit_count_difference	8ebf3d9819e3	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	whole numbers taken off by blueprint in an ordered std::map
+src/diagnostics/skirmish_report.cpp	unit_count_difference	28d270fe809a	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts the units of a blueprint in four kinds
+src/diagnostics/skirmish_report.cpp	engine_counts	7c1cf706ec2f	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts entities and units
+src/diagnostics/skirmish_report.cpp	army	1e7aaa4452c4	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	counts an army's units by tech level and by what they do
+src/diagnostics/path_suite.cpp	test_path	4777c656c590	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--path-test: counts the finished generators of the wall while they are built
+src/diagnostics/path_suite.cpp	test_path	b265b30042c3	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--path-test: counts the finished generators of the wall
+src/diagnostics/path_suite.cpp	test_path	65960012e3ac	unordered-hash	diagnostic-test	ranked-choice	out-of-lockstep-scope	--path-test: lists where the three generators of the wall stand, and whether a commander may stand on one. The order decides which of the three the commander then walks round; any one will do
+src/diagnostics/aircraft_suite.cpp	test_airwreck	3e3f59dbca3b	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--airwreck-test: the ids of all props into a std::set
+src/diagnostics/aircraft_suite.cpp	test_airwreck	f6a2738ac3ed	unordered-hash	diagnostic-test	returned-sequence	normalized-before-observation	--airwreck-test: lists the new props; the list is sorted by id right after
+src/diagnostics/aircraft_suite.cpp	test_airwreck	ef34a13957b7	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--airwreck-test: the ids of all props into a std::set, before the units on the ground are killed
+src/diagnostics/aircraft_suite.cpp	test_airwreck	4bc56f91cdca	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--airwreck-test: counts the new props
+src/diagnostics/aircraft_suite.cpp	test_airwreck	b3407017a3d2	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--airwreck-test: the ids of all props into a std::set, before the passengers are killed
+src/diagnostics/aircraft_suite.cpp	test_airwreck	cfde1291d66a	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--airwreck-test: counts the new props and those in the air, and keeps the largest height. Which eight are described in the log depends on the order
+src/diagnostics/building_suite.cpp	test_kennel	bd05dd2aca1d	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--kennel-test: counts the kennels and their drones
+src/diagnostics/building_suite.cpp	test_buildperm	16d271bb7338	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--buildperm-test: counts what has one blueprint
+src/diagnostics/building_suite.cpp	test_buildperm	fb0bf2d7d47f	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--buildperm-test: the largest share that is finished of the buildings of one blueprint; a maximum does not depend on the order
+src/diagnostics/aircraft_suite.cpp	test_airmove	e0ea67bfe231	unordered-hash	diagnostic-test	returned-sequence	out-of-lockstep-scope	--airmove-test: lists the ids of its four aircraft. What is counted for them does not depend on the order, only which is described first in the log
+src/diagnostics/ai_suite.cpp	test_buildsite	59b3a534caec	unordered-hash	diagnostic-test	commutative-reduction	out-of-lockstep-scope	--buildsite-test: counts the buildings of one blueprint on land and on water. Those on water are logged in this order
+src/diagnostics/ai_suite.cpp	test_buildsite	0560856f8368	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--buildsite-test: counts the ueb2101 on land and on water
+src/diagnostics/building_suite.cpp	test_buildbeam	2e25f90132df	unordered-hash	diagnostic-test	ranked-choice	out-of-lockstep-scope	--buildbeam-test: the id of a building of the kind it has ordered, for one line of the log
+src/diagnostics/building_suite.cpp	test_buildbeam	ad0cede3bc18	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--buildbeam-test: is there a finished building of the kind it has ordered? Yes or no, never which
+src/diagnostics/building_suite.cpp	test_buildbeam	c220328c662c	unordered-hash	diagnostic-test	commutative-reduction	proven-commutative	--buildbeam-test: is the building on the far side finished? Yes or no, never which

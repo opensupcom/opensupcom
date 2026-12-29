@@ -6,10 +6,8 @@
 
 namespace osc::renderer {
 
-/// Generate RGBA terrain preview from raw heightmap data.
-/// heightmap array is (map_width+1) * (map_height+1) u16 samples (grid vertices).
-/// map_width/map_height are in game units.
-/// Returns output_size * output_size * 4 bytes of RGBA pixel data.
+/// A picture of a map from its heights, (map_width+1) * (map_height+1) of them. RGBA,
+/// output_size * output_size pixels.
 std::vector<u8> generate_terrain_preview(
     const u16* heightmap, u32 map_width, u32 map_height,
     f32 height_scale, f32 water_elevation, bool has_water,

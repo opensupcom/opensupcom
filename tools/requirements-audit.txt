@@ -1,0 +1,5 @@
+# For tools/audit_unordered_iteration_ast.py only. Nothing else needs it, and without it that audit
+# skips; .github/workflows/audit-coverage.yml counts that as a failure. A fixed version, because the
+# kinds that the tool has a list of differ from one to the next. The compiler's own library is used
+# where there is one, because this one cannot read all headers of a newer system.
+libclang==18.1.1

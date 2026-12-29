@@ -1,13 +1,20 @@
 #include "lua/session_manager.hpp"
+#include "lua/game_colors.hpp"
 #include "lua/lua_state.hpp"
+#include "lua/lua_value.hpp"
+#include "lua/moho_bindings.hpp"
+#include "lua/sim_bindings.hpp"
+#include "lua/sim_loader.hpp"
+#include "map/terrain.hpp"
 #include "sim/army_brain.hpp"
+#include "sim/entity.hpp"
 #include "sim/platoon.hpp"
 #include "sim/sim_state.hpp"
 #include "vfs/virtual_file_system.hpp"
 
 #include <spdlog/spdlog.h>
 
-#include <array>
+#include <optional>
 
 extern "C" {
 #include <lua.h>
@@ -18,26 +25,31 @@ namespace osc::lua {
 
 namespace {
 
-constexpr std::array<std::array<u8, 3>, 8> kArmyColors = {{
-    {51, 102, 255},
-    {255, 51, 51},
-    {51, 204, 51},
-    {255, 255, 51},
-    {255, 128, 26},
-    {179, 51, 230},
-    {51, 230, 230},
-    {230, 230, 230},
-}};
-
 void apply_config_to_brain(const ArmySlotConfig* cfg, sim::ArmyBrain* brain) {
     if (!cfg || !brain) return;
     brain->set_faction(cfg->faction);
-    int color_idx = cfg->army_color >= 0 ? cfg->army_color : cfg->player_color;
-    if (color_idx >= 0 && color_idx < static_cast<int>(kArmyColors.size())) {
-        const auto& color = kArmyColors[static_cast<size_t>(color_idx)];
-        brain->set_color(color[0], color[1], color[2]);
-    }
     if (cfg->handicap > 0) brain->set_handicap(cfg->handicap / 100.0);
+}
+
+/// The colours of army `i`: a civilian's, those of its numbers in the lobby, or, without a
+/// lobby, that of its own number, as SinglePlayerLaunch.lua:270 gives them out.
+Result<void> paint(sim::ArmyBrain& brain, const sim::GameColors& colors, const ArmySlotConfig* cfg, size_t i) {
+    if (brain.is_civilian()) {
+        if (const auto color = sim::army_color(colors.civilian)) brain.set_color(*color);
+        return {};
+    }
+    const bool given = cfg && cfg->player_color != -1;
+    if (!given && colors.player.empty()) return {};
+    const i32 number = given ? cfg->player_color : static_cast<i32>(i % colors.player.size()) + 1;
+    const auto color = sim::army_color(colors.player, number);
+    if (!color)
+        return Error(brain.name() + " has the colour " + std::to_string(number) +
+                     ", which gameColors.lua has not");
+    brain.set_color(*color);
+    // Vanilla's lobby leaves ArmyColor at 1 for everybody it adds, and nothing is painted with it.
+    if (cfg)
+        if (const auto icon = sim::army_color(colors.army, cfg->army_color)) brain.set_icon_color(*icon);
+    return {};
 }
 
 void apply_game_options_to_brain(const GameOptionsConfig& options,
@@ -56,8 +68,7 @@ void apply_game_options_to_brain(const GameOptionsConfig& options,
 }
 
 namespace {
-// Read a numeric option that may arrive as a Number or a numeric String
-// ("Off"/"none"/non-numeric → 0).
+// Lobbies pass numbers also as text. "Off" and the like are 0.
 double option_as_number(const GameOptionValue& value) {
     if (value.type == GameOptionValue::Type::Number) return value.number_value;
     if (value.type == GameOptionValue::Type::String) {
@@ -69,13 +80,66 @@ double option_as_number(const GameOptionValue& value) {
     }
     return 0.0;
 }
+
+bool option_as_bool(const GameOptionValue& value) {
+    if (value.type == GameOptionValue::Type::Boolean) return value.bool_value;
+    if (value.type == GameOptionValue::Type::Number)
+        return value.number_value != 0.0;
+    if (value.type == GameOptionValue::Type::String) {
+        const auto& v = value.string_value;
+        return v == "true" || v == "True" || v == "TRUE" || v == "on" ||
+               v == "On" || v == "enabled" || v == "1";
+    }
+    return false;
+}
+
+/// Turns the map's props into entities.
+void create_map_props(lua_State* L, sim::SimState& sim) {
+    auto* terrain = sim.terrain();
+    // A map without props is fine, a missing map is not.
+    if (!terrain) {
+        spdlog::warn("  Map props: no terrain — the map never loaded");
+        return;
+    }
+    if (terrain->map_props().empty()) {
+        spdlog::info("  Map props: 0 created, 0 mass / 0 energy reclaimable "
+                     "(the map declares no props)");
+        return;
+    }
+
+    u32 created = 0, failed = 0;
+    f64 total_mass = 0.0, total_energy = 0.0;
+    for (const auto& sp : terrain->map_props()) {
+        u32 id = create_prop(L, sim, sp.blueprint_path.c_str(),
+                             sp.px, sp.py, sp.pz,
+                             sim::rot_matrix_to_quat(sp.rot),
+                             sp.sx, sp.sy, sp.sz);
+        if (id != 0) {
+            created++;
+            // What the scripts made of them: 0 would mean that their OnCreate has not run.
+            for (auto [field, acc] : {std::pair{"MaxMassReclaim", &total_mass},
+                                      std::pair{"MaxEnergyReclaim", &total_energy}}) {
+                lua_pushstring(L, field);
+                lua_gettable(L, -2);
+                if (lua_isnumber(L, -1)) *acc += lua_tonumber(L, -1);
+                lua_pop(L, 1);
+            }
+        } else {
+            failed++;
+        }
+        lua_pop(L, 1); // create_prop leaves the prop table (or nil)
+    }
+    spdlog::info("  Map props: {} created{}, {:.0f} mass / {:.0f} energy "
+                 "reclaimable", created,
+                 failed ? fmt::format(" ({} failed)", failed) : std::string(),
+                 total_mass, total_energy);
+}
 } // namespace
 
 void apply_game_options_to_sim(const GameOptionsConfig& options,
                                sim::SimState& sim) {
     if (!options.configured) return;
     double no_rush_minutes = 0.0;
-    double no_rush_radius = 0.0;
     for (const auto& [key, value] : options.values) {
         if (key == "Victory" && value.type == GameOptionValue::Type::String) {
             sim.set_victory_condition(value.string_value);
@@ -83,31 +147,14 @@ void apply_game_options_to_sim(const GameOptionsConfig& options,
             sim.set_share_condition(value.string_value);
         } else if (key == "FogOfWar" && value.type == GameOptionValue::Type::String) {
             sim.set_fog_of_war(value.string_value);
+        } else if (key == "CheatsEnabled") {
+            sim.set_cheats_enabled(option_as_bool(value));
         } else if (key == "NoRushOption") {
             no_rush_minutes = option_as_number(value);
-        } else if (key == "NoRushRadius") {
-            no_rush_radius = option_as_number(value);
-        } else if (key == "CommonArmy") {
-            // FAF values: Off / Union / Common / UnionWhenDisconnected. Any of
-            // the sharing variants pools the allied economy ("Off"/false do not).
-            const std::string& v = value.string_value;
-            bool on = (value.type == GameOptionValue::Type::Boolean && value.bool_value) ||
-                      (value.type == GameOptionValue::Type::String &&
-                       v != "Off" && v != "off" && v != "false" && v != "none" &&
-                       !v.empty());
-            sim.set_common_army(on);
-        } else if (key == "TeamShareOverflow" &&
-                   value.type == GameOptionValue::Type::String) {
-            // FAF values: 'enabled' / 'disabled'. Enable only when explicitly on.
-            const std::string& v = value.string_value;
-            sim.set_team_share_overflow(v == "enabled" || v == "on" ||
-                                        v == "true" || v == "all");
         }
     }
-    if (no_rush_minutes > 0.0) {
-        sim.set_no_rush(static_cast<float>(no_rush_minutes * 60.0),
-                        static_cast<float>(no_rush_radius));
-    }
+    if (no_rush_minutes > 0.0)
+        sim.set_no_rush(static_cast<float>(no_rush_minutes * 60.0));
 }
 
 void push_game_option(lua_State* L, int table_idx, const std::string& key,
@@ -123,11 +170,40 @@ void push_game_option(lua_State* L, int table_idx, const std::string& key,
     case GameOptionValue::Type::Boolean:
         lua_pushboolean(L, value.bool_value ? 1 : 0);
         break;
+    case GameOptionValue::Type::Table:
+        push_lua_value(L, value.table_value);
+        break;
     }
     lua_rawset(L, table_idx);
 }
 
 } // anonymous namespace
+
+void read_no_rush_ground(lua_State* L, sim::SimState& sim) {
+    const int top = lua_gettop(L);
+    lua_pushstring(L, "ScenarioInfo");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (lua_istable(L, -1)) {
+        const auto number = [&](const std::string& name) -> std::optional<f32> {
+            lua_pushstring(L, name.c_str());
+            lua_gettable(L, top + 1);
+            std::optional<f32> value;
+            if (lua_isnumber(L, -1)) value = static_cast<f32>(lua_tonumber(L, -1));
+            lua_pop(L, 1);
+            return value;
+        };
+        if (const auto radius = number("norushradius"))
+            sim.set_no_rush(sim.no_rush_seconds(), *radius);
+        for (size_t i = 0; i < sim.army_count(); ++i) {
+            auto* army = sim.army_at(i);
+            const auto x = number("norushoffsetX_" + army->name());
+            const auto z = number("norushoffsetY_" + army->name());
+            // One alone counts for nothing (0x706078, 0x706088).
+            if (x && z) army->set_no_rush_offset(*x, *z);
+        }
+    }
+    lua_settop(L, top);
+}
 
 GameOptionsConfig read_game_options(lua_State* L, int table_idx) {
     GameOptionsConfig options;
@@ -163,6 +239,8 @@ GameOptionsConfig read_game_options(lua_State* L, int table_idx) {
                 options.set_number(key, lua_tonumber(L, -1));
             } else if (lua_type(L, -1) == LUA_TBOOLEAN) {
                 options.set_bool(key, lua_toboolean(L, -1) != 0);
+            } else if (auto table = lua_istable(L, -1) ? read_lua_value(L, -1) : std::nullopt) {
+                options.set_table(key, std::move(*table));
             }
         }
         lua_pop(L, 1);
@@ -177,12 +255,42 @@ Result<void> SessionManager::start_session(LuaState& state,
                                             const ScenarioMetadata& meta) {
     spdlog::info("Starting session...");
     lua_State* L = state.raw();
+    seed_session(sim);
+    if (auto colors = read_game_colors(LuaState::get_vfs(L))) sim.set_game_colors(std::move(colors.value()));
+    else spdlog::warn("The armies stay white: {}", colors.error().message);
 
-    // Step 1: Populate ScenarioInfo.ArmySetup for Lua code
-    setup_army_info(L, meta);
+    // Only the armies that somebody plays, as in retail; the scripts would give every other one
+    // a commander, too. 0 means all of the map's.
+    size_t army_limit = meta.armies.size();
+    if (max_armies_ > 0) {
+        army_limit = std::min(meta.armies.size(),
+                              static_cast<size_t>(max_armies_));
+        if (sim.army_count() > army_limit) {
+            spdlog::info("  Truncating {} scenario armies to {} session "
+                         "armies", sim.army_count(), army_limit);
+            sim.truncate_armies(army_limit);
+        }
+    }
+
+    // The map's civilians come behind the players and do not count towards max_armies_ (exe
+    // 0x007c5129).
+    const auto session_armies = resolve_session_armies(meta);
+    for (size_t i = sim.army_count(); i < session_armies.size(); ++i) {
+        const auto& a = session_armies[i];
+        sim.add_army(a.name, a.nickname, a.civilian);
+    }
+    if (session_armies.size() > army_limit) {
+        spdlog::info("  + {} extra (civilian) armies from "
+                     "customprops.ExtraArmies: {} of {} declared",
+                     session_armies.size() - army_limit,
+                     session_armies.size() - army_limit,
+                     meta.extra_armies.size());
+    }
+
+    setup_army_info(L, session_armies);
     apply_game_options_to_sim(game_options_, sim);
+    read_no_rush_ground(L, sim);
 
-    // Step 2: Call SetupSession() — loads save + script files
     spdlog::info("  Calling SetupSession()...");
     auto setup_result = call_setup_session(L);
     if (!setup_result) {
@@ -190,13 +298,18 @@ Result<void> SessionManager::start_session(LuaState& state,
                       setup_result.error().message);
     }
 
+    SimLoader::load_classes(state);
+
+    // Between SetupSession and BeginSession, as in retail: Prop.lua has to be there, and FAF's
+    // writes into a table that SetupSession makes.
+    create_map_props(L, sim);
+
     bool has_ai = !ai_army_indices_.empty();
     for (size_t i = 0; i < army_slot_configs_.size() && !has_ai; ++i) {
         has_ai = is_ai_army(static_cast<int>(i));
     }
 
-    // If any armies are AI, set ScenarioInfo.GameHasAIs = true so
-    // BeginSession loads AI templates (SetupSession resets it to false)
+    // BeginSession loads the AI's files only then. SetupSession has set it to false.
     if (has_ai) {
         lua_getglobal(L, "ScenarioInfo");
         if (lua_istable(L, -1)) {
@@ -207,31 +320,31 @@ Result<void> SessionManager::start_session(LuaState& state,
         lua_pop(L, 1);
     }
 
-    // Step 3: Extract start positions from Scenario.MasterChain markers
     extract_start_positions(L, sim);
 
-    // Step 4: Create army brains
-    // Determine how many armies to create (max_armies_ limits non-civilian count)
-    size_t army_limit = meta.armies.size();
-    if (max_armies_ > 0) {
-        army_limit = std::min(meta.armies.size(), static_cast<size_t>(max_armies_));
-    }
-    spdlog::info("  Creating army brains ({} of {} armies)...",
-                 army_limit, meta.armies.size());
+    // Now the brains.
+    spdlog::info("  Creating army brains ({} player + {} civilian of {} "
+                 "map armies)...", army_limit,
+                 session_armies.size() - army_limit, meta.armies.size());
     i32 brains_created = 0;
-    for (size_t i = 0; i < army_limit; i++) {
-        auto result = create_army_brain(L, sim, static_cast<i32>(i),
-                                         meta.armies[i], meta.armies[i]);
-        if (!result) {
-            spdlog::warn("  Failed to create brain for {}: {}",
-                          meta.armies[i], result.error().message);
-        } else {
-            auto* brain = sim.get_army(static_cast<i32>(i));
-            apply_config_to_brain(slot_config_for_army(static_cast<int>(i)),
-                                  brain);
-            apply_game_options_to_brain(game_options_, brain);
+    for (size_t i = 0; i < session_armies.size(); i++) {
+        // Before the scripts see the brain, because the AI chooses its plan by the faction.
+        // Civilians have no place in the lobby, so they take nothing from one.
+        auto* brain = sim.get_army(static_cast<i32>(i));
+        const auto* cfg = session_armies[i].civilian ? nullptr : slot_config_for_army(static_cast<int>(i));
+        apply_config_to_brain(cfg, brain);
+        if (brain)
+            if (auto painted = paint(*brain, sim.game_colors(), cfg, i); !painted) return painted;
+        apply_game_options_to_brain(game_options_, brain);
+        if (brain && !session_armies[i].civilian && is_ai_army(static_cast<int>(i)))
+            brain->set_ai_personality(ai_personality_of(static_cast<int>(i)));
+        if (auto result = create_army_brain(L, sim, static_cast<i32>(i),
+                                            session_armies[i].name,
+                                            session_armies[i].nickname))
             brains_created++;
-        }
+        else
+            spdlog::warn("  Failed to create brain for {}: {}",
+                         session_armies[i].name, result.error().message);
     }
 
     for (size_t i = 0; i < army_limit; i++) {
@@ -250,7 +363,6 @@ Result<void> SessionManager::start_session(LuaState& state,
         return Error("All army brain creations failed");
     }
 
-    // Step 5: Call BeginSession()
     spdlog::info("  Calling BeginSession()...");
     auto begin_result = call_begin_session(L);
     if (!begin_result) {
@@ -258,15 +370,12 @@ Result<void> SessionManager::start_session(LuaState& state,
                       begin_result.error().message);
     }
 
-    // Step 6: Ensure each non-civilian army has at least one unit (ACU).
-    //         FA's OnPopulate may fail in our engine, so we create ACUs
-    //         directly via the sim C++ API if they weren't spawned.
+    // The scripts may have failed to make the commander, so it is made here.
     for (size_t i = 0; i < army_limit; i++) {
         auto* brain = sim.get_army(static_cast<i32>(i));
         if (!brain || brain->is_civilian()) continue;
-        if (brain->get_unit_cost_total(sim.entity_registry()) > 0) continue;
+        if (brain->live_unit_count(sim.entity_registry()) > 0) continue;
 
-        // Determine ACU blueprint from faction
         const char* acu_bp = "uel0001"; // UEF default
         int faction = brain->faction();
         if (faction == 2) acu_bp = "ual0001"; // Aeon
@@ -275,9 +384,9 @@ Result<void> SessionManager::start_session(LuaState& state,
 
         const auto& pos = brain->start_position();
         spdlog::info("  Army {} has no units — spawning ACU {} at ({:.0f}, {:.0f})",
-                     meta.armies[i], acu_bp, pos.x, pos.z);
+                     session_armies[i].name, acu_bp, pos.x, pos.z);
 
-        // Call CreateUnit(bp, army_1based, x, y, z) via Lua stack
+        // CreateUnit(blueprint, army from 1, x, y, z)
         lua_getglobal(L, "CreateUnit");
         if (lua_isfunction(L, -1)) {
             lua_pushstring(L, acu_bp);
@@ -289,16 +398,8 @@ Result<void> SessionManager::start_session(LuaState& state,
             if (status != 0) {
                 spdlog::warn("  CreateUnit ACU failed: {}",
                              lua_tostring(L, -1) ? lua_tostring(L, -1) : "unknown");
-                lua_pop(L, 1);
-            } else {
-                // Give initial resources (650 mass storage, 4000 energy storage)
-                auto& econ = brain->economy();
-                econ.mass.stored = std::min(econ.mass.stored + 650.0,
-                                            econ.mass.max_storage);
-                econ.energy.stored = std::min(econ.energy.stored + 4000.0,
-                                              econ.energy.max_storage);
-                lua_pop(L, 1); // pop unit table
             }
+            lua_pop(L, 1); // the unit, or the error
         } else {
             lua_pop(L, 1);
         }
@@ -306,7 +407,6 @@ Result<void> SessionManager::start_session(LuaState& state,
 
     session_active_ = true;
 
-    // Set session_active flag in Lua registry for SessionIsActive()
     lua_pushstring(L, "osc_session_active");
     lua_pushboolean(L, 1);
     lua_rawset(L, LUA_REGISTRYINDEX);
@@ -315,9 +415,46 @@ Result<void> SessionManager::start_session(LuaState& state,
     return {};
 }
 
-void SessionManager::setup_army_info(lua_State* L,
-                                      const ScenarioMetadata& meta) {
-    // Push ScenarioInfo onto stack
+std::vector<SessionManager::SessionArmy>
+SessionManager::resolve_session_armies(const ScenarioMetadata& meta) const {
+    std::vector<SessionArmy> out;
+
+    size_t player_limit = meta.armies.size();
+    if (max_armies_ > 0) {
+        player_limit = std::min(player_limit,
+                                static_cast<size_t>(max_armies_));
+    }
+    out.reserve(player_limit + meta.extra_armies.size());
+    for (size_t i = 0; i < player_limit; ++i) {
+        const auto* cfg = slot_config_for_army(static_cast<int>(i));
+        const size_t place = cfg && cfg->slot > 0 ? static_cast<size_t>(cfg->slot) - 1 : i;
+        const auto& name = meta.armies.at(std::min(place, meta.armies.size() - 1));
+        out.push_back({name, cfg && !cfg->player_name.empty() ? cfg->player_name : name, false});
+    }
+
+    // No civilians when the option is missing, empty or "none", as in retail (exe 0x007c50ed).
+    // The lobby's own 'removed' still makes the armies and gives them no units.
+    std::string civ_alliance = "enemy"; // setup_army_info's default below
+    if (game_options_.configured) {
+        // The last entry for a key counts.
+        for (const auto& [key, value] : game_options_.values) {
+            if (key == "CivilianAlliance" &&
+                value.type == GameOptionValue::Type::String) {
+                civ_alliance = value.string_value;
+            }
+        }
+    }
+    if (!civ_alliance.empty() && civ_alliance != "none") {
+        for (const auto& name : meta.extra_armies) {
+            // "civilian" is the name of each of them (exe 0x007c51f3).
+            out.push_back({name, "civilian", true});
+        }
+    }
+    return out;
+}
+
+void SessionManager::setup_army_info(
+    lua_State* L, const std::vector<SessionArmy>& session_armies) {
     lua_getglobal(L, "ScenarioInfo");
     if (!lua_istable(L, -1)) {
         lua_pop(L, 1);
@@ -325,12 +462,11 @@ void SessionManager::setup_army_info(lua_State* L,
     }
     int si_idx = lua_gettop(L);
 
-    // Create ScenarioInfo.Options (required by SetupSession)
+    // SetupSession expects it.
     lua_pushstring(L, "Options");
     lua_newtable(L);
     int opts_idx = lua_gettop(L);
 
-    // Populate default game options
     auto set_opt_str = [L, opts_idx](const char* key, const char* val) {
         lua_pushstring(L, key);
         lua_pushstring(L, val);
@@ -360,12 +496,11 @@ void SessionManager::setup_army_info(lua_State* L,
     set_opt_str("TeamShareOverflow", "none");
     set_opt_str("CommonArmy", "Off");
 
-    // Cheat multipliers (used by SetupCheat when personality ends with "cheat")
+    // For AIs whose key ends in "cheat".
     set_opt_num("CheatMult", cheat_mult_);
     set_opt_num("BuildMult", build_mult_);
     set_opt_str("OmniCheat", "off");
 
-    // RestrictedCategories = {} (empty table)
     lua_pushstring(L, "RestrictedCategories");
     lua_newtable(L);
     lua_rawset(L, opts_idx);
@@ -391,76 +526,73 @@ void SessionManager::setup_army_info(lua_State* L,
 
     lua_rawset(L, si_idx); // ScenarioInfo.Options = opts table
 
-    // Create ScenarioInfo.ArmySetup = {}
     lua_pushstring(L, "ArmySetup");
     lua_newtable(L);
     int setup_idx = lua_gettop(L);
 
-    size_t setup_limit = meta.armies.size();
-    if (max_armies_ > 0) {
-        setup_limit = std::min(meta.armies.size(), static_cast<size_t>(max_armies_));
-    }
-    for (size_t i = 0; i < setup_limit; i++) {
-        const auto& army_name = meta.armies[i];
+    for (size_t i = 0; i < session_armies.size(); i++) {
+        const auto& army_name = session_armies[i].name;
         lua_pushstring(L, army_name.c_str());
         lua_newtable(L);
 
-        // Civilian check (must be before Human flag)
-        bool is_civilian = army_name.find("CIVILIAN") != std::string::npos ||
-                           army_name.find("NEUTRAL") != std::string::npos;
+        // From the list of armies, never from the name. The scripts give civilians no
+        // commander.
+        const bool is_civilian = session_armies[i].civilian;
         lua_pushstring(L, "Civilian");
         lua_pushboolean(L, is_civilian ? 1 : 0);
         lua_rawset(L, -3);
 
-        // Human flag — non-civilian armies are human unless marked as AI
+        // Everybody else is human unless listed as an AI.
         bool is_ai = !is_civilian && is_ai_army(static_cast<int>(i));
         lua_pushstring(L, "Human");
         lua_pushboolean(L, (is_civilian || is_ai) ? 0 : 1);
         lua_rawset(L, -3);
 
-        // ArmyName
         lua_pushstring(L, "ArmyName");
         lua_pushstring(L, army_name.c_str());
         lua_rawset(L, -3);
 
-        // Nickname
         lua_pushstring(L, "Nickname");
-        lua_pushstring(L, army_name.c_str());
+        lua_pushstring(L, session_armies[i].nickname.c_str());
         lua_rawset(L, -3);
 
-        // ArmyIndex (1-based)
+        // The brain's nickname comes from it (exe 0x0070531d).
+        lua_pushstring(L, "PlayerName");
+        lua_pushstring(L, session_armies[i].nickname.c_str());
+        lua_rawset(L, -3);
+
+        // From 1.
         lua_pushstring(L, "ArmyIndex");
         lua_pushnumber(L, static_cast<int>(i) + 1);
         lua_rawset(L, -3);
 
-        const auto* cfg = slot_config_for_army(static_cast<int>(i));
+        // Civilians have none.
+        const auto* cfg = is_civilian
+                              ? nullptr
+                              : slot_config_for_army(static_cast<int>(i));
 
-        // Faction — default 1 (UEF)
         lua_pushstring(L, "Faction");
         lua_pushnumber(L, cfg ? cfg->faction : 1);
         lua_rawset(L, -3);
 
-        // Team — default to FFA (each army own team)
+        // Each army is a team of its own by default. 1 means none, which is what civilians
+        // have.
         lua_pushstring(L, "Team");
-        lua_pushnumber(L, cfg ? cfg->team : static_cast<int>(i) + 1);
+        lua_pushnumber(L, cfg      ? cfg->team
+                        : is_civilian ? 1
+                                      : static_cast<int>(i) + 1);
         lua_rawset(L, -3);
 
-        // AIPersonality — configurable for AI armies, empty for human/civilian
+        // Empty for humans and civilians.
         lua_pushstring(L, "AIPersonality");
-        const char* personality = "";
-        if (is_ai) {
-            personality = (cfg && !cfg->ai_personality.empty())
-                ? cfg->ai_personality.c_str()
-                : ai_personality_.c_str();
-        }
-        lua_pushstring(L, personality);
+        lua_pushstring(L, is_ai ? ai_personality_of(static_cast<int>(i)).c_str() : "");
         lua_rawset(L, -3);
 
-        // StartSpot (needed by some Lua code)
+        // Only the lobby's scripts read it.
         lua_pushstring(L, "StartSpot");
-        lua_pushnumber(L, cfg && cfg->start_spot > 0
-                              ? cfg->start_spot
-                              : static_cast<int>(i) + 1);
+        lua_pushnumber(L, cfg && cfg->slot > 0 ? cfg->slot
+                          : is_civilian        ? 1
+                                               : static_cast<int>(i) + 1);
         lua_rawset(L, -3);
 
         lua_rawset(L, setup_idx); // ArmySetup[army_name] = entry
@@ -489,7 +621,6 @@ Result<void> SessionManager::call_setup_session(lua_State* L) {
 
 void SessionManager::extract_start_positions(lua_State* L,
                                               sim::SimState& sim) {
-    // Navigate: Scenario.MasterChain['_MASTERCHAIN_'].Markers
     lua_getglobal(L, "Scenario");
     if (!lua_istable(L, -1)) { lua_pop(L, 1); return; }
     int scenario_idx = lua_gettop(L);
@@ -509,74 +640,30 @@ void SessionManager::extract_start_positions(lua_State* L,
     if (!lua_istable(L, -1)) { lua_pop(L, 4); return; }
     int markers_idx = lua_gettop(L);
 
-    std::vector<sim::Vector3> marker_positions(sim.army_count() + 1);
-    std::vector<bool> marker_seen(sim.army_count() + 1, false);
-
-    // Iterate markers looking for army start positions
-    lua_pushnil(L);
-    while (lua_next(L, markers_idx) != 0) {
-        // key at -2, value at -1
-        if (lua_isstring(L, -2) && lua_istable(L, -1)) {
-            const char* marker_name = lua_tostring(L, -2);
-            int marker_idx = lua_gettop(L);
-
-            // Check if this is an army marker (name starts with "ARMY_")
-            std::string name_str(marker_name);
-            if (name_str.find("ARMY_") == 0) {
-                // Read position = {x, y, z}
-                lua_pushstring(L, "position");
-                lua_gettable(L, marker_idx);
-                if (lua_istable(L, -1)) {
-                    int pos_idx = lua_gettop(L);
-                    lua_pushnumber(L, 1);
-                    lua_gettable(L, pos_idx);
-                    f32 x = static_cast<f32>(lua_tonumber(L, -1));
-                    lua_pop(L, 1);
-
-                    lua_pushnumber(L, 2);
-                    lua_gettable(L, pos_idx);
-                    f32 y = static_cast<f32>(lua_tonumber(L, -1));
-                    lua_pop(L, 1);
-
-                    lua_pushnumber(L, 3);
-                    lua_gettable(L, pos_idx);
-                    f32 z = static_cast<f32>(lua_tonumber(L, -1));
-                    lua_pop(L, 1);
-
-                    int marker_num = 0;
-                    try {
-                        marker_num = std::stoi(name_str.substr(5));
-                    } catch (...) {
-                        marker_num = 0;
-                    }
-                    if (marker_num > 0 &&
-                        marker_num < static_cast<int>(marker_positions.size())) {
-                        marker_positions[static_cast<size_t>(marker_num)] =
-                            {x, y, z};
-                        marker_seen[static_cast<size_t>(marker_num)] = true;
-                    }
-                }
-                lua_pop(L, 1); // pop position table
-            }
-        }
-        lua_pop(L, 1); // pop value, keep key for next iteration
-    }
-
+    // Each army starts at the marker of its own name; civilians have none.
+    const auto coordinate = [L](int position, int index) {
+        lua_rawgeti(L, position, index);
+        const f32 value = static_cast<f32>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+        return value;
+    };
     for (size_t i = 0; i < sim.army_count(); ++i) {
         auto* brain = sim.army_at(i);
-        if (!brain) continue;
-        const auto* cfg = slot_config_for_army(static_cast<int>(i));
-        int marker_num = cfg && cfg->start_spot > 0
-            ? cfg->start_spot
-            : static_cast<int>(i) + 1;
-        if (marker_num > 0 &&
-            marker_num < static_cast<int>(marker_seen.size()) &&
-            marker_seen[static_cast<size_t>(marker_num)]) {
-            const auto& pos = marker_positions[static_cast<size_t>(marker_num)];
-            brain->set_start_position(pos);
-            spdlog::debug("  {} start pos from ARMY_{}: ({:.0f}, {:.1f}, {:.0f})",
-                          brain->name(), marker_num, pos.x, pos.y, pos.z);
+        if (!brain || brain->is_civilian()) continue;
+        lua_pushstring(L, brain->name().c_str());
+        lua_gettable(L, markers_idx);
+        if (lua_istable(L, -1)) {
+            lua_pushstring(L, "position");
+            lua_gettable(L, -2);
+            if (lua_istable(L, -1)) {
+                const int at = lua_gettop(L);
+                const sim::Vector3 pos{coordinate(at, 1), coordinate(at, 2), coordinate(at, 3)};
+                brain->set_start_position(pos);
+                spdlog::debug("  {} starts at ({:.0f}, {:.1f}, {:.0f})", brain->name(),
+                              pos.x, pos.y, pos.z);
+            }
         }
+        lua_settop(L, markers_idx);
     }
 
     lua_pop(L, 4); // markers, chain, masterchain, Scenario
@@ -587,27 +674,24 @@ Result<void> SessionManager::create_army_brain(lua_State* L,
                                                 i32 index,
                                                 const std::string& name,
                                                 const std::string& nickname) {
-    // Get the C++ ArmyBrain (already created in main.cpp when armies added)
     auto* brain = sim.get_army(index);
     if (!brain) {
         return Error("Army index out of range: " + std::to_string(index));
     }
 
-    // Create a Lua table for this brain
     lua_newtable(L);
     int brain_tbl = lua_gettop(L);
 
-    // Store _c_object = lightuserdata(brain)
     lua_pushstring(L, "_c_object");
     lua_pushlightuserdata(L, brain);
     lua_rawset(L, brain_tbl);
 
-    // Store sim generation for stale-handle detection across reloads
+    // To recognise a handle from an earlier match.
     lua_pushstring(L, "_c_sim_gen");
     lua_pushnumber(L, static_cast<f64>(sim::SimState::sim_generation()));
     lua_rawset(L, brain_tbl);
 
-    // Set metatable to moho.aibrain_methods (after Flatten by globalInit)
+    // The class that globalInit.lua has made of it.
     lua_getglobal(L, "moho");
     if (lua_istable(L, -1)) {
         lua_pushstring(L, "aibrain_methods");
@@ -620,29 +704,25 @@ Result<void> SessionManager::create_army_brain(lua_State* L,
     }
     lua_pop(L, 1); // pop moho
 
-    // Store Name field in the Lua table
     lua_pushstring(L, "Name");
     lua_pushstring(L, name.c_str());
     lua_rawset(L, brain_tbl);
 
-    // Store Nickname
     lua_pushstring(L, "Nickname");
     lua_pushstring(L, nickname.c_str());
     lua_rawset(L, brain_tbl);
 
-    // OnBeginSession is NOT set here — the adaptive-ai metatable provides the
-    // real implementation (initializes GridReclaim, NavUtils, etc.). A no-op
-    // stub here would mask the metatable method via direct-field precedence.
+    // OnBeginSession is not set here, for a field would hide the class's method.
 
-    // Store a reference in the Lua registry so we can retrieve it later
     lua_pushvalue(L, brain_tbl);
     int ref = luaL_ref(L, LUA_REGISTRYINDEX);
     brain->set_lua_table_ref(ref);
 
-    // Create the ArmyPool platoon — the engine auto-creates this for every brain.
-    // FA code assumes it always exists (e.g. GetPlatoonUniquelyNamed('ArmyPool')).
+    // Every brain has this platoon from the start, and the scripts rely on it.
     {
-        auto* pool = brain->create_platoon("ArmyPool");
+        auto* pool = brain->create_platoon("");
+        // A unique name keeps it from being ended when it is empty.
+        pool->set_uniquely_named("ArmyPool");
         lua_newtable(L);
         int ptbl = lua_gettop(L);
 
@@ -654,41 +734,14 @@ Result<void> SessionManager::create_army_brain(lua_State* L,
         lua_pushstring(L, "");
         lua_rawset(L, ptbl);
 
-        // Set metatable: try __platoon_class (FA's Platoon class), else raw moho
-        lua_pushstring(L, "__platoon_class");
-        lua_rawget(L, LUA_REGISTRYINDEX);
-        if (!lua_istable(L, -1)) {
-            lua_pop(L, 1);
-            lua_pushstring(L, "__osc_platoon_mt");
-            lua_rawget(L, LUA_REGISTRYINDEX);
-            if (!lua_istable(L, -1)) {
-                lua_pop(L, 1);
-                // Build from moho.platoon_methods
-                lua_newtable(L);
-                lua_pushstring(L, "__index");
-                lua_getglobal(L, "moho");
-                if (lua_istable(L, -1)) {
-                    lua_pushstring(L, "platoon_methods");
-                    lua_rawget(L, -2);
-                    lua_remove(L, -2); // remove moho
-                } else {
-                    lua_pop(L, 1);
-                    lua_newtable(L); // empty fallback
-                }
-                lua_rawset(L, -3);
-                // Cache it
-                lua_pushstring(L, "__osc_platoon_mt");
-                lua_pushvalue(L, -2);
-                lua_rawset(L, LUA_REGISTRYINDEX);
-            }
-        }
-        lua_setmetatable(L, ptbl);
+        // With the scripts' platoon class if it is loaded.
+        osc::lua::set_instance_metatable(L, ptbl, "platoon_methods",
+                                         "__platoon_class");
 
         lua_pushvalue(L, ptbl);
         int pool_ref = luaL_ref(L, LUA_REGISTRYINDEX);
         pool->set_lua_table_ref(pool_ref);
 
-        // Call OnCreate(self, plan) to initialize Trash, PlatoonData, etc.
         lua_pushstring(L, "OnCreate");
         lua_gettable(L, ptbl);
         if (lua_isfunction(L, -1)) {
@@ -706,7 +759,6 @@ Result<void> SessionManager::create_army_brain(lua_State* L,
         lua_pop(L, 1); // pop platoon table
     }
 
-    // Call OnCreateArmyBrain(index, brain, name, nickname)
     lua_getglobal(L, "OnCreateArmyBrain");
     if (lua_isfunction(L, -1)) {
         lua_pushnumber(L, index + 1);  // 1-based index for Lua

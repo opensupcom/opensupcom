@@ -2,10 +2,12 @@
 
 #include "core/result.hpp"
 #include "core/types.hpp"
+#include "lua/lua_value.hpp"
 #include "lua/scenario_loader.hpp"
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct lua_State;
@@ -22,16 +24,25 @@ class SimState;
 
 namespace osc::lua {
 
+/// Where No Rush holds each army: ScenarioInfo.norushradius, and norushoffsetX_ and
+/// norushoffsetY_ with the army's name, as an army of the original's reads them when it
+/// is made (EXE 0x705f28 to 0x7060c3). The armies have to be there.
+void read_no_rush_ground(lua_State* L, sim::SimState& sim);
+
 struct ArmySlotConfig {
     bool configured = false;
     bool human = true;
     int faction = 1;
     int team = 1;
-    int start_spot = 0; // 1-based scenario marker index; 0 = default slot
+    /// The place on the map, from 1, and with it the army's name and its start.
+    /// 0: the same as in the list.
+    int slot = 0;
     int player_color = -1;
     int army_color = -1;
     int handicap = 0; // percent income reduction (0 = none)
     std::string ai_personality;
+    /// The lobby's PlayerName, a computer player's too. Empty: the army's name.
+    std::string player_name;
 };
 
 struct GameOptionValue {
@@ -39,12 +50,14 @@ struct GameOptionValue {
         String,
         Number,
         Boolean,
+        Table,
     };
 
     Type type = Type::String;
     std::string string_value;
     double number_value = 0.0;
     bool bool_value = false;
+    LuaValue table_value;  // of any depth: FAF's RandomPositionGroups, Ratings, ClanTags, SpawnMex
 };
 
 struct GameOptionsConfig {
@@ -72,20 +85,22 @@ struct GameOptionsConfig {
         option.bool_value = value;
         values.emplace_back(std::move(key), option);
     }
+
+    void set_table(std::string key, LuaValue value) {
+        GameOptionValue option;
+        option.type = GameOptionValue::Type::Table;
+        option.table_value = std::move(value);
+        values.emplace_back(std::move(key), std::move(option));
+    }
 };
 
-/// Read a lobby GameOptions table from Lua into a C++ config that can be
-/// applied on the sim Lua state after reload.
+/// For the simulation's state later.
 GameOptionsConfig read_game_options(lua_State* L, int table_idx);
 
 class SessionManager {
 public:
-    /// Run the full session lifecycle:
-    /// 1. Populate ScenarioInfo.ArmySetup
-    /// 2. Call SetupSession() (loads save/script files)
-    /// 3. Extract start positions from Scenario.MasterChain markers
-    /// 4. Create army brains (C++ + Lua tables + OnCreateArmyBrain calls)
-    /// 5. Call BeginSession()
+    /// The whole start of a match: ArmySetup, SetupSession(), start positions, the brains,
+    /// BeginSession().
     Result<void> start_session(LuaState& state,
                                const vfs::VirtualFileSystem& vfs,
                                sim::SimState& sim,
@@ -93,16 +108,15 @@ public:
 
     bool session_active() const { return session_active_; }
 
-    /// Mark specific army indices (0-based) as AI (Human=false).
+    /// By index, from 0.
     void set_ai_armies(const std::vector<int>& indices) {
         ai_army_indices_ = indices;
     }
 
-    /// Limit the number of non-civilian armies created (0 = no limit).
+    /// Without civilians; 0 = all.
     void set_max_armies(int n) { max_armies_ = n; }
 
-    /// Set AI personality key for AI armies (e.g., "adaptive", "rush", "turtle",
-    /// "tech", "adaptivecheat").  Default: "adaptive".
+    /// The key of an AI, such as "adaptive", "rush", "turtle", "tech" or "adaptivecheat".
     void set_ai_personality(const std::string& p) { ai_personality_ = p; }
 
     void set_army_slot_configs(const std::vector<ArmySlotConfig>& configs) {
@@ -132,20 +146,41 @@ public:
         return &army_slot_configs_[static_cast<size_t>(index)];
     }
 
-    /// Set cheat multipliers (only used when personality ends with "cheat").
+    /// For keys that end in "cheat".
     void set_cheat_mult(double m) { cheat_mult_ = m; }
     void set_build_mult(double m) { build_mult_ = m; }
 
     bool is_ai_army(int index) const {
+        bool listed = std::find(ai_army_indices_.begin(),
+                                ai_army_indices_.end(),
+                                index) != ai_army_indices_.end();
         if (const auto* cfg = slot_config_for_army(index)) {
-            return !cfg->human;
+            // Either says it, since `human` is true by default.
+            return !cfg->human || listed;
         }
-        return std::find(ai_army_indices_.begin(), ai_army_indices_.end(),
-                         index) != ai_army_indices_.end();
+        return listed;
     }
 
+    /// The key of the AI that plays the army, if one does.
+    const std::string& ai_personality_of(int index) const {
+        const auto* cfg = slot_config_for_army(index);
+        return cfg && !cfg->ai_personality.empty() ? cfg->ai_personality : ai_personality_;
+    }
+
+    /// The players and then the map's civilians, in that order (exe 0x007c51e0).
+    struct SessionArmy {
+        std::string name;      ///< ArmyName — the key into Scenario.Armies
+        std::string nickname;  ///< PlayerName (exe 0x0070531d); "civilian" for an extra army
+        bool civilian = false;  // the setup table's `Civilian`
+    };
+
+    /// In the order of their index.
+    std::vector<SessionArmy> resolve_session_armies(
+        const ScenarioMetadata& meta) const;
+
 private:
-    void setup_army_info(lua_State* L, const ScenarioMetadata& meta);
+    void setup_army_info(lua_State* L,
+                         const std::vector<SessionArmy>& armies);
     Result<void> call_setup_session(lua_State* L);
     void extract_start_positions(lua_State* L, sim::SimState& sim);
     Result<void> create_army_brain(lua_State* L, sim::SimState& sim,

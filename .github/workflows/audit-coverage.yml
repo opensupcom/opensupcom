@@ -1,0 +1,92 @@
+# Runs the audits of the source. One of them reads the code with libclang and skips where
+# that is missing; here a skip counts as a failure, so that it is known to have run.
+#
+# It configures the project as a build does, with vcpkg, because that audit needs the list
+# of files and compiler flags that CMake writes. It packs our Lua and does not build the engine.
+name: audit-coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unordered-iteration-coverage:
+    runs-on: ubuntu-latest
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the toolchain and the pinned Clang bindings
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev cmake ninja-build \
+                libxinerama-dev libxcursor-dev xorg-dev libglu1-mesa-dev pkg-config
+          python3 -m venv .venv-audit
+          .venv-audit/bin/pip install --upgrade pip
+          .venv-audit/bin/pip install -r tools/requirements-audit.txt
+
+      # `builtin-baseline` of vcpkg.json: the versions of a build at home.
+      - name: Provision vcpkg at the pinned baseline
+        run: |
+          mkdir -p .vcpkg-cache
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg.git .vcpkg
+          git -C .vcpkg checkout 78b7c910015e9c9d61c47d054cab5d41934e4e28
+          .vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Configure (compile database only)
+        run: |
+          cmake -S . -B build-ci -G Ninja \
+                -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/.vcpkg/scripts/buildsystems/vcpkg.cmake \
+                -DVCPKG_TARGET_TRIPLET=x64-linux \
+                -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+                -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          test -s build-ci/compile_commands.json
+
+      # The build makes headers of our .lua files, and without them the sources cannot be read.
+      - name: Pack our Lua
+        run: cmake --build build-ci --target osc_embedded_lua
+
+      # --require makes a failure of everything that was not looked at.
+      - name: Type-aware unordered-iteration inventory (MANDATORY)
+        run: |
+          .venv-audit/bin/python tools/audit_unordered_iteration_ast.py \
+              --check --require --jobs "$(nproc)" \
+              --db build-ci/compile_commands.json \
+              --manifest audit-manifest.json
+
+      # It says which files were read, with which flags.
+      - name: Retain the translation-unit manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unordered-iteration-manifest
+          path: audit-manifest.json
+          if-no-files-found: error
+
+      # From here on: audits that need the source alone.
+      - name: Text scanner ledger gate and detector fixtures
+        run: |
+          python3 tools/audit_unordered_iteration.py --check
+          python3 tools/test_audit_unordered_iteration.py
+          .venv-audit/bin/python tools/test_audit_unordered_iteration_ast.py
+
+      # The tests of the check first: they show that it can still fail.
+      - name: Include-boundary ratchet
+        run: |
+          python3 tools/test_include_boundary.py
+          python3 tools/include_boundary.py check
+
+      # No picture is taken here; this tests how two are compared.
+      - name: Render-gate comparison fixtures
+        run: python3 tools/test_compatibility_screenshots.py

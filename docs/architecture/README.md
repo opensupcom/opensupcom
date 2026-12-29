@@ -1,0 +1,68 @@
+# Architecture overview
+
+OpenSupcom is a C++ engine that hosts the shipped Lua and data rather than
+replacing game policy with a parallel C++ ruleset. The intended boundary is:
+Lua owns gameplay policy; the engine supplies runtime capabilities, state,
+lifetime, rendering, I/O, and the Moho-compatible binding surface that real
+scripts require.
+
+## Runtime shape
+
+The executable is assembled from focused libraries under `src/`:
+
+- `app/` coordinates process and session lifecycle;
+- `config/` and `platform/` know the options, the settings file and where an
+  operating system keeps things; `content/` finds and checks the installed game;
+- `bootstrap/` is the setup screen, which has to work without the game;
+- `vfs/`, `map/`, and `blueprints/` load game content;
+- `lua/` owns Lua states, loading, and engine bindings;
+- `sim/` owns deterministic simulation state and transitions;
+- `ui/` owns the MAUI-facing control model and input bridge;
+- `renderer/`, `audio/`, and `video/` provide presentation backends;
+- `core/` contains what all of them share. It depends on no higher layer, but for
+  `game_state`, which knows Lua, and `localization`, which reads from `vfs/`;
+- `main.cpp` reads the options and starts everything, `setup_screen.cpp` asks for
+  the game's folder, and `windowed_session.cpp` is the frame loop;
+- `scripts/` runs our own Lua: `.lua` files in a `scripts` folder beside the code
+  that uses them, which the build packs into the program; and
+- `diagnostics/` holds the tests and reports that need a running engine, in files by
+  topic; `gates.hpp` and `integration_tests.hpp` list them. They are still part of the
+  program.
+
+The front end and a match have different lifetimes. `AppRuntime` and
+`SessionRuntime` express that direction, but the separation is not yet complete:
+the tests that need a running engine are still compiled into the main executable, and
+some of a match's state lives as long as the program.
+
+## Compatibility boundary
+
+The engine offers a function to the scripts because the original's program or FAF's
+offers it, on the same class and in the Lua state where it belongs. The few others have
+their reason in `tools/invented_triage.tsv`, and `tools/binding_ledger.py --check` fails
+for one without. Where shipped Lua defines a method, the engine must not install a
+fallback that shadows that policy merely to make a path appear to work.
+
+Two lists keep the structure as it is, and a check fails when the source and a list
+differ: `tests/data/include-boundary.tsv` has which layer includes which, and
+`tests/data/unordered-iteration-audit.tsv` has every loop over a hash table, because an
+order that differs between computers would let a match drift apart.
+[Verification gates](../testing/gates.md) says how to run them.
+
+## What a picture is made of
+
+A frame is drawn in the order of the original: the ground, the bodies on it, effects and
+bodies under the water, the water, bodies that can be seen through, effects, and shields
+last. Which of these a body belongs to is not our choice; the game's shader files say it for
+each technique, and `src/blueprints/technique_table.cpp` has it.
+
+## Evidence and change rules
+
+For behavioral work:
+
+1. make the fault happen as it does in a match;
+2. keep a test that fails without the correction;
+3. check both the original's files and FAF's where they differ; and
+4. do not take a unit test for proof of what a script does over a whole match, or of
+   what is on the screen.
+
+[Compatibility contract](../compatibility-contract.md) says what counts as proof.

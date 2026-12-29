@@ -84,7 +84,10 @@ typedef int (*lua_Chunkwriter) (lua_State *L, const void* p,
 
 /* type of numbers in Lua */
 #ifndef LUA_NUMBER
-typedef double lua_Number;
+/* Retail LuaPlus_1081 uses a 32-bit lua_Number. Keep the vendored VM's public
+** ABI pinned to that verified contract; changing this silently changes Lua
+** arithmetic, table-number hashing, bytecode headers, and every C binding. */
+typedef float lua_Number;
 #else
 typedef LUA_NUMBER lua_Number;
 #endif
@@ -142,6 +145,7 @@ LUA_API size_t          lua_strlen (lua_State *L, int idx);
 LUA_API lua_CFunction   lua_tocfunction (lua_State *L, int idx);
 LUA_API void	       *lua_touserdata (lua_State *L, int idx);
 LUA_API lua_State      *lua_tothread (lua_State *L, int idx);
+LUA_API void            lua_pushthread (lua_State *L);
 LUA_API const void     *lua_topointer (lua_State *L, int idx);
 
 
@@ -179,6 +183,7 @@ LUA_API void  lua_settable (lua_State *L, int idx);
 LUA_API void  lua_rawset (lua_State *L, int idx);
 LUA_API void  lua_rawseti (lua_State *L, int idx, int n);
 LUA_API int   lua_setmetatable (lua_State *L, int objindex);
+LUA_API void  lua_pushdefaultmetatable (lua_State *L);
 LUA_API int   lua_setfenv (lua_State *L, int idx);
 
 
@@ -292,9 +297,12 @@ LUA_API int lua_pushupvalues (lua_State *L);
 
 /* formats for Lua numbers */
 #ifndef LUA_NUMBER_SCAN
-#define LUA_NUMBER_SCAN		"%lf"
+#define LUA_NUMBER_SCAN		"%f"
 #endif
 
+/* As the game has it (SupremeCommander.exe 0x00d969dc, from luaV_tostring, 0x00994761),
+   though a number is a float there too: with fewer digits what comes to ten million is
+   written 1e+07, and the scores of a long match come to that. */
 #ifndef LUA_NUMBER_FMT
 #define LUA_NUMBER_FMT		"%.14g"
 #endif

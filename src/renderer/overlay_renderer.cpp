@@ -1,46 +1,284 @@
 #include "renderer/overlay_renderer.hpp"
+#include "renderer/draw_counter.hpp"
+#include "renderer/entity_presentation.hpp"
+#include "renderer/army_colors.hpp"
+#include "blueprints/blueprint_store.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/texture_cache.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/entity.hpp"
 #include "sim/unit.hpp"
+#include "sim/projectile.hpp"
 #include "sim/unit_command.hpp"
 #include "sim/shield.hpp"
 #include "sim/army_brain.hpp"
-#include "sim/ieffect.hpp"
+#include "sim/bone_data.hpp"
+#include "renderer/unit_renderer.hpp"
+#include "renderer/render_transform.hpp"
+#include "map/visibility_grid.hpp"
+
+#include <spdlog/spdlog.h>
+
+extern "C" {
+#include <lua.h>
+}
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
+#include <limits>
+#include <map>
+#include <optional>
 
 namespace osc::renderer {
 
-void OverlayRenderer::init(VkDevice device, VmaAllocator allocator) {
-    VkBufferCreateInfo buf_info{};
-    buf_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buf_info.size = MAX_OVERLAY_QUADS * sizeof(UIInstance);
-    buf_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+namespace {
 
-    VmaAllocationCreateInfo alloc_info{};
-    alloc_info.usage = VMA_MEMORY_USAGE_CPU_TO_GPU;
-    alloc_info.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
-    alloc_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-
-    for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++) {
-        VmaAllocationInfo info{};
-        vmaCreateBuffer(allocator, &buf_info, &alloc_info,
-                        &instance_buf_[i].buffer, &instance_buf_[i].allocation, &info);
-        instance_mapped_[i] = info.pMappedData;
-    }
+int absolute_index(lua_State* L, int index) {
+    return index > 0 ? index : lua_gettop(L) + index + 1;
 }
 
-void OverlayRenderer::destroy(VkDevice /*device*/, VmaAllocator allocator) {
-    for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++) {
-        if (instance_buf_[i].buffer)
-            vmaDestroyBuffer(allocator, instance_buf_[i].buffer,
-                             instance_buf_[i].allocation);
-        instance_buf_[i] = {};
-        instance_mapped_[i] = nullptr;
+std::optional<f32> lua_number_field(lua_State* L, int table,
+                                    const char* field) {
+    table = absolute_index(L, table);
+    lua_pushstring(L, field);
+    lua_rawget(L, table);
+    std::optional<f32> result;
+    if (lua_isnumber(L, -1))
+        result = static_cast<f32>(lua_tonumber(L, -1));
+    lua_pop(L, 1);
+    return result;
+}
+
+std::optional<bool> lua_bool_field(lua_State* L, int table,
+                                   const char* field) {
+    table = absolute_index(L, table);
+    lua_pushstring(L, field);
+    lua_rawget(L, table);
+    std::optional<bool> result;
+    if (lua_isboolean(L, -1)) result = lua_toboolean(L, -1) != 0;
+    lua_pop(L, 1);
+    return result;
+}
+
+} // namespace
+
+void OverlayRenderer::init(VkDevice /*device*/, VmaAllocator allocator) {
+    instances_.init(allocator, "Overlay quads", sizeof(UIInstance), 4096);
+    mark_buffer_.init(allocator, "Marks of shots", sizeof(UIInstance), 1024);
+    solid_batch_.buffer.init(allocator, "Overlay lines", sizeof(LineInstance),
+                             1024);
+    dashed_batch_.buffer.init(allocator, "Overlay dashed lines",
+                              sizeof(LineInstance), 256);
+}
+
+void OverlayRenderer::build_life_bar_catalog(
+    const blueprints::BlueprintStore& store, lua_State* L) {
+    life_bar_styles_.clear();
+    if (!L) return;
+
+    u32 explicit_render = 0;
+    u32 disabled = 0;
+    u32 explicit_size = 0;
+    u32 explicit_height = 0;
+    u32 explicit_offset = 0;
+    const auto units = store.get_all(blueprints::BlueprintType::Unit);
+    life_bar_styles_.reserve(units.size());
+    for (const auto* entry : units) {
+        store.push_lua_table(*entry, L);
+        const int bp = lua_gettop(L);
+        LifeBarStyle style;
+        if (auto value = lua_bool_field(L, bp, "LifeBarRender")) {
+            style.render = *value;
+            explicit_render++;
+            if (!*value) disabled++;
+        }
+        lua_pushstring(L, "Display");
+        lua_rawget(L, bp);
+        if (lua_istable(L, -1) && lua_bool_field(L, -1, "HideLifebars").value_or(false))
+            style.render = false;
+        lua_pop(L, 1);
+        // What has no icon has no bar either: the two are drawn by one function, which passes
+        // over a unit without a StrategicIconName (exe 0x008618dc).
+        lua_pushstring(L, "StrategicIconName");
+        lua_rawget(L, bp);
+        if (!lua_isstring(L, -1) || lua_strlen(L, -1) == 0) style.render = false;
+        lua_pop(L, 1);
+        if (auto value = lua_number_field(L, bp, "LifeBarOffset")) {
+            style.offset = *value;
+            explicit_offset++;
+        }
+        if (auto value = lua_number_field(L, bp, "LifeBarSize")) {
+            style.size = *value;
+            explicit_size++;
+        }
+        if (auto value = lua_number_field(L, bp, "LifeBarHeight")) {
+            style.height = *value;
+            explicit_height++;
+        }
+        life_bar_styles_.emplace(entry->id, style);
+        lua_pop(L, 1);
+    }
+
+    spdlog::info(
+        "[LifeBar] corpus units={} render-authored={} disabled={} "
+        "offset-authored={} size-authored={} height-authored={}",
+        units.size(), explicit_render, disabled, explicit_offset,
+        explicit_size, explicit_height);
+}
+
+std::vector<LowerBar> lower_bars(const sim::Unit& unit, f32 ticks) {
+    // ui_ShieldBarColor, ui_FuelBarColor, ui_FuelWarningColor, ui_ProgressBarColor and
+    // ui_FuelEmptyBlinkRate as both exes ship them.
+    static constexpr std::array<f32, 4> kShield{0.0f, 195 / 255.0f, 247 / 255.0f, 1.0f};
+    static constexpr std::array<f32, 4> kFuel{244 / 255.0f, 236 / 255.0f, 77 / 255.0f, 1.0f};
+    static constexpr std::array<f32, 4> kWarning{1.0f, 0.0f, 0.0f, 1.0f};
+    static constexpr std::array<f32, 4> kWork{1.0f, 0.6f, 0.0f, 1.0f};
+    static constexpr f32 kBlinkRate = 0.1f;
+
+    const f32 shield = unit.shield_ratio();
+    const f32 fuel = unit.fuel_ratio(); // -1 for what needs none
+    const f32 work = unit.work_progress();
+    const LowerBar blinking{1.0f, kWarning};
+    const bool blinks = fuel > -1.0f && fuel <= 0.0f &&
+                        std::fmod(ticks * kBlinkRate, 1.0f) > 0.5f;
+    const auto bar = [](f32 value, const std::array<f32, 4>& color) {
+        return LowerBar{std::clamp(value, 0.0f, 1.0f), color};
+    };
+    if (shield > 0.0f)
+        return {bar(shield, kShield),
+                blinks ? blinking : fuel > -1.0f ? bar(fuel, kFuel) : bar(work, kWork)};
+    return {blinks ? blinking : fuel > work ? bar(fuel, kFuel) : bar(work, kWork)};
+}
+
+const LifeBarStyle* OverlayRenderer::life_bar_style(
+    std::string_view blueprint_id) const {
+    std::string key(blueprint_id);
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto it = life_bar_styles_.find(key);
+    return it == life_bar_styles_.end() ? nullptr : &it->second;
+}
+
+void OverlayRenderer::build_projectile_marker_catalog(
+    const blueprints::BlueprintStore& store, lua_State* L) {
+    projectile_marker_styles_.clear();
+    if (!L) return;
+    const auto projectiles = store.get_all(blueprints::BlueprintType::Projectile);
+    u32 named = 0, authored = 0, eligible = 0;
+    for (const auto* entry : projectiles) {
+        store.push_lua_table(*entry, L);
+        ProjectileMarkerStyle style;
+        // By the blueprint, because a projectile's own list of categories is not filled.
+        lua_pushstring(L, "Categories");
+        lua_rawget(L, -2);
+        if (lua_istable(L, -1)) {
+            lua_pushnil(L);
+            while (lua_next(L, -2)) {
+                if (lua_isstring(L, -1) &&
+                    std::string_view(lua_tostring(L, -1)) == "PROJECTILE")
+                    style.projectile_category = true;
+                lua_pop(L, 1);
+            }
+        }
+        lua_pop(L, 1);
+        lua_pushstring(L, "StrategicIconName");
+        lua_rawget(L, -2);
+        style.named_icon = lua_isstring(L, -1) && lua_strlen(L, -1) != 0;
+        if (style.named_icon) style.texture_path = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        lua_pushstring(L, "Display");
+        lua_rawget(L, -2);
+        if (lua_istable(L, -1)) {
+            if (auto size = lua_number_field(L, -1, "StrategicIconSize")) {
+                style.size = *size;
+                ++authored;
+            }
+        }
+        lua_pop(L, 2);
+        eligible += style.projectile_category;
+        named += style.projectile_category && style.named_icon;
+        projectile_marker_styles_.emplace(entry->id, style);
+    }
+    spdlog::info("[ProjectileMarker] corpus projectiles={} category-eligible={} ordinary={} "
+                 "size-authored={} named={}",
+                 projectiles.size(), eligible, eligible - named, authored, named);
+}
+
+void OverlayRenderer::load_projectile_marker_textures(TextureCache& cache) {
+    // Once for the scene. One that is missing is named and gets no other in its place. In
+    // order, so that the log is always the same.
+    std::map<std::string, const GPUTexture*> textures;
+    for (const auto& [id, style] : projectile_marker_styles_)
+        if (style.projectile_category && style.named_icon)
+            textures.emplace(style.texture_path, nullptr);
+    u32 resolved_files = 0, resolved_blueprints = 0, named = 0;
+    for (auto& [path, texture] : textures) {
+        texture = cache.get_blocking(path);
+        if (texture && texture->width && texture->height) ++resolved_files;
+        else spdlog::warn("[ProjectileMarker] unresolved named texture '{}'", path);
+    }
+    for (auto& [id, style] : projectile_marker_styles_) {
+        if (!style.projectile_category || !style.named_icon) continue;
+        ++named;
+        const auto* t = textures.at(style.texture_path);
+        if (!t || !t->width || !t->height) continue;
+        style.texture = t->descriptor_set;
+        style.width = t->width; style.height = t->height;
+        ++resolved_blueprints;
+    }
+    spdlog::info("[ProjectileMarker] named-blueprints={}/{} distinct-textures={}/{} fallback=0",
+        resolved_blueprints, named, resolved_files, textures.size());
+}
+
+f32 OverlayRenderer::projectile_glow_alpha(
+    f32& phase, f32 dt, const PresentationSwitches& switches) {
+    const f32 period = switches.projectile_glow_period;
+    if (!std::isfinite(period) || period <= 0 || !std::isfinite(dt) ||
+        !std::isfinite(switches.projectile_glow_min) ||
+        !std::isfinite(switches.projectile_glow_max)) return 0;
+    // The phase goes on by the icons that are drawn and not by the clock, and the alpha is a
+    // whole byte, as in retail (Moho 0x104279a8).
+    phase = phase > period ? 0.0f : phase + std::max(0.0f, dt);
+    const f32 half = period * 0.5f;
+    const bool descending = phase > half;
+    const f32 start = descending ? switches.projectile_glow_max : switches.projectile_glow_min;
+    const f32 end = descending ? switches.projectile_glow_min : switches.projectile_glow_max;
+    const f32 value = start + (end-start) / half * (descending ? phase-half : phase);
+    return static_cast<u8>(std::clamp(value, 0.0f, 1.0f) * 255.0f) / 255.0f;
+}
+
+std::array<f32, 2> OverlayRenderer::projectile_marker_pixels(
+    const ProjectileMarkerStyle& style, f32 interface_scale, f32 icon_scale) {
+    // The original's pixels are those its icons and its interface are made of, so a mark is
+    // enlarged with them: in whole pixels, lest a small one be half there.
+    const auto on_screen = [&](f32 size) {
+        const f32 enlarged = interface_scale == 1.0f
+                                 ? size : std::max(1.0f, std::round(size * interface_scale));
+        return enlarged * icon_scale;
+    };
+    if (!style.named_icon) return {on_screen(style.size), on_screen(style.size)};
+    // Half of a whole number, so a picture with an odd size loses a pixel, as in retail (exe
+    // 0x00868181).
+    return {on_screen((style.width >> 1) * 2.0f), on_screen((style.height >> 1) * 2.0f)};
+}
+
+const ProjectileMarkerStyle* OverlayRenderer::projectile_marker_style(
+    std::string_view id) const {
+    std::string key(id);
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto it = projectile_marker_styles_.find(key);
+    return it == projectile_marker_styles_.end() ? nullptr : &it->second;
+}
+
+void OverlayRenderer::destroy(VkDevice /*device*/, VmaAllocator /*allocator*/) {
+    instances_.destroy();
+    mark_buffer_.destroy();
+    for (LineBatch* batch : {&solid_batch_, &dashed_batch_}) {
+        batch->buffer.destroy();
+        batch->lines.clear();
     }
 }
 
@@ -48,10 +286,9 @@ bool OverlayRenderer::world_to_screen(f32 wx, f32 wy, f32 wz,
                                        const std::array<f32, 16>& vp,
                                        f32 sw, f32 sh,
                                        f32& out_x, f32& out_y) {
-    // Column-major MVP multiply: clip = VP * [wx, wy, wz, 1]
     f32 cx = vp[0]*wx + vp[4]*wy + vp[8]*wz  + vp[12];
     f32 cy = vp[1]*wx + vp[5]*wy + vp[9]*wz  + vp[13];
-    // cz unused for 2D projection
+    // cz is not needed here
     f32 cw = vp[3]*wx + vp[7]*wy + vp[11]*wz + vp[15];
 
     if (cw <= 0.001f) return false; // behind camera
@@ -59,16 +296,126 @@ bool OverlayRenderer::world_to_screen(f32 wx, f32 wy, f32 wz,
     f32 ndc_x = cx / cw;
     f32 ndc_y = cy / cw;
 
-    // NDC [-1,1] → screen pixels
-    // Our projection Y-flips, so ndc_y=-1 → top (0), ndc_y=+1 → bottom (sh)
+    // To pixels. The projection turns Y round, so -1 is the top.
     out_x = (ndc_x + 1.0f) * 0.5f * sw;
     out_y = (ndc_y + 1.0f) * 0.5f * sh;
     return true;
 }
 
+void OverlayRenderer::clear_map_paint_primitives() {
+    map_paint_primitives_.clear();
+    map_paint_segments_.clear();
+}
+
+void OverlayRenderer::queue_map_paint_line(
+    const std::array<f32, 3>& from, const std::array<f32, 3>& to,
+    const std::array<f32, 4>& color, f32 thickness) {
+    map_paint_primitives_.push_back(
+        {MapPaintKind::Line, from, to, 0.0f, thickness, color});
+}
+
+void OverlayRenderer::queue_map_paint_circle(
+    const std::array<f32, 3>& center, f32 radius,
+    const std::array<f32, 4>& color, f32 thickness) {
+    map_paint_primitives_.push_back(
+        {MapPaintKind::Circle, center, {}, radius, thickness, color});
+}
+
+void OverlayRenderer::queue_map_paint_rect(
+    const std::array<f32, 3>& center, f32 size,
+    const std::array<f32, 4>& color, f32 thickness) {
+    map_paint_primitives_.push_back(
+        {MapPaintKind::Rect, center, {}, size, thickness, color});
+}
+
+std::vector<LineInstance> OverlayRenderer::project_map_paint_primitives(
+    const std::array<f32, 16>& vp, u32 viewport_w, u32 viewport_h) const {
+    std::vector<LineInstance> result;
+    result.reserve(map_paint_primitives_.size() * 4);
+    const f32 sw = static_cast<f32>(viewport_w);
+    const f32 sh = static_cast<f32>(viewport_h);
+
+    // FAF paints on the ground, in ogrids, but never thinner than two pixels. Our lines are
+    // made on the screen, so the width is brought there first.
+    auto append = [&](const std::array<f32, 3>& a,
+                      const std::array<f32, 3>& b,
+                      f32 authored_thickness,
+                      const std::array<f32, 4>& color) {
+        f32 x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+        if (!world_to_screen(a[0], a[1], a[2], vp, sw, sh, x0, y0) ||
+            !world_to_screen(b[0], b[1], b[2], vp, sw, sh, x1, y1))
+            return;
+
+        f32 thickness_px = 2.0f;
+        const f32 dx = b[0] - a[0];
+        const f32 dz = b[2] - a[2];
+        const f32 length = std::sqrt(dx * dx + dz * dz);
+        if (length > 1e-6f && authored_thickness > 0.0f) {
+            const f32 nx = -dz / length;
+            const f32 nz = dx / length;
+            const std::array<f32, 3> mid{
+                (a[0] + b[0]) * 0.5f,
+                (a[1] + b[1]) * 0.5f,
+                (a[2] + b[2]) * 0.5f};
+            const f32 half = authored_thickness * 0.5f;
+            f32 ax = 0.0f, ay = 0.0f, bx = 0.0f, by = 0.0f;
+            if (world_to_screen(mid[0] + nx * half, mid[1],
+                                mid[2] + nz * half, vp, sw, sh, ax, ay) &&
+                world_to_screen(mid[0] - nx * half, mid[1],
+                                mid[2] - nz * half, vp, sw, sh, bx, by)) {
+                thickness_px = std::max(
+                    2.0f, std::hypot(ax - bx, ay - by));
+            }
+        }
+        result.push_back({x0, y0, x1, y1, thickness_px,
+                          color[0], color[1], color[2], color[3], 0.0f});
+    };
+
+    constexpr u32 CIRCLE_SEGMENTS = 48;  // As many as FAF's _DrawCircle has.
+    constexpr f32 TAU = 6.28318530717958647692f;
+    for (const auto& primitive : map_paint_primitives_) {
+        if (primitive.kind == MapPaintKind::Line) {
+            append(primitive.p0, primitive.p1, primitive.thickness,
+                   primitive.color);
+            continue;
+        }
+        if (primitive.size <= 0.0f) continue;
+        if (primitive.kind == MapPaintKind::Circle) {
+            for (u32 i = 0; i < CIRCLE_SEGMENTS; ++i) {
+                const f32 a0 = TAU * static_cast<f32>(i) /
+                               static_cast<f32>(CIRCLE_SEGMENTS);
+                const f32 a1 = TAU * static_cast<f32>(i + 1) /
+                               static_cast<f32>(CIRCLE_SEGMENTS);
+                std::array<f32, 3> p0{
+                    primitive.p0[0] + std::cos(a0) * primitive.size,
+                    primitive.p0[1],
+                    primitive.p0[2] + std::sin(a0) * primitive.size};
+                std::array<f32, 3> p1{
+                    primitive.p0[0] + std::cos(a1) * primitive.size,
+                    primitive.p0[1],
+                    primitive.p0[2] + std::sin(a1) * primitive.size};
+                append(p0, p1, primitive.thickness, primitive.color);
+            }
+            continue;
+        }
+
+        // `size` is from the middle to a side, as in retail's DrawRect.
+        const f32 x = primitive.p0[0];
+        const f32 y = primitive.p0[1];
+        const f32 z = primitive.p0[2];
+        const f32 s = primitive.size;
+        const std::array<std::array<f32, 3>, 4> corners{{
+            {x - s, y, z - s}, {x + s, y, z - s},
+            {x + s, y, z + s}, {x - s, y, z + s}}};
+        for (u32 i = 0; i < 4; ++i)
+            append(corners[i], corners[(i + 1) % 4], primitive.thickness,
+                   primitive.color);
+    }
+    return result;
+}
+
 void OverlayRenderer::emit_quad(f32 x, f32 y, f32 w, f32 h,
                                  f32 r, f32 g, f32 b, f32 a) {
-    if (quad_count_ >= MAX_OVERLAY_QUADS) return;
     UIInstance inst{};
     inst.rect[0] = x; inst.rect[1] = y; inst.rect[2] = w; inst.rect[3] = h;
     inst.uv[0] = 0; inst.uv[1] = 0; inst.uv[2] = 1; inst.uv[3] = 1;
@@ -77,889 +424,399 @@ void OverlayRenderer::emit_quad(f32 x, f32 y, f32 w, f32 h,
     quad_count_++;
 }
 
-void OverlayRenderer::update(sim::SimState& sim, const Camera& camera,
+void OverlayRenderer::emit_to(LineBatch& batch, f32 x0, f32 y0, f32 x1, f32 y1,
+                               f32 thickness, f32 r, f32 g, f32 b, f32 a,
+                               f32 u_scale) {
+    batch.lines.push_back({x0, y0, x1, y1, thickness, r, g, b, a, u_scale});
+}
+
+void OverlayRenderer::emit_line(f32 x0, f32 y0, f32 x1, f32 y1,
+                                 f32 thickness,
+                                 f32 r, f32 g, f32 b, f32 a) {
+    emit_to(solid_batch_, x0, y0, x1, y1, thickness, r, g, b, a, 0.0f);
+}
+
+void OverlayRenderer::emit_dashed_line(f32 x0, f32 y0, f32 x1, f32 y1,
+                                        f32 thickness,
+                                        f32 r, f32 g, f32 b, f32 a,
+                                        f32 u_scale) {
+    emit_to(dashed_batch_, x0, y0, x1, y1, thickness, r, g, b, a, u_scale);
+}
+
+void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
                               const std::array<f32, 16>& vp_matrix,
-                              const std::unordered_set<u32>* selected_ids,
                               TextureCache& tex_cache,
                               u32 viewport_w, u32 viewport_h,
-                              i32 game_result, f32 dt,
-                              const Frustum* frustum) {
+                              f32 dt,
+                              const Frustum* frustum,
+                              const map::VisibilityGrid* vis,
+                              i32 player_army,
+                              const RenderTransformInterpolator* render_transforms,
+                              const PresentationSwitches& switches,
+                              f32 framebuffer_scale, u32 under_mouse) {
+    vis = map::fog_of(vis, player_army);
     quads_.clear();
-    quads_.reserve(MAX_OVERLAY_QUADS);
+    life_bar_probes_.clear();
     quad_count_ = 0;
+    solid_batch_.lines.clear();
+    dashed_batch_.lines.clear();
     white_ds_ = tex_cache.fallback_descriptor();
+
+    // The dashes move towards the goal.
+    constexpr f32 DASH_SCROLL_TILES_PER_SEC = 1.5f;
+    dash_scroll_ = std::fmod(dash_scroll_ + dt * DASH_SCROLL_TILES_PER_SEC, 1.0f);
+
+    // Until its texture is there a line has no dashes.
+    if (!dashed_tex_ds_) {
+        if (!dashed_tex_requested_) {
+            tex_cache.get(
+                "/textures/ui/common/game/orderline/orderline_move.dds");
+            dashed_tex_requested_ = true;
+        } else {
+            auto* tex = tex_cache.get(
+                "/textures/ui/common/game/orderline/orderline_move.dds");
+            if (tex) dashed_tex_ds_ = tex->descriptor_set;
+        }
+    }
 
     f32 sw = static_cast<f32>(viewport_w);
     f32 sh = static_cast<f32>(viewport_h);
 
-    // Camera distance for LOD (skip overlays when very far)
-    f32 cam_dist = camera.distance();
-
-    // Eye position for distance culling
-    f32 eye_x, eye_y, eye_z;
-    camera.eye_position(eye_x, eye_y, eye_z);
-
-    // --- Consume death events and spawn explosion VFX ---
-    for (auto& de : sim.death_events()) {
-        if (explosions_.size() < MAX_EXPLOSIONS) {
-            explosions_.push_back({de.x, de.y, de.z,
-                                   std::max(de.scale, 1.0f),
-                                   0.0f,
-                                   1.0f, 0.8f, 0.3f}); // orange flash
-        }
+    map_paint_segments_ = project_map_paint_primitives(
+        vp_matrix, viewport_w, viewport_h);
+    for (const auto& segment : map_paint_segments_) {
+        emit_line(segment.x0, segment.y0, segment.x1, segment.y1,
+                  segment.thickness, segment.r, segment.g, segment.b,
+                  segment.a);
     }
-    sim.clear_death_events();
 
-    // Tick and render active explosions
-    for (auto it = explosions_.begin(); it != explosions_.end();) {
-        it->age += dt;
-        if (it->age >= EXPLOSION_DURATION) {
-            it = explosions_.erase(it);
-            continue;
-        }
-
-        f32 t = it->age / EXPLOSION_DURATION; // 0→1 over lifetime
-        f32 ex_sx, ex_sy;
-        if (world_to_screen(it->x, it->y, it->z, vp_matrix, sw, sh,
-                            ex_sx, ex_sy)) {
-            // Expanding flash circle (fades out)
-            f32 radius = it->scale * (10.0f + 30.0f * t); // pixels, expanding
-            f32 alpha = (1.0f - t) * 0.9f;
-            // Bright flash core
-            emit_quad(ex_sx - radius, ex_sy - radius,
-                      radius * 2.0f, radius * 2.0f,
-                      it->r, it->g, it->b, alpha * 0.5f);
-            // Smaller bright center
-            f32 inner = radius * 0.4f * (1.0f - t);
-            emit_quad(ex_sx - inner, ex_sy - inner,
-                      inner * 2.0f, inner * 2.0f,
-                      1.0f, 1.0f, 0.9f, alpha);
-
-            // Debris particles (4 per explosion, scatter outward)
-            for (int d = 0; d < 4; d++) {
-                f32 ang = static_cast<f32>(d) * 1.5708f + it->age * 2.0f;
-                f32 dist = radius * 0.7f * t;
-                f32 px = ex_sx + std::cos(ang) * dist;
-                f32 py = ex_sy + std::sin(ang) * dist;
-                f32 ps = 3.0f * (1.0f - t);
-                emit_quad(px - ps, py - ps, ps * 2.0f, ps * 2.0f,
-                          0.6f, 0.3f, 0.1f, alpha * 0.7f); // dark debris
-            }
-        }
-        ++it;
-    }
+    const auto lod_plane = camera.lod_plane();
 
     auto& registry = sim.entity_registry();
+    auto presentation_position = [&](const sim::Entity& entity) {
+        return render_transforms ? render_transforms->position(entity)
+                                 : entity.position();
+    };
 
-    // Iterate all entities for health bars + selection circles
-    registry.for_each([&](const sim::Entity& entity) {
+    const f32 ticks = static_cast<f32>(sim.tick_count()) +
+                      (render_transforms ? render_transforms->blend_fraction() : 0.0f);
+
+    // Who has bars (exe 0x00861bcb, FAF 0x0085bfdb): the living, and not what is built inside
+    // the one that is upgraded to it. Own units and allies always, others while they are in
+    // sight and under the mouse, or forced. What is remembered or a blip has none, nor what its
+    // carrier stands for (stowed).
+    const auto may_have_bars = [&](const sim::Unit& unit) {
+        if (unit.is_killed()) return false;
+        const bool friendly = !map::has_fog(player_army) || unit.army() == player_army ||
+                              (unit.army() >= 0 && sim.is_ally(unit.army(), player_army));
+        if (!friendly) {
+            const bool in_sight =
+                !vis || (sim.recon_flags(&unit, static_cast<u32>(player_army)) & sim::kReconLosNow);
+            if (!in_sight || !(switches.force_enemy_bars || unit.entity_id() == under_mouse))
+                return false;
+        }
+        if (stowed(sim, unit, friendly) || (unit.carried() && !switches.attached_unit_bars)) // 0x00861c65
+            return false;
+        return !unit.has_unit_state("BeingUpgraded");
+    };
+
+    // The units' life bars. What joins two buildings is their scripts' beams alone (exe
+    // 0x008749e0).
+    registry.for_each_unit([&](const sim::Entity& entity) {
         if (entity.destroyed()) return;
-        if (!entity.is_unit()) return;
 
-        auto pos = entity.position();
+        const u32 id = entity.entity_id();
+        const i32 owner = entity.army();
+        if (sim.recon_presentation_for(id, player_army)) return; // a blip, or remembered
+        auto pos = presentation_position(entity);
 
-        // Frustum cull
+        // Not in the picture.
         if (frustum && !frustum->is_sphere_visible(pos.x, pos.y, pos.z, 10.0f)) return;
 
-        bool is_selected = selected_ids &&
-                           selected_ids->count(entity.entity_id()) > 0;
-
-        // Project unit position to screen
-        f32 sx, sy;
-        if (!world_to_screen(pos.x, pos.y, pos.z, vp_matrix, sw, sh, sx, sy))
-            return;
-
-        // --- Health bar ---
-        // Only show if damaged or selected
-        f32 hp_frac = (entity.max_health() > 0)
-                          ? entity.health() / entity.max_health()
-                          : 1.0f;
-        if (hp_frac < 0.999f || is_selected) {
-            constexpr f32 BAR_W = 40.0f;
-            constexpr f32 BAR_H = 4.0f;
-            constexpr f32 BAR_Y_OFFSET = 20.0f; // pixels above unit center
-
-            f32 bar_x = sx - BAR_W * 0.5f;
-            f32 bar_y = sy - BAR_Y_OFFSET;
-
-            // Background (dark)
-            emit_quad(bar_x, bar_y, BAR_W, BAR_H, 0.1f, 0.1f, 0.1f, 0.7f);
-
-            // Fill (green → yellow → red based on health)
-            f32 fill_w = BAR_W * std::clamp(hp_frac, 0.0f, 1.0f);
-            f32 hr = (hp_frac < 0.5f) ? 1.0f : 1.0f - (hp_frac - 0.5f) * 2.0f;
-            f32 hg = (hp_frac < 0.5f) ? hp_frac * 2.0f : 1.0f;
-            if (fill_w > 0.5f)
-                emit_quad(bar_x, bar_y, fill_w, BAR_H, hr, hg, 0.0f, 0.9f);
+        // Nothing for what the fog hides.
+        if (vis) {
+            const bool own_or_ally =
+                owner == player_army ||
+                (owner >= 0 && sim.is_ally(owner, player_army));
+            const bool has_intel =
+                own_or_ally
+                    ? false
+                    : sim.has_any_intel(&entity, static_cast<u32>(player_army));
+            if (!fow_should_draw(vis, static_cast<u32>(player_army),
+                                 pos.x, pos.z, own_or_ally,
+                                 /*is_prop=*/false, has_intel))
+                return;
         }
 
-        // --- Build progress indicator (for units being built OR actively building) ---
-        auto* unit = static_cast<const sim::Unit*>(&entity);
-        if (unit->is_being_built() && entity.fraction_complete() < 0.999f) {
-            // Unit under construction: blue progress bar below health bar
-            constexpr f32 BP_W = 40.0f;
-            constexpr f32 BP_H = 3.0f;
-            constexpr f32 BP_Y_OFFSET = 14.0f; // pixels above center (below health bar)
-            f32 bp_x = sx - BP_W * 0.5f;
-            f32 bp_y = sy - BP_Y_OFFSET;
-            f32 bp_frac = std::clamp(entity.fraction_complete(), 0.0f, 1.0f);
-
-            emit_quad(bp_x, bp_y, BP_W, BP_H, 0.1f, 0.1f, 0.15f, 0.7f);
-            f32 bp_fill = BP_W * bp_frac;
-            if (bp_fill > 0.5f)
-                emit_quad(bp_x, bp_y, bp_fill, BP_H, 0.3f, 0.6f, 1.0f, 0.9f);
-        } else if (unit->is_building() && cam_dist < 400.0f) {
-            // Builder actively constructing: small yellow indicator below health bar
-            constexpr f32 BI_W = 30.0f;
-            constexpr f32 BI_H = 3.0f;
-            constexpr f32 BI_Y_OFFSET = 14.0f;
-            f32 bi_x = sx - BI_W * 0.5f;
-            f32 bi_y = sy - BI_Y_OFFSET;
-            f32 wp = std::clamp(unit->work_progress(), 0.0f, 1.0f);
-
-            emit_quad(bi_x, bi_y, BI_W, BI_H, 0.1f, 0.1f, 0.05f, 0.6f);
-            f32 bi_fill = BI_W * wp;
-            if (bi_fill > 0.5f)
-                emit_quad(bi_x, bi_y, bi_fill, BI_H, 1.0f, 0.85f, 0.2f, 0.8f);
-        }
-
-        // --- Veterancy indicators (gold chevrons above health bar) ---
-        if (unit->vet_level() > 0 && cam_dist < 400.0f && (hp_frac < 0.999f || is_selected)) {
-            constexpr f32 CHEV_SIZE = 5.0f;  // each chevron square
-            constexpr f32 CHEV_GAP  = 1.5f;  // gap between chevrons
-            constexpr f32 CHEV_Y_OFFSET = 26.0f; // above health bar
-            u8 vl = unit->vet_level();
-            if (vl > 5) vl = 5;
-            f32 total_w = vl * CHEV_SIZE + (vl - 1) * CHEV_GAP;
-            f32 start_x = sx - total_w * 0.5f;
-            f32 cy = sy - CHEV_Y_OFFSET;
-            for (u8 v = 0; v < vl; v++) {
-                f32 cx = start_x + v * (CHEV_SIZE + CHEV_GAP);
-                emit_quad(cx, cy, CHEV_SIZE, CHEV_SIZE,
-                          1.0f, 0.85f, 0.1f, 0.9f); // gold
-            }
-        }
-
-        // --- Transport cargo indicators (small dots below unit) ---
-        if (!unit->cargo_ids().empty() && cam_dist < 400.0f) {
-            constexpr f32 CARGO_DOT = 4.0f;
-            constexpr f32 CARGO_GAP = 2.0f;
-            constexpr f32 CARGO_Y = 8.0f; // below unit center
-            auto& cargo = unit->cargo_ids();
-            u32 cargo_count = static_cast<u32>(cargo.size());
-            if (cargo_count > 8) cargo_count = 8; // cap display at 8
-            f32 total_cw = cargo_count * CARGO_DOT + (cargo_count - 1) * CARGO_GAP;
-            f32 cx_start = sx - total_cw * 0.5f;
-            for (u32 ci = 0; ci < cargo_count; ci++) {
-                f32 cx = cx_start + ci * (CARGO_DOT + CARGO_GAP);
-                emit_quad(cx, sy + CARGO_Y, CARGO_DOT, CARGO_DOT,
-                          0.3f, 0.8f, 1.0f, 0.8f); // light blue
-            }
-        }
-
-        // --- Silo ammo indicators (nuke = red, tactical = blue) ---
-        if (cam_dist < 400.0f) {
-            i32 nuke = unit->nuke_silo_ammo();
-            i32 tac = unit->tactical_silo_ammo();
-            if (nuke > 0 || tac > 0) {
-                constexpr f32 AMMO_DOT = 5.0f;
-                constexpr f32 AMMO_GAP = 2.0f;
-                constexpr f32 AMMO_Y = 14.0f; // below unit center
-                f32 ax = sx;
-                // Nuke ammo (red dots, left side)
-                if (nuke > 0) {
-                    i32 nd = nuke > 5 ? 5 : nuke;
-                    f32 nw = nd * AMMO_DOT + (nd - 1) * AMMO_GAP;
-                    f32 nx_start = ax - nw - 2.0f;
-                    for (i32 ni = 0; ni < nd; ni++) {
-                        emit_quad(nx_start + ni * (AMMO_DOT + AMMO_GAP),
-                                  sy + AMMO_Y, AMMO_DOT, AMMO_DOT,
-                                  1.0f, 0.15f, 0.1f, 0.9f); // red
-                    }
+        // -- The life bar --
+        // As in retail, all that is at a unit's bar together (exe 0x00862930, FAF 0x0085cd40).
+        const f32 hp_frac = entity.max_health() > 0
+            ? std::clamp(entity.health() / entity.max_health(), 0.0f, 1.0f) : 1.0f;
+        const f32 life_depth = lod_metric(lod_plane, pos.x, pos.y, pos.z);
+        const LifeBarStyle default_style;
+        const LifeBarStyle* style = life_bar_style(entity.blueprint_id());
+        if (!style) style = &default_style;
+        if (switches.render_unit_bars && life_depth < LIFE_BAR_LOD && style->render &&
+            may_have_bars(static_cast<const sim::Unit&>(entity))) {
+            const f32 world_w = style->size > 0.0f
+                                    ? style->size
+                                    : DEFAULT_LIFE_BAR_WIDTH;
+            const f32 world_h = style->height > 0.0f
+                                    ? style->height
+                                    : DEFAULT_LIFE_BAR_HEIGHT;
+            // Below the unit as one sees it: retail takes the offset off the height in view
+            // space (exe 0x00862ab6), so it goes along the camera's up.
+            const f32 yaw = camera.yaw();
+            const f32 pitch = camera.pitch();
+            const sim::Vector3 right{std::cos(yaw), 0, -std::sin(yaw)};
+            const sim::Vector3 up{-std::sin(yaw) * std::sin(pitch), std::cos(pitch),
+                                  -std::cos(yaw) * std::sin(pitch)};
+            const f32 drop = style->offset + GLOBAL_LIFE_BAR_OFFSET;
+            const auto project = [&](f32 along, f32 above, f32& x, f32& y) {
+                above -= drop;
+                return world_to_screen(pos.x + right.x * along + up.x * above,
+                                       pos.y + up.y * above,
+                                       pos.z + right.z * along + up.z * above,
+                                       vp_matrix, sw, sh, x, y);
+            };
+            f32 x, y, x0, y0, x1, y1, x2, y2, x3, y3;
+            if (project(0, 0, x, y) && project(world_w * -0.5f, 0, x0, y0) &&
+                project(world_w * 0.5f, 0, x1, y1) && project(0, world_h * -0.5f, x2, y2) &&
+                project(0, world_h * 0.5f, x3, y3)) {
+                const f32 bar_w = std::hypot(x1 - x0, y1 - y0);
+                const f32 bar_h = std::hypot(x3 - x2, y3 - y2);
+                const f32 bar_x = std::floor(x) - bar_w * 0.5f;
+                const f32 bar_y = std::floor(y) - bar_h * 0.5f;
+                // Black, and the value on it a pixel further in, of at least one in height (exe
+                // 0x00862e07).
+                const auto draw_bar = [&](f32 top, f32 value, const std::array<f32, 4>& color) {
+                    emit_quad(bar_x, top, bar_w, bar_h, 0.0f, 0.0f, 0.0f, 1.0f);
+                    const f32 filled = value * (bar_w - 1.0f) - 1.0f;
+                    if (filled > 0.0f)
+                        emit_quad(bar_x + 1.0f, top + 1.0f, filled,
+                                  std::max(bar_h - 1.0f, 2.0f) - 1.0f,
+                                  color[0], color[1], color[2], color[3]);
+                };
+                std::array<f32, 4> color{1.0f, 0.0f, 0.0f, 1.0f};
+                if (hp_frac > GOOD_HEALTH_CUTOFF)
+                    color = {0.0f, 1.0f, 0.0f, 1.0f};
+                else if (hp_frac > BAD_HEALTH_CUTOFF)
+                    color = {1.0f, 1.0f, 0.0f, 1.0f};
+                draw_bar(bar_y, hp_frac, color);
+                life_bar_probes_.push_back({entity.entity_id(), life_depth, bar_x, bar_y,
+                                            bar_w, bar_h, hp_frac, color});
+                // The bars under it stand 2 pixels apart, and one that is empty is not drawn
+                // (exe 0x00862e1f). Only of the viewer's own: of a stranger, and of an ally,
+                // the interface has the blip, and a blip has no shield, fuel or work (exe
+                // 0x005c5a80, 0x006b26c0). GetRolloverInfo says the same.
+                auto lower = !map::has_fog(player_army) || owner == player_army
+                                 ? lower_bars(static_cast<const sim::Unit&>(entity), ticks)
+                                 : std::vector<LowerBar>{};
+                for (size_t n = 0; n < lower.size(); ++n) {
+                    if (lower[n].value <= 0) break;
+                    draw_bar(bar_y + (bar_h + 2.0f) * static_cast<f32>(n + 1),
+                             lower[n].value, lower[n].color);
                 }
-                // Tactical ammo (blue dots, right side)
-                if (tac > 0) {
-                    i32 td = tac > 5 ? 5 : tac;
-                    for (i32 ti = 0; ti < td; ti++) {
-                        emit_quad(ax + 2.0f + ti * (AMMO_DOT + AMMO_GAP),
-                                  sy + AMMO_Y, AMMO_DOT, AMMO_DOT,
-                                  0.2f, 0.4f, 1.0f, 0.9f); // blue
-                    }
-                }
-            }
-        }
-
-        // --- Selection circle (projected 12-segment circle on ground) ---
-        if (is_selected) {
-            constexpr f32 RING_RADIUS = 2.5f;
-            constexpr f32 RING_THICK = 2.0f; // pixels
-            constexpr u32 SEL_SEGMENTS = 12;
-            constexpr f32 SEL_PI2 = 6.283185307f;
-
-            f32 prev_sx3 = 0, prev_sy3 = 0;
-            bool prev_valid3 = false;
-
-            for (u32 si = 0; si <= SEL_SEGMENTS; si++) {
-                f32 angle = static_cast<f32>(si) * SEL_PI2 /
-                            static_cast<f32>(SEL_SEGMENTS);
-                f32 wx = pos.x + RING_RADIUS * std::cos(angle);
-                f32 wz = pos.z + RING_RADIUS * std::sin(angle);
-
-                f32 sx_pt = 0, sy_pt = 0;
-                bool valid = world_to_screen(wx, pos.y, wz,
-                                              vp_matrix, sw, sh,
-                                              sx_pt, sy_pt);
-
-                if (valid && prev_valid3) {
-                    // Draw segment as AABB quad
-                    f32 ldx = sx_pt - prev_sx3;
-                    f32 ldy = sy_pt - prev_sy3;
-                    f32 len = std::sqrt(ldx * ldx + ldy * ldy);
-                    if (len >= 1.0f) {
-                        f32 nx = -ldy / len * RING_THICK;
-                        f32 ny = ldx / len * RING_THICK;
-                        f32 min_x = std::min({prev_sx3 + nx, prev_sx3 - nx,
-                                              sx_pt + nx, sx_pt - nx});
-                        f32 min_y = std::min({prev_sy3 + ny, prev_sy3 - ny,
-                                              sy_pt + ny, sy_pt - ny});
-                        f32 max_x = std::max({prev_sx3 + nx, prev_sx3 - nx,
-                                              sx_pt + nx, sx_pt - nx});
-                        f32 max_y = std::max({prev_sy3 + ny, prev_sy3 - ny,
-                                              sy_pt + ny, sy_pt - ny});
-                        emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                                  0.2f, 1.0f, 0.2f, 0.8f);
-                    }
-                }
-
-                prev_sx3 = sx_pt;
-                prev_sy3 = sy_pt;
-                prev_valid3 = valid;
-            }
-
-            // --- Adjacency lines (orange lines to adjacent structures) ---
-            auto& adj_ids = unit->adjacent_unit_ids();
-            if (!adj_ids.empty() && cam_dist < 400.0f) {
-                for (u32 adj_id : adj_ids) {
-                    // Only draw each pair once (lower id draws the line)
-                    if (adj_id < entity.entity_id()) continue;
-
-                    auto* adj = registry.find(adj_id);
-                    if (!adj || adj->destroyed()) continue;
-
-                    auto adj_pos = adj->position();
-                    f32 adj_sx, adj_sy;
-                    if (!world_to_screen(adj_pos.x, adj_pos.y, adj_pos.z,
-                                          vp_matrix, sw, sh, adj_sx, adj_sy))
-                        continue;
-
-                    f32 ldx = adj_sx - sx, ldy = adj_sy - sy;
-                    f32 len = std::sqrt(ldx * ldx + ldy * ldy);
-                    if (len < 2.0f) continue;
-
-                    constexpr f32 ADJ_THICK = 1.5f;
-                    f32 nx = -ldy / len * ADJ_THICK;
-                    f32 ny = ldx / len * ADJ_THICK;
-
-                    f32 min_x = std::min({sx + nx, sx - nx, adj_sx + nx, adj_sx - nx});
-                    f32 min_y = std::min({sy + ny, sy - ny, adj_sy + ny, adj_sy - ny});
-                    f32 max_x = std::max({sx + nx, sx - nx, adj_sx + nx, adj_sx - nx});
-                    f32 max_y = std::max({sy + ny, sy - ny, adj_sy + ny, adj_sy - ny});
-
-                    emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                              1.0f, 0.6f, 0.1f, 0.5f); // orange
-                }
+                life_bar_probes_.back().lower = std::move(lower);
             }
         }
     });
 
-    // --- Command lines (full queue for selected units) ---
-    if (selected_ids && !selected_ids->empty()) {
-        for (u32 uid : *selected_ids) {
-            auto* e = registry.find(uid);
-            if (!e || !e->is_unit() || e->destroyed()) continue;
-            auto* unit = static_cast<const sim::Unit*>(e);
-            auto& cmds = unit->command_queue();
-            if (cmds.empty()) continue;
+    // There are no lines or flashes of ours for work, shots or deaths. Beams, emitters and
+    // explosions are made by the shipped scripts and drawn in the scene.
 
-            // Start from unit position
-            auto pos = e->position();
-            f32 prev_sx, prev_sy;
-            if (!world_to_screen(pos.x, pos.y, pos.z, vp_matrix, sw, sh,
-                                 prev_sx, prev_sy))
-                continue;
+    // To the card.
+    instances_.write(fi_, std::span<const UIInstance>(quads_));
+    for (LineBatch* batch : {&solid_batch_, &dashed_batch_})
+        batch->buffer.write(fi_, std::span<const LineInstance>(batch->lines));
 
-            // Draw line + waypoint marker for each command in queue
-            constexpr u32 MAX_CMD_LINES = 8;
-            u32 cmd_drawn = 0;
-            for (auto& cmd : cmds) {
-                if (cmd_drawn >= MAX_CMD_LINES) break;
+    shots_found_ = false;
+    marks_.clear();
+    mark_runs_.clear();
+    mark_views_.clear();
+    projectile_marker_probes_.clear();
+    add_projectile_view(sim, camera, vp_matrix, viewport_w, viewport_h, framebuffer_scale,
+                        dt, vis, player_army, render_transforms, switches);
+}
 
-                // Only draw spatial commands
-                if (cmd.type != sim::CommandType::Move &&
-                    cmd.type != sim::CommandType::Attack &&
-                    cmd.type != sim::CommandType::Patrol &&
-                    cmd.type != sim::CommandType::Guard &&
-                    cmd.type != sim::CommandType::Reclaim &&
-                    cmd.type != sim::CommandType::Repair &&
-                    cmd.type != sim::CommandType::BuildMobile &&
-                    cmd.type != sim::CommandType::Capture)
-                    continue;
+void OverlayRenderer::find_shots(const sim::SimState& sim, const map::VisibilityGrid* vis,
+                                 i32 player_army, const RenderTransformInterpolator* transforms,
+                                 const PresentationSwitches& switches) {
+    vis = map::fog_of(vis, player_army);
+    shots_found_ = true;
+    shots_.clear();
+    sim.entity_registry().for_each_other([&](const sim::Entity& entity) {
+        if (!entity.is_projectile() || entity.destroyed() ||
+            entity_presentation_hidden(entity)) return;
+        const auto* style = projectile_marker_style(entity.blueprint_id());
+        if (!style || !style->projectile_category) return;
+        if (style->named_icon) {
+            if (!switches.render_projectile_icons || !style->texture ||
+                !style->width || !style->height) return;
+        } else if (!std::isfinite(style->size) || style->size <= 0 || entity.army() < 0) return;
+        const auto pos = transforms ? transforms->position(entity) : entity.position();
+        const auto& projectile = static_cast<const sim::Projectile&>(entity);
+        if (vis && entity.army() != player_army &&
+            !vis->has_layer_vision(pos.x, pos.z, static_cast<u32>(player_army),
+                                   projectile.in_water)) return;
+        std::array<f32, 3> color{1, 1, 0};
+        if (style->named_icon) {
+            color = {1, 1, 1};
+        } else if (!switches.force_weapons_yellow) {
+            color = army_color(sim, entity.army(), 1.0f);
+        }
+        shots_.push_back({entity.entity_id(), pos, style, color});
+    });
+}
 
-                f32 sx1, sy1;
-                bool projected = false;
-                // For entity-targeted commands, project target entity position
-                if (cmd.target_id > 0) {
-                    auto* target = registry.find(cmd.target_id);
-                    if (target && !target->destroyed()) {
-                        auto tp = target->position();
-                        projected = world_to_screen(tp.x, tp.y, tp.z, vp_matrix,
-                                                     sw, sh, sx1, sy1);
-                    } else {
-                        // Dead target: skip if target_pos is zero (entity-only cmd)
-                        auto& tp = cmd.target_pos;
-                        if (tp.x == 0.0f && tp.y == 0.0f && tp.z == 0.0f) {
-                            cmd_drawn++;
-                            continue;
-                        }
-                        projected = world_to_screen(tp.x, tp.y, tp.z, vp_matrix,
-                                                     sw, sh, sx1, sy1);
-                    }
-                } else {
-                    projected = world_to_screen(cmd.target_pos.x, cmd.target_pos.y,
-                                                 cmd.target_pos.z, vp_matrix,
-                                                 sw, sh, sx1, sy1);
-                }
-                if (!projected) {
-                    cmd_drawn++;
-                    continue;
-                }
-
-                // Line color by command type
-                f32 lr = 0, lg = 0, lb = 0;
-                switch (cmd.type) {
-                    case sim::CommandType::Move:      lg = 1.0f; lb = 0.3f; break;
-                    case sim::CommandType::Attack:     lr = 1.0f; lg = 0.2f; break;
-                    case sim::CommandType::Patrol:     lb = 1.0f; lg = 0.5f; break;
-                    case sim::CommandType::Guard:      lg = 0.8f; lb = 0.8f; break;
-                    case sim::CommandType::Reclaim:    lg = 0.7f; lb = 0.2f; break;
-                    case sim::CommandType::Repair:     lg = 1.0f; break;
-                    case sim::CommandType::BuildMobile:lr = 0.3f; lg = 0.8f; lb = 1.0f; break;
-                    case sim::CommandType::Capture:    lr = 1.0f; lg = 1.0f; break;
-                    default: lg = 0.5f; break;
-                }
-
-                {
-                    // Fade alpha for queued commands (first is bright, rest dimmer)
-                    f32 alpha = (cmd_drawn == 0) ? 0.6f : 0.35f;
-
-                    // Draw line from prev to target
-                    f32 ldx = sx1 - prev_sx, ldy = sy1 - prev_sy;
-                    f32 len = std::sqrt(ldx * ldx + ldy * ldy);
-                    if (len >= 2.0f) {
-                        constexpr f32 LINE_THICK = 1.5f;
-                        f32 nx = -ldy / len * LINE_THICK;
-                        f32 ny =  ldx / len * LINE_THICK;
-
-                        f32 min_x = std::min({prev_sx + nx, prev_sx - nx, sx1 + nx, sx1 - nx});
-                        f32 min_y = std::min({prev_sy + ny, prev_sy - ny, sy1 + ny, sy1 - ny});
-                        f32 max_x = std::max({prev_sx + nx, prev_sx - nx, sx1 + nx, sx1 - nx});
-                        f32 max_y = std::max({prev_sy + ny, prev_sy - ny, sy1 + ny, sy1 - ny});
-
-                        emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                                  lr, lg, lb, alpha);
-                    }
-
-                    // Waypoint marker (small diamond at target)
-                    constexpr f32 MARKER_SIZE = 6.0f;
-                    emit_quad(sx1 - MARKER_SIZE * 0.5f, sy1 - MARKER_SIZE * 0.5f,
-                              MARKER_SIZE, MARKER_SIZE,
-                              lr, lg, lb, alpha + 0.15f);
-
-                    prev_sx = sx1;
-                    prev_sy = sy1;
-                }
-
-                cmd_drawn++;
-            }
+// The marks of shots, in every view there is, the minimap too, and nearly the last of all (exe
+// 0x00867d90). They come on top of the shots themselves. All that is asked of the view is its
+// zoom.
+u32 OverlayRenderer::add_projectile_view(
+    const sim::SimState& sim, const Camera& camera, const std::array<f32, 16>& vp_matrix,
+    u32 viewport_w, u32 viewport_h, f32 pixel_scale, std::optional<f32> glow_dt,
+    const map::VisibilityGrid* vis, i32 player_army,
+    const RenderTransformInterpolator* transforms, const PresentationSwitches& switches) {
+    MarkView view{static_cast<u32>(mark_runs_.size()), 0};
+    const u32 index = static_cast<u32>(mark_views_.size());
+    if (switches.draws_ui() && camera.distance() >= switches.strategic_projectile_lod) {
+        // Where they are and who sees them is the same in every view.
+        if (!shots_found_) find_shots(sim, vis, player_army, transforms, switches);
+        const f32 sw = static_cast<f32>(viewport_w), sh = static_cast<f32>(viewport_h);
+        const f32 scale = pixel_scale > 0 ? pixel_scale : 1.0f;
+        for (const auto& shot : shots_) {
+            f32 x = 0, y = 0;
+            if (!world_to_screen(shot.at.x, shot.at.y, shot.at.z, vp_matrix, sw, sh, x, y) ||
+                x < 0 || y < 0 || x >= sw || y >= sh) continue;
+            // In the middle of a pixel of the screen, as retail has it (floor and a half, exe
+            // 0x008682e7).
+            x = (std::floor(x * scale) + 0.5f) / scale;
+            y = (std::floor(y * scale) + 0.5f) / scale;
+            const auto [pixels_w, pixels_h] = projectile_marker_pixels(
+                *shot.style, scale, switches.projectile_icon_scale);
+            const f32 w = pixels_w / scale, h = pixels_h / scale;
+            const bool named = shot.style->named_icon;
+            const bool glow = glow_dt && named && switches.render_projectile_glow;
+            const VkDescriptorSet texture = named ? shot.style->texture : white_ds_;
+            const u32 first = static_cast<u32>(marks_.size());
+            const auto quad = [&](const std::array<f32, 3>& c, f32 a) {
+                marks_.push_back({{x - w * 0.5f, y - h * 0.5f, w, h}, {0, 0, 1, 1},
+                                  {c[0], c[1], c[2], a}});
+            };
+            quad(shot.color, 1.0f);
+            const f32 alpha =
+                glow ? projectile_glow_alpha(projectile_glow_phase_, *glow_dt, switches) : 0;
+            if (glow) quad({0, 0, 0}, alpha);
+            // Those of one picture that follow each other are drawn together.
+            if (!glow && mark_runs_.size() > view.first && !mark_runs_.back().glow &&
+                mark_runs_.back().texture == texture)
+                ++mark_runs_.back().count;
+            else
+                mark_runs_.push_back({texture, first, 1, glow});
+            projectile_marker_probes_.push_back(
+                {shot.entity_id, x, y, pixels_w, pixels_h, alpha, named, index});
         }
     }
-
-    // --- Intel range circles (radar/sonar/omni for selected units) ---
-    if (selected_ids && !selected_ids->empty() && cam_dist < 600.0f) {
-        constexpr u32 INTEL_SEGMENTS = 24;
-        constexpr f32 INTEL_LINE_THICK = 1.5f;
-        constexpr f32 PI2 = 6.2831853f;
-
-        for (u32 uid : *selected_ids) {
-            auto* e = registry.find(uid);
-            if (!e || !e->is_unit() || e->destroyed()) continue;
-            auto* unit = static_cast<const sim::Unit*>(e);
-            auto pos = e->position();
-
-            for (auto& [type, state] : unit->intel_states()) {
-                if (!state.enabled || state.radius < 1.0f) continue;
-
-                // Color by intel type
-                f32 cr = 0, cg = 0, cb = 0, ca = 0.35f;
-                if (type == "Radar")       { cg = 0.8f; cb = 0.3f; }
-                else if (type == "Sonar")  { cg = 0.4f; cb = 0.9f; }
-                else if (type == "Omni")   { cr = 0.9f; cg = 0.9f; cb = 0.3f; }
-                else if (type == "Vision") { cg = 0.6f; ca = 0.2f; }
-                else continue; // skip unknown intel types
-
-                f32 radius = state.radius;
-                f32 prev_sx2 = 0, prev_sy2 = 0;
-                bool prev_valid2 = false;
-
-                for (u32 i = 0; i <= INTEL_SEGMENTS; i++) {
-                    f32 angle = PI2 * static_cast<f32>(i) / INTEL_SEGMENTS;
-                    f32 wx = pos.x + radius * std::cos(angle);
-                    f32 wz = pos.z + radius * std::sin(angle);
-
-                    f32 sx_pt = 0, sy_pt = 0;
-                    bool valid = world_to_screen(wx, pos.y, wz,
-                                                  vp_matrix, sw, sh,
-                                                  sx_pt, sy_pt);
-
-                    if (valid && prev_valid2 && i > 0) {
-                        f32 ldx = sx_pt - prev_sx2;
-                        f32 ldy = sy_pt - prev_sy2;
-                        f32 len = std::sqrt(ldx * ldx + ldy * ldy);
-                        if (len >= 1.0f) {
-                            f32 nx = -ldy / len * INTEL_LINE_THICK;
-                            f32 ny = ldx / len * INTEL_LINE_THICK;
-
-                            f32 min_x = std::min({prev_sx2 + nx, prev_sx2 - nx,
-                                                   sx_pt + nx, sx_pt - nx});
-                            f32 min_y = std::min({prev_sy2 + ny, prev_sy2 - ny,
-                                                   sy_pt + ny, sy_pt - ny});
-                            f32 max_x = std::max({prev_sx2 + nx, prev_sx2 - nx,
-                                                   sx_pt + nx, sx_pt - nx});
-                            f32 max_y = std::max({prev_sy2 + ny, prev_sy2 - ny,
-                                                   sy_pt + ny, sy_pt - ny});
-
-                            emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                                      cr, cg, cb, ca);
-                        }
-                    }
-
-                    prev_sx2 = sx_pt;
-                    prev_sy2 = sy_pt;
-                    prev_valid2 = valid;
-                }
-            }
-        }
-    }
-
-    // --- Active operation beams (build/reclaim/repair/capture) ---
-    if (cam_dist < 600.0f) {
-        registry.for_each([&](const sim::Entity& entity) {
-            if (entity.destroyed() || !entity.is_unit()) return;
-            auto* unit = static_cast<const sim::Unit*>(&entity);
-
-            // Determine beam target and color
-            u32 target_id = 0;
-            f32 br = 0, bg = 0, bb = 0, ba = 0.6f;
-            if (unit->is_building()) {
-                target_id = unit->build_target_id();
-                br = 0.2f; bg = 0.9f; bb = 0.6f; // teal
-            } else if (unit->is_reclaiming()) {
-                target_id = unit->reclaim_target_id();
-                br = 0.9f; bg = 0.8f; bb = 0.2f; // gold
-            } else if (unit->is_repairing()) {
-                target_id = unit->repair_target_id();
-                br = 0.3f; bg = 1.0f; bb = 0.3f; // green
-            } else if (unit->is_capturing()) {
-                target_id = unit->capture_target_id();
-                br = 1.0f; bg = 1.0f; bb = 0.2f; // yellow
-            }
-            if (target_id == 0) return;
-
-            auto* target = registry.find(target_id);
-            if (!target || target->destroyed()) return;
-
-            auto src_pos = entity.position();
-            auto dst_pos = target->position();
-
-            // Distance cull
-            f32 dx = src_pos.x - eye_x;
-            f32 dz = src_pos.z - eye_z;
-            if (dx * dx + dz * dz > 600.0f * 600.0f) return;
-
-            f32 sx0, sy0, sx1, sy1;
-            if (!world_to_screen(src_pos.x, src_pos.y, src_pos.z,
-                                  vp_matrix, sw, sh, sx0, sy0))
-                return;
-            if (!world_to_screen(dst_pos.x, dst_pos.y, dst_pos.z,
-                                  vp_matrix, sw, sh, sx1, sy1))
-                return;
-
-            // Draw beam line (thicker than command lines)
-            f32 ldx = sx1 - sx0, ldy = sy1 - sy0;
-            f32 len = std::sqrt(ldx * ldx + ldy * ldy);
-            if (len < 2.0f) return;
-
-            constexpr f32 BEAM_THICK = 2.5f;
-            f32 nx = -ldy / len * BEAM_THICK;
-            f32 ny = ldx / len * BEAM_THICK;
-
-            f32 min_x = std::min({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-            f32 min_y = std::min({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-            f32 max_x = std::max({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-            f32 max_y = std::max({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-
-            emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                      br, bg, bb, ba);
-        });
-    }
-
-    // --- CollisionBeam rendering ---
-    if (cam_dist < 600.0f) {
-        registry.for_each([&](const sim::Entity& entity) {
-            if (entity.destroyed()) return;
-            if (!entity.is_collision_beam() || !entity.beam_enabled()) return;
-
-            auto src_pos = entity.position();
-            auto dst_pos = entity.beam_endpoint();
-
-            f32 dx = src_pos.x - eye_x;
-            f32 dz = src_pos.z - eye_z;
-            if (dx * dx + dz * dz > 600.0f * 600.0f) return;
-
-            f32 sx0, sy0, sx1, sy1;
-            if (!world_to_screen(src_pos.x, src_pos.y, src_pos.z,
-                                  vp_matrix, sw, sh, sx0, sy0))
-                return;
-            if (!world_to_screen(dst_pos.x, dst_pos.y, dst_pos.z,
-                                  vp_matrix, sw, sh, sx1, sy1))
-                return;
-
-            f32 ldx = sx1 - sx0, ldy = sy1 - sy0;
-            f32 len = std::sqrt(ldx * ldx + ldy * ldy);
-            if (len < 2.0f) return;
-
-            constexpr f32 BEAM_THICK = 3.5f; // thicker for weapons
-            f32 nx = -ldy / len * BEAM_THICK;
-            f32 ny = ldx / len * BEAM_THICK;
-
-            f32 min_x = std::min({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-            f32 min_y = std::min({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-            f32 max_x = std::max({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-            f32 max_y = std::max({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-
-            // Red/orange for weapon beams
-            emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                      1.0f, 0.4f, 0.1f, 0.8f);
-        });
-    }
-
-    // --- Shield bubble rendering (projected circle outlines) ---
-    {
-        constexpr u32 SHIELD_SEGMENTS = 16;
-        constexpr f32 SHIELD_LINE_THICK = 2.0f;
-        constexpr f32 PI2 = 6.2831853f;
-
-        registry.for_each([&](const sim::Entity& entity) {
-            if (entity.destroyed() || !entity.is_shield()) return;
-            auto* shield = static_cast<const sim::Shield*>(&entity);
-            if (!shield->is_on) return;
-            if (shield->owner_id == 0) return;
-
-            // Find owner unit for position
-            auto* owner = registry.find(shield->owner_id);
-            if (!owner || owner->destroyed()) return;
-
-            auto pos = owner->position();
-
-            // Frustum cull
-            if (frustum && !frustum->is_sphere_visible(pos.x, pos.y, pos.z, 20.0f)) return;
-
-            f32 radius = shield->size;
-            if (radius < 1.0f) return;
-
-            // Army color for shield tint
-            f32 sr = 0.5f, sg = 0.5f, sb = 0.8f;
-            i32 army = owner->army();
-            if (army >= 0 && army < static_cast<i32>(sim.army_count())) {
-                auto* brain = sim.army_at(static_cast<size_t>(army));
-                if (brain && brain->has_color()) {
-                    sr = brain->color_r() / 255.0f;
-                    sg = brain->color_g() / 255.0f;
-                    sb = brain->color_b() / 255.0f;
-                }
-            }
-
-            // Shield health ratio modulates alpha (damaged = more visible)
-            f32 hp_frac = (shield->max_health() > 0)
-                              ? shield->health() / shield->max_health()
-                              : 1.0f;
-            f32 alpha = 0.15f + (1.0f - hp_frac) * 0.25f; // 0.15 at full, 0.4 at empty
-
-            // Project circle segments at ground plane (y = pos.y)
-            f32 prev_sx = 0, prev_sy = 0;
-            bool prev_valid = false;
-
-            for (u32 i = 0; i <= SHIELD_SEGMENTS; i++) {
-                f32 angle = PI2 * static_cast<f32>(i) / SHIELD_SEGMENTS;
-                f32 wx = pos.x + radius * std::cos(angle);
-                f32 wz = pos.z + radius * std::sin(angle);
-
-                f32 sx_pt = 0, sy_pt = 0;
-                bool valid = world_to_screen(wx, pos.y, wz,
-                                              vp_matrix, sw, sh,
-                                              sx_pt, sy_pt);
-
-                if (valid && prev_valid && i > 0) {
-                    // Draw line segment
-                    f32 ldx = sx_pt - prev_sx, ldy = sy_pt - prev_sy;
-                    f32 len = std::sqrt(ldx * ldx + ldy * ldy);
-                    if (len >= 1.0f) {
-                        f32 nx = -ldy / len * SHIELD_LINE_THICK;
-                        f32 ny = ldx / len * SHIELD_LINE_THICK;
-
-                        f32 min_x = std::min({prev_sx + nx, prev_sx - nx,
-                                               sx_pt + nx, sx_pt - nx});
-                        f32 min_y = std::min({prev_sy + ny, prev_sy - ny,
-                                               sy_pt + ny, sy_pt - ny});
-                        f32 max_x = std::max({prev_sx + nx, prev_sx - nx,
-                                               sx_pt + nx, sx_pt - nx});
-                        f32 max_y = std::max({prev_sy + ny, prev_sy - ny,
-                                               sy_pt + ny, sy_pt - ny});
-
-                        emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                                  sr, sg, sb, alpha);
-                    }
-                }
-
-                prev_sx = sx_pt;
-                prev_sy = sy_pt;
-                prev_valid = valid;
-            }
-
-            // Filled center area (single large quad at reduced alpha)
-            f32 cx_s, cy_s;
-            if (world_to_screen(pos.x, pos.y, pos.z,
-                                 vp_matrix, sw, sh, cx_s, cy_s)) {
-                // Project a point at radius distance to estimate screen radius
-                f32 edge_sx, edge_sy;
-                if (world_to_screen(pos.x + radius, pos.y, pos.z,
-                                     vp_matrix, sw, sh, edge_sx, edge_sy)) {
-                    f32 screen_r = std::abs(edge_sx - cx_s);
-                    if (screen_r > 4.0f) {
-                        emit_quad(cx_s - screen_r, cy_s - screen_r,
-                                  screen_r * 2.0f, screen_r * 2.0f,
-                                  sr, sg, sb, alpha * 0.3f);
-                    }
-                }
-            }
-        });
-    }
-
-    // --- VFX/emitter particle rendering (billboard particles for IEffect) ---
-    if (cam_dist < 600.0f && quad_count_ < MAX_OVERLAY_QUADS) {
-        auto& effects = sim.effect_registry().all();
-        for (auto& fx_ptr : effects) {
-            if (!fx_ptr || fx_ptr->destroyed()) continue;
-
-            auto type = fx_ptr->type();
-
-            // Skip decals/splats (handled by decal renderer)
-            if (type == sim::EffectType::DECAL || type == sim::EffectType::SPLAT)
-                continue;
-
-            // Resolve effect world position from parent entity + offset
-            f32 wx = fx_ptr->offset_x();
-            f32 wy = fx_ptr->offset_y();
-            f32 wz = fx_ptr->offset_z();
-
-            if (fx_ptr->entity_id() > 0) {
-                auto* parent = registry.find(fx_ptr->entity_id());
-                if (!parent || parent->destroyed()) continue;
-                auto pp = parent->position();
-                wx += pp.x;
-                wy += pp.y;
-                wz += pp.z;
-            }
-
-            // Distance cull
-            f32 dx = wx - eye_x;
-            f32 dz = wz - eye_z;
-            if (dx * dx + dz * dz > 500.0f * 500.0f) continue;
-
-            // Beam entity-to-entity: draw line between two entities
-            if (type == sim::EffectType::BEAM_ENTITY_TO_ENTITY) {
-                if (fx_ptr->target_entity_id() == 0) continue;
-                auto* target = registry.find(fx_ptr->target_entity_id());
-                if (!target || target->destroyed()) continue;
-
-                auto tp = target->position();
-                f32 sx0, sy0, sx1, sy1;
-                if (!world_to_screen(wx, wy, wz, vp_matrix, sw, sh, sx0, sy0))
-                    continue;
-                if (!world_to_screen(tp.x, tp.y, tp.z, vp_matrix, sw, sh, sx1, sy1))
-                    continue;
-
-                f32 ldx2 = sx1 - sx0, ldy2 = sy1 - sy0;
-                f32 len = std::sqrt(ldx2 * ldx2 + ldy2 * ldy2);
-                if (len < 2.0f) continue;
-
-                f32 thick = static_cast<f32>(fx_ptr->get_param("THICKNESS"));
-                if (thick < 1.0f) thick = 2.0f;
-                f32 nx = -ldy2 / len * thick;
-                f32 ny = ldx2 / len * thick;
-
-                f32 min_x = std::min({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-                f32 min_y = std::min({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-                f32 max_x = std::max({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-                f32 max_y = std::max({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-
-                emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                          0.8f, 0.9f, 1.0f, 0.6f); // pale blue beam
-                continue;
-            }
-
-            // Attached beam: draw a line from entity in forward direction
-            if (type == sim::EffectType::ATTACHED_BEAM) {
-                f32 beam_len = static_cast<f32>(fx_ptr->get_param("LENGTH"));
-                if (beam_len < 1.0f) beam_len = 5.0f;
-
-                f32 sx0, sy0, sx1, sy1;
-                if (!world_to_screen(wx, wy, wz, vp_matrix, sw, sh, sx0, sy0))
-                    continue;
-                // Use entity heading to orient the beam
-                f32 fwd_x = 0.0f, fwd_y = 0.0f, fwd_z = 1.0f;
-                if (fx_ptr->entity_id() > 0) {
-                    auto* beam_parent = registry.find(fx_ptr->entity_id());
-                    if (beam_parent && !beam_parent->destroyed()) {
-                        const auto& q = beam_parent->orientation();
-                        fwd_x = 2.0f * (q.x * q.z + q.w * q.y);
-                        fwd_y = 2.0f * (q.y * q.z - q.w * q.x);
-                        fwd_z = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
-                    }
-                }
-                if (!world_to_screen(wx + fwd_x * beam_len,
-                                      wy + fwd_y * beam_len,
-                                      wz + fwd_z * beam_len,
-                                      vp_matrix, sw, sh, sx1, sy1))
-                    continue;
-
-                f32 ldx2 = sx1 - sx0, ldy2 = sy1 - sy0;
-                f32 len = std::sqrt(ldx2 * ldx2 + ldy2 * ldy2);
-                if (len >= 2.0f) {
-                    f32 thick = static_cast<f32>(fx_ptr->get_param("THICKNESS"));
-                    if (thick < 1.0f) thick = 2.0f;
-                    f32 nx = -ldy2 / len * thick;
-                    f32 ny = ldx2 / len * thick;
-
-                    f32 min_x = std::min({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-                    f32 min_y = std::min({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-                    f32 max_x = std::max({sx0 + nx, sx0 - nx, sx1 + nx, sx1 - nx});
-                    f32 max_y = std::max({sy0 + ny, sy0 - ny, sy1 + ny, sy1 - ny});
-
-                    emit_quad(min_x, min_y, max_x - min_x, max_y - min_y,
-                              0.6f, 0.8f, 1.0f, 0.5f);
-                }
-                continue;
-            }
-
-            // Project position for particle effects
-            f32 sx_fx, sy_fx;
-            if (!world_to_screen(wx, wy, wz, vp_matrix, sw, sh, sx_fx, sy_fx))
-                continue;
-
-            // Light particle: larger glowing circle
-            if (type == sim::EffectType::LIGHT_PARTICLE) {
-                f32 size = fx_ptr->light_size() * fx_ptr->scale();
-                if (size < 1.0f) size = 4.0f;
-                f32 screen_size = size * 3.0f; // scale to screen pixels
-                emit_quad(sx_fx - screen_size * 0.5f, sy_fx - screen_size * 0.5f,
-                          screen_size, screen_size,
-                          1.0f, 0.9f, 0.5f, 0.6f); // warm glow
-                continue;
-            }
-
-            // Emitter particles: small colored dot at effect position
-            f32 psize = 4.0f * fx_ptr->scale();
-            // Color by army (simple hash)
-            f32 pr = 0.7f, pg = 0.7f, pb = 0.7f;
-            i32 army = fx_ptr->army();
-            if (army >= 0 && army < static_cast<i32>(sim.army_count())) {
-                auto* brain = sim.army_at(static_cast<size_t>(army));
-                if (brain && brain->has_color()) {
-                    pr = brain->color_r() / 255.0f;
-                    pg = brain->color_g() / 255.0f;
-                    pb = brain->color_b() / 255.0f;
-                }
-            }
-
-            emit_quad(sx_fx - psize * 0.5f, sy_fx - psize * 0.5f,
-                      psize, psize, pr, pg, pb, 0.7f);
-        }
-    }
-
-    // --- Game over banner ---
-    if (game_result != 0) {
-        // Full-screen dark overlay
-        emit_quad(0, 0, sw, sh, 0.0f, 0.0f, 0.0f, 0.5f);
-
-        // Centered banner bar
-        f32 banner_w = 400.0f;
-        f32 banner_h = 60.0f;
-        f32 bx = (sw - banner_w) * 0.5f;
-        f32 by = sh * 0.35f;
-
-        // Banner background
-        emit_quad(bx, by, banner_w, banner_h, 0.05f, 0.05f, 0.1f, 0.9f);
-
-        // Color accent stripe at top of banner
-        f32 ar = 0, ag = 0, ab = 0;
-        if (game_result == 1) { ag = 0.8f; ab = 0.2f; } // victory = green
-        if (game_result == 2) { ar = 0.9f; ag = 0.1f; } // defeat = red
-        if (game_result == 3) { ar = 0.5f; ag = 0.5f; ab = 0.5f; } // draw = grey
-        emit_quad(bx, by, banner_w, 4.0f, ar, ag, ab, 1.0f);
-
-        // Sub-banner hint: "Press R to restart"
-        f32 hint_w = 200.0f;
-        f32 hint_h = 24.0f;
-        f32 hx = (sw - hint_w) * 0.5f;
-        f32 hy = by + banner_h + 10.0f;
-        emit_quad(hx, hy, hint_w, hint_h, 0.1f, 0.1f, 0.15f, 0.7f);
-    }
-
-    // Upload to GPU
-    if (!quads_.empty() && instance_mapped_[fi_]) {
-        u32 count = std::min(quad_count_, MAX_OVERLAY_QUADS);
-        std::memcpy(instance_mapped_[fi_], quads_.data(),
-                    count * sizeof(UIInstance));
-    }
+    view.count = static_cast<u32>(mark_runs_.size()) - view.first;
+    mark_views_.push_back(view);
+    if (view.count) mark_buffer_.write(fi_, std::span<const UIInstance>(marks_));
+    return index;
 }
 
 void OverlayRenderer::render(VkCommandBuffer cmd, VkPipelineLayout layout,
-                              u32 viewport_w, u32 viewport_h) {
+                              const UIViewport& view) {
     if (quad_count_ == 0 || !white_ds_) return;
 
-    // Push viewport size (same format as UI pipeline)
-    f32 vp[2] = {static_cast<f32>(viewport_w),
-                 static_cast<f32>(viewport_h)};
+    // As in the interface's own pipeline.
+    f32 push[2] = {view.push_w(), view.push_h()};
     vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                       sizeof(f32) * 2, vp);
+                       sizeof(f32) * 2, push);
 
-    // Full-screen scissor
-    VkRect2D scissor{};
-    scissor.extent = {viewport_w, viewport_h};
+    VkRect2D scissor = view.full_scissor();
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-    // Bind white texture
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                             layout, 0, 1, &white_ds_, 0, nullptr);
 
-    // Bind instance buffer
-    VkBuffer buf = instance_buf_[fi_].buffer;
+    VkBuffer buf = instances_.buffer(fi_);
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &buf, &offset);
 
-    // Draw all quads (6 verts per quad, instanced)
-    vkCmdDraw(cmd, 6, quad_count_, 0, 0);
+    cmd_draw(cmd, 6, instances_.fitting(fi_, 0, quad_count_), 0, 0);
+}
+
+void OverlayRenderer::render_projectiles(VkCommandBuffer cmd, VkPipeline base,
+    VkPipeline glow, VkPipelineLayout layout, const UIViewport& view, u32 index) {
+    if (index >= mark_views_.size() || !mark_views_[index].count || !base) return;
+    const f32 push[] = {view.push_w(), view.push_h()};
+    const auto scissor = view.full_scissor();
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+    const VkBuffer buffer = mark_buffer_.buffer(fi_);
+    const VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer, &offset);
+    const auto draw = [&](VkPipeline pipeline, u32 first, u32 count) {
+        count = mark_buffer_.fitting(fi_, first, count);
+        if (!count) return;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), push);
+        cmd_draw(cmd, 6, count, 0, first);
+    };
+    const auto runs = std::span(mark_runs_)
+                          .subspan(mark_views_[index].first, mark_views_[index].count);
+    for (const auto& run : runs) {
+        if (!run.texture) continue;
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
+                                0, 1, &run.texture, 0, nullptr);
+        draw(base, run.first, run.count);
+        if (run.glow && glow) draw(glow, run.first + 1, 1);
+    }
+}
+
+void OverlayRenderer::render_lines(VkCommandBuffer cmd,
+                                    VkPipelineLayout layout,
+                                    const UIViewport& view) {
+    const u32 solid =
+        solid_batch_.buffer.fitting(fi_, 0, line_count());
+    const u32 dashed =
+        dashed_batch_.buffer.fitting(fi_, 0, dashed_count());
+    if (solid == 0 && dashed == 0) return;
+
+    // The same, and how far the dashes have moved.
+    f32 push[3] = {view.push_w(), view.push_h(), dash_scroll_};
+    vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
+                       sizeof(f32) * 3, push);
+
+    VkRect2D scissor = view.full_scissor();
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+    // Lines of one kind that lie over each other must not be drawn twice, so each pixel is
+    // marked in the stencil. Each kind has a number of its own, or one would cut holes into the
+    // other.
+
+    // 1. Without dashes.
+    if (solid > 0 && white_ds_) {
+        vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, 1);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                layout, 0, 1, &white_ds_, 0, nullptr);
+        VkBuffer buf = solid_batch_.buffer.buffer(fi_);
+        VkDeviceSize offset = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &buf, &offset);
+        cmd_draw(cmd, 6, solid, 0, 0);
+    }
+
+    // 2. With dashes.
+    if (dashed > 0) {
+        VkDescriptorSet ds = dashed_tex_ds_ ? dashed_tex_ds_ : white_ds_;
+        if (ds) {
+            vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, 2);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                    layout, 0, 1, &ds, 0, nullptr);
+            VkBuffer buf = dashed_batch_.buffer.buffer(fi_);
+            VkDeviceSize offset = 0;
+            vkCmdBindVertexBuffers(cmd, 0, 1, &buf, &offset);
+            cmd_draw(cmd, 6, dashed, 0, 0);
+        }
+    }
 }
 
 } // namespace osc::renderer

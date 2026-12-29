@@ -8,14 +8,13 @@ TEST_CASE("LOC cache basic lookup", "[loc]") {
 
     REQUIRE(loc.lookup("test_key_001") == "Hello World");
     REQUIRE(loc.lookup("test_key_002") == "Build Factory");
-    // Missing key returns the key itself (FA convention)
+    // As in the game: the name itself.
     REQUIRE(loc.lookup("missing_key") == "missing_key");
 }
 
 TEST_CASE("LOC cache from Lua string table", "[loc]") {
     osc::core::Localization loc;
-    // Simulate loading: strings_db.lua sets global tables like:
-    // usloc = { ["test_key"] = "Value" }
+    // As from strings_db.lua.
     loc.add("<LOC test_key>", "Formatted Value");
     REQUIRE(loc.lookup("<LOC test_key>") == "Formatted Value");
 }
@@ -23,7 +22,7 @@ TEST_CASE("LOC cache from Lua string table", "[loc]") {
 TEST_CASE("LOCF format substitution", "[loc]") {
     osc::core::Localization loc;
     loc.add("fmt_key", "Hello %s, you have %d items");
-    // LOCF does sprintf-style substitution
+    // With values put in.
     auto result = loc.format("fmt_key", {"World", "42"});
     REQUIRE(result == "Hello World, you have 42 items");
 }

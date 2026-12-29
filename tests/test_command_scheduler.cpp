@@ -1,5 +1,4 @@
-// Command scheduler tests — the deterministic / lockstep-ready command
-// pipeline that underpins replay and multiplayer.
+// Orders with a tick at which they begin, for network matches and replays.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -36,6 +35,7 @@ osc::u32 spawn_mover(SimState& sim, int army, osc::f32 speed) {
     auto u = std::make_unique<Unit>();
     u->set_army(army);
     u->set_max_speed(speed);
+    u->set_motion_type("RULEUMT_Land");
     u->set_position({0.0f, 0.0f, 0.0f});
     return sim.entity_registry().register_entity(std::move(u));
 }
@@ -49,7 +49,7 @@ UnitCommand move_to(osc::f32 x, osc::f32 z) {
 
 } // namespace
 
-// ----- CommandScheduler in isolation -------------------------------------
+// -- The list by itself --
 
 TEST_CASE("Scheduler dispatches commands only on their exec tick", "[cmd][sched]") {
     CommandScheduler s;
@@ -88,7 +88,7 @@ TEST_CASE("Scheduler dispatch order is canonical (source, then sequence)",
         order.push_back(c.command.command_id);
     });
 
-    // Source 0's two commands (in submission order), then source 2's.
+    // By source, and then as they came.
     REQUIRE(order.size() == 4);
     CHECK(order[0] == 200);
     CHECK(order[1] == 201);
@@ -118,13 +118,13 @@ TEST_CASE("Non-lockstep scheduler never stalls", "[cmd][sched]") {
     CHECK(s.ready_to_run(9999));
 }
 
-// ----- SimState integration ----------------------------------------------
+// -- In the simulation --
 
 TEST_CASE("Scheduled order lands in the unit queue on its exec tick",
           "[cmd][sim]") {
     LuaGuard g;
     SimState sim(g.L, nullptr);
-    // Positive speed + far goal so the unit stays en route (order persists).
+    // It does not arrive during the test.
     osc::u32 id = spawn_mover(sim, 0, 5.0f);
 
     // Submitted before tick 1 → executes at tick_count+1 = 1.
@@ -161,7 +161,7 @@ TEST_CASE("command_delay defers execution", "[cmd][sim]") {
 TEST_CASE("clear_existing replaces, queued appends", "[cmd][sim]") {
     LuaGuard g;
     SimState sim(g.L, nullptr);
-    // Far goals so nothing arrives / pops during the test.
+    // Nor here.
     osc::u32 id = spawn_mover(sim, 0, 5.0f);
     auto* u = static_cast<Unit*>(sim.entity_registry().find(id));
 
@@ -189,7 +189,7 @@ TEST_CASE("Identical command streams keep two sims in sync (replay/determinism)"
     osc::u32 idb = spawn_mover(b, 0, 5.0f);
     REQUIRE(ida == idb); // same id assignment → same stream applies to same unit
 
-    // Feed both the identical command stream.
+    // The same orders for both.
     a.schedule_command(0, {ida}, move_to(100.0f, 0.0f), true);
     b.schedule_command(0, {idb}, move_to(100.0f, 0.0f), true);
 
@@ -198,8 +198,7 @@ TEST_CASE("Identical command streams keep two sims in sync (replay/determinism)"
         b.tick();
         CHECK(a.compute_sync_checksum() == b.compute_sync_checksum());
     }
-    // The order actually moved the unit (proving the pipeline is live, not a
-    // no-op), so the checksum is a meaningful determinism witness.
+    // It has moved, so that the checksum says something.
     auto* ua = static_cast<Unit*>(a.entity_registry().find(ida));
     CHECK(ua->position().x > 0.0f);
 }

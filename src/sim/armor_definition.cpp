@@ -13,10 +13,7 @@ extern "C" {
 namespace osc::sim {
 
 void ArmorDefinition::load_from_lua(lua_State* L) {
-    // Expects the "armordefinition" table on top of stack.
-    // It's an array of arrays. Each sub-array:
-    //   [1] = armor type name (string)
-    //   [2..n] = "DamageType multiplier" (strings)
+    // An array of arrays: [1] is the armor type, the rest are "DamageType multiplier" strings.
     if (!lua_istable(L, -1)) return;
 
     int tbl = lua_gettop(L);
@@ -27,7 +24,6 @@ void ArmorDefinition::load_from_lua(lua_State* L) {
 
         int entry = lua_gettop(L);
 
-        // [1] = armor type name
         lua_rawgeti(L, entry, 1);
         if (lua_type(L, -1) != LUA_TSTRING) {
             lua_pop(L, 2); // name + entry
@@ -38,14 +34,13 @@ void ArmorDefinition::load_from_lua(lua_State* L) {
 
         auto& type_map = table_[armor_type];
 
-        // [2..n] = "DamageType multiplier" strings
         for (int j = 2; ; j++) {
             lua_rawgeti(L, entry, j);
             if (lua_isnil(L, -1)) { lua_pop(L, 1); break; }
             if (lua_type(L, -1) != LUA_TSTRING) { lua_pop(L, 1); continue; }
 
             const char* str = lua_tostring(L, -1);
-            // Format: "DamageType multiplier" — split on last space
+            // The multiplier is behind the last space.
             const char* space = std::strrchr(str, ' ');
             if (space && space > str) {
                 std::string damage_type(str, space);
@@ -68,12 +63,6 @@ f32 ArmorDefinition::get_multiplier(const std::string& armor_type,
     auto jt = it->second.find(damage_type);
     if (jt == it->second.end()) return 1.0f;
     return jt->second;
-}
-
-void ArmorDefinition::set_multiplier(const std::string& armor_type,
-                                      const std::string& damage_type,
-                                      f32 mult) {
-    table_[armor_type][damage_type] = mult;
 }
 
 } // namespace osc::sim

@@ -1,56 +1,23 @@
-#include "stb/stb_truetype.h"
-
 #include "renderer/font_cache.hpp"
-#include "vfs/virtual_file_system.hpp"
 
 #include <spdlog/spdlog.h>
 #include <vk_mem_alloc.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
-
-// forward-declare from vk_utils.cpp
-namespace osc::renderer {
-void upload_buffer(VmaAllocator allocator, VkDevice device,
-                   VkCommandPool pool, VkQueue queue,
-                   const void* data, VkDeviceSize size,
-                   VkBufferUsageFlags usage,
-                   AllocatedImage& out_image,
-                   u32 width, u32 height, VkFormat format);
-}
+#include <set>
 
 namespace osc::renderer {
 
-// Upload raw R8 pixel data to a GPU image (similar to texture_cache upload but for R8)
-static AllocatedImage upload_r8_image(VmaAllocator allocator, VkDevice device,
-                                       VkCommandPool pool, VkQueue queue,
-                                       const u8* pixels, u32 width, u32 height) {
+/// Characters of ordinary width side by side in a page.
+static constexpr u32 GLYPHS_IN_ROW = 16;
+
+/// An image of one byte a pixel for glyphs. Nothing is in it yet.
+static AllocatedImage create_r8_image(VmaAllocator allocator, VkDevice device,
+                                      u32 width, u32 height) {
     AllocatedImage result{};
 
-    // Create staging buffer
-    VkBufferCreateInfo staging_ci{};
-    staging_ci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    staging_ci.size = static_cast<VkDeviceSize>(width) * height;
-    staging_ci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-
-    VmaAllocationCreateInfo staging_alloc{};
-    staging_alloc.usage = VMA_MEMORY_USAGE_CPU_ONLY;
-
-    VkBuffer staging_buf = VK_NULL_HANDLE;
-    VmaAllocation staging_alloc_handle = VK_NULL_HANDLE;
-    if (vmaCreateBuffer(allocator, &staging_ci, &staging_alloc,
-                        &staging_buf, &staging_alloc_handle,
-                        nullptr) != VK_SUCCESS) {
-        spdlog::error("FontCache: staging buffer creation failed");
-        return result;
-    }
-
-    void* mapped = nullptr;
-    vmaMapMemory(allocator, staging_alloc_handle, &mapped);
-    std::memcpy(mapped, pixels, static_cast<size_t>(width) * height);
-    vmaUnmapMemory(allocator, staging_alloc_handle);
-
-    // Create GPU image (R8_UNORM)
     VkImageCreateInfo img_ci{};
     img_ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     img_ci.imageType = VK_IMAGE_TYPE_2D;
@@ -70,70 +37,10 @@ static AllocatedImage upload_r8_image(VmaAllocator allocator, VkDevice device,
                        &result.image, &result.allocation,
                        nullptr) != VK_SUCCESS) {
         spdlog::error("FontCache: image creation failed");
-        vmaDestroyBuffer(allocator, staging_buf, staging_alloc_handle);
-        return result;
+        return {};
     }
 
-    // Record copy commands
-    VkCommandBufferAllocateInfo cmd_ai{};
-    cmd_ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    cmd_ai.commandPool = pool;
-    cmd_ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    cmd_ai.commandBufferCount = 1;
-
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    vkAllocateCommandBuffers(device, &cmd_ai, &cmd);
-
-    VkCommandBufferBeginInfo begin{};
-    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(cmd, &begin);
-
-    // Transition to TRANSFER_DST
-    VkImageMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.srcAccessMask = 0;
-    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.image = result.image;
-    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    vkCmdPipelineBarrier(cmd,
-                         VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                         VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         0, 0, nullptr, 0, nullptr, 1, &barrier);
-
-    // Copy buffer to image
-    VkBufferImageCopy region{};
-    region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.imageExtent = {width, height, 1};
-    vkCmdCopyBufferToImage(cmd, staging_buf, result.image,
-                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-    // Transition to SHADER_READ_ONLY
-    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    vkCmdPipelineBarrier(cmd,
-                         VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                         0, 0, nullptr, 0, nullptr, 1, &barrier);
-
-    vkEndCommandBuffer(cmd);
-
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd;
-    vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE);
-    vkQueueWaitIdle(queue);
-
-    vkFreeCommandBuffers(device, pool, 1, &cmd);
-    vmaDestroyBuffer(allocator, staging_buf, staging_alloc_handle);
-
-    // Create image view — swizzle R8 to (1,1,1,R) so standard UI shader
-    // renders text as fragColor * (1,1,1,glyphAlpha)
+    // Read as (1,1,1,R), so that the interface's own shader can draw it.
     VkImageViewCreateInfo view_ci{};
     view_ci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     view_ci.image = result.image;
@@ -149,6 +56,109 @@ static AllocatedImage upload_r8_image(VmaAllocator allocator, VkDevice device,
     return result;
 }
 
+void FontCache::upload_new_glyphs() {
+    if (new_glyphs_.empty()) return;
+
+    // One buffer with all of them, each at an offset that is a multiple of 4.
+    const auto room = [](const NewGlyph& g) {
+        return (VkDeviceSize{g.pixels.size()} + 3) & ~VkDeviceSize{3};
+    };
+    VkBufferCreateInfo staging_ci{};
+    staging_ci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    staging_ci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    for (const NewGlyph& g : new_glyphs_) staging_ci.size += room(g);
+
+    VmaAllocationCreateInfo staging_alloc{};
+    staging_alloc.usage = VMA_MEMORY_USAGE_CPU_ONLY;
+    staging_alloc.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    AllocatedBuffer staging{};
+    VmaAllocationInfo mapped{};
+    if (vmaCreateBuffer(allocator_, &staging_ci, &staging_alloc, &staging.buffer,
+                        &staging.allocation, &mapped) != VK_SUCCESS) {
+        // They stay in the list and the next frame tries again.
+        if (!upload_refused_)
+            spdlog::error("FontCache: staging buffer creation failed");
+        upload_refused_ = true;
+        return;
+    }
+
+    VkCommandBufferAllocateInfo cmd_ai{};
+    cmd_ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cmd_ai.commandPool = cmd_pool_;
+    cmd_ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cmd_ai.commandBufferCount = 1;
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    vkAllocateCommandBuffers(device_, &cmd_ai, &cmd);
+    VkCommandBufferBeginInfo begin{};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cmd, &begin);
+
+    // Each page once. An earlier frame may still be drawing from it; the first barrier waits
+    // for that, because everything goes to one queue.
+    std::vector<VkImageMemoryBarrier> barriers;
+    for (const NewGlyph& g : new_glyphs_) {
+        const auto same = [&](const VkImageMemoryBarrier& b) {
+            return b.image == g.page;
+        };
+        if (std::any_of(barriers.begin(), barriers.end(), same)) continue;
+        VkImageMemoryBarrier barrier{};
+        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.oldLayout = g.first_in_page
+                                ? VK_IMAGE_LAYOUT_UNDEFINED
+                                : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.image = g.page;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        barriers.push_back(barrier);
+    }
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
+                         nullptr, static_cast<u32>(barriers.size()),
+                         barriers.data());
+
+    VkDeviceSize offset = 0;
+    for (const NewGlyph& g : new_glyphs_) {
+        std::memcpy(static_cast<u8*>(mapped.pMappedData) + offset,
+                    g.pixels.data(), g.pixels.size());
+        VkBufferImageCopy region{};
+        region.bufferOffset = offset;
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageOffset = {static_cast<i32>(g.x), static_cast<i32>(g.y), 0};
+        region.imageExtent = {g.width, g.height, 1};
+        vkCmdCopyBufferToImage(cmd, staging.buffer, g.page,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        offset += room(g);
+    }
+    vmaFlushAllocation(allocator_, staging.allocation, 0, VK_WHOLE_SIZE);
+
+    for (VkImageMemoryBarrier& barrier : barriers) {
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    }
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0,
+                         nullptr, static_cast<u32>(barriers.size()),
+                         barriers.data());
+    vkEndCommandBuffer(cmd);
+
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &cmd;
+    vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE);
+    vkQueueWaitIdle(queue_);
+
+    vkFreeCommandBuffers(device_, cmd_pool_, 1, &cmd);
+    vmaDestroyBuffer(allocator_, staging.buffer, staging.allocation);
+    new_glyphs_.clear();
+}
+
 void FontCache::init(VkDevice device, VmaAllocator allocator,
                      VkCommandPool cmd_pool, VkQueue queue,
                      VkDescriptorSetLayout ds_layout, VkSampler sampler,
@@ -159,226 +169,223 @@ void FontCache::init(VkDevice device, VmaAllocator allocator,
     queue_ = queue;
     ds_layout_ = ds_layout;
     sampler_ = sampler;
-    vfs_ = vfs;
+    VmaAllocatorInfo device_info{};
+    vmaGetAllocatorInfo(allocator_, &device_info);
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device_info.physicalDevice, &properties);
+    max_dimension_ = properties.limits.maxImageDimension2D;
+    faces_.set_vfs(vfs);
+}
 
-    // Create descriptor pool for font atlas textures (64 max fonts)
+VkDescriptorSet FontCache::allocate_descriptor() {
+    VkDescriptorSetAllocateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    info.descriptorSetCount = 1;
+    info.pSetLayouts = &ds_layout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (!descriptor_pools_.empty()) {
+        info.descriptorPool = descriptor_pools_.back();
+        if (vkAllocateDescriptorSets(device_, &info, &set) == VK_SUCCESS)
+            return set;
+    }
     VkDescriptorPoolSize pool_size{};
     pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     pool_size.descriptorCount = 64;
-
     VkDescriptorPoolCreateInfo pool_ci{};
     pool_ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_ci.maxSets = 64;
     pool_ci.poolSizeCount = 1;
     pool_ci.pPoolSizes = &pool_size;
-    vkCreateDescriptorPool(device_, &pool_ci, nullptr, &descriptor_pool_);
+    VkDescriptorPool pool = VK_NULL_HANDLE;
+    if (vkCreateDescriptorPool(device_, &pool_ci, nullptr, &pool) == VK_SUCCESS) {
+        descriptor_pools_.push_back(pool);
+        info.descriptorPool = pool;
+        if (vkAllocateDescriptorSets(device_, &info, &set) == VK_SUCCESS)
+            return set;
+    }
+    spdlog::error("FontCache: no descriptor for another font; its text is not drawn");
+    return VK_NULL_HANDLE;
 }
 
 std::string FontCache::make_key(const std::string& family, i32 pointsize) const {
     return family + ":" + std::to_string(pointsize);
 }
 
-std::string FontCache::resolve_font_path(const std::string& family) const {
-    // Map common family names to font files in /fonts/
-    std::string lower = family;
-    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
-
-    if (lower == "arial" || lower.empty())
-        return "/fonts/ARIAL.TTF";
-    if (lower == "arial bold" || lower == "arial bd" || lower == "arial gras")
-        return "/fonts/ARIALBD.TTF";
-    if (lower == "arial italic")
-        return "/fonts/ARIALI.TTF";
-    if (lower == "arial narrow")
-        return "/fonts/ARIALN.TTF";
-    if (lower == "arial black")
-        return "/fonts/ARIBLK.TTF";
-    if (lower == "butterbe")
-        return "/fonts/BUTTERBE.TTF";
-    if (lower == "zeroes three" || lower == "zeroes_3")
-        return "/fonts/zeroes_3.ttf";
-    if (lower == "wintermu" || lower == "wintermute")
-        return "/fonts/wintermu.ttf";
-    if (lower == "arlrdbd")
-        return "/fonts/ARLRDBD.TTF";
-    if (lower == "vdub")
-        return "/fonts/vdub.ttf";
-
-    // Try direct path
-    std::string direct = "/fonts/" + family + ".TTF";
-    return direct;
-}
-
 FontAtlas* FontCache::load_font(const std::string& family, i32 pointsize) {
-    std::string font_path = resolve_font_path(family);
-
-    // Load TTF data from VFS (cache raw data for reuse at different sizes)
-    auto ttf_it = ttf_data_cache_.find(font_path);
-    if (ttf_it == ttf_data_cache_.end()) {
-        if (!vfs_) return nullptr;
-        auto data = vfs_->read_file(font_path);
-        if (!data || data->empty()) {
-            // Try lowercase
-            std::string lower_path = font_path;
-            std::transform(lower_path.begin(), lower_path.end(),
-                           lower_path.begin(), ::tolower);
-            data = vfs_->read_file(lower_path);
-            if (!data || data->empty()) {
-                spdlog::warn("FontCache: font not found: {}", font_path);
-                return nullptr;
-            }
-            font_path = lower_path;
-        }
-        ttf_data_cache_[font_path] = std::move(*data);
-        ttf_it = ttf_data_cache_.find(font_path);
-    }
-
-    const auto& ttf_data = ttf_it->second;
-
-    // Initialize stb_truetype
-    stbtt_fontinfo font;
-    if (!stbtt_InitFont(&font,
-                        reinterpret_cast<const unsigned char*>(ttf_data.data()),
-                        stbtt_GetFontOffsetForIndex(
-                            reinterpret_cast<const unsigned char*>(ttf_data.data()), 0))) {
-        spdlog::error("FontCache: failed to init font: {}", font_path);
+    // Drawn at the size of the screen's pixels, and measured in points.
+    const f32 rs = (render_scale_ > 0.0f) ? render_scale_ : 1.0f;
+    // The size comes from Lua. 16 cells of it have to fit in one image, or the sums below no
+    // longer fit in 32 bits either.
+    const long wanted_pt = std::lround(static_cast<f32>(pointsize) * rs);
+    if (wanted_pt > static_cast<long>(max_dimension_ / GLYPHS_IN_ROW - 2)) {
+        static std::set<std::string> warned;
+        if (warned.insert(make_key(family, pointsize)).second)
+            spdlog::warn("FontCache: {} at {} points is larger than an image can be",
+                         family, pointsize);
         return nullptr;
     }
+    const i32 device_pt = std::max(1, static_cast<i32>(wanted_pt));
 
-    f32 scale = stbtt_ScaleForPixelHeight(&font, static_cast<f32>(pointsize));
+    // Typefaces falls back to Arial for a family that is not there: without an atlas there are
+    // no glyphs and no metrics, and a stand-in is far better.
+    auto face = faces_.get(family);
+    if (!face) return nullptr;
 
-    // Get font metrics
-    int ascent_raw, descent_raw, line_gap_raw;
-    stbtt_GetFontVMetrics(&font, &ascent_raw, &descent_raw, &line_gap_raw);
-
+    // Widths and heights come from the size in points, by which layout measures
+    // (FontMetricsProvider), and not from the rounded one in pixels.
     auto atlas = std::make_unique<FontAtlas>();
-    atlas->metrics.ascent = ascent_raw * scale;
-    atlas->metrics.descent = -descent_raw * scale; // stb gives negative descent
-    atlas->metrics.line_gap = line_gap_raw * scale;
-    atlas->metrics.line_height = atlas->metrics.ascent + atlas->metrics.descent +
-                                  atlas->metrics.line_gap;
+    atlas->face = std::move(face);
+    atlas->size = pointsize;
+    atlas->device_size = static_cast<f32>(device_pt);
+    const auto metrics = atlas->face->metrics(atlas->size);
+    atlas->metrics.ascent = metrics.ascent;
+    atlas->metrics.descent = metrics.descent;
+    atlas->metrics.internal_leading = metrics.internal_leading;
+    atlas->metrics.line_gap = metrics.external_leading;
+    atlas->metrics.line_height =
+        metrics.ascent + metrics.descent + metrics.external_leading;
 
-    // Rasterize ASCII printable characters (32-126)
-    constexpr u32 FIRST_CHAR = 32;
-    constexpr u32 LAST_CHAR = 126;
-    constexpr u32 CHAR_COUNT = LAST_CHAR - FIRST_CHAR + 1;
-
-    // Determine atlas size (pack glyphs in rows)
-    // Estimate: each glyph ~pointsize x pointsize, pack ~16 per row
-    u32 cols = 16;
-    u32 rows = (CHAR_COUNT + cols - 1) / cols;
-    u32 cell_w = static_cast<u32>(pointsize) + 2;
-    u32 cell_h = static_cast<u32>(pointsize) + 2;
-    atlas->atlas_width = cols * cell_w;
-    atlas->atlas_height = rows * cell_h;
-
-    // Ensure power-of-two dimensions for compatibility
-    auto next_pow2 = [](u32 v) -> u32 {
-        v--;
-        v |= v >> 1; v |= v >> 2; v |= v >> 4;
-        v |= v >> 8; v |= v >> 16;
-        return v + 1;
+    // A page has room for ASCII: 6 rows of 16 glyphs, each with a pixel of nothing around it so
+    // that a neighbour never shows.
+    const auto next_pow2 = [](u32 v) {
+        u32 power = 1;
+        while (power < v) power *= 2;
+        return power;
     };
-    atlas->atlas_width = next_pow2(atlas->atlas_width);
-    atlas->atlas_height = next_pow2(atlas->atlas_height);
+    atlas->cache = this;
+    atlas->cell = static_cast<u32>(device_pt) + 2;
+    atlas->atlas_width = next_pow2(GLYPHS_IN_ROW * atlas->cell);
+    atlas->atlas_height = next_pow2(6 * atlas->cell);
 
-    // Rasterize all glyphs into atlas bitmap
-    std::vector<u8> bitmap(atlas->atlas_width * atlas->atlas_height, 0);
-
-    for (u32 i = 0; i < CHAR_COUNT; i++) {
-        u32 codepoint = FIRST_CHAR + i;
-        u32 col = i % cols;
-        u32 row = i / cols;
-        u32 x0 = col * cell_w + 1; // 1px padding
-        u32 y0 = row * cell_h + 1;
-
-        int gw, gh, xoff, yoff;
-        unsigned char* glyph_bmp = stbtt_GetCodepointBitmap(
-            &font, 0, scale,
-            static_cast<int>(codepoint),
-            &gw, &gh, &xoff, &yoff);
-
-        if (glyph_bmp) {
-            // Clamp to cell bounds
-            u32 copy_w = std::min(static_cast<u32>(gw), cell_w - 2);
-            u32 copy_h = std::min(static_cast<u32>(gh), cell_h - 2);
-
-            for (u32 py = 0; py < copy_h; py++) {
-                for (u32 px = 0; px < copy_w; px++) {
-                    u32 dst_x = x0 + px;
-                    u32 dst_y = y0 + py;
-                    if (dst_x < atlas->atlas_width && dst_y < atlas->atlas_height) {
-                        bitmap[dst_y * atlas->atlas_width + dst_x] =
-                            glyph_bmp[py * gw + px];
-                    }
-                }
-            }
-
-            stbtt_FreeBitmap(glyph_bmp, nullptr);
-
-            // Store glyph info
-            GlyphInfo gi{};
-            gi.u0 = static_cast<f32>(x0) / atlas->atlas_width;
-            gi.v0 = static_cast<f32>(y0) / atlas->atlas_height;
-            gi.u1 = static_cast<f32>(x0 + copy_w) / atlas->atlas_width;
-            gi.v1 = static_cast<f32>(y0 + copy_h) / atlas->atlas_height;
-            gi.x_offset = static_cast<f32>(xoff);
-            gi.y_offset = static_cast<f32>(yoff);
-            gi.width = static_cast<f32>(copy_w);
-            gi.height = static_cast<f32>(copy_h);
-
-            int advance_raw, lsb;
-            stbtt_GetCodepointHMetrics(&font, static_cast<int>(codepoint),
-                                       &advance_raw, &lsb);
-            gi.x_advance = advance_raw * scale;
-
-            atlas->glyphs[codepoint] = gi;
-        }
-    }
-
-    // Upload atlas to GPU
-    if (device_ && allocator_) {
-        atlas->image = upload_r8_image(allocator_, device_, cmd_pool_, queue_,
-                                        bitmap.data(),
-                                        atlas->atlas_width, atlas->atlas_height);
-
-        // Create descriptor set
-        if (atlas->image.view && descriptor_pool_) {
-            VkDescriptorSetAllocateInfo ds_ai{};
-            ds_ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-            ds_ai.descriptorPool = descriptor_pool_;
-            ds_ai.descriptorSetCount = 1;
-            ds_ai.pSetLayouts = &ds_layout_;
-            vkAllocateDescriptorSets(device_, &ds_ai, &atlas->descriptor_set);
-
-            VkDescriptorImageInfo img_info{};
-            img_info.sampler = sampler_;
-            img_info.imageView = atlas->image.view;
-            img_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = atlas->descriptor_set;
-            write.dstBinding = 0;
-            write.descriptorCount = 1;
-            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            write.pImageInfo = &img_info;
-            vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
-        }
-    }
+    // Nearly every font is used for ordinary text, so these come together and not one upload at
+    // a time. Any other character is made when it is drawn.
+    for (u32 codepoint = ' '; codepoint <= '~'; ++codepoint)
+        atlas->glyph(codepoint);
 
     std::string key = make_key(family, pointsize);
     auto* ptr = atlas.get();
     cache_[key] = std::move(atlas);
 
-    spdlog::debug("FontCache: loaded {} {}pt ({} glyphs, {}x{} atlas)",
-                  family, pointsize,
-                  static_cast<u32>(ptr->glyphs.size()),
+    spdlog::debug("FontCache: loaded {} {}pt ({}x{} pages)", family, pointsize,
                   ptr->atlas_width, ptr->atlas_height);
     return ptr;
 }
 
-const FontAtlas* FontCache::get(const std::string& family, i32 pointsize) {
+const GlyphInfo& FontCache::make_glyph(FontAtlas& atlas, u32 codepoint) {
+    // A line break or a tab in a line of text has a width and no picture.
+    const bool control = codepoint == 0x7F || (codepoint > 0 && codepoint < ' ');
+
+    GlyphInfo gi{};
+    // Every character no font has is the one picture of code point 0.
+    if (codepoint != 0 && !control && atlas.face->lacks(codepoint))
+        gi = atlas.glyph(0);
+    else if (!control)
+        draw_glyph(atlas, codepoint, gi);
+    // One without a picture still has a width, such as the blank.
+    gi.x_advance = atlas.advance(codepoint);
+    return atlas.glyphs.emplace(codepoint, gi).first->second;
+}
+
+void FontCache::draw_glyph(FontAtlas& atlas, u32 codepoint, GlyphInfo& out) {
+    const auto picture = atlas.face->draw(codepoint, atlas.device_size);
+    if (picture.pixels.empty()) return;
+
+    // With a pixel of padding all round. No glyph is as large as a page, but the numbers are
+    // the font file's.
+    const u32 row_width = GLYPHS_IN_ROW * atlas.cell;
+    const u32 copy_w = std::min(picture.width, row_width - 2);
+    const u32 copy_h = std::min(picture.height, atlas.atlas_height - 2);
+    const u32 room_w = std::max(atlas.cell, copy_w + 2);
+    const u32 room_h = std::max(atlas.cell, copy_h + 2);
+
+    if (atlas.pen_x + room_w > row_width) {
+        atlas.pen_y += atlas.row_height;
+        atlas.pen_x = atlas.row_height = 0;
+    }
+    const bool first =
+        atlas.pages.empty() || atlas.pen_y + room_h > atlas.atlas_height;
+    if (first) add_page(atlas);
+    const u32 x = atlas.pen_x, y = atlas.pen_y;
+    atlas.pen_x += room_w;
+    atlas.row_height = std::max(atlas.row_height, room_h);
+
+    if (atlas.page) {
+        NewGlyph glyph{atlas.pages.back().image, first, x, y, copy_w + 2,
+                       copy_h + 2, {}};
+        glyph.pixels.resize(size_t{glyph.width} * glyph.height, 0);
+        for (u32 row = 0; row < copy_h; ++row)
+            std::memcpy(&glyph.pixels[size_t{row + 1} * glyph.width + 1],
+                        &picture.pixels[size_t{row} * picture.width], copy_w);
+        new_glyphs_.push_back(std::move(glyph));
+    }
+
+    // In points.
+    const f32 inv_rs = 1.0f / render_scale_;
+    out.u0 = static_cast<f32>(x + 1) / atlas.atlas_width;
+    out.v0 = static_cast<f32>(y + 1) / atlas.atlas_height;
+    out.u1 = static_cast<f32>(x + 1 + copy_w) / atlas.atlas_width;
+    out.v1 = static_cast<f32>(y + 1 + copy_h) / atlas.atlas_height;
+    out.x_offset = static_cast<f32>(picture.x) * inv_rs;
+    out.y_offset = static_cast<f32>(picture.y) * inv_rs;
+    out.width = static_cast<f32>(copy_w) * inv_rs;
+    out.height = static_cast<f32>(copy_h) * inv_rs;
+    out.page = atlas.page;
+}
+
+/// The next image for this atlas's glyphs. Without a device, as in a test that only measures,
+/// or when the device refuses, it is one that nothing draws.
+void FontCache::add_page(FontAtlas& atlas) {
+    atlas.pen_x = atlas.pen_y = atlas.row_height = 0;
+    atlas.page = VK_NULL_HANDLE;
+    AllocatedImage& image = atlas.pages.emplace_back();
+    if (!device_ || !allocator_) return;
+    image = create_r8_image(allocator_, device_, atlas.atlas_width,
+                            atlas.atlas_height);
+    if (!image.view) return;
+    atlas.page = allocate_descriptor();
+    if (!atlas.page) return;
+    if (atlas.pages.size() == 1) atlas.descriptor_set = atlas.page;
+
+    VkDescriptorImageInfo img_info{};
+    img_info.sampler = sampler_;
+    img_info.imageView = image.view;
+    img_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = atlas.page;
+    write.dstBinding = 0;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &img_info;
+    vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+}
+
+void FontCache::set_render_scale(f32 scale) {
+    if (scale <= 0.0f) scale = 1.0f;
+    if (std::abs(scale - render_scale_) < 0.01f) return;
+    // What this frame has collected so far still draws with the old glyphs.
+    upload_new_glyphs();
+    render_scale_ = scale;
+    // The old ones have the wrong size now. Their images are kept until nobody can be drawing
+    // with them any more.
+    for (auto& [key, atlas] : cache_) {
+        retired_images_.insert(retired_images_.end(), atlas->pages.begin(),
+                               atlas->pages.end());
+    }
+    cache_.clear();
+    spdlog::info("FontCache: render scale {:.2f} — atlases will reload", scale);
+}
+
+void FontCache::free_retired_atlases() {
+    for (auto& img : retired_images_) {
+        if (img.view) vkDestroyImageView(device_, img.view, nullptr);
+        if (img.image) vmaDestroyImage(allocator_, img.image, img.allocation);
+    }
+    retired_images_.clear();
+}
+
+FontAtlas* FontCache::get(const std::string& family, i32 pointsize) {
     std::string key = make_key(family, pointsize);
     auto it = cache_.find(key);
     if (it != cache_.end()) return it->second.get();
@@ -391,45 +398,26 @@ const FontMetrics* FontCache::get_metrics(const std::string& family, i32 pointsi
     return &atlas->metrics;
 }
 
-f32 FontCache::string_advance(const std::string& family, i32 pointsize,
-                               const std::string& text) {
-    const FontAtlas* atlas = get(family, pointsize);
-    if (!atlas) {
-        // Fallback to heuristic
-        return static_cast<f32>(pointsize) * 0.6f *
-               static_cast<f32>(text.size());
-    }
-
-    f32 advance = 0.0f;
-    for (unsigned char c : text) {
-        auto git = atlas->glyphs.find(static_cast<u32>(c));
-        if (git != atlas->glyphs.end()) {
-            advance += git->second.x_advance;
-        } else {
-            // Unknown glyph — use space width or heuristic
-            auto space_it = atlas->glyphs.find(32);
-            if (space_it != atlas->glyphs.end())
-                advance += space_it->second.x_advance;
-            else
-                advance += static_cast<f32>(pointsize) * 0.6f;
-        }
-    }
-    return advance;
+const GlyphInfo& FontAtlas::glyph(u32 codepoint) {
+    const auto it = glyphs.find(codepoint);
+    return it != glyphs.end() ? it->second : cache->make_glyph(*this, codepoint);
 }
 
 void FontCache::destroy(VkDevice device, VmaAllocator allocator) {
+    new_glyphs_.clear();
     for (auto& [key, atlas] : cache_) {
-        if (atlas->image.view)
-            vkDestroyImageView(device, atlas->image.view, nullptr);
-        if (atlas->image.image)
-            vmaDestroyImage(allocator, atlas->image.image, atlas->image.allocation);
+        for (const AllocatedImage& page : atlas->pages) {
+            if (page.view) vkDestroyImageView(device, page.view, nullptr);
+            if (page.image) vmaDestroyImage(allocator, page.image, page.allocation);
+        }
     }
     cache_.clear();
-    ttf_data_cache_.clear();
+    free_retired_atlases();
+    faces_.set_vfs(nullptr);
 
-    if (descriptor_pool_)
-        vkDestroyDescriptorPool(device, descriptor_pool_, nullptr);
-    descriptor_pool_ = VK_NULL_HANDLE;
+    for (VkDescriptorPool pool : descriptor_pools_)
+        vkDestroyDescriptorPool(device, pool, nullptr);
+    descriptor_pools_.clear();
 }
 
 } // namespace osc::renderer

@@ -1,0 +1,26 @@
+# OpenSupcom documentation
+
+These documents are for people who build, test or change the engine. The
+[README](../README.md) says what it is and what works.
+
+- [The files of the game](game-files.md): how to get them onto a Mac, and FAF's folder.
+- [Known issues](known-issues.md): keys and options without effect, and known faults.
+- [Reporting a bug](reporting-bugs.md): what to add, and what to remove from a log first.
+- [Architecture overview](architecture/README.md): runtime and subsystem
+  boundaries.
+- [Compatibility contract](compatibility-contract.md): what compatible means here,
+  and what counts as proof.
+- [Building on macOS](building/macos.md): CMake, vcpkg, MoltenVK, and local game
+  data configuration.
+- [Trying it on Windows](building/windows.md): where to begin. It has not been built
+  there yet.
+- [Verification gates](testing/gates.md): how to run the tests and the audits, with
+  and without the game.
+- [The tables in `refs/`](../refs/README.md) and [in `tests/data/`](../tests/data/README.md): what the
+  tests and audits compare with, and how a function for scripts is followed through
+  them.
+- [Playtesting](testing/playtesting.md): what to note down when something can only be
+  seen by playing.
+- [How this was made](how-it-was-made.md): with AI assistants and by reading the
+  original program, and what some of our words mean.
+

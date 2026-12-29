@@ -1,11 +1,15 @@
 #include "renderer/mesh_cache.hpp"
+#include "core/profiler.hpp"
 #include "sim/scm_parser.hpp"
 #include "blueprints/blueprint_store.hpp"
+#include "blueprints/mesh_paths.hpp"
 #include "vfs/virtual_file_system.hpp"
 
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <limits>
+#include <optional>
 
 extern "C" {
 #include "lua.h"
@@ -13,7 +17,7 @@ extern "C" {
 
 namespace osc::renderer {
 
-/// Lowercase a string in-place (blueprint IDs in __blueprints are lowercased).
+/// The keys of __blueprints are in small letters.
 static void to_lower(std::string& s) {
     std::transform(s.begin(), s.end(), s.begin(),
                    [](unsigned char c) { return std::tolower(c); });
@@ -31,9 +35,20 @@ void MeshCache::init(VkDevice device, VmaAllocator allocator,
     store_ = store;
 }
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
+// -- For the others --
+
+MeshCache::ProbeSource MeshCache::probe_source(const std::string& bp_id, lua_State* L) {
+    const auto mesh_id = resolve_mesh_bp_id_or_self(bp_id, L);
+    if (mesh_id.empty()) return {};
+    auto path = resolve_mesh_path_for_lod(mesh_id, 1, L);
+    if (path.empty()) path = resolve_mesh_path(bp_id, L);
+    if (path.empty()) {
+        const auto base = resolve_base_path(mesh_id, L);
+        if (!base.empty()) path = base + "_lod0.scm";
+    }
+    return {path, blueprints::read_lod_shader_name(mesh_id, 1, L),
+            resolve_uniform_scale(bp_id, L)};
+}
 
 const GPUMesh* MeshCache::get(const std::string& blueprint_id,
                                lua_State* L) {
@@ -44,32 +59,80 @@ const GPUMesh* MeshCache::get_lod(const std::string& blueprint_id,
                                    f32 camera_distance, lua_State* L) {
     if (device_ == VK_NULL_HANDLE) return nullptr;
 
-    // Check if already loaded
     auto it = lod_cache_.find(blueprint_id);
     if (it != lod_cache_.end()) {
         const auto& lods = it->second.lods;
         if (lods.empty()) return nullptr;
 
-        // Walk from highest detail (index 0) to lowest
+        // From the finest on.
         for (const auto& entry : lods) {
             if (entry.cutoff == 0.0f || entry.cutoff >= camera_distance) {
                 return &entry.mesh;
             }
         }
-        // Camera distance exceeds all cutoffs — return lowest detail
+        // Farther than all of them: the coarsest.
         return &lods.back().mesh;
     }
 
     if (failed_.count(blueprint_id)) return nullptr;
 
-    // Try loading all LODs
+    // Loads all levels.
     if (!load_lod_set(blueprint_id, L)) {
         failed_.insert(blueprint_id);
         return nullptr;
     }
 
-    // Recurse once now that lod_cache_ is populated
     return get_lod(blueprint_id, camera_distance, L);
+}
+
+namespace {
+
+/// What the row of its shader says about how a mesh is drawn.
+void apply_technique(GPUMesh& gpu, const blueprints::TechniqueRecord& tech) {
+    gpu.bucket = tech.bucket();
+    gpu.material = tech.material;
+    gpu.parameter = tech.parameter;
+    gpu.render_stage = tech.render_stage;
+    gpu.shadow_alpha_clip = tech.shadow_alpha_clip();
+    if (!tech.casts_shadow())
+        gpu.render_stage &= static_cast<u8>(~blueprints::STAGE_DEPTH);
+    gpu.passes = {tech.passes.data(), tech.pass_count};
+    gpu.environment_key = tech.environment;
+}
+
+} // namespace
+
+const GPUMesh* MeshCache::get_parts(const std::string& mesh_path,
+                                    const std::string& texture_path,
+                                    const std::string& shader_name) {
+    if (device_ == VK_NULL_HANDLE || mesh_path.empty()) return nullptr;
+    const std::string key = mesh_path + "|" + texture_path + "|" + shader_name;
+    if (const auto it = lod_cache_.find(key); it != lod_cache_.end())
+        return &it->second.lods.front().mesh;
+    if (failed_.count(key)) return nullptr;
+    const auto* tech = blueprints::find_technique(shader_name);
+    GPUMesh gpu = tech ? upload_scm_mesh(mesh_path) : GPUMesh{};
+    if (!gpu.vertex_buf.buffer) {
+        failed_.insert(key);
+        spdlog::warn("World mesh '{}' is not drawn: {}", mesh_path,
+                     tech ? "no such mesh" : "unknown technique " + shader_name);
+        return nullptr;
+    }
+    gpu.texture_path = texture_path;
+    gpu.shader_name = shader_name;
+    gpu.uniform_scale = 1.0f;
+    apply_technique(gpu, *tech);
+    LODEntry entry;
+    entry.mesh = std::move(gpu);
+    LODSet set;
+    set.lods.push_back(std::move(entry));
+    return &(lod_cache_[key] = std::move(set)).lods.front().mesh;
+}
+
+const GPUMesh* MeshCache::get_dressed(const std::string& blueprint_id, const std::string& texture_path,
+                                      const std::string& shader_name, lua_State* L, f32& scale) {
+    scale = resolve_uniform_scale(blueprint_id, L);
+    return get_parts(resolve_mesh_path(blueprint_id, L), texture_path, shader_name);
 }
 
 const LODSet* MeshCache::get_lod_set(const std::string& blueprint_id) const {
@@ -78,9 +141,13 @@ const LODSet* MeshCache::get_lod_set(const std::string& blueprint_id) const {
     return nullptr;
 }
 
-// ---------------------------------------------------------------------------
-// LOD loading
-// ---------------------------------------------------------------------------
+f32 MeshCache::lod_cull_distance(const std::string& blueprint_id) const {
+    auto it = lod_cache_.find(blueprint_id);
+    if (it == lod_cache_.end()) return 0.0f;   // not loaded — no opinion
+    return it->second.cull_distance;
+}
+
+// -- Loading --
 
 GPUMesh MeshCache::upload_scm_mesh(const std::string& mesh_path) {
     GPUMesh result{};
@@ -91,7 +158,7 @@ GPUMesh MeshCache::upload_scm_mesh(const std::string& mesh_path) {
         return result;
     }
 
-    auto mesh = sim::parse_scm_mesh(*file_data);
+    auto mesh = sim::parse_scm_mesh(*file_data, mesh_path);
     if (!mesh || mesh->vertices.empty() || mesh->indices.empty()) {
         spdlog::debug("MeshCache: SCM parse failed for '{}'", mesh_path);
         return result;
@@ -123,26 +190,117 @@ GPUMesh MeshCache::upload_scm_mesh(const std::string& mesh_path) {
     result.vertex_buf = vert_buf;
     result.index_buf = idx_buf;
     result.index_count = static_cast<u32>(mesh->indices.size());
+    result.bounds_min.fill(std::numeric_limits<f32>::max());
+    result.bounds_max.fill(std::numeric_limits<f32>::lowest());
+    for (const auto& v : mesh->vertices) {
+        const f32 at[3] = {v.px, v.py, v.pz};
+        for (int axis = 0; axis < 3; ++axis) {
+            result.bounds_min[axis] = std::min(result.bounds_min[axis], at[axis]);
+            result.bounds_max[axis] = std::max(result.bounds_max[axis], at[axis]);
+        }
+    }
 
     spdlog::debug("MeshCache: uploaded '{}' ({} verts, {} indices)",
                    mesh_path, mesh->vertices.size(), mesh->indices.size());
     return result;
 }
 
+static std::string read_blueprint_string(const std::string& bp_id,
+                                         const char* field, lua_State* L) {
+    if (!L) return {};
+    lua_pushstring(L, "__blueprints");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return {}; }
+    int bps = lua_gettop(L);
+    lua_pushstring(L, bp_id.c_str());
+    lua_rawget(L, bps);
+    if (!lua_istable(L, -1)) { lua_pop(L, 2); return {}; }
+    int bp = lua_gettop(L);
+    lua_pushstring(L, field);
+    lua_rawget(L, bp);
+    std::string result;
+    if (lua_type(L, -1) == LUA_TSTRING) result = lua_tostring(L, -1);
+    lua_pop(L, 3);
+    return result;
+}
+
 bool MeshCache::load_lod_set(const std::string& bp_id, lua_State* L) {
-    std::string mesh_bp_id = resolve_mesh_bp_id(bp_id, L);
+    PROFILE_ZONE("Render::mesh_load");
+    // A unit, or a mesh of its own (SetMesh).
+    std::string mesh_bp_id = resolve_mesh_bp_id_or_self(bp_id, L);
     if (mesh_bp_id.empty()) {
         if (failed_.size() < 5)
-            spdlog::info("MeshCache: no mesh blueprint for '{}' (cube fallback)", bp_id);
+            spdlog::info("MeshCache: no mesh blueprint for '{}' — unresolved", bp_id);
         else
             spdlog::debug("MeshCache: no mesh blueprint for '{}'", bp_id);
         return false;
     }
 
-    f32 scale = resolve_uniform_scale(bp_id, L);
-    LODSet lod_set;
+    // Every blueprint names a mesh, because Blueprints.lua fills the name in. Where none of that
+    // name is registered, or one without LODs, nothing is drawn, also if the folder has a model
+    // (Moho 0x10118110, 0x103a7880). The shell of the Aeon's flak is such a one.
+    if (!has_lods(mesh_bp_id, L)) {
+        spdlog::debug("MeshCache: '{}' has no model, '{}' is no mesh with LODs", bp_id, mesh_bp_id);
+        return false;
+    }
 
-    // Try LODs[1] through LODs[4] from the mesh blueprint
+    f32 scale = resolve_uniform_scale(bp_id, L);
+    const f32 sort_order =
+        blueprints::read_mesh_sort_order(mesh_bp_id, L);
+    LODSet lod_set;
+    // First, because neither way below would keep it.
+    lod_set.cull_distance = read_max_lod_cutoff(mesh_bp_id, L);
+
+    auto apply_material = [&](GPUMesh& gpu, i32 lod_index) {
+        gpu.shader_name =
+            blueprints::read_lod_shader_name(mesh_bp_id, lod_index, L);
+        if (const auto* tech = blueprints::find_technique(gpu.shader_name)) {
+            apply_technique(gpu, *tech);
+            gpu.scrolling = blueprints::scrolls_texture(tech->passes[0]) &&
+                            read_lod_flag(mesh_bp_id, lod_index, "Scrolling", L);
+        }
+
+        // `insectTexture` is the engine's own and in no blueprint.
+        if (gpu.material == blueprints::MeshMaterial::Insect ||
+            gpu.material == blueprints::MeshMaterial::CybranBuild) {
+            gpu.lookup_path = "/textures/engine/insectlookup.dds";
+        }
+        // Two more engine textures of the same kind (Moho 0x103a9968, 0x103a9878).
+        if (gpu.material == blueprints::MeshMaterial::Metal)
+            gpu.lookup_path = "/textures/engine/anisotropiclookup.dds";
+        if (gpu.material == blueprints::MeshMaterial::Clutter ||
+            gpu.material == blueprints::MeshMaterial::UndulatingClutter)
+            gpu.secondary_path = "/textures/environment/dissolve.dds";
+
+        // Seraphim, SeraphimBuild and PhaseShield read a texture that the level names in
+        // LookupName. The shader looks it up by the angle, and by FractionComplete while it is
+        // built.
+        if (gpu.material == blueprints::MeshMaterial::Seraphim ||
+            gpu.material == blueprints::MeshMaterial::SeraphimBuild ||
+            gpu.material == blueprints::MeshMaterial::SeraphimPersonalShield ||
+            gpu.material == blueprints::MeshMaterial::AeonPhaseShield ||
+            gpu.material == blueprints::MeshMaterial::PhaseShield) {
+            gpu.lookup_path = blueprints::read_lod_lookup_name(
+                mesh_bp_id, lod_index, L);
+            if (gpu.lookup_path.empty() &&
+                warned_missing_lookup_materials_.insert(mesh_bp_id).second) {
+                spdlog::warn("Mesh '{}' material {} has no LookupName; "
+                             "retaining the material with the texture fallback",
+                             mesh_bp_id,
+                             blueprints::material_family_name(gpu.material));
+            }
+        }
+
+        if (!gpu.shader_name.empty() &&
+            !blueprints::material_family_is_implemented(gpu.material) &&
+            warned_unimplemented_materials_.insert(gpu.shader_name).second) {
+            spdlog::warn("Mesh material '{}' is not implemented; retaining "
+                         "the generic normal-mapped fallback",
+                         gpu.shader_name);
+        }
+    };
+
+    // The levels of the blueprint.
     for (i32 lod_index = 1; lod_index <= 4; ++lod_index) {
         std::string mesh_path = resolve_mesh_path_for_lod(mesh_bp_id, lod_index, L);
         if (mesh_path.empty()) continue;
@@ -151,11 +309,16 @@ bool MeshCache::load_lod_set(const std::string& bp_id, lua_State* L) {
         if (!gpu.vertex_buf.buffer) continue;
 
         gpu.uniform_scale = scale;
+        gpu.sort_order = sort_order;
 
-        // Resolve textures for this LOD, falling back to LOD 1 textures
+        // Its textures, or those of the first level.
         gpu.texture_path = resolve_albedo_path_for_lod(mesh_bp_id, lod_index, L);
         gpu.specteam_path = resolve_specteam_path_for_lod(mesh_bp_id, lod_index, L);
         gpu.normal_path = resolve_normal_path_for_lod(mesh_bp_id, lod_index, L);
+        gpu.secondary_path =
+            resolve_secondary_path_for_lod(mesh_bp_id, lod_index, L);
+
+        apply_material(gpu, lod_index);
 
         f32 cutoff = read_lod_cutoff(mesh_bp_id, lod_index, L);
 
@@ -165,31 +328,49 @@ bool MeshCache::load_lod_set(const std::string& bp_id, lua_State* L) {
         lod_set.lods.push_back(std::move(entry));
     }
 
-    // If no LODs found with MeshName fields (common due to ExtractMeshBlueprint
-    // overwriting LODs[1]), fall back to existing single-LOD loading
+    // Without any MeshName there is one level, found by name.
     if (lod_set.lods.empty()) {
         std::string mesh_path = resolve_mesh_path(bp_id, L);
         if (mesh_path.empty()) {
+            // "/units/uel0001/uel0001_mesh" -> "/units/uel0001/uel0001_lod0.scm"
+            std::string base = resolve_base_path(mesh_bp_id, L);
+            if (!base.empty() && vfs_) {
+                std::string candidate = base + "_lod0.scm";
+                if (vfs_->read_file(candidate)) mesh_path = candidate;
+            }
+        }
+        if (mesh_path.empty()) {
+            // Both names, because they tell whether the path is wrong or the file is missing.
+            // Some 20 units have none in the game's files.
+            const std::string base = resolve_base_path(mesh_bp_id, L);
+            // Only the first five; unresolved_count() has them all.
             if (failed_.size() < 5)
-                spdlog::info("MeshCache: no mesh path for '{}' (cube fallback)", bp_id);
+                spdlog::info("MeshCache: no mesh path for '{}' (mesh bp '{}', "
+                             "base '{}') — unresolved",
+                             bp_id, mesh_bp_id, base);
             else
-                spdlog::debug("MeshCache: no mesh path for '{}'", bp_id);
+                spdlog::debug("MeshCache: no mesh path for '{}' (mesh bp '{}', "
+                              "base '{}')", bp_id, mesh_bp_id, base);
             return false;
         }
 
         GPUMesh gpu = upload_scm_mesh(mesh_path);
         if (!gpu.vertex_buf.buffer) {
             if (failed_.size() < 5)
-                spdlog::info("MeshCache: upload failed for '{}' (cube fallback)", mesh_path);
+                spdlog::info("MeshCache: upload failed for '{}' — unresolved", mesh_path);
             else
                 spdlog::debug("MeshCache: upload failed for '{}'", mesh_path);
             return false;
         }
 
         gpu.uniform_scale = scale;
+        gpu.sort_order = sort_order;
         gpu.texture_path = resolve_albedo_path(bp_id, L);
         gpu.specteam_path = resolve_specteam_path(bp_id, L);
         gpu.normal_path = resolve_normal_path(bp_id, L);
+        gpu.secondary_path = resolve_secondary_path_for_lod(mesh_bp_id, 1, L);
+        // The shader of the first level counts here as well.
+        apply_material(gpu, 1);
 
         LODEntry entry;
         entry.mesh = std::move(gpu);
@@ -197,26 +378,24 @@ bool MeshCache::load_lod_set(const std::string& bp_id, lua_State* L) {
         lod_set.lods.push_back(std::move(entry));
     }
 
-    // Sort by cutoff ascending (highest detail / smallest cutoff first)
+    // The finest first. A cutoff of 0 means no limit and comes last.
     std::sort(lod_set.lods.begin(), lod_set.lods.end(),
               [](const LODEntry& a, const LODEntry& b) {
-                  // 0 means "no limit" — sort to the end
                   if (a.cutoff == 0.0f && b.cutoff == 0.0f) return false;
                   if (a.cutoff == 0.0f) return false;
                   if (b.cutoff == 0.0f) return true;
                   return a.cutoff < b.cutoff;
               });
 
-    spdlog::debug("MeshCache: loaded '{}' with {} LOD level(s), scale={:.2f}",
-                   bp_id, lod_set.lods.size(), scale);
+    spdlog::debug("MeshCache: loaded '{}' with {} LOD level(s), scale={:.2f}, "
+                  "cull_distance={:.0f}",
+                   bp_id, lod_set.lods.size(), scale, lod_set.cull_distance);
 
     lod_cache_[bp_id] = std::move(lod_set);
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// LOD field readers
-// ---------------------------------------------------------------------------
+// -- Reading fields of a level --
 
 std::string MeshCache::read_lod_string_field(const std::string& mesh_bp_id,
                                               i32 lod_index,
@@ -252,6 +431,82 @@ std::string MeshCache::read_lod_string_field(const std::string& mesh_bp_id,
     lua_pop(L, 5); // field + lod_table + lods + mbp + bps
 
     return result;
+}
+
+bool MeshCache::read_lod_flag(const std::string& mesh_bp_id, i32 lod_index,
+                              const char* field_name, lua_State* L) {
+    if (!L) return false;
+    const int top = lua_gettop(L);
+    lua_pushstring(L, "__blueprints");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    for (const char* key : {mesh_bp_id.c_str(), "LODs"}) {
+        if (!lua_istable(L, -1)) break;
+        lua_pushstring(L, key);
+        lua_rawget(L, -2);
+    }
+    bool result = false;
+    if (lua_gettop(L) == top + 3 && lua_istable(L, -1)) {
+        lua_rawgeti(L, -1, lod_index);
+        if (lua_istable(L, -1)) {
+            lua_pushstring(L, field_name);
+            lua_rawget(L, -2);
+            result = lua_toboolean(L, -1) != 0;
+        }
+    }
+    lua_settop(L, top);
+    return result;
+}
+
+f32 MeshCache::read_max_lod_cutoff(const std::string& mesh_bp_id,
+                                    lua_State* L) {
+    if (!L) return 0.0f;
+
+    const int base = lua_gettop(L);
+    auto bail = [&]() -> f32 { lua_settop(L, base); return 0.0f; };
+
+    lua_pushstring(L, "__blueprints");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (!lua_istable(L, -1)) return bail();
+    const int bps = lua_gettop(L);
+
+    lua_pushstring(L, mesh_bp_id.c_str());
+    lua_rawget(L, bps);
+    if (!lua_istable(L, -1)) return bail();
+    const int bp = lua_gettop(L);
+
+    // The levels of a MeshBlueprint are at its top, and those of a prop under Mesh. Both are
+    // tried.
+    lua_pushstring(L, "LODs");
+    lua_rawget(L, bp);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_pushstring(L, "Mesh");
+        lua_rawget(L, bp);
+        if (!lua_istable(L, -1)) return bail();
+        lua_pushstring(L, "LODs");
+        lua_rawget(L, -2);
+        if (!lua_istable(L, -1)) return bail();
+    }
+    const int lods = lua_gettop(L);
+
+    f32 max_cutoff = 0.0f;
+    for (i32 i = 1; i <= 8; ++i) {
+        lua_rawgeti(L, lods, i);
+        if (!lua_istable(L, -1)) { lua_pop(L, 1); break; }
+        lua_pushstring(L, "LODCutoff");
+        lua_rawget(L, -2);
+        if (!lua_isnumber(L, -1)) {
+            // A level without a cutoff has no limit, and then the whole blueprint has none.
+            lua_settop(L, base);
+            return 0.0f;
+        }
+        const f32 c = static_cast<f32>(lua_tonumber(L, -1));
+        if (c > max_cutoff) max_cutoff = c;
+        lua_pop(L, 2);
+    }
+
+    lua_settop(L, base);
+    return max_cutoff;
 }
 
 f32 MeshCache::read_lod_cutoff(const std::string& mesh_bp_id, i32 lod_index,
@@ -293,7 +548,7 @@ std::string MeshCache::resolve_mesh_path_for_lod(const std::string& mesh_bp_id,
     std::string mesh_name = read_lod_string_field(mesh_bp_id, lod_index, "MeshName", L);
     if (mesh_name.empty()) return {};
 
-    // Make path absolute if relative
+    // From the folder of the blueprint on.
     if (mesh_name[0] != '/') {
         auto slash = mesh_bp_id.rfind('/');
         if (slash != std::string::npos) {
@@ -305,10 +560,10 @@ std::string MeshCache::resolve_mesh_path_for_lod(const std::string& mesh_bp_id,
 
 std::string MeshCache::resolve_albedo_path_for_lod(const std::string& mesh_bp_id,
                                                     i32 lod_index, lua_State* L) {
-    // Try AlbedoName from this LOD
+    // The level's own.
     std::string name = read_lod_string_field(mesh_bp_id, lod_index, "AlbedoName", L);
 
-    // Fall back to LOD 1 if missing (textures often shared across LODs)
+    // The first level's, because many share them.
     if (name.empty() && lod_index != 1) {
         name = read_lod_string_field(mesh_bp_id, 1, "AlbedoName", L);
     }
@@ -322,8 +577,8 @@ std::string MeshCache::resolve_albedo_path_for_lod(const std::string& mesh_bp_id
         return name;
     }
 
-    // Convention-based fallback
-    std::string base = derive_base_path(mesh_bp_id);
+    // By name.
+    std::string base = resolve_base_path(mesh_bp_id, L);
     if (!base.empty() && vfs_) {
         std::string path = base + "_Albedo.dds";
         if (vfs_->read_file(path)) return path;
@@ -348,7 +603,7 @@ std::string MeshCache::resolve_specteam_path_for_lod(const std::string& mesh_bp_
         return name;
     }
 
-    std::string base = derive_base_path(mesh_bp_id);
+    std::string base = resolve_base_path(mesh_bp_id, L);
     if (!base.empty() && vfs_) {
         std::string path = base + "_SpecTeam.dds";
         if (vfs_->read_file(path)) return path;
@@ -373,7 +628,7 @@ std::string MeshCache::resolve_normal_path_for_lod(const std::string& mesh_bp_id
         return name;
     }
 
-    std::string base = derive_base_path(mesh_bp_id);
+    std::string base = resolve_base_path(mesh_bp_id, L);
     if (!base.empty() && vfs_) {
         std::string path = base + "_normalsTS.dds";
         if (vfs_->read_file(path)) return path;
@@ -383,13 +638,26 @@ std::string MeshCache::resolve_normal_path_for_lod(const std::string& mesh_bp_id
     return {};
 }
 
-// ---------------------------------------------------------------------------
-// Existing resolve helpers (kept for single-LOD fallback path)
-// ---------------------------------------------------------------------------
+std::string MeshCache::resolve_secondary_path_for_lod(
+    const std::string& mesh_bp_id, i32 lod_index, lua_State* L) {
+    std::string name =
+        read_lod_string_field(mesh_bp_id, lod_index, "SecondaryName", L);
+    if (name.empty() && lod_index != 1)
+        name = read_lod_string_field(mesh_bp_id, 1, "SecondaryName", L);
+    if (name.empty()) return {};
+    if (name[0] != '/') {
+        const auto slash = mesh_bp_id.rfind('/');
+        if (slash != std::string::npos)
+            name = mesh_bp_id.substr(0, slash + 1) + name;
+    }
+    return name;
+}
+
+// -- With one level --
 
 std::string MeshCache::resolve_mesh_path(const std::string& bp_id,
                                           lua_State* L) {
-    // Same strategy as BoneCache::resolve_mesh_path
+    // As BoneCache::resolve_mesh_path does it.
     if (!store_ || !L) return {};
 
     auto* entry = store_->find(bp_id);
@@ -412,7 +680,7 @@ std::string MeshCache::resolve_mesh_path(const std::string& bp_id,
 
     if (mesh_bp_id.empty()) return {};
 
-    // __blueprints keys are lowercased — normalize before lookup
+    // The keys are in small letters.
     to_lower(mesh_bp_id);
 
     lua_pushstring(L, "__blueprints");
@@ -425,7 +693,7 @@ std::string MeshCache::resolve_mesh_path(const std::string& bp_id,
     if (!lua_istable(L, -1)) { lua_pop(L, 2); return {}; }
     int mesh_bp = lua_gettop(L);
 
-    // Strategy 1: LODs[1].MeshName
+    // 1. LODs[1].MeshName
     std::string mesh_name;
     lua_pushstring(L, "LODs");
     lua_rawget(L, mesh_bp);
@@ -456,7 +724,7 @@ std::string MeshCache::resolve_mesh_path(const std::string& bp_id,
         return mesh_name;
     }
 
-    // Strategy 2: derive from BlueprintId
+    // 2. by the BlueprintId
     lua_pushstring(L, "BlueprintId");
     lua_rawget(L, mesh_bp);
     std::string result;
@@ -497,23 +765,108 @@ std::string MeshCache::resolve_mesh_bp_id(const std::string& bp_id,
     return result;
 }
 
-std::string MeshCache::derive_base_path(const std::string& mesh_bp_id) {
-    // "/units/uel0001/uel0001_mesh" -> "/units/uel0001/uel0001"
-    const std::string suffix = "_mesh";
-    if (mesh_bp_id.size() > suffix.size() &&
-        mesh_bp_id.compare(mesh_bp_id.size() - suffix.size(),
-                           suffix.size(), suffix) == 0) {
-        return mesh_bp_id.substr(0, mesh_bp_id.size() - suffix.size());
+bool MeshCache::is_mesh_blueprint_id(const std::string& bp_id, lua_State* L) {
+    if (!L) return false;
+
+    lua_pushstring(L, "__blueprints");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return false; }
+    int bps = lua_gettop(L);
+
+    lua_pushstring(L, bp_id.c_str());
+    lua_rawget(L, bps);
+    if (!lua_istable(L, -1)) { lua_pop(L, 2); return false; }
+    int mbp = lua_gettop(L);
+
+    bool result = false;
+
+    // A mesh blueprint has LODs at its top.
+    lua_pushstring(L, "LODs");
+    lua_rawget(L, mbp);
+    if (lua_istable(L, -1)) result = true;
+    lua_pop(L, 1);
+
+    // A projectile has them in Mesh.
+    if (!result) {
+        lua_pushstring(L, "Mesh");
+        lua_rawget(L, mbp);
+        if (lua_istable(L, -1)) {
+            int mesh_tbl = lua_gettop(L);
+            lua_pushstring(L, "LODs");
+            lua_rawget(L, mesh_tbl);
+            if (lua_istable(L, -1)) result = true;
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
     }
-    return {};
+
+    // Or at least an id that ends in _mesh.
+    if (!result) {
+        lua_pushstring(L, "BlueprintId");
+        lua_rawget(L, mbp);
+        if (lua_isstring(L, -1)) {
+            std::string id = lua_tostring(L, -1);
+            const std::string suffix = "_mesh";
+            if (id.size() > suffix.size() &&
+                id.compare(id.size() - suffix.size(), suffix.size(), suffix) == 0) {
+                result = true;
+            }
+        }
+        lua_pop(L, 1);
+    }
+
+    lua_pop(L, 2); // mbp + bps
+    return result;
+}
+
+bool MeshCache::has_lods(const std::string& mesh_bp_id, lua_State* L) {
+    if (!L) return false;
+    const int top = lua_gettop(L);
+    lua_pushstring(L, "__blueprints");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    for (const char* key : {mesh_bp_id.c_str(), "LODs"}) {
+        if (!lua_istable(L, -1)) break;
+        lua_pushstring(L, key);
+        lua_rawget(L, -2);
+    }
+    bool result = false;
+    if (lua_gettop(L) == top + 3 && lua_istable(L, -1)) {
+        lua_rawgeti(L, -1, 1);
+        result = lua_istable(L, -1);
+    }
+    lua_settop(L, top);
+    return result;
+}
+
+std::string MeshCache::resolve_mesh_bp_id_or_self(const std::string& bp_id,
+                                                   lua_State* L) {
+    // The mesh of a unit is its Display.MeshBlueprint, and a mesh's own id stays. In small
+    // letters, because scripts give it as the file does.
+    std::string normalized = bp_id;
+    to_lower(normalized);
+    std::string id = resolve_mesh_bp_id(normalized, L);
+    if (id.empty() && is_mesh_blueprint_id(normalized, L)) id = normalized;
+    return id;
+}
+
+std::string MeshCache::derive_base_path(const std::string& mesh_bp_id,
+                                         const std::string& source) {
+    // In osc::blueprints, because the simulation needs it, too.
+    return blueprints::derive_mesh_base_path(mesh_bp_id, source);
+}
+
+std::string MeshCache::resolve_base_path(const std::string& mesh_bp_id,
+                                          lua_State* L) {
+    return derive_base_path(mesh_bp_id,
+                            read_blueprint_string(mesh_bp_id, "Source", L));
 }
 
 std::string MeshCache::resolve_albedo_path(const std::string& bp_id,
                                             lua_State* L) {
-    std::string mesh_bp_id = resolve_mesh_bp_id(bp_id, L);
+    std::string mesh_bp_id = resolve_mesh_bp_id_or_self(bp_id, L);
     if (mesh_bp_id.empty()) return {};
 
-    // Strategy 1: LODs[1].AlbedoName from mesh blueprint (works if bp not overwritten)
+    // 1. LODs[1].AlbedoName
     lua_pushstring(L, "__blueprints");
     lua_rawget(L, LUA_GLOBALSINDEX);
     if (lua_istable(L, -1)) {
@@ -554,9 +907,8 @@ std::string MeshCache::resolve_albedo_path(const std::string& bp_id,
     }
     lua_pop(L, 1); // bps
 
-    // Strategy 2: convention-based — derive from mesh bp ID
-    // "/units/uel0001/uel0001_mesh" -> "/units/uel0001/uel0001_Albedo.dds"
-    std::string base = derive_base_path(mesh_bp_id);
+    // 2. "/units/uel0001/uel0001_mesh" -> "/units/uel0001/uel0001_Albedo.dds"
+    std::string base = resolve_base_path(mesh_bp_id, L);
     if (!base.empty()) {
         std::string path = base + "_Albedo.dds";
         if (vfs_ && vfs_->read_file(path)) return path;
@@ -567,10 +919,10 @@ std::string MeshCache::resolve_albedo_path(const std::string& bp_id,
 
 std::string MeshCache::resolve_specteam_path(const std::string& bp_id,
                                               lua_State* L) {
-    std::string mesh_bp_id = resolve_mesh_bp_id(bp_id, L);
+    std::string mesh_bp_id = resolve_mesh_bp_id_or_self(bp_id, L);
     if (mesh_bp_id.empty()) return {};
 
-    // Strategy 1: LODs[1].SpecularName from mesh blueprint
+    // 1. LODs[1].SpecularName
     lua_pushstring(L, "__blueprints");
     lua_rawget(L, LUA_GLOBALSINDEX);
     if (lua_istable(L, -1)) {
@@ -611,9 +963,8 @@ std::string MeshCache::resolve_specteam_path(const std::string& bp_id,
     }
     lua_pop(L, 1);
 
-    // Strategy 2: convention-based — derive from mesh bp ID
-    // "/units/uel0001/uel0001_mesh" -> "/units/uel0001/uel0001_SpecTeam.dds"
-    std::string base = derive_base_path(mesh_bp_id);
+    // 2. "/units/uel0001/uel0001_mesh" -> "/units/uel0001/uel0001_SpecTeam.dds"
+    std::string base = resolve_base_path(mesh_bp_id, L);
     if (!base.empty() && vfs_) {
         std::string path = base + "_SpecTeam.dds";
         if (vfs_->read_file(path)) return path;
@@ -624,10 +975,10 @@ std::string MeshCache::resolve_specteam_path(const std::string& bp_id,
 
 std::string MeshCache::resolve_normal_path(const std::string& bp_id,
                                             lua_State* L) {
-    std::string mesh_bp_id = resolve_mesh_bp_id(bp_id, L);
+    std::string mesh_bp_id = resolve_mesh_bp_id_or_self(bp_id, L);
     if (mesh_bp_id.empty()) return {};
 
-    // Strategy 1: LODs[1].NormalsName from mesh blueprint
+    // 1. LODs[1].NormalsName
     lua_pushstring(L, "__blueprints");
     lua_rawget(L, LUA_GLOBALSINDEX);
     if (lua_istable(L, -1)) {
@@ -668,13 +1019,12 @@ std::string MeshCache::resolve_normal_path(const std::string& bp_id,
     }
     lua_pop(L, 1);
 
-    // Strategy 2: convention-based — derive from mesh bp ID
-    // Try _normalsTS.dds (most common FA convention)
-    std::string base = derive_base_path(mesh_bp_id);
+    // 2. by name, mostly _normalsTS.dds
+    std::string base = resolve_base_path(mesh_bp_id, L);
     if (!base.empty() && vfs_) {
         std::string path = base + "_normalsTS.dds";
         if (vfs_->read_file(path)) return path;
-        // Try capitalized variant
+        // Or with a capital.
         path = base + "_NormalsTS.dds";
         if (vfs_->read_file(path)) return path;
     }
@@ -686,32 +1036,98 @@ f32 MeshCache::resolve_uniform_scale(const std::string& bp_id,
                                       lua_State* L) {
     if (!store_ || !L) return 1.0f;
 
-    auto* entry = store_->find(bp_id);
-    if (!entry) return 1.0f;
+    // Display.UniformScale of a unit, or the UniformScale of a mesh blueprint itself, which the
+    // frame around the map needs. A 0 that is written there is a size (exe 0x007008bf,
+    // 0x006a2400): what stands on a map only to blow sand or snow has a stand-in for a mesh,
+    // which nobody is to see.
+    auto read_scale = [&](const blueprints::BlueprintEntry* entry) -> std::optional<f32> {
+        if (!entry) return {};
+        store_->push_lua_table(*entry, L);
+        if (!lua_istable(L, -1)) { lua_pop(L, 1); return {}; }
+        int bp_table = lua_gettop(L);
+        lua_pushstring(L, "Display");
+        lua_rawget(L, bp_table);
+        std::optional<f32> scale;
+        if (lua_istable(L, -1)) {
+            lua_pushstring(L, "UniformScale");
+            lua_rawget(L, -2);
+            if (lua_isnumber(L, -1))
+                scale = static_cast<f32>(lua_tonumber(L, -1));
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1); // Display or nil
+        if (!scale) {
+            lua_pushstring(L, "UniformScale");
+            lua_rawget(L, bp_table);
+            if (lua_isnumber(L, -1))
+                scale = static_cast<f32>(lua_tonumber(L, -1));
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1); // blueprint
+        return scale;
+    };
 
-    store_->push_lua_table(*entry, L);
-    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 1.0f; }
-    int bp_table = lua_gettop(L);
-
-    lua_pushstring(L, "Display");
-    lua_rawget(L, bp_table);
-    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 1.0f; }
-    int display_table = lua_gettop(L);
-
-    lua_pushstring(L, "UniformScale");
-    lua_rawget(L, display_table);
-    f32 scale = 1.0f;
-    if (lua_isnumber(L, -1)) {
-        scale = static_cast<f32>(lua_tonumber(L, -1));
+    auto scale = read_scale(store_->find(bp_id));
+    if (!scale) {
+        // A mesh has no Display, so the unit that it belongs to is found by name, "<unit>_mesh"
+        // and "<unit>_mesh_build", and anything else is 1.0. Not "<unit>_mesh_wreck": the
+        // script has set the scale of a wreck already, and it would count twice. For an entity
+        // ask render_uniform_scale().
+        std::string base = derive_base_path(bp_id, /*source=*/{});
+        if (!base.empty()) {
+            auto slash = base.rfind('/');
+            std::string unit_id = (slash != std::string::npos)
+                                      ? base.substr(slash + 1) : base;
+            scale = read_scale(store_->find(unit_id));
+        }
     }
-    lua_pop(L, 3);
 
-    return scale > 0.0f ? scale : 1.0f;
+    return scale.value_or(1.0f);
 }
 
-// ---------------------------------------------------------------------------
-// Cleanup
-// ---------------------------------------------------------------------------
+f32 MeshCache::entity_uniform_scale(const std::string& entity_bp_id,
+                                     lua_State* L) {
+    if (!store_ || !L || entity_bp_id.empty()) return 1.0f;
+
+    auto it = entity_scale_cache_.find(entity_bp_id);
+    if (it != entity_scale_cache_.end()) return it->second;
+
+    // From the entity's own blueprint, as in retail. Without one it is 1.0.
+    f32 scale = 1.0f;
+    if (const auto* entry = store_->find(entity_bp_id)) {
+        store_->push_lua_table(*entry, L);
+        if (lua_istable(L, -1)) {
+            int bp_table = lua_gettop(L);
+            lua_pushstring(L, "Display");
+            lua_rawget(L, bp_table);
+            if (lua_istable(L, -1)) {
+                int display_table = lua_gettop(L);
+                lua_pushstring(L, "UniformScale");
+                lua_rawget(L, display_table);
+                if (lua_isnumber(L, -1))
+                    scale = static_cast<f32>(lua_tonumber(L, -1));
+                lua_pop(L, 1);
+            }
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 1);
+    }
+
+    entity_scale_cache_.emplace(entity_bp_id, scale);
+    return scale;
+}
+
+f32 MeshCache::render_uniform_scale(const std::string& entity_bp_id,
+                                     const std::string& mesh_override_id,
+                                     f32 mesh_scale, lua_State* L) {
+    // Its own mesh, and the scale was read when that was loaded. Nearly always so.
+    if (mesh_override_id.empty()) return mesh_scale;
+
+    // Another mesh (SetMesh) does not change the scale.
+    return entity_uniform_scale(entity_bp_id, L);
+}
+
+// -- The end --
 
 void MeshCache::destroy(VkDevice device, VmaAllocator allocator) {
     for (auto& [id, lod_set] : lod_cache_) {

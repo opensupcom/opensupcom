@@ -1,5 +1,5 @@
-// Replay tests: record the command stream, serialize it, and re-feed it into a
-// fresh sim to reproduce the match bit-for-bit (via the sync checksum).
+// The orders of a match, written down and given again in a new one: the same in the end, to the
+// last bit.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -33,8 +33,7 @@ struct LuaGuard {
     ~LuaGuard() { lua_close(L); }
 };
 
-// Identical initial world in both the recorded and replayed sims (a real replay
-// gets this from the deterministic map/scenario setup).
+// Both begin alike.
 std::vector<osc::u32> setup(SimState& sim) {
     sim.add_army("ARMY_1", "ARMY_1");
     sim.add_army("ARMY_2", "ARMY_2");
@@ -43,6 +42,7 @@ std::vector<osc::u32> setup(SimState& sim) {
         auto u = std::make_unique<Unit>();
         u->set_army(i % 2);
         u->set_max_speed(6.0f);
+        u->set_motion_type("RULEUMT_Land");
         u->set_position({static_cast<osc::f32>(i * 20), 0.0f, 0.0f});
         ids.push_back(sim.entity_registry().register_entity(std::move(u)));
     }
@@ -118,6 +118,32 @@ TEST_CASE("Replay deserialize rejects bad data", "[replay]") {
     CHECK(out.commands.empty());
 }
 
+TEST_CASE("Replay refuses a lossy legacy formation encoding", "[replay]") {
+    Replay replay;
+    replay.version = 1;
+    osc::sim::ScheduledCommand order;
+    order.command.formation_name = "GrowthFormation";
+    replay.commands.push_back(order);
+    CHECK_THROWS(replay.serialize());
+    replay.version = Replay::kVersion;
+    CHECK_NOTHROW(replay.serialize());
+}
+
+TEST_CASE("legacy replay commands decode with no formation", "[replay]") {
+    Replay old;
+    old.version = 1;
+    ScheduledCommand command;
+    command.command = move_to(10, 20);
+    command.unit_ids = {1,2};
+    old.commands.push_back(command);
+    Replay decoded;
+    REQUIRE(Replay::deserialize(old.serialize(), decoded));
+    REQUIRE(decoded.commands.size() == 1);
+    CHECK(decoded.commands[0].command.formation_name.empty());
+    CHECK_FALSE(decoded.commands[0].command.formation);
+    CHECK(decoded.commands[0].unit_ids == command.unit_ids);
+}
+
 TEST_CASE("Recording captures the scheduled command stream", "[replay]") {
     LuaGuard g;
     SimState sim(g.L, nullptr);
@@ -137,7 +163,7 @@ TEST_CASE("Recording captures the scheduled command stream", "[replay]") {
 }
 
 TEST_CASE("A recorded replay reproduces the match", "[replay][sync]") {
-    // --- Record ---
+    // -- The match --
     LuaGuard ga;
     SimState a(ga.L, nullptr);
     auto ids = setup(a);
@@ -146,15 +172,27 @@ TEST_CASE("A recorded replay reproduces the match", "[replay][sync]") {
     for (int i = 0; i < 5; ++i) a.tick();
     a.schedule_command(1, {ids[1]}, move_to(0.0f, 300.0f), true);
     a.schedule_command(0, {ids[2]}, move_to(-200.0f, 50.0f), false);
-    for (int i = 0; i < 25; ++i) a.tick();
+    for (int i = 0; i < 10; ++i) a.tick();
+    // The first order is given another target, and the second taken out again.
+    const auto order_of = [](SimState& sim, osc::u32 id) -> const auto& {
+        return static_cast<Unit*>(sim.entity_registry().find(id))->command_queue();
+    };
+    auto change = move_to(300.0f, -300.0f);
+    change.type = CommandType::SetTarget;
+    change.command_id = static_cast<osc::u32>(order_of(a, ids[0]).front().made);
+    a.schedule_command(0, {ids[0]}, change, false);
+    change.type = CommandType::Withdraw;
+    change.command_id = static_cast<osc::u32>(order_of(a, ids[1]).front().made);
+    a.schedule_command(1, {ids[1]}, change, false);
+    for (int i = 0; i < 15; ++i) a.tick();
     osc::u32 checksum_a = a.compute_sync_checksum();
 
-    // Persist and reload the replay (full pipeline).
+    // Through a file.
     std::vector<osc::u8> bytes = a.recorded_replay().serialize();
     Replay loaded;
     REQUIRE(Replay::deserialize(bytes, loaded));
 
-    // --- Replay into a fresh sim with the same deterministic setup ---
+    // -- And again --
     LuaGuard gb;
     SimState b(gb.L, nullptr);
     auto ids_b = setup(b);
@@ -163,7 +201,10 @@ TEST_CASE("A recorded replay reproduces the match", "[replay][sync]") {
     for (int i = 0; i < 30; ++i) b.tick();
 
     CHECK(b.compute_sync_checksum() == checksum_a);
-    // And the units actually moved (the replay did real work).
+    // They have moved, so that it says something.
     auto* u = static_cast<Unit*>(b.entity_registry().find(ids[0]));
     CHECK(u->position().x > 0.0f);
+    CHECK(u->position().z < 0.0f);
+    CHECK(u->command_queue().front().target_pos.z == -300.0f);
+    CHECK(order_of(b, ids[1]).empty());
 }

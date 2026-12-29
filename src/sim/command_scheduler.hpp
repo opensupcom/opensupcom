@@ -11,9 +11,7 @@
 
 namespace osc::sim {
 
-/// A player / AI / network command scheduled to execute on a specific sim tick.
-/// This is the unit of deterministic replay and lockstep exchange: fed the same
-/// stream, every client applies the same orders on the same ticks.
+/// An order for a certain tick. Replays and lockstep exchange these.
 struct ScheduledCommand {
     u32 exec_tick = 0;          // tick at which the order is applied
     u32 source = 0;             // originating command source (player / peer / AI)
@@ -23,45 +21,32 @@ struct ScheduledCommand {
     bool clear_existing = true; // replace the queue (fresh order) vs append (queued)
 };
 
-/// Tick-keyed command buffer for deterministic — and lockstep-ready — command
-/// execution. Commands are submitted for a future tick and dispatched in a
-/// canonical order when that tick runs.
-///
-/// Single-player: one local source, non-lockstep, so `ready_to_run` is always
-/// true and nothing ever stalls. Multiplayer: set lockstep and every peer must
-/// `confirm_frame` each tick (an explicit empty confirmation is allowed) before
-/// that tick may run — the classic "waiting for players" gate.
+/// Orders by tick, given out in the same order on every machine. In lockstep a tick runs only
+/// when every source has confirmed it, if only with an empty frame.
 class CommandScheduler {
 public:
-    /// Submit a command. Its sequence is assigned here (monotonic) and its
-    /// source is registered as a participant.
     void submit(ScheduledCommand cmd) {
         register_source(cmd.source);
         cmd.sequence = next_sequence_++;
         by_tick_[cmd.exec_tick].push_back(std::move(cmd));
     }
 
-    /// Register a participating source without submitting a command, so that
-    /// `ready_to_run` waits for its confirmations in lockstep mode.
+    /// So that ready_to_run waits for a source that has sent no command yet.
     void add_source(u32 source) { register_source(source); }
 
-    /// Stop treating `source` as a participant (e.g. a dropped peer), so
-    /// `ready_to_run` no longer waits on its confirmations.
     void remove_source(u32 source) {
         auto it = std::lower_bound(sources_.begin(), sources_.end(), source);
         if (it != sources_.end() && *it == source) sources_.erase(it);
         confirmed_frame_.erase(source);
     }
 
-    /// Mark that `source` has submitted every command through `tick`.
     void confirm_frame(u32 source, u32 tick) {
         register_source(source);
         u32& c = confirmed_frame_[source];
         if (tick > c) c = tick;
     }
 
-    /// True if the given tick may safely run: in non-lockstep mode always true;
-    /// in lockstep mode, true once every known source has confirmed >= tick.
+    /// Always true without lockstep.
     bool ready_to_run(u32 tick) const {
         if (!lockstep_) return true;
         for (u32 s : sources_) {
@@ -71,8 +56,7 @@ public:
         return true;
     }
 
-    /// Dispatch (and remove) all commands due at `tick`, in canonical order
-    /// (by source, then submission sequence), invoking `apply` for each.
+    /// By source, then in the order they were submitted.
     void dispatch_due(u32 tick,
                       const std::function<void(const ScheduledCommand&)>& apply) {
         auto it = by_tick_.find(tick);
@@ -82,7 +66,6 @@ public:
         by_tick_.erase(it);
     }
 
-    /// Peek the (canonically ordered) commands pending for a tick.
     std::vector<ScheduledCommand> commands_for(u32 tick) const {
         auto it = by_tick_.find(tick);
         if (it == by_tick_.end()) return {};
@@ -94,7 +77,6 @@ public:
     void set_lockstep(bool on) { lockstep_ = on; }
     bool lockstep() const { return lockstep_; }
 
-    /// Earliest tick that still has pending commands (0 if none).
     u32 next_pending_tick() const {
         return by_tick_.empty() ? 0u : by_tick_.begin()->first;
     }
@@ -104,6 +86,22 @@ public:
         for (const auto& [tick, cmds] : by_tick_) n += cmds.size();
         return n;
     }
+
+    /// For the digest, so in the order of the sources.
+    template <typename F>
+    void for_each_pending(F&& fn) const {
+        for (const auto& [tick, commands] : by_tick_) {
+            std::vector<ScheduledCommand> ordered = commands;
+            sort_canonical(ordered);
+            for (const auto& command : ordered) fn(command);
+        }
+    }
+    const std::vector<u32>& sources() const { return sources_; }
+    u32 confirmed_frame(u32 source) const {
+        auto it = confirmed_frame_.find(source);
+        return it == confirmed_frame_.end() ? 0 : it->second;
+    }
+    u64 next_sequence() const { return next_sequence_; }
 
     void clear() {
         by_tick_.clear();

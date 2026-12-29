@@ -363,6 +363,15 @@ LUA_API lua_State *lua_tothread (lua_State *L, int idx) {
 }
 
 
+/* Backport of 5.1's lua_pushthread: the value CurrentThread() returns. */
+LUA_API void lua_pushthread (lua_State *L) {
+  lua_lock(L);
+  setthvalue(L->top, L);
+  api_incr_top(L);
+  lua_unlock(L);
+}
+
+
 LUA_API const void *lua_topointer (lua_State *L, int idx) {
   StkId o = luaA_indexAcceptable(L, idx);
   if (o == NULL) return NULL;
@@ -535,8 +544,7 @@ LUA_API int lua_getmetatable (lua_State *L, int objindex) {
         mt = uvalue(obj)->uv.metatable;
         break;
       default:
-        /* LuaPlus: per-type metatables for primitive types */
-        mt = G(L)->mt[ttype(obj)];
+        mt = *luaT_shared(L, obj);
         break;
     }
   }
@@ -620,14 +628,26 @@ LUA_API int lua_setmetatable (lua_State *L, int objindex) {
       break;
     }
     default: {
-      /* LuaPlus: per-type metatables for primitive types */
-      G(L)->mt[ttype(obj)] = hvalue(mt);
+      *luaT_shared(L, obj) = hvalue(mt);
       break;
     }
   }
   L->top--;
   lua_unlock(L);
   return res;
+}
+
+
+/* LuaPlus: push the default table metatable (every table created by
+** luaH_new gets it). It is empty; getmetatable({}) answers with it. */
+LUA_API void lua_pushdefaultmetatable (lua_State *L) {
+  TObject *d;
+  lua_lock(L);
+  luaC_checkGC(L);
+  d = defaultmeta(L);
+  setobj2s(L->top, d);
+  api_incr_top(L);
+  lua_unlock(L);
 }
 
 

@@ -11,20 +11,13 @@ namespace osc::sim {
 
 class ArmorDefinition {
 public:
-    /// Parse from Lua global "armordefinition" table (array of arrays).
-    /// Each entry: [1] = armor type name, [2..n] = "DamageType multiplier".
+    /// From the Lua global `armordefinition`.
     void load_from_lua(lua_State* L);
 
-    /// Get damage multiplier for armor_type x damage_type.
-    /// Returns 1.0 if no specific entry (damage passes through unmodified).
+    /// 1.0 where the table says nothing.
     f32 get_multiplier(const std::string& armor_type,
                        const std::string& damage_type) const;
 
-    /// Override a specific multiplier at runtime (AlterArmor).
-    void set_multiplier(const std::string& armor_type,
-                        const std::string& damage_type, f32 mult);
-
-    /// How many armor types were loaded (for logging).
     size_t size() const { return table_.size(); }
 
 private:

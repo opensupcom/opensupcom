@@ -63,12 +63,24 @@ const TObject *luaT_gettmbyobj (lua_State *L, const TObject *o, TMS event) {
       return luaH_getstr(hvalue(o)->metatable, ename);
     case LUA_TUSERDATA:
       return luaH_getstr(uvalue(o)->uv.metatable, ename);
-    default: {
-      /* LuaPlus: check per-type metatables */
-      Table *mt = G(L)->mt[ttype(o)];
-      if (mt) return luaH_getstr(mt, ename);
-      return &luaO_nilobject;
-    }
+    default:
+      return &luaO_nilobject;  /* fields only, see luaT_shared */
   }
+}
+
+
+/* LuaPlus: the values of a type that has no fields of its own share one table of them,
+   which the state makes for each type (exe 0x0098fba0, global_State + 0xd4); a C function
+   is a type of its own there. That table is what getmetatable gives for such a value
+   (0x00993a40), what setmetatable changes (0x00993a70), and where a field is looked up
+   and written (0x009939f0, 0x00994910, 0x009949f0). Reading one never raises. Whether
+   writing does is for the scripts: lua/system/config.lua gives the tables of nil, numbers
+   and strings, and FAF's of booleans too, a metatable whose __newindex raises. So
+   vanilla's commandmode.lua may write into the `false' that says there is no command
+   mode, and every boolean has that field from then on. */
+Table **luaT_shared (lua_State *L, const TObject *o) {
+  if (ttype(o) == LUA_TFUNCTION && clvalue(o)->c.isC)
+    return &G(L)->shared[NUM_TAGS + 1];
+  return &G(L)->shared[ttype(o)];
 }
 

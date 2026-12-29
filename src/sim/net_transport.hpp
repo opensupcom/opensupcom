@@ -9,33 +9,31 @@
 
 namespace osc::sim {
 
-/// Abstract message transport for lockstep multiplayer. Messages are opaque
-/// byte buffers broadcast to all other peers. A real implementation wraps
-/// UDP/TCP/ICE; the loopback implementation below drives in-process peers for
-/// tests and single-machine play.
+/// Retail's messages have a u16 length that counts their three-byte header (exe 0x0047bd40), so
+/// it never sent or took a longer one. Both ends check it, because the length that arrives is
+/// the peer's word.
+inline constexpr size_t kMaxMessageBytes = 0xFFFF;
+
+/// Messages to and from all other peers.
 class INetTransport {
 public:
     virtual ~INetTransport() = default;
     /// Send a message to every other peer.
     virtual void broadcast(const std::vector<u8>& msg) = 0;
-    /// Drain and return all messages received since the last call.
     virtual std::vector<std::vector<u8>> receive() = 0;
 };
 
-/// Shared in-process medium connecting several LoopbackTransport endpoints.
+/// Connects several LoopbackTransports in one process.
 class LoopbackHub {
 public:
-    /// Register an endpoint; returns its id.
     int add_endpoint() {
         inboxes_.emplace_back();
         return static_cast<int>(inboxes_.size()) - 1;
     }
-    /// Deliver a message to every endpoint except the sender.
     void broadcast(int from, const std::vector<u8>& msg) {
         for (int i = 0; i < static_cast<int>(inboxes_.size()); ++i)
             if (i != from) inboxes_[i].push_back(msg);
     }
-    /// Take all messages queued for an endpoint.
     std::vector<std::vector<u8>> drain(int id) {
         std::vector<std::vector<u8>> out;
         if (id >= 0 && id < static_cast<int>(inboxes_.size()))
@@ -47,7 +45,6 @@ private:
     std::vector<std::vector<std::vector<u8>>> inboxes_;
 };
 
-/// INetTransport backed by a shared LoopbackHub (no real network).
 class LoopbackTransport : public INetTransport {
 public:
     LoopbackTransport(LoopbackHub& hub, int id) : hub_(&hub), id_(id) {}
@@ -59,17 +56,11 @@ private:
     int id_;
 };
 
-/// Cross-platform (POSIX + Winsock) TCP transport. A host binds/listens and
-/// relays each received message to the other peers (star topology, matching the
-/// loopback broadcast semantics); clients connect to the host. Length-prefixed
-/// framing; sends block, receive is non-blocking (select with zero timeout).
-/// TCP's reliable, ordered delivery suits latency-tolerant lockstep; a
-/// UDP+reliability transport is a possible performance follow-up.
+/// The host passes each message on to the others. Nothing waits for a peer, and one that stops
+/// reading is disconnected.
 class TcpTransport : public INetTransport {
 public:
-    /// Bind + listen on the given port (0 = ephemeral; see port()).
     static std::unique_ptr<TcpTransport> host(u16 port);
-    /// Connect to a host at address:port.
     static std::unique_ptr<TcpTransport> join(const std::string& address, u16 port);
 
     ~TcpTransport() override;
@@ -79,7 +70,7 @@ public:
     void broadcast(const std::vector<u8>& msg) override;
     std::vector<std::vector<u8>> receive() override;
 
-    /// Host: accept any pending peer connections. Returns peers connected now.
+    /// Host: takes in waiting peers and returns how many are connected.
     int poll_connections();
     int peer_count() const;
     u16 port() const;   // actual bound port (useful when host(0))

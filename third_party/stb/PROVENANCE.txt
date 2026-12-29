@@ -1,0 +1,24 @@
+third_party/stb
+===============
+
+Two files of https://github.com/nothings/stb, unchanged, both as they are at its commit
+f75e8d1cad7d90d72ef7a4661f1b994ef78b4e31 (July 2024). That is the one that vcpkg's own
+package `stb` uses. Each is under MIT or in the public domain (Unlicense), by choice; the
+text is at the end of each file and in LICENSES/third-party/stb.txt.
+
+
+stb_truetype.h
+--------------
+  Version       1.26
+  SHA-256       ecd30b05e0dd4fea3a13c26810dd9e1992dc379049482c393d5a19e6b5090aab
+  Used by       src/ui/typeface.cpp for the fonts of the game's interface, and by
+                src/bootstrap/text_face.cpp for that of the setup screen.
+
+
+stb_vorbis.c
+------------
+  Version       1.22
+  SHA-256       4c7cb2ff1f7011e9d67950446b7eb9ca044f2e464d76bfbb0b84dd2e23e65636
+  Used by       src/audio/sound_manager.cpp, which includes it before miniaudio: miniaudio
+                can read Ogg Vorbis only then. It plays the music of the setup screen. The
+                game's own sounds are not Vorbis.

@@ -1,5 +1,7 @@
 #include "renderer/profile_overlay.hpp"
+#include "renderer/draw_counter.hpp"
 #include "renderer/font_cache.hpp"
+#include "renderer/growing_buffer.hpp"
 #include "renderer/texture_cache.hpp"
 #include "core/profiler.hpp"
 
@@ -41,7 +43,11 @@ void ProfileOverlay::destroy(VkDevice /*device*/, VmaAllocator allocator) {
 void ProfileOverlay::emit_quad(f32 x, f32 y, f32 w, f32 h,
                                 f32 u0, f32 v0, f32 u1, f32 v1,
                                 f32 r, f32 g, f32 b, f32 a) {
-    if (quad_count_ >= MAX_PROFILE_QUADS) return;
+    if (quad_count_ >= MAX_PROFILE_QUADS) {
+        static bool said = false;
+        say_limit_once(said, "Profile overlay quads", MAX_PROFILE_QUADS);
+        return;
+    }
     UIInstance inst{};
     inst.rect[0] = x; inst.rect[1] = y; inst.rect[2] = w; inst.rect[3] = h;
     inst.uv[0] = u0; inst.uv[1] = v0; inst.uv[2] = u1; inst.uv[3] = v1;
@@ -126,28 +132,27 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
                   GRAPH_HEIGHT +              // sparkline
                   MARGIN;
 
-    // --- Solid background + bars ---
+    // -- The background and the bars --
     begin_group(white_ds);
 
-    // Panel background
     emit_solid(panel_x, panel_y, PANEL_WIDTH, panel_h,
                0.02f, 0.02f, 0.06f, 0.85f);
 
-    // Frame time sparkline graph
+    // The time of the last frames.
     f32 graph_x = panel_x + MARGIN;
     f32 graph_y = panel_y + MARGIN + ROW_HEIGHT + ROW_HEIGHT * zone_count + MARGIN;
     f32 graph_w = PANEL_WIDTH - MARGIN * 2.0f;
 
-    // Graph background
+    // Behind it.
     emit_solid(graph_x, graph_y, graph_w, GRAPH_HEIGHT,
                0.05f, 0.05f, 0.1f, 0.8f);
 
-    // 16.67ms target line (60 FPS)
+    // A line at 16.67 ms, 60 a second.
     f32 target_60_y = graph_y + GRAPH_HEIGHT * (1.0f - 16667.0f / 33333.0f);
     emit_solid(graph_x, target_60_y, graph_w, 1.0f,
                0.2f, 0.6f, 0.2f, 0.5f);
 
-    // Sparkline bars
+    // A bar for each.
     u32 window = std::min(profiler.frame_count(), Profiler::HISTORY_SIZE);
     const f64* hist = profiler.frame_time_history();
     u32 hi = profiler.history_index();
@@ -162,7 +167,7 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
         f32 h = std::min(val / max_us, 1.0f) * GRAPH_HEIGHT;
         f32 bx = graph_x + graph_w - (i + 1) * bar_w;
 
-        // Color: green < 16.67ms, yellow < 33ms, red >= 33ms
+        // Green below 16.67 ms, yellow below 33, and then red.
         f32 cr, cg, cb;
         if (val < 16667.0f) {
             cr = 0.2f; cg = 0.8f; cb = 0.3f;
@@ -176,7 +181,7 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
                    cr, cg, cb, 0.8f);
     }
 
-    // Zone timing bars
+    // A bar for each part.
     const auto* stats = profiler.zone_stats();
     f32 row_y = panel_y + MARGIN + ROW_HEIGHT;
 
@@ -184,13 +189,13 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
         auto& z = stats[i];
         f32 ry = row_y + i * ROW_HEIGHT;
 
-        // Timing bar (proportional to avg_us, max BAR_MAX_WIDTH at 16.67ms)
+        // By its average; 16.67 ms is the whole width.
         f32 bar_frac = static_cast<f32>(z.avg_us) / 16667.0f;
         bar_frac = std::min(bar_frac, 1.0f);
         f32 bw = bar_frac * BAR_MAX_WIDTH;
         f32 bx = panel_x + PANEL_WIDTH - MARGIN - BAR_MAX_WIDTH;
 
-        // Color by percentage of frame budget
+        // The same colours, by its share.
         f32 br, bg, bb;
         if (bar_frac < 0.3f) {
             br = 0.2f; bg = 0.7f; bb = 0.3f;
@@ -208,11 +213,10 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
 
     end_group();
 
-    // --- Text labels (font atlas) ---
+    // -- The words --
     if (font_ds) {
         begin_group(font_ds);
 
-        // Header: avg FPS
         f64 avg_us = profiler.avg_frame_time_us();
         char header[64];
         std::snprintf(header, sizeof(header), "PROFILE  %.1f FPS  (%.2f ms)",
@@ -221,29 +225,29 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
                   0.9f, 0.9f, 0.3f, 1.0f,
                   font_cache, "Arial", FONT_SIZE);
 
-        // Zone rows
+        // A line for each part.
         for (u32 i = 0; i < zone_count; ++i) {
             auto& z = stats[i];
             f32 ry = row_y + i * ROW_HEIGHT;
 
-            // Indent + name
+            // Its name, further in for a part of a part.
             f32 indent = z.depth * 8.0f;
             emit_text(z.name, panel_x + MARGIN + indent, ry,
                       0.8f, 0.85f, 0.9f, 1.0f,
                       font_cache, "Arial", FONT_SIZE);
 
-            // Timing text (right-aligned before bar)
+            // Its time, before the bar.
             char tbuf[32];
             std::snprintf(tbuf, sizeof(tbuf), "%.1fus", z.avg_us);
             f32 text_x = panel_x + PANEL_WIDTH - MARGIN - BAR_MAX_WIDTH - 4.0f;
-            // Right-align: estimate text width and shift left
+            // Its width is only guessed.
             f32 tw = static_cast<f32>(std::strlen(tbuf)) * 6.5f;
             emit_text(tbuf, text_x - tw, ry,
                       0.7f, 0.75f, 0.8f, 1.0f,
                       font_cache, "Arial", FONT_SIZE);
         }
 
-        // Graph labels
+        // At the graph.
         emit_text("0", graph_x + 2.0f, graph_y + GRAPH_HEIGHT - 12.0f,
                   0.5f, 0.5f, 0.5f, 0.8f,
                   font_cache, "Arial", FONT_SIZE);
@@ -257,7 +261,6 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
         end_group();
     }
 
-    // Upload to GPU
     if (quad_count_ > 0 && instance_mapped_[fi_]) {
         u32 bytes = quad_count_ * sizeof(UIInstance);
         std::memcpy(instance_mapped_[fi_], quads_.data(), bytes);
@@ -265,16 +268,14 @@ void ProfileOverlay::update(FontCache& font_cache, TextureCache& tex_cache,
 }
 
 void ProfileOverlay::render(VkCommandBuffer cmd, VkPipelineLayout layout,
-                              u32 viewport_w, u32 viewport_h) {
+                              const UIViewport& view) {
     if (quad_count_ == 0 || groups_.empty()) return;
 
-    f32 vp[2] = {static_cast<f32>(viewport_w),
-                 static_cast<f32>(viewport_h)};
+    f32 push[2] = {view.push_w(), view.push_h()};
     vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
-                       sizeof(f32) * 2, vp);
+                       sizeof(f32) * 2, push);
 
-    VkRect2D scissor{};
-    scissor.extent = {viewport_w, viewport_h};
+    VkRect2D scissor = view.full_scissor();
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
     VkBuffer buf = instance_buf_[fi_].buffer;
@@ -287,7 +288,7 @@ void ProfileOverlay::render(VkCommandBuffer cmd, VkPipelineLayout layout,
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                     layout, 0, 1, &group.ds, 0, nullptr);
         }
-        vkCmdDraw(cmd, 6, group.count, 0, group.offset);
+        cmd_draw(cmd, 6, group.count, 0, group.offset);
     }
 }
 

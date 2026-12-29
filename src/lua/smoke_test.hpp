@@ -14,7 +14,6 @@ enum class SmokeCategory {
     MissingMethod,
     PcallError,
     WrongReturn, // Deferred: detection requires per-function return type knowledge.
-                 // Category exists for manual tagging during triage.
 };
 
 struct SmokeReportEntry {
@@ -47,25 +46,22 @@ public:
     void write_report_to_file(const std::string& path,
                               bool group_by_phase = true) const;
 
-    /// Install __index metamethod on the globals table that logs missing accesses.
-    /// The harness pointer is stored in the Lua registry as "__osc_smoke_harness".
+    // What is installed stays when the harness is gone; it then answers as before and records
+    // nothing.
+
+    /// Logs reading an unknown global.
     void install_global_interceptor(lua_State* L);
 
-    /// Install __index fallback on a cached metatable to log missing method calls.
-    /// registry_key: e.g., "__osc_proj_mt". type_name: e.g., "Projectile".
+    /// Logs calling an unknown method. For example "__osc_proj_mt" and "Projectile".
     void install_method_interceptor(lua_State* L, const char* registry_key,
                                      const char* type_name);
 
-    /// Install method interceptors on all known __osc_*_mt metatables.
     void install_all_method_interceptors(lua_State* L);
 
-    /// Install lua_atpanic handler that logs instead of aborting.
     void install_panic_handler(lua_State* L);
 
-    /// Execute a Lua string, recording any pcall errors in the harness.
     bool do_string_logged(lua_State* L, const char* code);
 
-    /// Execute a Lua file (via VFS buffer), recording any pcall errors.
     bool do_buffer_logged(lua_State* L, const char* buffer, size_t len,
                           const char* name);
 

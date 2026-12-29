@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <string>
+
 #include "core/types.hpp"
 #include "lua/smoke_test.hpp"
 #include <spdlog/spdlog.h>
@@ -25,25 +28,105 @@ class GameStateManager {
 public:
     GameState current() const { return state_; }
     bool transition_to(GameState new_state, lua_State* ui_L);
+
+    /// The simulation's state hears of the phase too. A function and not a pointer, because
+    /// that state is made anew for each match; null when there is none.
+    void set_sim_state_resolver(std::function<lua_State*()> resolver) {
+        sim_L_resolver_ = std::move(resolver);
+    }
     bool paused() const { return paused_; }
     void set_paused(bool p, lua_State* ui_L);
-    f64 speed() const { return speed_; }
-    void set_speed(f64 s);
+    /// The game speed as the original counts it: whole steps from -10 to 10, and ten steps are
+    /// ten times as fast (Moho 0x1014a3d0). FAF lets its own go to 50; ours ticks on the thread
+    /// that draws, which has no time for that.
+    int game_speed() const { return game_speed_; }
+    f64 speed() const;
+    /// False: this match has its one speed (the client manager's request, exe 0x00545064).
+    bool ask_game_speed(int steps);
+    /// The lobby's option GameSpeed: "fast" is four steps up, and only "adjustable" can be
+    /// changed (Moho 0x1038cca2).
+    void set_speed_option(const std::string& option);
     bool game_over() const { return game_over_; }
     void set_game_over(bool v) { game_over_ = v; }
 
 private:
     GameState state_ = GameState::INIT;
+    std::function<lua_State*()> sim_L_resolver_;  // see set_sim_state_resolver
     bool paused_ = false;
     bool game_over_ = false;
-    f64 speed_ = 1.0;
+    int game_speed_ = 0;
+    bool speed_adjustable_ = true; // until a lobby says otherwise
+    /// Tells both Lua states the phase for the log of old bindings. Safe to call again, which
+    /// is how a new state gets it.
+    void stamp_phase(lua_State* ui_L) const;
     static void call_setup_ui(lua_State* ui_L);
 };
 
 } // namespace osc
 
-// Legacy helpers in osc::core namespace (used by existing main.cpp call sites)
+// For main.cpp.
 namespace osc::core {
+
+// The module of the match's interface. Its functions are not in _G but in the module, so the
+// engine calls them there.
+inline constexpr const char* kGameMainModule = "/lua/ui/game/gamemain.lua";
+
+// __modules[module_path][name]. False and nothing pushed if it is no function.
+inline bool push_module_fn(lua_State* L, const char* module_path,
+                           const char* name) {
+    lua_pushstring(L, "__modules");
+    lua_rawget(L, LUA_GLOBALSINDEX);          // __modules (or nil)
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return false; }
+    lua_pushstring(L, module_path);
+    lua_rawget(L, -2);                         // module env (or nil)
+    lua_remove(L, -2);                         // drop __modules
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return false; }
+    lua_pushstring(L, name);
+    lua_rawget(L, -2);                         // module[name]
+    lua_remove(L, -2);                         // drop module env
+    if (lua_isfunction(L, -1)) return true;
+    lua_pop(L, 1);
+    return false;
+}
+
+// A function of gamemain.lua, else a global one of that name.
+inline bool push_gamemain_or_global(lua_State* L, const char* name) {
+    if (push_module_fn(L, kGameMainModule, name)) return true;
+    lua_pushstring(L, name);
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (lua_isfunction(L, -1)) return true;
+    lua_pop(L, 1);
+    return false;
+}
+
+// The module where the interface begins. Retail loads it and calls SetupUI and StartGameUI on
+// what it returns (Moho 0x10403560).
+inline constexpr const char* kUIMainModule = "/lua/ui/uimain.lua";
+
+// Loads the module if it is not there yet, as retail does: a match from --map has no menu that
+// would have loaded it.
+inline bool push_uimain_module_fn(lua_State* L, const char* name) {
+    if (push_module_fn(L, kUIMainModule, name)) return true;
+    lua_pushstring(L, "import");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return false;
+    }
+    lua_pushstring(L, kUIMainModule);
+    if (lua_pcall(L, 1, 0, 0) != 0) {
+        const char* raw = lua_tostring(L, -1);
+        spdlog::warn("import('{}') error: {}", kUIMainModule,
+                     raw ? raw : "(unknown error)");
+        lua_pop(L, 1);
+        return false;
+    }
+    return push_module_fn(L, kUIMainModule, name);
+}
+
+// Calls a function of uimain.lua, or a global one of that name. Without SetupUI there would be
+// no skin and no picture would be found.
+inline void call_uimain_fn(lua_State* L, const char* name);
 
 inline void call_lua_global(lua_State* L, const char* name) {
     lua_pushstring(L, name);
@@ -64,28 +147,63 @@ inline void call_lua_global(lua_State* L, const char* name) {
     }
 }
 
-inline void call_setup_ui(lua_State* L) { call_lua_global(L, "SetupUI"); }
-inline void call_start_game_ui(lua_State* L) { call_lua_global(L, "StartGameUI"); }
-inline void call_on_first_update(lua_State* L) { call_lua_global(L, "OnFirstUpdate"); }
+inline void call_setup_ui(lua_State* L) { call_uimain_fn(L, "SetupUI"); }
+inline void call_start_game_ui(lua_State* L) {
+    call_uimain_fn(L, "StartGameUI");
+}
 
-inline void call_on_beat(lua_State* L, f64 dt) {
-    lua_pushstring(L, "OnBeat");
-    lua_rawget(L, LUA_GLOBALSINDEX);
-    if (lua_isfunction(L, -1)) {
-        lua_pushnumber(L, dt);
-        if (lua_pcall(L, 1, 0, 0) != 0) {
+inline void call_uimain_fn(lua_State* L, const char* name) {
+    if (push_uimain_module_fn(L, name)) {
+        if (lua_pcall(L, 0, 0, 0) != 0) {
             const char* raw = lua_tostring(L, -1);
             std::string err = raw ? raw : "(unknown error)";
-            spdlog::warn("OnBeat error: {}", err);
+            spdlog::warn("Error running '{}:{}': {}", kUIMainModule, name,
+                         err);
             auto* harness = osc::lua::SmokeTestHarness::active_instance();
             if (harness) {
-                harness->record(osc::lua::SmokeCategory::PcallError, err, "OnBeat");
+                harness->record(osc::lua::SmokeCategory::PcallError, err,
+                                name);
             }
             lua_pop(L, 1);
         }
-    } else {
+        return;
+    }
+    call_lua_global(L, name);
+}
+
+// It switches on the sounds of the world and the music, builds the score panel, and selects the
+// commander.
+inline void call_on_first_update(lua_State* L) {
+    if (!push_gamemain_or_global(L, "OnFirstUpdate")) return;
+    if (lua_pcall(L, 0, 0, 0) != 0) {
+        const char* raw = lua_tostring(L, -1);
+        std::string err = raw ? raw : "(unknown error)";
+        spdlog::warn("OnFirstUpdate error: {}", err);
+        auto* harness = osc::lua::SmokeTestHarness::active_instance();
+        if (harness)
+            harness->record(osc::lua::SmokeCategory::PcallError, err,
+                            "OnFirstUpdate");
         lua_pop(L, 1);
     }
+}
+
+/// OnBeat of gamemain.lua. False if there is none, as in the menu.
+inline bool call_on_beat(lua_State* L, f64 dt) {
+    // It runs what other scripts have registered with AddBeatFunction. Small tests may have a
+    // global one.
+    if (!push_gamemain_or_global(L, "OnBeat")) return false;
+    lua_pushnumber(L, dt);
+    if (lua_pcall(L, 1, 0, 0) != 0) {
+        const char* raw = lua_tostring(L, -1);
+        std::string err = raw ? raw : "(unknown error)";
+        spdlog::warn("OnBeat error: {}", err);
+        auto* harness = osc::lua::SmokeTestHarness::active_instance();
+        if (harness) {
+            harness->record(osc::lua::SmokeCategory::PcallError, err, "OnBeat");
+        }
+        lua_pop(L, 1);
+    }
+    return true;
 }
 
 } // namespace osc::core

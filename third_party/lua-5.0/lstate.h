@@ -122,7 +122,7 @@ typedef struct global_State {
   struct lua_State *mainthread;
   Node dummynode[1];  /* common node array for all empty tables */
   TString *tmname[TM_N];  /* array with tag-method names */
-  Table *mt[NUM_TAGS + 1];  /* LuaPlus: per-type metatables (indexed by LUA_T* type) */
+  Table *shared[NUM_TAGS + 2];  /* LuaPlus: see luaT_shared in ltm.c */
 } global_State;
 
 

@@ -1,13 +1,19 @@
-// Tests for the LanLobby host/client handshake driven over MuxTransport lobby
-// channels on a LoopbackHub — no real sockets.
+// The two sides of a LAN lobby, without a network.
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "lua/lan_lobby.hpp"
+#include "lua/lua_state.hpp"
+#include "lua/moho_bindings.hpp"
+#include "lua/mp_net_state.hpp"
 #include "sim/mux_transport.hpp"
 #include "sim/net_transport.hpp"
 
 #include <memory>
+
+extern "C" {
+#include <lua.h>
+}
 
 using namespace osc;
 using osc::lua::LanLobby;
@@ -39,7 +45,7 @@ TEST_CASE("LanLobby host/client reach launch with a synced config", "[lanlobby]"
     REQUIRE(client.launch_ready());
     CHECK(client.config().scenario == "/maps/x/x_scenario.lua");
     CHECK(client.config().seed == 0xABCDEF12u);
-    // Client learned the host's config; host never sees its own READY as launch.
+    // It has the host's settings.
     CHECK(client.role() == LanLobby::Role::Client);
 }
 
@@ -51,11 +57,20 @@ TEST_CASE("LanLobby client ignores a truncated config", "[lanlobby]") {
     MuxTransport cm(std::make_unique<LoopbackTransport>(hub, ic));
     LanLobby client(LanLobby::Role::Client, cm.lobby_channel());
 
-    // A CONFIG message with type byte 1 but a truncated payload (only 2 bytes,
-    // not the 8-byte seed + string). Sent through the lobby channel so it carries
-    // the mux tag and reaches the client's lobby inbox.
+    // A message that is cut off.
     sm.lobby_channel().broadcast(std::vector<u8>{1, 0xAA, 0xBB});
     cm.pump();
     client.poll();
     CHECK(client.state() == LanLobby::State::Idle); // malformed → not applied
+}
+
+TEST_CASE("LanJoin without an address joins nothing", "[lanlobby]") {
+    osc::lua::LuaState lua;
+    osc::lua::register_lan_ui_bindings(lua);
+    osc::lua::mp_net_state().reset();
+    REQUIRE(lua.do_string("joined = LanJoin('')").ok());
+    lua_getglobal(lua.raw(), "joined");
+    CHECK_FALSE(lua_toboolean(lua.raw(), -1));
+    CHECK_FALSE(osc::lua::mp_net_state().transport_ready);
+    osc::lua::mp_teardown();
 }

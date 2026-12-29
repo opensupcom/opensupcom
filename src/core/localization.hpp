@@ -12,22 +12,18 @@ class VirtualFileSystem;
 
 namespace osc::core {
 
-/// Caches localization strings from /loc/us/strings_db.lua.
-/// LOC(key) does a single hash lookup — no Lua pcall per invocation.
-/// FA convention: if key not found, return the key itself.
+/// The texts of /loc/us/strings_db.lua, without going through Lua each time.
 class Localization {
 public:
-    /// Add a single key→string mapping.
     void add(const std::string& key, const std::string& value);
 
-    /// Load all strings from /loc/us/strings_db.lua via VFS + Lua.
+    /// Loads them.
     void load_from_vfs(lua_State* L, vfs::VirtualFileSystem* vfs);
 
-    /// Look up a localization key. Returns the value, or key itself if missing.
-    /// Handles FA's "<LOC key>" wrapper format.
+    /// The key itself if there is no text. Takes "<LOC key>" as well.
     const std::string& lookup(const std::string& key) const;
 
-    /// LOCF: look up key, then substitute %s/%d args positionally.
+    /// The text with %s and %d filled in, in their order.
     std::string format(const std::string& key,
                        const std::vector<std::string>& args) const;
 

@@ -1,4 +1,4 @@
-// TeamShareOverflow tests: resources a full teammate would waste flow to allies.
+// brain:SetResourceSharing: what an army has no room for goes to its allies (exe 0x007796a2).
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -14,6 +14,7 @@ extern "C" {
 }
 
 #include <memory>
+#include <string>
 
 using Catch::Matchers::WithinAbs;
 using osc::sim::Alliance;
@@ -22,103 +23,85 @@ using osc::sim::Unit;
 
 namespace {
 
-struct LuaGuard {
+/// Armies with room for 200 of each, all allies, of which the first is full and
+/// makes 100 mass a tick.
+struct Allies {
     lua_State* L = lua_open();
-    ~LuaGuard() { lua_close(L); }
+    SimState sim{L, nullptr};
+
+    explicit Allies(int armies) {
+        sim.set_victory_condition("sandbox");
+        for (int i = 0; i < armies; ++i) {
+            const std::string name = "ARMY_" + std::to_string(i + 1);
+            sim.add_army(name, name).give_storage(200, 200);
+            for (int k = 0; k < i; ++k) sim.set_alliance(k, i, Alliance::Ally);
+        }
+        sim.get_army(0)->set_stored_resources(200.0, 0.0);
+        sim.get_army(0)->set_resource_sharing(true);
+        auto u = std::make_unique<Unit>();
+        u->set_army(0);
+        u->economy().production_active = true;
+        u->economy().production_mass = 1000.0;
+        sim.entity_registry().register_entity(std::move(u));
+    }
+    ~Allies() { lua_close(L); }
+    double mass(int army) { return sim.get_army(army)->economy().mass.stored; }
+    double lost() { return sim.get_army(0)->get_stat("Economy_AccumExcess_Mass"); }
 };
-
-double mass(SimState& sim, int army) {
-    return sim.get_army(army)->economy().mass.stored;
-}
-
-// A mass producer big enough to overflow full storage in one tick.
-void add_producer(SimState& sim, int army, double m) {
-    auto u = std::make_unique<Unit>();
-    u->set_army(army);
-    u->economy().production_active = true;
-    u->economy().production_mass = m;
-    sim.entity_registry().register_entity(std::move(u));
-}
 
 } // namespace
 
-TEST_CASE("TeamShareOverflow routes wasted overflow to an ally", "[shareoverflow]") {
-    LuaGuard g;
-    SimState sim(g.L, nullptr);
-    sim.set_victory_condition("sandbox");
-    sim.set_team_share_overflow(true);
-    sim.add_army("ARMY_1", "ARMY_1");
-    sim.add_army("ARMY_2", "ARMY_2");
-    sim.set_alliance(0, 1, Alliance::Ally);
-    sim.get_army(0)->set_stored_resources(200.0, 0.0); // full
-    sim.get_army(1)->set_stored_resources(0.0, 0.0);   // empty, has room
-    add_producer(sim, 0, 1000.0); // income 1000 → +100/tick, overflows by 100
-
-    sim.tick();
-    CHECK_THAT(mass(sim, 0), WithinAbs(200.0, 1e-6)); // donor stays full
-    CHECK_THAT(mass(sim, 1), WithinAbs(100.0, 1e-6)); // ally gains the overflow
+TEST_CASE("An army that shares gives its ally what it has no room for", "[share]") {
+    Allies a(2);
+    a.sim.tick();
+    CHECK_THAT(a.mass(0), WithinAbs(200.0, 1e-6));
+    CHECK_THAT(a.mass(1), WithinAbs(100.0, 1e-6));
+    CHECK_THAT(a.lost(), WithinAbs(0.0, 1e-6));
 }
 
-TEST_CASE("Overflow is not shared when the option is off", "[shareoverflow]") {
-    LuaGuard g;
-    SimState sim(g.L, nullptr);
-    sim.set_victory_condition("sandbox");
-    sim.add_army("ARMY_1", "ARMY_1");
-    sim.add_army("ARMY_2", "ARMY_2");
-    sim.set_alliance(0, 1, Alliance::Ally);
-    sim.get_army(0)->set_stored_resources(200.0, 0.0);
-    sim.get_army(1)->set_stored_resources(0.0, 0.0);
-    add_producer(sim, 0, 1000.0);
-
-    sim.tick();
-    CHECK_THAT(mass(sim, 1), WithinAbs(0.0, 1e-6)); // wasted, not shared
+TEST_CASE("Without the switch it is lost, and counted", "[share]") {
+    Allies a(2);
+    a.sim.get_army(0)->set_resource_sharing(false);
+    a.sim.get_army(1)->set_resource_sharing(true); // it is the giver's that counts
+    a.sim.tick();
+    CHECK_THAT(a.mass(1), WithinAbs(0.0, 1e-6));
+    CHECK_THAT(a.lost(), WithinAbs(100.0, 1e-6));
 }
 
-TEST_CASE("Overflow is not shared with enemies", "[shareoverflow]") {
-    LuaGuard g;
-    SimState sim(g.L, nullptr);
-    sim.set_victory_condition("sandbox");
-    sim.set_team_share_overflow(true);
-    sim.add_army("ARMY_1", "ARMY_1");
-    sim.add_army("ARMY_2", "ARMY_2"); // enemy by default
-    sim.get_army(0)->set_stored_resources(200.0, 0.0);
-    sim.get_army(1)->set_stored_resources(0.0, 0.0);
-    add_producer(sim, 0, 1000.0);
-
-    sim.tick();
-    CHECK_THAT(mass(sim, 1), WithinAbs(0.0, 1e-6));
+TEST_CASE("Nothing for enemies", "[share]") {
+    Allies a(2);
+    a.sim.set_alliance(0, 1, Alliance::Enemy);
+    a.sim.tick();
+    CHECK_THAT(a.mass(1), WithinAbs(0.0, 1e-6));
 }
 
-TEST_CASE("Common Army takes precedence over overflow sharing", "[shareoverflow]") {
-    LuaGuard g;
-    SimState sim(g.L, nullptr);
-    sim.set_victory_condition("sandbox");
-    sim.set_common_army(true);
-    sim.set_team_share_overflow(true);
-    sim.add_army("ARMY_1", "ARMY_1");
-    sim.add_army("ARMY_2", "ARMY_2");
-    sim.set_alliance(0, 1, Alliance::Ally);
-    sim.get_army(0)->set_stored_resources(200.0, 0.0);
-    sim.get_army(1)->set_stored_resources(0.0, 0.0);
-
-    sim.tick();
-    // Full pool (100/100), not the overflow path.
-    CHECK_THAT(mass(sim, 0), WithinAbs(100.0, 1e-6));
-    CHECK_THAT(mass(sim, 1), WithinAbs(100.0, 1e-6));
+TEST_CASE("Allies get the same part each, as far as it goes in", "[share]") {
+    Allies a(4);
+    a.sim.get_army(1)->set_stored_resources(190.0, 0.0); // room for 10
+    a.sim.get_army(2)->set_stored_resources(0.0, 0.0);
+    a.sim.get_army(3)->set_stored_resources(200.0, 200.0); // room for nothing
+    a.sim.tick();
+    // 100 in two parts, of which one takes 10; the rest is the second's.
+    CHECK_THAT(a.mass(1), WithinAbs(200.0, 1e-6));
+    CHECK_THAT(a.mass(2), WithinAbs(90.0, 1e-6));
+    CHECK_THAT(a.lost(), WithinAbs(0.0, 1e-6));
 }
 
-TEST_CASE("Overflow distribution is capped by available room", "[shareoverflow]") {
-    LuaGuard g;
-    SimState sim(g.L, nullptr);
-    sim.set_victory_condition("sandbox");
-    sim.set_team_share_overflow(true);
-    sim.add_army("ARMY_1", "ARMY_1");
-    sim.add_army("ARMY_2", "ARMY_2");
-    sim.set_alliance(0, 1, Alliance::Ally);
-    sim.get_army(0)->set_stored_resources(200.0, 0.0); // full donor
-    sim.get_army(1)->set_stored_resources(180.0, 0.0); // only 20 room
-    add_producer(sim, 0, 1000.0); // overflow 100, but ally can take only 20
-
-    sim.tick();
-    CHECK_THAT(mass(sim, 1), WithinAbs(200.0, 1e-6)); // filled to cap, rest lost
+TEST_CASE("An ally that had its turn already has it in the next tick", "[share]") {
+    Allies a(2);
+    // The other way round: the second army is the full one.
+    a.sim.get_army(0)->set_stored_resources(0.0, 0.0);
+    a.sim.get_army(0)->give_storage(400, 0);
+    a.sim.get_army(1)->set_stored_resources(200.0, 0.0);
+    a.sim.get_army(0)->set_resource_sharing(false);
+    a.sim.get_army(1)->set_resource_sharing(true);
+    auto u = std::make_unique<Unit>();
+    u->set_army(1);
+    u->economy().production_active = true;
+    u->economy().production_mass = 500.0;
+    a.sim.entity_registry().register_entity(std::move(u));
+    a.sim.tick();
+    CHECK_THAT(a.mass(0), WithinAbs(100.0, 1e-6)); // its own
+    a.sim.tick();
+    CHECK_THAT(a.mass(0), WithinAbs(250.0, 1e-6)); // another 100, and the ally's 50
 }

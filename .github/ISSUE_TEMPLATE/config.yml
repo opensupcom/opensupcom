@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A file or a network message that crashes the game
+    url: https://github.com/opensupcom/opensupcom/security/policy
+    about: A map, another file or a message from the network that crashes the game does not belong in a public issue. SECURITY.md says how to tell us in private.

@@ -1,18 +1,22 @@
 #include "sim/manipulator.hpp"
 #include "sim/anim_cache.hpp"
 #include "sim/bone_data.hpp"
+#include "sim/mat4.hpp"
 #include "sim/sca_parser.hpp"
+#include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
+
+#include "map/terrain.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-namespace osc::sim {
+extern "C" {
+#include <lua.h>
+}
 
-// ---------------------------------------------------------------------------
-// RotateManipulator
-// ---------------------------------------------------------------------------
+namespace osc::sim {
 
 void RotateManipulator::set_goal(f32 angle) {
     goal_angle_ = angle;
@@ -25,11 +29,8 @@ void RotateManipulator::clear_goal() {
 
 void RotateManipulator::tick(f32 dt) {
     if (has_goal_) {
-        // Goal mode: move current_angle toward goal_angle at speed_ deg/s
-        // using shortest-arc rotation
         if (speed_ <= 0) return;
         f32 diff = goal_angle_ - current_angle_;
-        // Normalize to [-180, 180] for shortest arc
         while (diff > 180.0f)  diff -= 360.0f;
         while (diff < -180.0f) diff += 360.0f;
         if (std::abs(diff) < 0.01f) {
@@ -43,7 +44,6 @@ void RotateManipulator::tick(f32 dt) {
             current_angle_ += (diff > 0 ? step : -step);
         }
     } else {
-        // Continuous mode: accelerate current_speed toward target_speed
         if (accel_ > 0 && current_speed_ != target_speed_) {
             f32 diff = target_speed_ - current_speed_;
             f32 step = accel_ * dt;
@@ -53,12 +53,10 @@ void RotateManipulator::tick(f32 dt) {
                 current_speed_ += (diff > 0 ? step : -step);
             }
         } else if (accel_ <= 0) {
-            // No acceleration — snap to target speed
+            // Without acceleration it is there at once.
             current_speed_ = target_speed_;
         }
-        // Advance angle by current speed
         current_angle_ += current_speed_ * dt;
-        // Keep angle in reasonable range to avoid float overflow
         if (current_angle_ > 36000.0f || current_angle_ < -36000.0f) {
             current_angle_ = std::fmod(current_angle_, 360.0f);
         }
@@ -69,91 +67,34 @@ bool RotateManipulator::is_at_goal() const {
     if (has_goal_) {
         return std::abs(current_angle_ - goal_angle_) < 0.01f;
     }
-    // Continuous mode: at goal when target_speed is 0 and we've stopped
     if (spin_down_ && target_speed_ == 0 && std::abs(current_speed_) < 0.01f) {
         return true;
     }
     return false;
 }
 
-// ---------------------------------------------------------------------------
-// AnimManipulator — skeletal animation with SCA bone matrix computation
-// ---------------------------------------------------------------------------
+void RotateManipulator::apply_pose() {
+    if (!owner_) return;
+    auto& pose = owner_->pose_local();
+    if (bone_index_ < 0 || static_cast<size_t>(bone_index_) >= pose.size()) return;
+    // About its own axis, on top of the pose it has.
+    constexpr f32 kDegToRad = 3.14159265f / 180.0f;
+    f32 delta[16];
+    mat4_axis_angle(delta, axis_, current_angle_ * kDegToRad);
+    f32 result[16];
+    mat4_mul(result, pose[static_cast<size_t>(bone_index_)].data(), delta);
+    std::memcpy(pose[static_cast<size_t>(bone_index_)].data(), result, sizeof(f32) * 16);
+}
 
 namespace {
 
-/// Normalized linear interpolation for quaternions (cheaper than slerp,
-/// sufficient at 30fps SCA frame rates).
-Quaternion nlerp(const Quaternion& a, const Quaternion& b, f32 t) {
-    // Ensure shortest path (dot product check)
-    f32 dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    f32 sign = dot < 0 ? -1.0f : 1.0f;
-    Quaternion r = {
-        a.x + t * (sign * b.x - a.x),
-        a.y + t * (sign * b.y - a.y),
-        a.z + t * (sign * b.z - a.z),
-        a.w + t * (sign * b.w - a.w)
-    };
-    // Normalize
-    f32 len = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w);
-    if (len > 1e-8f) {
-        f32 inv = 1.0f / len;
-        r.x *= inv; r.y *= inv; r.z *= inv; r.w *= inv;
-    } else {
-        r = a; // Degenerate case (near-antipodal): return start quaternion
-    }
-    return r;
-}
-
-/// Linear interpolation for Vector3.
 Vector3 lerp_vec3(const Vector3& a, const Vector3& b, f32 t) {
     return {a.x + t * (b.x - a.x),
             a.y + t * (b.y - a.y),
             a.z + t * (b.z - a.z)};
 }
 
-/// Build column-major 4x4 matrix from quaternion + position (scale=1).
-void quat_pos_to_mat4(f32* out, const Quaternion& q, const Vector3& p) {
-    f32 xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
-    f32 xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z;
-    f32 wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
-    // Column 0
-    out[0]  = 1.0f - 2.0f * (yy + zz);
-    out[1]  = 2.0f * (xy + wz);
-    out[2]  = 2.0f * (xz - wy);
-    out[3]  = 0.0f;
-    // Column 1
-    out[4]  = 2.0f * (xy - wz);
-    out[5]  = 1.0f - 2.0f * (xx + zz);
-    out[6]  = 2.0f * (yz + wx);
-    out[7]  = 0.0f;
-    // Column 2
-    out[8]  = 2.0f * (xz + wy);
-    out[9]  = 2.0f * (yz - wx);
-    out[10] = 1.0f - 2.0f * (xx + yy);
-    out[11] = 0.0f;
-    // Column 3 (translation)
-    out[12] = p.x;
-    out[13] = p.y;
-    out[14] = p.z;
-    out[15] = 1.0f;
-}
-
-/// 4x4 column-major matrix multiply: C = A * B
-void mat4_multiply(f32* C, const f32* A, const f32* B) {
-    for (int col = 0; col < 4; col++) {
-        for (int row = 0; row < 4; row++) {
-            C[col * 4 + row] =
-                A[0 * 4 + row] * B[col * 4 + 0] +
-                A[1 * 4 + row] * B[col * 4 + 1] +
-                A[2 * 4 + row] * B[col * 4 + 2] +
-                A[3 * 4 + row] * B[col * 4 + 3];
-        }
-    }
-}
-
-/// Component-wise linear interpolation of 4x4 matrices.
-/// Sufficient for short blend durations where rotation error is imperceptible.
+/// Good enough for the short time of a blend.
 void mat4_lerp(f32* out, const f32* a, const f32* b, f32 t) {
     for (int i = 0; i < 16; i++) {
         out[i] = a[i] + t * (b[i] - a[i]);
@@ -164,10 +105,9 @@ void mat4_lerp(f32* out, const f32* a, const f32* b, f32 t) {
 
 void AnimManipulator::play_anim(const std::string& anim, bool loop,
                                  AnimCache* cache) {
-    // Snapshot current bone matrices for cross-fade blending
-    // (only if we're already playing an animation with bone data)
+    // Local transforms, because those are what is blended.
     if (owner_ && !current_anim_.empty() && sca_data_ && blend_time_ > 0.0f) {
-        blend_from_matrices_ = owner_->animated_bone_matrices();
+        blend_from_matrices_ = owner_->pose_local();
         blend_remaining_ = blend_time_;
     } else {
         blend_from_matrices_.clear();
@@ -177,18 +117,15 @@ void AnimManipulator::play_anim(const std::string& anim, bool loop,
     current_anim_ = anim;
     looping_ = loop;
     fraction_ = 0.0f;
-    finished_ = false;
     sca_data_ = nullptr;
     sca_to_scm_map_.clear();
 
-    // Try to load SCA data
     if (cache && !anim.empty()) {
         sca_data_ = cache->get(anim);
         if (sca_data_) {
             duration_ = sca_data_->duration;
             if (duration_ <= 0) duration_ = 1.0f;
 
-            // Build SCA bone → SCM bone index mapping
             auto* bd = owner_ ? owner_->bone_data() : nullptr;
             if (bd) {
                 sca_to_scm_map_.resize(sca_data_->num_bones, -1);
@@ -210,46 +147,60 @@ void AnimManipulator::set_animation_time(f32 time) {
 }
 
 void AnimManipulator::tick(f32 dt) {
-    if (finished_ || current_anim_.empty()) return;
-    if (rate_ == 0) return;
+    if (is_at_goal()) return;
 
-    fraction_ += (rate_ * dt) / duration_;
+    f32 playback_rate = rate_;
+    if (directional_ && owner_) {
+        const auto forward = quat_rotate(owner_->orientation(), {0, 0, 1});
+        const auto& velocity = owner_->tick_velocity();
+        if (forward.x * velocity.x + forward.y * velocity.y +
+            forward.z * velocity.z < 0)
+            playback_rate = -playback_rate;
+    }
+    fraction_ += (playback_rate * dt) / duration_;
 
-    if (rate_ > 0) {
+    if (playback_rate > 0) {
         if (fraction_ >= 1.0f) {
             if (looping_) {
                 fraction_ = std::fmod(fraction_, 1.0f);
             } else {
                 fraction_ = 1.0f;
-                finished_ = true;
             }
         }
     } else {
-        // Negative rate = reverse playback
         if (fraction_ <= 0.0f) {
             if (looping_) {
                 fraction_ = std::fmod(fraction_, 1.0f);
                 if (fraction_ < 0.0f) fraction_ += 1.0f;
             } else {
                 fraction_ = 0.0f;
-                finished_ = true;
             }
         }
     }
 
-    // Advance cross-fade blend BEFORE computing bone matrices,
-    // so the first tick after play_anim() uses weight < 1.0 (not frozen on old pose).
+    // So that the first pose already moves away from the old one.
     if (blend_remaining_ > 0.0f) {
         blend_remaining_ -= dt;
         if (blend_remaining_ < 0.0f) blend_remaining_ = 0.0f;
     }
-
-    // Compute bone matrices after fraction update
-    compute_bone_matrices();
+    // apply_pose() writes the pose; the owner puts the bones together.
 }
 
 bool AnimManipulator::is_at_goal() const {
-    return finished_;
+    // DLL 0x10228c30, asked anew whenever the rate or the time changes: one
+    // that stands still is done, and so is one at the end it plays towards. An
+    // animation played out and then given a negative rate plays back.
+    if (current_anim_.empty() || rate_ == 0) return true;
+    if (looping_) return false;
+    return rate_ < 0 ? fraction_ <= 0.0f : fraction_ >= 1.0f;
+}
+
+std::string AnimManipulator::describe() const {
+    // With rate 0 the animation never ends, and whatever waits for it waits for ever.
+    return "anim '" + current_anim_ + "' rate=" + std::to_string(rate_) +
+           " frac=" + std::to_string(fraction_) +
+           " dur=" + std::to_string(duration_) +
+           (is_at_goal() ? " FINISHED" : " running");
 }
 
 void AnimManipulator::set_bone_enabled(i32 scm_idx, bool enabled) {
@@ -263,18 +214,17 @@ bool AnimManipulator::is_bone_enabled(i32 scm_idx) const {
     return disabled_bones_.find(scm_idx) == disabled_bones_.end();
 }
 
-void AnimManipulator::compute_bone_matrices() {
+void AnimManipulator::apply_pose() {
     if (!sca_data_ || !owner_ || sca_data_->frames.empty()) return;
-    auto& matrices = owner_->animated_bone_matrices();
-    if (matrices.empty()) return;
 
     auto* bd = owner_->bone_data();
     if (!bd) return;
+    auto& pose = owner_->pose_local();
+    if (pose.empty()) return;
 
     u32 num_sca_bones = sca_data_->num_bones;
     u32 num_frames = sca_data_->num_frames;
 
-    // Determine frame pair and lerp factor
     f32 frac = std::clamp(fraction_, 0.0f, 1.0f);
     f32 frame_float = frac * static_cast<f32>(num_frames - 1);
     u32 frame_a = static_cast<u32>(frame_float);
@@ -285,136 +235,343 @@ void AnimManipulator::compute_bone_matrices() {
     const auto& fa = sca_data_->frames[frame_a];
     const auto& fb = sca_data_->frames[frame_b];
 
-    // Temporary world transforms for SCA bones (position + rotation)
-    struct WorldXform { Vector3 pos; Quaternion rot; };
-    std::vector<WorldXform> world_xforms(num_sca_bones);
+    // Transforms relative to the parent. A bone that the file does not move keeps its own.
+    bool blending = (blend_remaining_ > 0.0f && blend_time_ > 0.0f &&
+                     !blend_from_matrices_.empty());
+    f32 weight = blending ? (blend_remaining_ / blend_time_) : 0.0f; // 1→0
 
-    // Forward pass: compute world transforms (parents come first in SCA)
     for (u32 i = 0; i < num_sca_bones; i++) {
-        // Interpolate between frame pair
-        Vector3 local_pos = lerp_vec3(fa.bones[i].position,
-                                       fb.bones[i].position, t);
-        Quaternion local_rot = nlerp(fa.bones[i].rotation,
-                                      fb.bones[i].rotation, t);
-
-        i32 parent = sca_data_->parent_indices[i];
-        if (parent < 0 || parent >= static_cast<i32>(num_sca_bones)) {
-            // Root bone
-            world_xforms[i] = {local_pos, local_rot};
+        i32 scm_idx = (i < sca_to_scm_map_.size()) ? sca_to_scm_map_[i] : -1;
+        if (scm_idx < 0 || scm_idx >= static_cast<i32>(pose.size()) ||
+            scm_idx >= bd->bone_count() ||
+            disabled_bones_.find(scm_idx) != disabled_bones_.end()) {
+            continue;
+        }
+        Vector3 local_pos = lerp_vec3(fa.bones[i].position, fb.bones[i].position, t);
+        Quaternion local_rot = quat_nlerp(fa.bones[i].rotation, fb.bones[i].rotation, t);
+        f32 local_mat[16];
+        mat4_from_quat_pos(local_mat, local_rot, local_pos);
+        if (blending && scm_idx < static_cast<i32>(blend_from_matrices_.size())) {
+            f32 blended[16];
+            mat4_lerp(blended, local_mat,
+                      blend_from_matrices_[scm_idx].data(), weight);
+            std::memcpy(pose[scm_idx].data(), blended, sizeof(f32) * 16);
         } else {
-            auto& pw = world_xforms[parent];
-            // world_rot = parent_rot * local_rot
-            world_xforms[i].rot = quat_multiply(pw.rot, local_rot);
-            // world_pos = parent_pos + rotate(local_pos, parent_rot)
-            auto rotated = quat_rotate(pw.rot, local_pos);
-            world_xforms[i].pos = {
-                pw.pos.x + rotated.x,
-                pw.pos.y + rotated.y,
-                pw.pos.z + rotated.z
-            };
-        }
-
-        // Write final bone matrix: animated_world × inverse_bind_pose
-        i32 scm_idx = (i < sca_to_scm_map_.size())
-                          ? sca_to_scm_map_[i] : -1;
-        if (scm_idx >= 0 &&
-            scm_idx < static_cast<i32>(matrices.size()) &&
-            scm_idx < bd->bone_count() &&
-            disabled_bones_.find(scm_idx) == disabled_bones_.end()) {
-            f32 world_mat[16];
-            quat_pos_to_mat4(world_mat, world_xforms[i].rot,
-                             world_xforms[i].pos);
-            mat4_multiply(matrices[scm_idx].data(), world_mat,
-                          bd->bones[scm_idx].inverse_bind_pose.data());
-        }
-    }
-
-    // Apply cross-fade blending if active
-    if (blend_remaining_ > 0.0f && blend_time_ > 0.0f && !blend_from_matrices_.empty()) {
-        f32 weight = blend_remaining_ / blend_time_; // 1.0 → 0.0 over blend duration
-        for (u32 i = 0; i < num_sca_bones; i++) {
-            i32 scm_idx = (i < sca_to_scm_map_.size())
-                              ? sca_to_scm_map_[i] : -1;
-            if (scm_idx >= 0 &&
-                scm_idx < static_cast<i32>(matrices.size()) &&
-                scm_idx < static_cast<i32>(blend_from_matrices_.size()) &&
-                disabled_bones_.find(scm_idx) == disabled_bones_.end()) {
-                f32 blended[16];
-                mat4_lerp(blended,
-                          matrices[scm_idx].data(),        // "to" (new anim)
-                          blend_from_matrices_[scm_idx].data(), // "from" (snapshot)
-                          weight);
-                std::memcpy(matrices[scm_idx].data(), blended, sizeof(f32) * 16);
-            }
+            std::memcpy(pose[scm_idx].data(), local_mat, sizeof(f32) * 16);
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// SlideManipulator
-// ---------------------------------------------------------------------------
+f32 SlideManipulator::model_scale() const {
+    const auto* bones = owner_ ? owner_->bone_data() : nullptr;
+    return bones && bones->model_scale > 0 ? bones->model_scale : 1.0f;
+}
 
 void SlideManipulator::set_goal(f32 x, f32 y, f32 z) {
-    goal_ = {x, y, z};
+    const f32 k = world_units_ ? 1.0f : model_scale();
+    goal_ = {x * k, y * k, z * k};
+}
+
+void SlideManipulator::set_speed(f32 speed) {
+    if (speed > 0) {
+        speed_ = world_units_ ? speed : speed * model_scale();
+    } else {
+        speed_ = -1;
+        now_ = 0;
+    }
 }
 
 void SlideManipulator::tick(f32 dt) {
-    if (speed_ <= 0) return;
-
-    f32 dx = goal_.x - current_.x;
-    f32 dy = goal_.y - current_.y;
-    f32 dz = goal_.z - current_.z;
-    f32 dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-
-    if (dist < 0.001f) {
-        current_ = goal_;
-        return;
+    const Vector3 d{goal_.x - current_.x, goal_.y - current_.y, goal_.z - current_.z};
+    const f32 dist = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    if (speed_ > 0) {
+        if (decel_ > 0 && now_ * now_ / (2 * decel_) > dist)
+            now_ -= decel_ * dt;
+        else if (accel_ > 0)
+            now_ += accel_ * dt;
+        else
+            now_ = speed_;
+        now_ = std::clamp(now_, 0.0f, speed_);
+        if (const f32 step = now_ * dt; dist > step) {
+            const f32 k = step / dist;
+            current_ = {current_.x + d.x * k, current_.y + d.y * k, current_.z + d.z * k};
+            return;
+        }
     }
-
-    f32 step = speed_ * dt;
-    if (step >= dist) {
-        current_ = goal_;
-    } else {
-        f32 ratio = step / dist;
-        current_.x += dx * ratio;
-        current_.y += dy * ratio;
-        current_.z += dz * ratio;
-    }
+    now_ = 0;
+    current_ = goal_;
 }
 
 bool SlideManipulator::is_at_goal() const {
-    f32 dx = goal_.x - current_.x;
-    f32 dy = goal_.y - current_.y;
-    f32 dz = goal_.z - current_.z;
-    return (dx * dx + dy * dy + dz * dz) < 0.001f * 0.001f;
+    return current_.x == goal_.x && current_.y == goal_.y && current_.z == goal_.z;
 }
 
-// ---------------------------------------------------------------------------
-// AimManipulator
-// ---------------------------------------------------------------------------
+void SlideManipulator::apply_pose() {
+    if (!owner_) return;
+    auto& pose = owner_->pose_local();
+    if (bone_index_ < 0 || static_cast<size_t>(bone_index_) >= pose.size()) return;
+    // Translate the bone in its own frame (post-multiply); the pose is in the
+    // model's units.
+    const f32 k = 1.0f / model_scale();
+    f32 delta[16];
+    mat4_translation(delta, current_.x * k, current_.y * k, current_.z * k);
+    f32 result[16];
+    mat4_mul(result, pose[static_cast<size_t>(bone_index_)].data(), delta);
+    std::memcpy(pose[static_cast<size_t>(bone_index_)].data(), result, sizeof(f32) * 16);
+    if (speed_ <= 0) owner_->pose_jumps_at(bone_index_);
+}
 
 void AimManipulator::set_firing_arc(f32 yaw_min, f32 yaw_max, f32 yaw_speed,
                                      f32 pitch_min, f32 pitch_max, f32 pitch_speed) {
     yaw_min_ = yaw_min;
     yaw_max_ = yaw_max;
-    yaw_speed_ = yaw_speed;
     pitch_min_ = pitch_min;
     pitch_max_ = pitch_max;
-    pitch_speed_ = pitch_speed;
+
+    // A speed of zero is a mount that does not move (exe 0x00637669: the step is
+    // cut to the speed, whatever that is). One unit ships it, XSB2205's pitch.
+    yaw_speed_ = yaw_speed > 0 ? yaw_speed : 0;
+    pitch_speed_ = pitch_speed > 0 ? pitch_speed : 0;
 }
 
-void AimManipulator::set_heading_pitch(f32 h, f32 p) {
-    heading_ = h;
-    pitch_ = p;
-    // Clamp to firing arc
-    heading_ = std::clamp(heading_, yaw_min_, yaw_max_);
-    pitch_ = std::clamp(pitch_, pitch_min_, pitch_max_);
-    on_target_ = true;
+namespace {
+constexpr f32 kDegPerRad = 180.0f / 3.14159265f;
+
+f32 wrap_degrees(f32 a) {
+    a = std::fmod(a, 360.0f);
+    if (a < -180.0f) return a + 360.0f;
+    return a > 180.0f ? a - 360.0f : a;
 }
 
-void AimManipulator::tick(f32 /*dt*/) {
-    // AimManipulator state is set externally via set_heading_pitch.
-    // Future: could interpolate toward target heading/pitch at yaw_speed/pitch_speed.
+/// One axis of the servo (exe 0x006374b0, Moho 0x1021a420). Moves `angle`
+/// toward `want` by at most `step` and answers how far that leaves it from WANT.
+/// The arc stops the barrel and not the question: one held at its limit is not on
+/// target. `to_go` is what it had to turn before this step.
+f32 turn_axis(f32& angle, f32& goal, f32 want, f32 lo, f32 hi, f32 speed,
+              f32 dt, f32& to_go) {
+    const f32 centre = wrap_degrees((lo + hi) * 0.5f);
+    const f32 range = std::abs(hi - lo) * 0.5f;
+    f32 delta;
+    if (range / kDegPerRad < 3.14059281f) {
+        // An arc is a wall: from one side to the other the barrel goes through
+        // the middle of it, never round the back.
+        const f32 off = wrap_degrees(want - centre);
+        goal = std::abs(off) <= range ? want
+                                      : centre + std::clamp(off, -range, range);
+        delta = std::clamp(off, -range, range) + centre - angle;
+    } else {
+        goal = want;
+        delta = wrap_degrees(want - angle);
+    }
+    to_go = delta;
+    const f32 step = speed * dt;
+    if (std::abs(delta) <= step) angle = wrap_degrees(goal);
+    else angle = wrap_degrees(angle + std::copysign(step, delta));
+    return std::abs(wrap_degrees(angle - want));
+}
+} // namespace
+
+bool AimManipulator::turn_yaw(f32 dt, bool rest) {
+    if (yaw_bone_ < 0) return true;
+    const Vector3 d = rest ? Vector3{0, 0, 1}
+                           : owner_->direction_in_bone(dir_, yaw_bone_);
+    f32 to_go = 0;
+    const f32 off = turn_axis(heading_, goal_heading_,
+                              std::atan2(d.x, d.z) * kDegPerRad +
+                                  aim_heading_offset_,
+                              yaw_min_, yaw_max_, yaw_speed_, dt, to_go);
+    // (a builder's arm 0x00ea2c64)
+    tracking_ = std::abs(to_go) > (builder_arm_ ? 0.00001f : 0.001f) * kDegPerRad;
+    rotate_bone(yaw_bone_, 'y', heading_);
+    return off <= firing_tolerance_;
+}
+
+bool AimManipulator::turn_pitch(f32 dt, bool rest) {
+    if (pitch_bone_ < 0) return true;
+    const Vector3 d = rest ? Vector3{0, 0, 1}
+                           : owner_->direction_in_bone(dir_, pitch_bone_);
+    // Measured from the middle of the arc, so a mount whose arc reaches past straight up or
+    // down (XSA0104, -210 to 30) can use all of it. Positive pitch is up. Turning a bone about
+    // its X by a positive angle points its forward down, so the pose takes the angle negated
+    // (Moho 0x1021acf9).
+    const f32 centre = wrap_degrees((pitch_min_ + pitch_max_) * 0.5f);
+    const f32 c = centre / kDegPerRad;
+    const f32 len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    const f32 y = len > 0 ? (d.y * std::cos(c) - d.z * std::sin(c)) / len : 0;
+    f32 to_go = 0;
+    const f32 off = turn_axis(pitch_, goal_pitch_,
+                              std::asin(std::clamp(y, -1.0f, 1.0f)) * kDegPerRad +
+                                  centre,
+                              pitch_min_, pitch_max_, pitch_speed_, dt, to_go);
+    rotate_bone(pitch_bone_, 'x', -pitch_);
+    return yaw_only_ || off <= firing_tolerance_;
+}
+
+void AimManipulator::rotate_bone(i32 bone, char axis, f32 deg) {
+    auto& pose = owner_->pose_local();
+    if (bone < 0 || static_cast<size_t>(bone) >= pose.size()) return;
+    auto& local = pose[static_cast<size_t>(bone)];
+    f32 delta[16], result[16];
+    mat4_axis_angle(delta, axis, deg / kDegPerRad);
+    mat4_mul(result, local.data(), delta);
+    std::memcpy(local.data(), result, sizeof(result));
+}
+
+/// Exe 0x00637220. The angles are in the bones' own frames, read when its turn comes, so the
+/// tilt of the unit and the bones below are in them.
+void AimManipulator::tick(f32 dt) {
+    on_target_ = false;
+    if (!owner_) return;
+    if (builder_arm_) return tick_builder_arm(dt);
+    // One aim holds for one tick. Without one the barrel stays where it is for a
+    // while and then goes back to rest.
+    const bool rest = !aiming_ || !enabled();
+    idle_time_ = rest ? idle_time_ + dt : 0;
+    aiming_ = false;
+    const f32 wait = reset_pose_time_ > 0 ? reset_pose_time_ : rest_after_;
+    if (rest && idle_time_ < wait + dt * 0.5f) {
+        rotate_bone(yaw_bone_, 'y', heading_);
+        rotate_bone(pitch_bone_, 'x', -pitch_);
+        return;
+    }
+    bool there;
+    if (yaw_bone_ == pitch_bone_ && owner_->bone_points_up_or_down(yaw_bone_)) {
+        // Yaw means nothing for a bone that points up until it is pitched over.
+        there = turn_pitch(dt, rest);
+        there = turn_yaw(dt, rest) && there;
+    } else {
+        there = turn_yaw(dt, rest);
+        there = turn_pitch(dt, rest) && there;
+    }
+    on_target_ = there && !rest;
+}
+
+/// CBuilderArmManipulator's update (exe 0x0063d060, 0x0063cab0). It goes home at once and
+/// at a quarter of its speed. The yaw alone says whether it points at the work and whether
+/// it moves; the pitch is not asked (0x0063cef5).
+void AimManipulator::tick_builder_arm(f32 dt) {
+    const bool work = aiming_, home = goes_home_ && !work;
+    aiming_ = goes_home_ = false;
+    if (!work && !home) {
+        rotate_bone(yaw_bone_, 'y', heading_);
+        rotate_bone(pitch_bone_, 'x', -pitch_);
+        return;
+    }
+    if (home) dt *= 0.25f;
+    const bool there = turn_yaw(dt, home);
+    turn_pitch(dt, home);
+    on_target_ = work && there;
+}
+
+void AimManipulator::tick_lua(f32 /*dt*/, lua_State* L) {
+    if (!builder_arm_ || !owner_ || owner_->is_killed()) return;
+    owner_->set_builder_ready(on_target_); // (0x0063d13c, 0x0063d1a1)
+    if (tracking_ == said_tracking_) return;
+    said_tracking_ = tracking_;
+    owner_->call_lua_method(L, tracking_ ? "OnStartBuilderTracking" : "OnStopBuilderTracking");
+}
+
+// Moho 0x10221380 to 0x1022166c, in its order.
+
+namespace {
+/// Below this height in the owner's own frame a foot touches the ground (Moho 0x102215de).
+constexpr osc::f32 kAnimCollisionLocalY = 0.1f;
+
+osc::sim::CollisionDetectorManipulator::Stats g_collider_stats;
+} // namespace
+
+const CollisionDetectorManipulator::Stats&
+CollisionDetectorManipulator::stats() {
+    return g_collider_stats;
+}
+
+void CollisionDetectorManipulator::reset_stats() {
+    g_collider_stats = Stats{};
+}
+
+void CollisionDetectorManipulator::tick_lua(f32 /*dt*/, lua_State* L) {
+    // Moho 0x1022138f, 0x102213a2.
+    if (!enabled_ || !L || watched_.empty()) return;
+    Unit* u = owner_;
+    if (!u) return;
+    const BoneData* bd = u->bone_data();
+    if (!bd) return;
+
+    // From the SimState in the Lua registry.
+    map::Terrain* terrain = nullptr;
+    if (terrain_check_) {
+        lua_pushstring(L, "osc_sim_state");
+        lua_rawget(L, LUA_REGISTRYINDEX);
+        auto* sim = static_cast<SimState*>(lua_touserdata(L, -1));
+        lua_pop(L, 1);
+        if (!sim || !sim->terrain()) return;
+        terrain = sim->terrain();
+    }
+
+    for (auto& w : watched_) {
+        if (!(w.flags & kActive)) continue; // 0x102213c4
+        if (!bd->is_valid(w.bone)) {
+            // Retail does not check this. Counted, so that a test can tell it from nothing
+            // happening.
+            g_collider_stats.skipped_bad_bone++;
+            continue;
+        }
+        g_collider_stats.samples++;
+        const std::string& bone_name =
+            bd->bones[static_cast<size_t>(w.bone)].name;
+
+        const Vector3 bp = entity_bone_world_position(*u, w.bone);
+
+        if (terrain_check_) {
+            // The height of the water counts only on a map that has water (Moho 0x1022144c);
+            // get_surface_height() does not ask.
+            f32 surface = terrain->get_terrain_height(bp.x, bp.z);
+            if (terrain->has_water() && terrain->water_elevation() > surface)
+                surface = terrain->water_elevation();
+
+            // Strictly greater (0x1022146f).
+            const bool below = surface > bp.y;
+            if (below) g_collider_stats.terrain_below_samples++;
+
+            if (w.state & kTerrainLatch) {
+                if (below) continue;              // 0x10221489, still inside
+                w.state = static_cast<u16>(w.state & ~kTerrainLatch);
+                g_collider_stats.terrain_exits++;
+                u->call_lua_method_bone_xyz(L, "OnNotAnimTerrainCollision",
+                                            bone_name, bp.x, bp.y, bp.z);
+            } else {
+                if (!below) continue;             // 0x102214ea, still outside
+                w.state = static_cast<u16>(w.state | kTerrainLatch);
+                g_collider_stats.terrain_enters++;
+                u->call_lua_method_bone_xyz(L, "OnAnimTerrainCollision",
+                                            bone_name, bp.x, bp.y, bp.z);
+            }
+            continue;
+        }
+
+        // Without the terrain check it is about footfalls: the bone in the owner's own frame
+        // (0x1022154b).
+        const Vector3& op = u->position();
+        const Vector3 d{bp.x - op.x, bp.y - op.y, bp.z - op.z};
+        const Quaternion& q = u->orientation();
+        const Quaternion inv{-q.x, -q.y, -q.z, q.w};
+        const Vector3 local = quat_rotate(inv, d);
+
+        const bool inside = local.y < kAnimCollisionLocalY; // 0x102215e6
+        if (inside) g_collider_stats.anim_inside_samples++;
+
+        if (inside) {
+            if (w.state & kAnimLatch) continue;   // 0x102215ed, already latched
+            w.state = static_cast<u16>(w.state | kAnimLatch);
+            g_collider_stats.anim_enters++;
+            // Here the arguments are the local coordinates (0x1022161e).
+            u->call_lua_method_bone_xyz(L, "OnAnimCollision", bone_name,
+                                        local.x, local.y, local.z);
+        } else if (w.state & kAnimLatch) {
+            // Leaving the ground calls nothing (0x1022164a).
+            w.state = static_cast<u16>(w.state & ~kAnimLatch);
+        }
+    }
 }
 
 } // namespace osc::sim

@@ -90,6 +90,7 @@ static void freestack (lua_State *L, lua_State *L1) {
 static void f_luaopen (lua_State *L, void *ud) {
   /* create a new global state */
   global_State *g = luaM_new(NULL, global_State);
+  int i;
   UNUSED(ud);
   if (g == NULL) luaD_throw(L, LUA_ERRMEM);
   L->l_G = g;
@@ -105,7 +106,7 @@ static void f_luaopen (lua_State *L, void *ud) {
   g->rootgc = NULL;
   g->rootudata = NULL;
   g->tmudata = NULL;
-  memset(g->mt, 0, sizeof(g->mt));  /* LuaPlus: init per-type metatables */
+  memset(g->shared, 0, sizeof(g->shared));
   setnilvalue(gkey(g->dummynode));
   setnilvalue(gval(g->dummynode));
   g->dummynode->next = NULL;
@@ -115,6 +116,8 @@ static void f_luaopen (lua_State *L, void *ud) {
   defaultmeta(L)->tt = LUA_TTABLE;
   sethvalue(defaultmeta(L), luaH_new(L, 0, 0));
   hvalue(defaultmeta(L))->metatable = hvalue(defaultmeta(L));
+  for (i = 0; i < (int)(sizeof(g->shared)/sizeof(g->shared[0])); i++)
+    g->shared[i] = luaH_new(L, 0, 0);
   sethvalue(gt(L), luaH_new(L, 0, 4));  /* table of globals */
   sethvalue(registry(L), luaH_new(L, 4, 4));  /* registry */
   luaS_resize(L, MINSTRTABSIZE);  /* initial size of string table */

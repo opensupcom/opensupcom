@@ -8,7 +8,7 @@
 
 namespace osc::audio {
 
-/// Decoded metadata for a single wave entry in an XWB wave bank.
+/// What the bank says of one wave.
 struct WaveInfo {
     u32 format_tag = 0;     ///< 0=PCM, 2=ADPCM
     u32 channels = 1;
@@ -20,22 +20,25 @@ struct WaveInfo {
     u32 duration_samples = 0;
 };
 
-/// Parses XACT3 .xwb (Xbox Wave Bank) files.
-/// Only reads metadata on parse(); wave data is lazily read per-entry.
+/// An XACT3 .xwb file. The waves themselves are read when they are asked for.
 class XwbParser {
 public:
-    /// Parse wave bank header and entry metadata from file.
+    /// The head and the list of waves.
     Result<void> parse(const fs::path& xwb_path);
 
     const std::string& bank_name() const { return bank_name_; }
     u32 entry_count() const { return static_cast<u32>(entries_.size()); }
     const WaveInfo& entry(u32 index) const { return entries_[index]; }
 
-    /// Read raw wave data for a specific entry from the file (lazy I/O).
+    /// From the file.
     std::vector<u8> read_wave_data(u32 index) const;
 
 private:
+    /// Do `length` bytes at `offset` lie in the parsed file?
+    bool in_file(u64 offset, u64 length) const;
+
     fs::path path_;
+    u64 file_size_ = 0;
     std::string bank_name_;
     std::vector<WaveInfo> entries_;
 };

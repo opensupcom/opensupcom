@@ -1,0 +1,40 @@
+# Known issues
+
+Multiplayer, the campaign, the tutorial, saving and loading, replays and mods do not work yet. This page lists the smaller
+things.
+
+## Keys that do nothing yet
+
+- `Ctrl+E`: colours by friend and foe
+- `Ctrl+R`: the economy at the units
+- `Home`: two views side by side (it gives one)
+- `Shift+F8`: statistics of an army
+- `Ctrl+F`: a picture of the game. macOS takes one of a window with `Cmd+Shift+4`, then Space.
+
+`Ctrl` with an arrow key, the quick way over the map, belongs to macOS until you switch its own shortcuts off in *System
+Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
+
+## Options without effect yet
+
+- Primary Adapter, Secondary Adapter, Anti-Aliasing, Fidelity, Texture Detail, Render Sky, Show Waypoint ETAs
+- in FAF also Shadow Resolution and Always Show Custom Names
+- of Shadow Fidelity only *Off* makes a difference
+
+The game starts in a window; the green button or `Ctrl+Cmd+F` fills the screen. Bloom is off until you switch it on.
+
+## Faults
+
+- In FAF, a Loyalist under heavy fire of tactical missiles may stop turning them away for the rest of the match. Its guns go
+  on.
+- In FAF, the chat does not say by itself that you have begun an upgrade of your commander.
+
+## Not a fault
+
+This is the same in the original game, as we read its program and its scripts:
+
+- Mobile artillery on a slope that falls toward its target may not be able to raise its barrel far enough. It does not fire
+  then.
+- In FAF, engineers cannot help a Fatboy, a carrier or another unit that carries its factory with what it builds.
+- In FAF, what a Fatboy builds drives to the rally point of its factory. To set it, select the Fatboy, click *Mobile Factory*
+  among its orders, then right-click the ground. The point stays there when the Fatboy drives on.
+- `Num +` and `Num -` change the speed only when Game Speed is *Adjustable* in the lobby.

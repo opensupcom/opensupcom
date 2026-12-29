@@ -13,16 +13,15 @@ class VirtualFileSystem;
 
 namespace osc::sim {
 
-/// Lazy-loading animation cache keyed by VFS path.
-/// Parses .sca files on first access and caches the result.
+/// The .sca files by path, each parsed when it is first asked for. Null for one that cannot be
+/// read.
 class AnimCache {
 public:
     explicit AnimCache(vfs::VirtualFileSystem* vfs);
 
-    /// Get parsed SCA data for a VFS path. Returns nullptr on failure.
     const SCAData* get(const std::string& vfs_path);
 
-    /// Inject pre-built SCA data for testing (no VFS read).
+    /// For tests.
     void inject(const std::string& path, SCAData data) {
         cache_[path] = std::make_unique<SCAData>(std::move(data));
     }

@@ -1,7 +1,50 @@
-/.serena
-/.claude
-/.VSCodeCounter
-/build/
-/build-release/
-/.claude/worktrees/
+# Builds, and what build.sh fetches
+/build*/
+/.deps/
+compile_commands.json
+
+# Your own paths, see .opensupcom.env.example
+/.opensupcom.env
+
+# Files of the game and of FAF must never get in: archives, maps, models, pictures, sounds, films, programs
+*.scd
+*.nx2
+*.nmd
+*.faf
+*.scmap
+*.scm
+*.sca
+*.bp
+*.dds
+*.xwb
+*.xsb
+*.xgs
+*.sfd
+*.exe
+*.dll
+*.fafreplay
+
+# Tables that tools make from your own copy of the game, with texts that are not ours
+/refs/local/
+/tests/data/audio-cue-demand.tsv
+
+# Test runs, captures and scratch files
+/Testing/
+/capture/
+/.tmp/
+/smoke_report.txt
+/audit-manifest.json
 *.log
+
+# Python
+__pycache__/
+/.venv*/
+/.analysis/
+
+# Editors, assistants and systems
+/.vscode/
+/.idea/
+/.vs/
+/.claude/
+CMakeUserPresets.json
+.DS_Store

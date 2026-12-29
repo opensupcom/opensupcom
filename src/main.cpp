@@ -4,47 +4,66 @@
 #include <windows.h>
 #endif
 
-#include "core/front_end_data.hpp"
-#include "core/game_state.hpp"
-#include "core/log.hpp"
-#include "core/profiler.hpp"
-#include "core/types.hpp"
-#include "integration_tests.hpp"
-#include "lua/lua_state.hpp"
-#include "lua/init_loader.hpp"
-#include "lua/session_manager.hpp"
-#include "lua/sim_loader.hpp"
-#include "lua/scenario_loader.hpp"
-#include "vfs/virtual_file_system.hpp"
-#include "blueprints/blueprint_store.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/bone_cache.hpp"
-#include "sim/anim_cache.hpp"
-#include "map/terrain.hpp"
+#include "app/app_runtime.hpp"
+#include "app/engine_stats.hpp"
+#include "app/host_settings.hpp"
+#include "app/match_start.hpp"
+#include "app/overlay_context.hpp"
+#include "app/preferences_dir.hpp"
+#include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
+#include "blueprints/blueprint_store.hpp"
+#include "boot_context.hpp"
+#include "config/command_line.hpp"
+#include "config/host_config.hpp"
+#include "config/validation.hpp"
+#include "content/content_validation.hpp"
+#include "content/game_version.hpp"
+#include "core/app_clock.hpp"
+#include "core/front_end_data.hpp"
+#include "core/game_profile.hpp"
+#include "core/game_state.hpp"
 #include "core/localization.hpp"
+#include "core/log.hpp"
 #include "core/preferences.hpp"
+#include "core/profiler.hpp"
+#include "diagnostics/deshadow_gate.hpp"
+#include "diagnostics/binding_report.hpp"
+#include "diagnostics/gates.hpp"
+#include "diagnostics/lobby_gates.hpp"
+#include "diagnostics/profile_run.hpp"
+#include "diagnostics/skirmish.hpp"
+#include "diagnostics/smoke_run.hpp"
+#include "diagnostics/hudui_gate.hpp"
+#include "diagnostics/integration_tests.hpp"
+#include "diagnostics/keymap_gate.hpp"
+#include "lua/deprecated_bindings.hpp"
 #include "lua/engine_bindings.hpp"
-#include "lua/moho_bindings.hpp"
-#include "lua/beat_system.hpp"
-#include "lua/factory_queue.hpp"
-#include "ui/ui_control.hpp"
-#include "ui/ui_dispatch.hpp"
-#include "ui/keymap.hpp"
-#include "ui/wld_ui_provider.hpp"
-#include "renderer/renderer.hpp"
-#include "renderer/input_handler.hpp"
-#include "sim/sim_callback_queue.hpp"
-#include "sim/unit.hpp"
-#include "sim/unit_command.hpp"
-#include "sim/manipulator.hpp"
-#include "sim/shield.hpp"
-#include "sim/net_transport.hpp"
-#include "sim/lockstep_session.hpp"
-#include "lua/mp_net_state.hpp"
-#include "lua/lan_lobby.hpp"
+#include "lua/engine_stats.hpp"
+#include "lua/init_loader.hpp"
 #include "lua/lan_dialog_ui.hpp"
+#include "lua/loader_trace.hpp"
+#include "lua/lua_state.hpp"
+#include "lua/moho_bindings.hpp"
+#include "lua/session_config.hpp"
 #include "lua/smoke_test.hpp"
+#include "lua/sync_channel.hpp"
+#include "map/terrain.hpp"
+#include "platform/notice.hpp"
+#include "platform/platform_paths.hpp"
+#include "platform/system_facts.hpp"
+#include "renderer/renderer.hpp"
+#include "scripts/diagnostics.hpp"
+#include "scripts/game.hpp"
+#include "setup_screen.hpp"
+#include "sim/sim_state.hpp"
+#include "start_notice.hpp"
+#include "ui/keymap.hpp"
+#include "ui/saved_options.hpp"
+#include "ui/ui_control.hpp"
+#include "ui/wld_ui_provider.hpp"
+#include "vfs/virtual_file_system.hpp"
+#include "windowed_session.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -52,757 +71,19 @@ extern "C" {
 
 #include <GLFW/glfw3.h>
 
-#include <chrono>
-#include <cstdio>
-#include <cstring>
-#include <fstream>
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <set>
-#include <thread>
-#include <vector>
 #include <spdlog/spdlog.h>
-
-// ── Engine global Lua C functions (file-static, outside main) ──
-// Note: GetCurrentUIState and WorldIsLoading moved to moho_bindings.cpp (M144c)
-
-static int l_FlushEvents(lua_State*) { return 0; }
-
-static int l_SessionIsReplay(lua_State* L) {
-    lua_pushboolean(L, 0);
-    return 1;
-}
-
-static int l_SessionGetScenarioInfo(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<osc::sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-
-    lua_newtable(L);
-    if (!sim || !sim->terrain()) return 1;
-
-    lua_pushstring(L, "name");
-    lua_pushstring(L, "Skirmish");
-    lua_rawset(L, -3);
-
-    lua_pushstring(L, "map");
-    lua_pushstring(L, "");
-    lua_rawset(L, -3);
-
-    lua_pushstring(L, "size");
-    lua_pushnumber(L, sim->terrain()->map_width());
-    lua_rawset(L, -3);
-
-    lua_pushstring(L, "PlayableArea");
-    lua_newtable(L);
-    lua_pushnumber(L, 0); lua_rawseti(L, -2, 1);
-    lua_pushnumber(L, 0); lua_rawseti(L, -2, 2);
-    lua_pushnumber(L, sim->terrain()->map_width()); lua_rawseti(L, -2, 3);
-    lua_pushnumber(L, sim->terrain()->map_height()); lua_rawseti(L, -2, 4);
-    lua_rawset(L, -3);
-
-    return 1;
-}
-
-static int l_GetEconomyTotals(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<osc::sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-
-    lua_pushstring(L, "__osc_focus_army");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    int army = lua_isnumber(L, -1) ? static_cast<int>(lua_tonumber(L, -1)) : 0;
-    lua_pop(L, 1);
-
-    lua_newtable(L); // result table
-    if (!sim) return 1;
-    auto* brain = sim->get_army(army);
-    if (!brain) return 1;
-
-    const auto& econ = brain->economy();
-
-    // Helper: push a subtable with MASS and ENERGY keys
-    auto push_resource_subtable = [&](const char* name, osc::f64 mass_val, osc::f64 energy_val) {
-        lua_pushstring(L, name);
-        lua_newtable(L);
-        lua_pushstring(L, "MASS");
-        lua_pushnumber(L, mass_val);
-        lua_rawset(L, -3);
-        lua_pushstring(L, "ENERGY");
-        lua_pushnumber(L, energy_val);
-        lua_rawset(L, -3);
-        lua_rawset(L, -3); // set subtable on result
-    };
-
-    push_resource_subtable("income", econ.mass.income, econ.energy.income);
-    push_resource_subtable("lastUseActual",
-        brain->get_economy_usage("MASS"), brain->get_economy_usage("ENERGY"));
-    push_resource_subtable("lastUseRequested", econ.mass.requested, econ.energy.requested);
-    push_resource_subtable("maxStorage", econ.mass.max_storage, econ.energy.max_storage);
-    push_resource_subtable("stored", econ.mass.stored, econ.energy.stored);
-    push_resource_subtable("reclaimed", 0.0, 0.0); // TODO: track cumulative reclaim
-
-    return 1;
-}
-
-static int l_GetSimTicksPerSecond(lua_State* L) {
-    lua_pushnumber(L, 10.0);
-    return 1;
-}
-
-static int l_ui_IsAlly(lua_State* L) {
-    int army1 = static_cast<int>(lua_tonumber(L, 1)) - 1; // 1-based Lua → 0-based C++
-    int army2 = static_cast<int>(lua_tonumber(L, 2)) - 1;
-
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<osc::sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-
-    if (!sim) { lua_pushboolean(L, 0); return 1; }
-    auto* brain = sim->get_army(army1);
-    if (!brain) { lua_pushboolean(L, 0); return 1; }
-
-    lua_pushboolean(L, brain->is_ally(army2) ? 1 : 0);
-    return 1;
-}
-
-static int l_GetArmiesTable(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<osc::sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-
-    lua_newtable(L); // result table
-
-    // Build the armiesTable array
-    lua_pushstring(L, "armiesTable");
-    lua_newtable(L); // armiesTable array
-
-    if (sim) {
-        for (size_t i = 0; i < sim->army_count(); ++i) {
-            auto* brain = sim->army_at(i);
-            if (!brain) continue;
-
-            lua_newtable(L); // per-army entry
-
-            lua_pushstring(L, "nickname");
-            lua_pushstring(L, brain->nickname().c_str());
-            lua_rawset(L, -3);
-
-            lua_pushstring(L, "ArmyName");
-            lua_pushstring(L, brain->name().c_str());
-            lua_rawset(L, -3);
-
-            lua_pushstring(L, "armyIndex");
-            lua_pushnumber(L, static_cast<int>(i));
-            lua_rawset(L, -3);
-
-            lua_pushstring(L, "human");
-            lua_pushboolean(L, brain->is_human() ? 1 : 0);
-            lua_rawset(L, -3);
-
-            lua_pushstring(L, "civilian");
-            lua_pushboolean(L, brain->is_civilian() ? 1 : 0);
-            lua_rawset(L, -3);
-
-            lua_pushstring(L, "outOfGame");
-            lua_pushboolean(L, brain->is_defeated() ? 1 : 0);
-            lua_rawset(L, -3);
-
-            lua_pushstring(L, "faction");
-            lua_pushnumber(L, brain->faction());
-            lua_rawset(L, -3);
-
-            // Color as ARGB hex string (e.g. "ffFF8000")
-            {
-                char color_buf[16];
-                std::snprintf(color_buf, sizeof(color_buf), "ff%02X%02X%02X",
-                    brain->color_r(), brain->color_g(), brain->color_b());
-                lua_pushstring(L, "color");
-                lua_pushstring(L, color_buf);
-                lua_rawset(L, -3);
-            }
-
-            lua_pushstring(L, "showScore");
-            lua_pushboolean(L, brain->is_civilian() ? 0 : 1);
-            lua_rawset(L, -3);
-
-            lua_rawseti(L, -2, static_cast<int>(i + 1));
-        }
-    }
-
-    lua_rawset(L, -3); // result.armiesTable = array
-
-    // focusArmy field
-    lua_pushstring(L, "focusArmy");
-    lua_pushstring(L, "__osc_focus_army");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    int focus = lua_isnumber(L, -1) ? static_cast<int>(lua_tonumber(L, -1)) : 0;
-    lua_pop(L, 1);
-    lua_pushnumber(L, focus + 1); // 1-based for Lua
-    lua_rawset(L, -3);
-
-    // numArmies field
-    lua_pushstring(L, "numArmies");
-    lua_pushnumber(L, sim ? static_cast<int>(sim->army_count()) : 0);
-    lua_rawset(L, -3);
-
-    return 1;
-}
-
-static void print_usage() {
-    std::cout << "OpenSupCom v0.1.0\n"
-              << "Open-source engine reimplementation for Supreme Commander: "
-                 "Forged Alliance\n\n"
-              << "Usage:\n"
-              << "  opensupcom [options]\n\n"
-              << "Options:\n"
-              << "  --init <path>      Path to init.lua / init_faf.lua\n"
-              << "  --fa-path <path>   Path to FA installation directory\n"
-              << "  --faf-data <path>  Path to FAF data directory\n"
-              << "  --map <vfs-path>   VFS path to *_scenario.lua\n"
-              << "  --ticks <n>        Number of sim ticks to run (default: 100)\n"
-              << "  --damage-test      After ticks, kill entity #1 and run 10 more ticks\n"
-              << "  --move-test        After ticks, move entity #1 and run 200 more ticks\n"
-              << "  --fire-test        Teleport entities #1 and #2 close, run 100 combat ticks\n"
-              << "  --economy-test     After ticks, log economy state for all armies\n"
-              << "  --build-test       After ticks, build a T1 power gen near entity #1\n"
-              << "  --chain-test       Full build chain: ACU -> factory -> engineer -> pgen\n"
-              << "  --ai-test          AI ARMY_2: pgens + factory + engineers + guard assist\n"
-              << "  --reclaim-test     Create prop, engineer reclaims it, verify mass gained\n"
-              << "  --platoon-test     Platoon system: create, assign, move, fork, disband\n"
-              << "  --threat-test      Threat queries, platoon targeting, command tracking\n"
-              << "  --combat-test      AI produces army, forms platoons, attacks enemy\n"
-              << "  --repair-test      Build pgen, damage it, repair it, verify health\n"
-              << "  --upgrade-test     Build T1 mex, upgrade to T2, verify completion\n"
-              << "  --capture-test     Build enemy pgen, capture it, verify ownership\n"
-              << "  --path-test        A* pathfinding around obstacles + terrain height\n"
-              << "  --toggle-test      Script bits, toggle caps, and dive command\n"
-              << "  --enhance-test     ACU enhancement (AdvancedEngineering)\n"
-              << "  --intel-test       Intel system (InitIntel/Enable/Disable/Radius)\n"
-              << "  --shield-test      Shield system (create, health, regen, toggle)\n"
-              << "  --transport-test   Transport load/unload, cargo tracking, speed mult\n"
-              << "  --fow-test         Fog of war / visibility grid + OnIntelChange\n"
-              << "  --los-test         Terrain line-of-sight occlusion\n"
-              << "  --stall-test       Economy stalling (resource scarcity slows progress)\n"
-              << "  --jammer-test      Dead-reckoning, stealth, jammer detection\n"
-              << "  --stub-test        Moho stub conversions (14 real implementations)\n"
-              << "  --audio-test       Audio system (XWB/XSB banks, play, loop, stop)\n"
-              << "  --bone-test        Bone system (SCM parser, bone queries)\n"
-              << "  --manip-test       Manipulator system (rotators, animators, sliders, aim)\n"
-              << "  --canpath-test     CanPathTo + GetThreatBetweenPositions\n"
-              << "  --armor-test      Armor system (damage multipliers by armor/damage type)\n"
-              << "  --vet-test         Veterancy system (regen, vet XP dispersal, level up)\n"
-              << "  --wreck-test       Wreckage system (SetMaxReclaimValues, GetHeading)\n"
-              << "  --adjacency-test   Adjacency bonus system + SetFiringRandomness\n"
-              << "  --stats-test       Stats/telemetry system (SetStat/GetStat/UpdateStat)\n"
-              << "  --silo-test        Missile silo ammo system (Give/Remove/Get nuke+tactical)\n"
-              << "  --flags-test       Unit targeting flags (DoNotTarget, Reclaimable, IsValidTarget)\n"
-              << "  --layercap-test    Weapon fire target layer caps\n"
-              << "  --massstub-test    Mass stub conversion (weapon/movement/fuel/projectile/misc)\n"
-              << "  --massstub2-test   Mass stub conversion II (damage flags/caps/weapon/proj/elevation)\n"
-              << "  --massstub3-test   Mass stub conversion III (brain/weapon/projectile/platoon)\n"
-              << "  --anim-test        SCA skeletal animation (parsing, bone matrices, GPU skinning)\n"
-              << "  --teamcolor-test   Team color rendering (SpecTeam texture, alpha mask blending)\n"
-              << "  --normal-test      Normal map rendering (tangent-space normal maps, TBN matrix)\n"
-              << "  --prop-test        Map prop rendering (SCMAP parsing, prop meshes, orientation)\n"
-              << "  --scale-test       Prop scale & distance culling (per-prop scale, MAX_INSTANCES)\n"
-              << "  --specular-test    Specular lighting (Blinn-Phong, SpecTeam texture, eye position)\n"
-              << "  --decal-test       Terrain decals (SCMAP parsing, textured quads, LOD culling)\n"
-              << "  --projectile-test  Projectile rendering (blueprint_id, velocity-align, mesh lookup)\n"
-              << "  --shadow-test      Shadow mapping (depth pass, light matrix, shadow sampling)\n"
-              << "  --massstub4-test   Mass stub conversion IV (visibility, scale, mesh, collision, attach, shake)\n"
-              << "  --spatial-test     Spatial hash grid (grid init, collect_in_radius/rect, auto-notify)\n"
-              << "  --unitsound-test   Unit sound (PlayUnitSound, PlayUnitAmbientSound, StopUnitAmbientSound)\n"
-              << "  --medstub-test     Medium stubs (SetBoneEnabled, AddOnGivenCallback, AddBoundedProp)\n"
-              << "  --lowstub-test     Low-priority stubs (Destroy/BeenDestroyed, CreateBuilderArmController)\n"
-              << "  --blend-test       Blend-weight skinning (multi-bone vertex parsing, weight validation)\n"
-              << "  --ui-test          UI control system (Frame, Group, LazyVar, moho bindings)\n"
-              << "  --bitmap-test      Bitmap control (SetNewTexture, solid color, UVs, animation)\n"
-              << "  --text-test        Text control (SetNewFont, SetText, font metrics, centering)\n"
-              << "  --edit-test        Edit/ItemList/Scrollbar controls (text input, list ops, scroll)\n"
-              << "  --controls-test    Border/Dragger/Cursor/Movie/Histogram/WorldMesh controls\n"
-              << "  --uiboot-test      UI bootstrap (GetFrame, WorldView, WldUIProvider, lobby/discovery)\n"
-              << "  --lobby-flow-test  Front-end ButtonSkirmish -> hosted lobby callback smoke\n"
-              << "  --uirender-test    UI 2D rendering pipeline (LazyVar positions, quad building)\n"
-              << "  --font-test        Font rendering (stb_truetype metrics, per-glyph advance)\n"
-              << "  --scissor-test     Scissor/clip rectangles (parent-child clipping)\n"
-              << "  --border-render-test Border 9-patch rendering (6-texture ninepatch)\n"
-              << "  --edit-render-test Edit control visuals (background, text, caret)\n"
-              << "  --terrain-normal-test Terrain normal maps (per-stratum DXT5nm, TBN, blending)\n"
-              << "  --terrain-tex-test Terrain textures (stratum blending, blend maps, UV scaling)\n"
-              << "  --emitter-test     IEffect/emitter system (Create*Emitter, beams, decals, chaining)\n"
-              << "  --collision-test   CollisionBeam entity (__init, Enable/Disable, SetBeamFx, GetLauncher)\n"
-              << "  --decalsplat-test  Decal/Splat system (CreateDecal, CreateSplat, CreateSplatOnBone, lifetime)\n"
-              << "  --cmd-test         Issue commands + economy events (Nuke/Tactical/Teleport/Ferry/Sacrifice)\n"
-              << "  --deposit-test     Resource deposits + manipulator stub conversions\n"
-              << "  --beam-test        Beam rendering (construction/reclaim/repair/capture/collision)\n"
-              << "  --shield-render-test Shield bubble rendering (projected circles)\n"
-              << "  --vet-adj-render-test Veterancy indicators + adjacency lines\n"
-              << "  --intel-overlay-test Intel range overlay (radar/sonar/omni circles)\n"
-              << "  --enhance-wreck-test Enhancement mesh switching + wreckage visual\n"
-              << "  --vfx-render-test  VFX/emitter particle rendering\n"
-              << "  --transport-silo-test Transport cargo + silo ammo visuals\n"
-              << "  --dualstate-test   Dual Lua state split (sim_L/ui_L isolation)\n"
-              << "  --construction-test Construction panel (EntityCategoryGetUnitList)\n"
-              << "  --phase2-test      Phase 2 integration (construction, orders, unitview, tooltips)\n"
-              << "  --phase3-test      Phase 3 integration (state machine, beat system, score flow)\n"
-              << "  --profile          Enable performance profiling (prints summary at exit)\n"
-              << "  --profile-test     Profiler system (zones, nesting, rolling stats)\n"
-              << "  --instrument       Interactive instrumented mode (smoke report on exit)\n"
-              << "  --help             Show this help message\n";
-}
-
-static osc::lua::InitConfig parse_args(int argc, char* argv[]) {
-    osc::lua::InitConfig config;
-
-    for (int i = 1; i < argc; i++) {
-        if (std::strcmp(argv[i], "--init") == 0 && i + 1 < argc) {
-            config.init_file = argv[++i];
-        } else if (std::strcmp(argv[i], "--fa-path") == 0 && i + 1 < argc) {
-            config.fa_path = argv[++i];
-        } else if (std::strcmp(argv[i], "--faf-data") == 0 && i + 1 < argc) {
-            config.faf_data_path = argv[++i];
-        } else if (std::strcmp(argv[i], "--help") == 0) {
-            print_usage();
-            std::exit(0);
-        }
-    }
-
-    // Defaults for FAForever installation
-    if (config.init_file.empty()) {
-        config.init_file = "C:/ProgramData/FAForever/bin/init_faf.lua";
-    }
-    if (config.faf_data_path.empty()) {
-        config.faf_data_path = "C:/ProgramData/FAForever";
-    }
-
-    // Try to read fa_path from FAForever's fa_path.lua if not specified
-    if (config.fa_path.empty()) {
-        osc::fs::path fa_path_file = config.faf_data_path / "fa_path.lua";
-        if (osc::fs::exists(fa_path_file)) {
-            std::ifstream f(fa_path_file);
-            std::string line;
-            while (std::getline(f, line)) {
-                // Look for: fa_path = "C:\\..."
-                auto pos = line.find("fa_path");
-                if (pos != std::string::npos) {
-                    auto quote1 = line.find('"', pos);
-                    auto quote2 = line.find('"', quote1 + 1);
-                    if (quote1 != std::string::npos &&
-                        quote2 != std::string::npos) {
-                        auto path = line.substr(quote1 + 1, quote2 - quote1 - 1);
-                        // Unescape backslashes
-                        std::string clean;
-                        for (size_t j = 0; j < path.size(); j++) {
-                            if (path[j] == '\\' && j + 1 < path.size() &&
-                                path[j + 1] == '\\') {
-                                clean += '/';
-                                j++;
-                            } else if (path[j] == '\\') {
-                                clean += '/';
-                            } else {
-                                clean += path[j];
-                            }
-                        }
-                        config.fa_path = clean;
-                    }
-                }
-            }
-        }
-    }
-
-    return config;
-}
-
-static osc::u32 parse_ticks_arg(int argc, char* argv[]) {
-    for (int i = 1; i < argc; i++) {
-        if (std::strcmp(argv[i], "--ticks") == 0 && i + 1 < argc) {
-            char* end = nullptr;
-            long val = std::strtol(argv[++i], &end, 10);
-            if (end == argv[i] || val < 0 || val > 1'000'000) {
-                spdlog::error("Invalid --ticks value: {}", argv[i]);
-                std::exit(1);
-            }
-            return static_cast<osc::u32>(val);
-        }
-    }
-    return 0; // 0 = no explicit tick count → windowed mode
-}
-
-static std::string parse_map_arg(int argc, char* argv[]) {
-    for (int i = 1; i < argc; i++) {
-        if (std::strcmp(argv[i], "--map") == 0 && i + 1 < argc) {
-            return argv[++i];
-        }
-    }
-    return {};
-}
-
-static bool parse_flag(int argc, char* argv[], const char* flag) {
-    for (int i = 1; i < argc; i++) {
-        if (std::strcmp(argv[i], flag) == 0) return true;
-    }
-    return false;
-}
-
-static std::string parse_string_arg(int argc, char* argv[], const char* flag,
-                                     const char* default_val = "") {
-    for (int i = 1; i < argc; i++) {
-        if (std::strcmp(argv[i], flag) == 0 && i + 1 < argc) {
-            return argv[++i];
-        }
-    }
-    return default_val;
-}
-
-// ── Reload sequence: tears down old sim, creates fresh Lua VM + SimState,
-//    reloads blueprints/scenario, boots sim, rebuilds renderer scene. ──
-// Returns true on success, false on critical failure.
-static bool execute_reload_sequence(
-    std::unique_ptr<osc::lua::LuaState>& sim_lua_state,
-    std::unique_ptr<osc::sim::SimState>& sim_state,
-    osc::lua::LuaState& ui_lua_state,
-    osc::vfs::VirtualFileSystem& vfs,
-    osc::blueprints::BlueprintStore& store,
-    osc::lua::InitLoader& loader,
-    const osc::lua::InitConfig& config,
-    osc::lua::ScenarioMetadata& scenario_meta,
-    osc::GameStateManager& game_state_mgr,
-    osc::renderer::Renderer* renderer,               // nullable for headless
-    osc::renderer::InputHandler* input_handler,       // nullable for headless
-    std::unordered_set<osc::u32>* prev_selection,     // nullable for headless
-    double& sim_accumulator,
-    const std::string& launch_scenario)
-{
-    lua_State* uiL = ui_lua_state.raw();
-
-    // 1. GPU fence — ensure no in-flight work
-    if (renderer) renderer->clear_scene();
-
-    // 2. Destroy old SimState and sim Lua state. A multiplayer LockstepSession
-    // holds a reference to the SimState, so drop any stale session first (but
-    // keep the transport — HostGame/JoinGame created it before launch and
-    // mp_attach_session rebuilds the session over it once the fresh sim exists).
-    osc::lua::mp_net_state().session.reset();
-    sim_state.reset();
-    sim_lua_state.reset();
-
-    // 3. Create fresh sim Lua state
-    sim_lua_state = std::make_unique<osc::lua::LuaState>();
-    sim_lua_state->set_vfs(&vfs);
-    sim_lua_state->set_blueprint_store(&store);
-
-    // 4. Run init sequence on new sim state (polyfills, config, class, import)
-    auto reinit_result = loader.execute_init(*sim_lua_state, config, vfs);
-    if (!reinit_result) {
-        spdlog::error("Reload init failed: {}", reinit_result.error().message);
-        return false;
-    }
-
-    // 5. Rebind BlueprintStore to new Lua state and reload blueprints
-    store.rebind(sim_lua_state->raw());
-    auto rebp_result = loader.load_blueprints(*sim_lua_state, vfs, store);
-    if (!rebp_result) {
-        spdlog::error("Reload blueprint load failed: {}", rebp_result.error().message);
-        return false;
-    }
-
-    // 6. Create fresh SimState
-    sim_state = std::make_unique<osc::sim::SimState>(sim_lua_state->raw(), &store);
-
-    // 7. Audio, bone cache, anim cache
-    {
-        auto new_sound = std::make_unique<osc::audio::SoundManager>(
-            config.fa_path / "sounds");
-        lua_State* sL = sim_lua_state->raw();
-        lua_pushstring(sL, "osc_sound_manager");
-        lua_pushlightuserdata(sL, new_sound.get());
-        lua_rawset(sL, LUA_REGISTRYINDEX);
-        sim_state->set_sound_manager(std::move(new_sound));
-    }
-    sim_state->set_bone_cache(
-        std::make_unique<osc::sim::BoneCache>(&vfs, &store));
-    sim_state->set_anim_cache(
-        std::make_unique<osc::sim::AnimCache>(&vfs));
-
-    // 8. Load scenario from selected map
-    osc::lua::ScenarioLoader new_scenario_loader;
-    auto new_meta_result = new_scenario_loader.load_scenario(
-        *sim_lua_state, vfs, launch_scenario, *sim_state);
-    if (!new_meta_result) {
-        spdlog::error("Reload scenario failed: {}",
-                      new_meta_result.error().message);
-    } else {
-        scenario_meta = new_meta_result.value();
-        for (const auto& army : scenario_meta.armies) {
-            sim_state->add_army(army, army);
-        }
-    }
-    if (sim_state->army_count() == 0) {
-        sim_state->add_army("ARMY_1", "Player");
-    }
-
-    // 9. Register GiveResources SimCallback on new state
-    {
-        lua_State* sL = sim_lua_state->raw();
-        lua_pushstring(sL, "SimCallbacks");
-        lua_rawget(sL, LUA_GLOBALSINDEX);
-        if (!lua_istable(sL, -1)) {
-            lua_pop(sL, 1);
-            lua_newtable(sL);
-            lua_pushstring(sL, "SimCallbacks");
-            lua_pushvalue(sL, -2);
-            lua_rawset(sL, LUA_GLOBALSINDEX);
-        }
-        sim_lua_state->do_string(R"(
-            local sc = rawget(_G, 'SimCallbacks')
-            sc.GiveResources = function(args)
-                if not args or not args.From or not args.To then return end
-                LOG('GiveResources: army ' .. tostring(args.From) .. ' -> army ' .. tostring(args.To) ..
-                    ' mass=' .. tostring(args.Mass or 0) .. ' energy=' .. tostring(args.Energy or 0))
-            end
-        )");
-        lua_settop(sL, 0);
-    }
-
-    // 10. Store game state manager in new sim registry
-    {
-        lua_State* sL = sim_lua_state->raw();
-        lua_pushstring(sL, "__osc_game_state_mgr");
-        lua_pushlightuserdata(sL, &game_state_mgr);
-        lua_rawset(sL, LUA_REGISTRYINDEX);
-    }
-
-    // 11. Boot sim (registers moho/sim bindings, runs simInit.lua)
-    osc::lua::SimLoader new_sim_loader;
-    auto new_sim_result = new_sim_loader.boot_sim(
-        *sim_lua_state, vfs, *sim_state);
-    if (!new_sim_result) {
-        spdlog::error("Reload sim boot failed: {}",
-                      new_sim_result.error().message);
-        return false;
-    }
-
-    // 12. Start session — parse lobby sessionConfig for AI/spawn/team setup
-    {
-        osc::lua::SessionManager new_session_mgr;
-
-        // Try to retrieve sessionConfig from FrontEndData (set by lobby)
-        std::vector<int> ai_indices;
-        std::vector<osc::lua::ArmySlotConfig> slot_configs;
-        osc::lua::GameOptionsConfig game_options;
-        std::string ai_personality = "adaptive";
-        int filled_slots = 0;
-
-        lua_pushstring(uiL, "__osc_front_end_data");
-        lua_rawget(uiL, LUA_REGISTRYINDEX);
-        auto* fed = static_cast<osc::FrontEndData*>(lua_touserdata(uiL, -1));
-        lua_pop(uiL, 1);
-
-        if (fed) {
-            fed->get(uiL, "sessionConfig");
-            if (lua_istable(uiL, -1)) {
-                int cfg_idx = lua_gettop(uiL);
-
-                lua_pushstring(uiL, "GameOptions");
-                lua_rawget(uiL, cfg_idx);
-                if (lua_istable(uiL, -1)) {
-                    game_options = osc::lua::read_game_options(uiL, lua_gettop(uiL));
-                }
-                lua_pop(uiL, 1);
-
-                // Walk PlayerOptions table: {[1]={Human=true,...}, [2]={Human=false,AIPersonality='adaptive',...}}
-                lua_pushstring(uiL, "PlayerOptions");
-                lua_rawget(uiL, cfg_idx);
-                if (lua_istable(uiL, -1)) {
-                    int po_idx = lua_gettop(uiL);
-                    int n = luaL_getn(uiL, po_idx);
-                    slot_configs.resize(static_cast<size_t>(n));
-                    for (int slot = 1; slot <= n; slot++) {
-                        lua_rawgeti(uiL, po_idx, slot);
-                        if (!lua_istable(uiL, -1)) { lua_pop(uiL, 1); continue; }
-                        int entry = lua_gettop(uiL);
-                        filled_slots++;
-                        auto& slot_cfg =
-                            slot_configs[static_cast<size_t>(slot - 1)];
-                        slot_cfg.configured = true;
-
-                        // Check Human field
-                        lua_pushstring(uiL, "Human");
-                        lua_rawget(uiL, entry);
-                        bool is_human = lua_toboolean(uiL, -1) != 0;
-                        lua_pop(uiL, 1);
-                        slot_cfg.human = is_human;
-
-                        if (!is_human) {
-                            // AI army — slot is 1-based, army index is 0-based
-                            ai_indices.push_back(slot - 1);
-
-                            // Read AIPersonality
-                            lua_pushstring(uiL, "AIPersonality");
-                            lua_rawget(uiL, entry);
-                            if (lua_type(uiL, -1) == LUA_TSTRING) {
-                                ai_personality = lua_tostring(uiL, -1);
-                                slot_cfg.ai_personality = ai_personality;
-                            }
-                            lua_pop(uiL, 1);
-                        }
-
-                        // Read Faction (1=UEF,2=Aeon,3=Cybran,4=Sera,5=Random)
-                        lua_pushstring(uiL, "Faction");
-                        lua_rawget(uiL, entry);
-                        int faction = lua_isnumber(uiL, -1)
-                            ? static_cast<int>(lua_tonumber(uiL, -1)) : 1;
-                        lua_pop(uiL, 1);
-                        slot_cfg.faction = faction;
-
-                        auto read_int_field = [&](const char* key, int def) {
-                            lua_pushstring(uiL, key);
-                            lua_rawget(uiL, entry);
-                            int value = lua_isnumber(uiL, -1)
-                                ? static_cast<int>(lua_tonumber(uiL, -1))
-                                : def;
-                            lua_pop(uiL, 1);
-                            return value;
-                        };
-                        slot_cfg.team = read_int_field("Team", slot);
-                        slot_cfg.start_spot = read_int_field("StartSpot", slot);
-                        slot_cfg.player_color =
-                            read_int_field("PlayerColor", -1);
-                        slot_cfg.army_color = read_int_field("ArmyColor", -1);
-                        slot_cfg.handicap = read_int_field("Handicap", 0);
-
-                        // Store faction on the army brain (0-based index)
-                        auto* brain = sim_state->get_army(slot - 1);
-                        if (brain) brain->set_faction(faction);
-
-                        lua_pop(uiL, 1); // pop entry table
-                    }
-                }
-                lua_pop(uiL, 1); // pop PlayerOptions
-            }
-            lua_pop(uiL, 1); // pop sessionConfig
-        }
-
-        // Apply parsed config (or fall back to defaults)
-        if (!slot_configs.empty()) {
-            new_session_mgr.set_army_slot_configs(slot_configs);
-        }
-        if (game_options.configured) {
-            new_session_mgr.set_game_options(game_options);
-        }
-        if (!ai_indices.empty()) {
-            new_session_mgr.set_ai_armies(ai_indices);
-            new_session_mgr.set_ai_personality(ai_personality);
-            spdlog::info("Session: {} AI armies (personality={}), {} total slots",
-                         ai_indices.size(), ai_personality, filled_slots);
-        } else if (sim_state->army_count() >= 2) {
-            // Fallback: no sessionConfig → assume ARMY_2 is AI (legacy behavior)
-            new_session_mgr.set_ai_armies({1});
-            spdlog::info("Session: fallback — ARMY_2 as AI (no sessionConfig)");
-        }
-        if (filled_slots > 0) {
-            new_session_mgr.set_max_armies(filled_slots);
-        }
-
-        auto sess_result = new_session_mgr.start_session(
-            *sim_lua_state, vfs, *sim_state, scenario_meta);
-        if (!sess_result) {
-            spdlog::warn("Reload session start failed: {}",
-                         sess_result.error().message);
-        }
-    }
-
-    // 13. Update UI state's sim_state registry pointer to new SimState
-    {
-        lua_pushstring(uiL, "osc_sim_state");
-        lua_pushlightuserdata(uiL, sim_state.get());
-        lua_rawset(uiL, LUA_REGISTRYINDEX);
-    }
-
-    // 14. Rebuild renderer scene
-    if (renderer) renderer->build_scene(*sim_state, &vfs, uiL);
-
-    // 15. Reset camera to map center (spherical coords: target + distance)
-    if (renderer && sim_state->terrain()) {
-        osc::f32 cx = sim_state->terrain()->map_width() * 0.5f;
-        osc::f32 cz = sim_state->terrain()->map_height() * 0.5f;
-        renderer->camera().set_target(cx, cz);
-        renderer->camera().set_distance(300.0f);
-    }
-
-    // 16. Update UI state registry pointers
-    lua_pushstring(uiL, "__osc_scenario_path");
-    lua_pushstring(uiL, launch_scenario.c_str());
-    lua_rawset(uiL, LUA_REGISTRYINDEX);
-
-    lua_pushstring(uiL, "__osc_hover_entity_id");
-    lua_pushnumber(uiL, 0);
-    lua_rawset(uiL, LUA_REGISTRYINDEX);
-
-    lua_pushstring(uiL, "__osc_focus_army");
-    lua_pushnumber(uiL, 0);
-    lua_rawset(uiL, LUA_REGISTRYINDEX);
-
-    // 17. Clear selection
-    if (input_handler) input_handler->set_selected({});
-    if (prev_selection) prev_selection->clear();
-
-    // 18. Reset game state
-    game_state_mgr.set_game_over(false);
-    game_state_mgr.set_paused(false, uiL);
-    sim_accumulator = 0.0;
-
-    // 19. Transition to GAME (skip if caller already handles transitions)
-    if (game_state_mgr.current() != osc::GameState::LOADING) {
-        // Headless/smoke-test path: do full transition
-        game_state_mgr.transition_to(osc::GameState::LOADING, uiL);
-    }
-    game_state_mgr.transition_to(osc::GameState::GAME, nullptr); // nullptr = skip SetupUI
-    osc::core::call_start_game_ui(uiL);
-
-    spdlog::info("=== Map reload complete ===");
-    return true;
-}
-
-/// Pump N UI frames: resume coroutines, fire OnBeat, fire beat functions.
-static void pump_ui_frames(
-    osc::lua::LuaState& ui_lua_state,
-    osc::sim::ThreadManager& ui_thread_manager,
-    osc::lua::BeatFunctionRegistry& beat_registry,
-    int count,
-    osc::u32& ui_frame_counter) {
-    lua_State* uL = ui_lua_state.raw();
-    for (int i = 0; i < count; i++) {
-        ui_frame_counter++;
-        ui_thread_manager.resume_all(ui_frame_counter);
-        osc::core::call_on_beat(uL, 1.0 / 30.0);
-        beat_registry.fire_all(uL);
-    }
-}
-
-static void pump_ui_frames_with_controls(
-    osc::lua::LuaState& ui_lua_state,
-    osc::sim::ThreadManager& ui_thread_manager,
-    osc::lua::BeatFunctionRegistry& beat_registry,
-    osc::ui::UIControlRegistry& ui_registry,
-    int count,
-    osc::u32& ui_frame_counter) {
-    lua_State* uL = ui_lua_state.raw();
-    osc::ui::UIDispatch dispatch;
-    for (int i = 0; i < count; i++) {
-        ui_frame_counter++;
-        ui_thread_manager.resume_all(ui_frame_counter);
-        dispatch.update_controls(uL, ui_registry, 1.0 / 60.0);
-        dispatch.dispatch_events(uL, ui_registry);
-        osc::core::call_on_beat(uL, 1.0 / 30.0);
-        beat_registry.fire_all(uL);
-    }
-}
+#include <string>
+#include <string_view>
+#include <utility>
+
+// The tests that run inside the program, see src/diagnostics.
+using namespace osc::diagnostics;
 
 #ifdef _WIN32
 static LONG WINAPI crash_handler(EXCEPTION_POINTERS* ep) {
@@ -814,625 +95,604 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS* ep) {
 }
 #endif
 
-// ── Headless two-process LAN lockstep verification (multiplayer step 4) ──
-// One process runs `--mp-host`, another `--mp-join <addr>`. They connect over
-// real TCP, build identical minimal sims, and drive a LockstepSession: the host
-// issues scripted player orders through the SAME route_command path the game
-// uses; both sims advance in lockstep, exchanging command frames + checksums.
-// Each side self-reports its final tick / checksum and whether it desynced —
-// matching checksums with desynced()==false on both processes is a synced match.
-static int run_mp_lan_test(bool is_host, const std::string& address,
-                           osc::u16 port, osc::u32 frames, bool inject_desync) {
-    using namespace osc;
-    namespace chrono = std::chrono;
-
-    // Stand up the transport through the SAME entry points the lobby
-    // HostGame / JoinGame bindings use, so this verifies that plumbing too.
-    auto& mp = lua::mp_net_state();
-    mp.reset();
-    const bool ok = is_host ? lua::mp_begin_host(port)
-                            : lua::mp_begin_join(address, port);
-    if (!ok) {
-        spdlog::error("[mp] transport setup failed ({})",
-                      is_host ? "host" : "join");
-        return 1;
-    }
-
-    if (is_host) {
-        spdlog::info("[mp] host listening on port {} — waiting for a peer...",
-                     mp.port);
-        bool connected = false;
-        for (int i = 0; i < 6000 && !connected; ++i) { // up to ~60s
-            if (lua::mp_poll_connections() >= 1) connected = true;
-            else std::this_thread::sleep_for(chrono::milliseconds(10));
-        }
-        if (!connected) {
-            spdlog::error("[mp] host: no peer connected, aborting");
-            lua::mp_teardown();
-            return 1;
-        }
-        spdlog::info("[mp] host: peer connected");
-    } else {
-        spdlog::info("[mp] client connected to {}:{}", address, port);
-    }
-
-    // Minimal deterministic sim, constructed identically on both sides.
-    lua_State* L = lua_open();
-    auto sim = std::make_unique<sim::SimState>(L, nullptr);
-    std::vector<u32> unit_ids;
-    for (int i = 0; i < 3; ++i) {
-        auto u = std::make_unique<sim::Unit>();
-        u->set_army(0);
-        u->set_max_speed(4.0f);
-        u->set_position({static_cast<f32>(i * 10), 0.0f, 0.0f});
-        unit_ids.push_back(
-            sim->entity_registry().register_entity(std::move(u)));
-    }
-
-    // Build the LockstepSession over the transport and install the sim's
-    // command sink — exactly what the game does at launch.
-    lua::mp_attach_session(*sim);
-    auto* session = mp.session.get();
-
-    auto issue = [&](u32 unit_id, const sim::UnitCommand& cmd) {
-        sim->set_human_input_active(true);   // player order → sink → session
-        sim->route_command({unit_id}, cmd, true);
-        sim->set_human_input_active(false);
-    };
-    auto issue_move = [&](u32 unit_id, f32 x, f32 z) {
-        sim::UnitCommand cmd;
-        cmd.type = sim::CommandType::Move;
-        cmd.target_pos = {x, 0.0f, z};
-        issue(unit_id, cmd);
-    };
-    auto issue_stop = [&](u32 unit_id) {
-        sim::UnitCommand cmd;
-        cmd.type = sim::CommandType::Stop;
-        issue(unit_id, cmd);
-    };
-
-    bool stalled = false;
-    // Run the full frame count (don't early-exit on desync): both peers must keep
-    // exchanging frames so a divergence is detected symmetrically on both sides —
-    // if one side bailed the moment it noticed, it would starve the other of the
-    // frame carrying the mismatching checksum.
-    for (u32 round = 0; round < frames; ++round) {
-        // Host scripts a few player orders at known frames (client stays silent).
-        if (is_host) {
-            if (round == 1) issue_move(unit_ids[0], 500.0f, 0.0f);
-            if (round == 10) issue_move(unit_ids[1], -300.0f, 200.0f);
-            if (round == 20) issue_move(unit_ids[2], 100.0f, -400.0f);
-            if (round == 30) issue_stop(unit_ids[0]); // mid-move Stop → must sync
-            if (inject_desync && round == 15) {
-                // Negative test: apply a LOCAL-only order (human input inactive
-                // → route_command's direct branch, NOT broadcast) so this sim
-                // deliberately diverges. The checksum exchange must catch it.
-                sim::UnitCommand cmd;
-                cmd.type = sim::CommandType::Move;
-                cmd.target_pos = {999.0f, 0.0f, 999.0f};
-                sim->route_command({unit_ids[1]}, cmd, true);
-            }
-        }
-        session->send_frame();
-        // Pump until this side advances one tick (both peers confirmed frame).
-        for (int i = 0; i < 20000 && sim->tick_count() <= round; ++i) {
-            lua::mp_pump(); // drain the mux (game channel) + accept peers
-            session->receive_and_advance();
-            if (sim->tick_count() <= round)
-                std::this_thread::sleep_for(chrono::milliseconds(1));
-        }
-        if (sim->tick_count() <= round) {
-            spdlog::error("[mp] stalled at round {} (tick {})", round,
-                          sim->tick_count());
-            stalled = true;
-            break;
-        }
-    }
-
-    const u32 final_tick = sim->tick_count();
-    const u32 checksum = sim->compute_sync_checksum();
-    const bool desynced = session->desynced();
-    spdlog::info("[mp] {} RESULT: tick={} checksum={:#010x} desynced={}",
-                 is_host ? "HOST" : "CLIENT", final_tick, checksum, desynced);
-    // Machine-greppable summary line (stdout).
-    std::printf("MP_RESULT role=%s tick=%u checksum=%08x desynced=%d stalled=%d\n",
-                is_host ? "host" : "client", final_tick, checksum,
-                desynced ? 1 : 0, stalled ? 1 : 0);
-    std::fflush(stdout);
-
-    // Tear down the session/transport before destroying the sim + Lua state
-    // (the session references the sim; the sim references L).
-    sim->clear_local_command_sink();
-    lua::mp_teardown();
-    sim.reset();
-    lua_close(L);
-
-    if (inject_desync) {
-        // Negative test: success == the injected divergence WAS detected.
-        return (desynced && !stalled) ? 0 : 3;
-    }
-    return (desynced || stalled) ? 2 : 0;
-}
-
-// ── Headless two-process LAN lobby lifecycle verification ──
-// `--lan-host` / `--lan-join <ip>` drive the REAL lobby handshake over TCP: the
-// host advertises a config (scenario + seed), the client applies it and readies,
-// the host fires the launch barrier. Both then seed a sim from the shared seed
-// (printed as an rng probe to prove it propagated), attach a LockstepSession over
-// the mux *game* channel of the same connection, and run a scripted lockstep
-// match. Matching scenario/seed/rng/checksum with desynced=0 on both processes ==
-// a synced LAN lobby→game lifecycle. (Uses a minimal sim rather than loading the
-// full scenario, so the network path — not the FA scenario boot — is what's
-// exercised; scenario boot is covered by --full-smoke-test.)
-static int run_lan_lobby_test(bool is_host, const std::string& address,
-                              osc::u16 port, osc::u32 frames, osc::u32 drop_at) {
-    using namespace osc;
-    namespace chrono = std::chrono;
-
-    auto& mp = lua::mp_net_state();
-    mp.reset();
-    const u64 host_seed = 0xA5A5F00DCAFEBABEull;
-    const std::string scenario = "/maps/SCMP_009/SCMP_009_scenario.lua";
-
-    const bool ok = is_host ? lua::mp_begin_host(port)
-                            : lua::mp_begin_join(address, port);
-    if (!ok) {
-        spdlog::error("[lan] transport setup failed ({})",
-                      is_host ? "host" : "join");
-        return 1;
-    }
-
-    if (is_host) {
-        spdlog::info("[lan] host listening on port {} — waiting for a peer...",
-                     mp.port);
-        bool connected = false;
-        for (int i = 0; i < 6000 && !connected; ++i) {
-            if (lua::mp_poll_connections() >= 1) connected = true;
-            else std::this_thread::sleep_for(chrono::milliseconds(10));
-        }
-        if (!connected) {
-            spdlog::error("[lan] host: no peer connected, aborting");
-            lua::mp_teardown();
-            return 1;
-        }
-        mp.lobby->set_host_config(lua::LanSessionConfig{scenario, host_seed});
-    }
-
-    // Drive the lobby handshake to the launch barrier on both sides.
-    auto* lob = mp.lobby.get();
-    for (int i = 0; i < 10000 && !lob->launch_ready(); ++i) {
-        lua::mp_pump();
-        lob->poll();
-        if (is_host && lob->state() == lua::LanLobby::State::Ready)
-            lob->request_launch();
-        if (!lob->launch_ready())
-            std::this_thread::sleep_for(chrono::milliseconds(1));
-    }
-    if (!lob->launch_ready()) {
-        spdlog::error("[lan] lobby handshake did not reach launch");
-        lua::mp_teardown();
-        return 2;
-    }
-    spdlog::info("[lan] {} launch barrier reached: scenario='{}' seed={:#018x}",
-                 is_host ? "HOST" : "CLIENT", lob->config().scenario,
-                 lob->config().seed);
-
-    // Apply the synced seed and build the lockstep session over the game channel.
-    mp.seed = lob->config().seed;
-    lua_State* L = lua_open();
-    auto sim = std::make_unique<sim::SimState>(L, nullptr);
-    std::vector<u32> unit_ids;
-    for (int i = 0; i < 3; ++i) {
-        auto u = std::make_unique<sim::Unit>();
-        u->set_army(0);
-        u->set_max_speed(4.0f);
-        u->set_position({static_cast<f32>(i * 10), 0.0f, 0.0f});
-        unit_ids.push_back(sim->entity_registry().register_entity(std::move(u)));
-    }
-    lua::mp_attach_session(*sim); // seeds the sim from mp.seed
-    auto* session = mp.session.get();
-    const u32 rng_probe = sim->sim_rand(); // identical iff the seed propagated
-
-    auto issue_move = [&](u32 id, f32 x, f32 z) {
-        sim::UnitCommand cmd;
-        cmd.type = sim::CommandType::Move;
-        cmd.target_pos = {x, 0.0f, z};
-        sim->set_human_input_active(true);
-        sim->route_command({id}, cmd, true);
-        sim->set_human_input_active(false);
-    };
-
-    bool stalled = false;
-    u32 dropped_count = 0;
-    for (u32 round = 0; round < frames; ++round) {
-        // Optional: the client leaves mid-match to exercise drop handling.
-        if (!is_host && drop_at > 0 && round == drop_at) {
-            spdlog::warn("[lan] client leaving at round {} (--mp-drop-at)", round);
-            std::fflush(stdout);
-            std::exit(0);
-        }
-        if (is_host) {
-            if (round == 1) issue_move(unit_ids[0], 500.0f, 0.0f);
-            if (round == 10) issue_move(unit_ids[1], -300.0f, 200.0f);
-        }
-        session->send_frame();
-        auto last_resend = chrono::steady_clock::now();
-        for (int i = 0; i < 20000 && sim->tick_count() <= round; ++i) {
-            lua::mp_pump();
-            session->receive_and_advance();
-            for (u32 s : session->take_dropped()) {
-                ++dropped_count;
-                spdlog::warn("[lan] peer {} dropped — continuing solo", s);
-            }
-            if (sim->tick_count() <= round) {
-                // Resend while stalled so a silent peer's drop timer accrues
-                // (behind = next_frame_ - peer_confirmed grows only on send_frame),
-                // but only at the ~10 Hz sim cadence — resending every poll would
-                // race next_frame_ ahead and false-drop a merely-slow peer.
-                auto now = chrono::steady_clock::now();
-                if (now - last_resend >= chrono::milliseconds(100)) {
-                    session->send_frame();
-                    last_resend = now;
+/// Starts the interface's scripts with /lua/userInit.lua, as retail does; that runs
+/// globalInit.lua and defines WaitSeconds and others. Retail's SessionInit.lua would do it all
+/// again for each match in a new state. Ours has one state, so for a match only UserSync.lua is
+/// loaded.
+static void load_user_init(osc::lua::LuaState& ui_lua_state,
+                           osc::vfs::VirtualFileSystem& vfs) {
+        // Simple answers for functions that we do not have. Before the scripts, which ask some
+        // of them at once. Nothing that is there already is replaced.
+        osc::lua::register_front_end_fallback_bindings(ui_lua_state);
+        {
+            // For the log of loads. globalInit.lua comes from within this one.
+            osc::lua::set_next_load_role(osc::lua::LoadRole::Root,
+                                         "/lua/userInit.lua");
+            auto ui_data = vfs.read_file("/lua/userInit.lua");
+            if (ui_data) {
+                auto r = ui_lua_state.do_buffer(ui_data->data(), ui_data->size(),
+                                                "@/lua/userInit.lua");
+                if (r) {
+                    spdlog::info("Loaded /lua/userInit.lua on ui_L");
+                    // Its hook file, which doscript would have run.
+                    osc::lua::set_next_parent_span(
+                        osc::lua::last_finalized_span());
+                    osc::lua::run_schook_hooks(ui_lua_state.raw(),
+                                               "/lua/userInit.lua", 0);
+                } else {
+                    spdlog::error("userInit.lua error: {}", r.error().message);
                 }
-                std::this_thread::sleep_for(chrono::milliseconds(1));
+            } else {
+                spdlog::error("/lua/userInit.lua not found in VFS — the user "
+                              "state has no WaitFrames, WaitSeconds, "
+                              "FrontEndData or Prefetcher");
             }
         }
-        if (sim->tick_count() <= round) { stalled = true; break; }
-    }
 
-    const u32 checksum = sim->compute_sync_checksum();
-    const bool desynced = session->desynced();
-    spdlog::info("[lan] {} RESULT tick={} checksum={:#010x} rng={:#010x} desynced={} dropped={}",
-                 is_host ? "HOST" : "CLIENT", sim->tick_count(), checksum,
-                 rng_probe, desynced, dropped_count);
-    std::printf("LAN_RESULT role=%s scenario=%s seed=%08x%08x rng=%08x tick=%u "
-                "checksum=%08x desynced=%d stalled=%d dropped=%d\n",
-                is_host ? "host" : "client", lob->config().scenario.c_str(),
-                static_cast<u32>(lob->config().seed >> 32),
-                static_cast<u32>(lob->config().seed & 0xFFFFFFFFull), rng_probe,
-                sim->tick_count(), checksum, desynced ? 1 : 0, stalled ? 1 : 0,
-                dropped_count > 0 ? 1 : 0);
-    std::fflush(stdout);
-
-    sim->clear_local_command_sink();
-    lua::mp_teardown();
-    sim.reset();
-    lua_close(L);
-    return (desynced || stalled) ? 2 : 0;
+        // Now there are classes, so the root frame can get its own.
+        osc::lua::bind_root_frame_class(ui_lua_state);
+        osc::remember_fresh_user_state(ui_lua_state.raw());
 }
 
-// Build a fixed 1v1 human-vs-human sessionConfig for `scenario` and launch it via
-// the existing LaunchSinglePlayerSession global. Both LAN peers build the same
-// config (they differ only in which army is locally focused, decided by role).
-static void lan_launch_session(lua_State* uL, const std::string& scenario) {
-    lua_pushstring(uL, "LaunchSinglePlayerSession");
-    lua_rawget(uL, LUA_GLOBALSINDEX);
-    if (!lua_isfunction(uL, -1)) {
-        lua_pop(uL, 1);
-        spdlog::warn("[lan] LaunchSinglePlayerSession not available");
-        return;
+namespace {
+
+// Our names for spdlog's levels.
+spdlog::level::level_enum spdlog_level_for(osc::config::LogLevel level) {
+    switch (level) {
+        case osc::config::LogLevel::Trace: return spdlog::level::trace;
+        case osc::config::LogLevel::Debug: return spdlog::level::debug;
+        case osc::config::LogLevel::Info:  return spdlog::level::info;
+        case osc::config::LogLevel::Warn:  return spdlog::level::warn;
+        case osc::config::LogLevel::Error: return spdlog::level::err;
+        case osc::config::LogLevel::Unknown: break;
     }
-    lua_newtable(uL); // config
-    lua_pushstring(uL, "ScenarioFile");
-    lua_pushstring(uL, scenario.c_str());
-    lua_rawset(uL, -3);
-    lua_pushstring(uL, "GameOptions");
-    lua_newtable(uL);
-    lua_pushstring(uL, "ScenarioFile");
-    lua_pushstring(uL, scenario.c_str());
-    lua_rawset(uL, -3);
-    lua_rawset(uL, -3);
-    lua_pushstring(uL, "PlayerOptions");
-    lua_newtable(uL);
-    auto push_slot = [&](int idx, const char* name, int faction, int team) {
-        lua_pushnumber(uL, idx);
-        lua_newtable(uL);
-        lua_pushstring(uL, "Human"); lua_pushboolean(uL, 1); lua_rawset(uL, -3);
-        lua_pushstring(uL, "PlayerName"); lua_pushstring(uL, name); lua_rawset(uL, -3);
-        lua_pushstring(uL, "Faction"); lua_pushnumber(uL, faction); lua_rawset(uL, -3);
-        lua_pushstring(uL, "Team"); lua_pushnumber(uL, team); lua_rawset(uL, -3);
-        lua_pushstring(uL, "StartSpot"); lua_pushnumber(uL, idx); lua_rawset(uL, -3);
-        lua_rawset(uL, -3);
-    };
-    push_slot(1, "Host", 1, 1);
-    push_slot(2, "Client", 2, 2);
-    lua_rawset(uL, -3); // config.PlayerOptions
-    if (lua_pcall(uL, 1, 0, 0) != 0) {
-        spdlog::warn("[lan] LaunchSinglePlayerSession error: {}",
-                     lua_tostring(uL, -1) ? lua_tostring(uL, -1) : "(unknown)");
-        lua_pop(uL, 1);
+    return spdlog::level::info;
+}
+
+}  // namespace
+
+// -- The tests --
+// What each one needs is in the option table (config/command_line.cpp); a run that cannot give
+// it ends with exit code 2 before the test is reached. tools/gate_census.py reads these two
+// tables.
+
+struct Gate {
+    const char* flag;
+    int (*run)(const osc::BootContext&);
+};
+static const Gate kGates[] = {
+    {"--lobby-flow-test", [](const osc::BootContext& c) {
+         return run_lobby_flow_test(c.ui_lua_state, c.ui_registry, c.map_path, c.ui_frame_count, c.ui_thread_manager); }},
+    {"--faf-launch-test", run_faf_launch_test},
+    {"--combo-test", [](const osc::BootContext& c) {
+         return run_combo_test(c.ui_lua_state, c.ui_registry, c.map_path); }},
+    {"--dialog-skin-test", [](const osc::BootContext& c) {
+         return run_dialog_skin_test(c.ui_lua_state, c.ui_registry, c.map_path); }},
+    {"--uiutil-restart-test", [](const osc::BootContext& c) {
+         return run_uiutil_restart_test(c.ui_lua_state, c.ui_registry, c.map_path); }},
+    {"--dispatch-test", [](const osc::BootContext& c) {
+         return run_dispatch_test(c.ui_lua_state, c.ui_registry, c.map_path); }},
+    {"--gameui-test", [](const osc::BootContext& c) {
+         return run_gameui_test(c.ui_lua_state, c.ui_registry, c.map_path, c.wld_provider); }},
+    {"--lobby-ai-test", [](const osc::BootContext& c) {
+         return run_lobby_ai_test(c.ui_lua_state, c.ui_registry, c.map_path, c.ui_frame_count, c.ui_thread_manager); }},
+    {"--reload-select-test", run_reload_select_test},
+    {"--phantom-army-test", run_phantom_army_test},
+    {"--build-click-test", run_build_click_test},
+    {"--uipanels-test", run_uipanels_test},
+    {"--assist-test", osc::diagnostics::run_assist_gate},
+    {"--linebuild-test", osc::diagnostics::run_linebuild_gate},
+    {"--liveunits-test", osc::diagnostics::run_live_units_gate},
+    {"--clicks-test", osc::diagnostics::run_clicks_gate},
+    {"--orders-test", osc::diagnostics::run_orders_gate},
+    {"--session-test", osc::diagnostics::run_session_gate},
+    {"--start-test", osc::diagnostics::run_start_gate},
+    {"--deathweapon-test", run_death_weapon_chain_gate},
+    {"--weaponclass-test", run_weapon_class_gates},
+    {"--destroyvfx-test", run_destroy_vfx_gate},
+    {"--overcharge-test", run_overcharge_gate},
+    {"--typeclass-test", run_typeclass_gate},
+    {"--silo-fire-test", run_silo_fire_gate},
+    {"--magazine-test", run_magazine_gate},
+    {"--aim-test", run_aim_gate},
+    {"--buildaim-test", run_buildaim_gate},
+    {"--aa-test", run_aa_gate},
+    {"--lead-test", run_lead_gate},
+    {"--keymap-test", osc::run_keymap_gate},
+    {"--deshadow-test", osc::run_deshadow_gate},
+    {"--hudui-test", osc::run_hudui_gate},
+    {"--vision-test", run_vision_gate},
+    {"--factory-requeue-test", run_factory_requeue_gate},
+    {"--work-replacement-test", run_work_replacement_gate},
+    {"--airbuild-test", run_airbuild_gate},
+    {"--aircrash-test", run_aircrash_gate},
+    {"--collider-test", run_collider_gate},
+    {"--tmd-test", run_tmd_gate},
+    {"--beam-damage-test", run_beam_damage_gate},
+    {"--artillery-test", run_artillery_gates},
+    {"--naval-test", run_naval_gate},
+    {"--construction-test", run_construction_gate},
+    {"--buildrestrict-test", run_build_restriction_gate},
+    {"--createunit-crash-test", run_createunit_crash_gate},
+    {"--flatten-test", run_flatten_gate},
+    {"--tarmac-test", run_tarmac_gate},
+    {"--acuupgrade-test", run_acu_upgrade_gate},
+    {"--gameover-beat-test", run_gameover_beat_gate},
+    {"--beatclock-test", run_beat_clock_gate},
+    {"--simrate-test", run_sim_rate_gate},
+    {"--pump-cadence-test", run_pump_cadence_gate},
+    {"--enhance-test", run_enhance_gate},
+};
+
+/// Suites run one after another, behind --ticks. The number that failed.
+struct Suite {
+    const char* flag;
+    int (*run)(osc::test::TestContext&);
+};
+static const Suite kSuites[] = {
+    {"--threat-test", osc::test::test_threat},
+    {"--platoon-test", osc::test::test_platoon},
+    {"--path-test", osc::test::test_path},
+    {"--airwreck-test", osc::test::test_airwreck},
+    {"--airmove-test", osc::test::test_airmove},
+    {"--buildsite-test", osc::test::test_buildsite},
+    {"--mapbounds-test", osc::test::test_mapbounds},
+    {"--buildbeam-test", osc::test::test_buildbeam},
+    {"--kennel-test", osc::test::test_kennel},
+    {"--buildperm-test", osc::test::test_buildperm},
+    {"--cargovet-test", osc::test::test_cargo_vet},
+    {"--carrierstorage-test", osc::test::test_carrier_storage},
+    {"--vetfeed-test", osc::test::test_vetfeed},
+    {"--deathstats-probe", osc::test::test_deathstats},
+    {"--meshpath-test", osc::test::test_meshpath},
+    {"--meshscale-test", osc::test::test_meshscale},
+    {"--unitsound-test", osc::test::test_unitsound},
+};
+
+/// What --map starts: every army of the map a player's, or as many AIs as asked.
+static osc::lua::SessionConfig command_line_session(const osc::cli::CommandLine& args,
+                                                    bool ai_skirmish, int ai_armies,
+                                                    const std::string& ai_personality) {
+    osc::lua::SessionConfig config;
+    if (ai_skirmish) {
+        for (int i = 0; i < ai_armies; ++i) config.ai_armies.push_back(i);
+        config.max_armies = ai_armies;
+        config.ai_personality = ai_personality;
     }
+    // It takes the commanders away, so nobody may be beaten for that. The option has to be there
+    // before the scripts look.
+    if (args.has("--artillery-test")) {
+        config.options.configured = true;
+        config.options.set_string("Victory", "sandbox");
+        spdlog::info("[diagnostic-session] Victory=sandbox (isolated firing fixture)");
+    }
+    // --army-factions: without a lobby everybody is UEF.
+    if (args.has("--army-factions")) {
+        for (const int faction : args.list("--army-factions")) {
+            osc::lua::ArmySlotConfig army;
+            army.configured = true;
+            army.faction = faction;
+            army.team = army.slot = static_cast<int>(config.slots.size()) + 1;
+            config.slots.push_back(army);
+        }
+        spdlog::info("Capture faction override: {} configured slot(s)", config.slots.size());
+    }
+    if (args.has("--army-teams")) {
+        const auto& teams = args.list("--army-teams");
+        while (config.slots.size() < teams.size()) {
+            osc::lua::ArmySlotConfig army;
+            army.configured = true;
+            army.slot = static_cast<int>(config.slots.size()) + 1;
+            config.slots.push_back(army);
+        }
+        for (size_t i = 0; i < teams.size(); ++i) config.slots[i].team = teams[i];
+    }
+    if (args.has("--victory")) {
+        config.options.configured = true;
+        config.options.set_string("Victory", args.text("--victory"));
+    }
+    return config;
 }
 
 int main(int argc, char* argv[]) {
-    osc::log::init();
+    osc::StartNotice start_notice; // first, so last: the log is closed when it speaks
+
+    // The first thing in main(), so that it is destroyed last: everything else may still log.
+    osc::log::ShutdownGuard log_shutdown_guard;
+
+    // The scripts' clock counts from here.
+    osc::core::prime_app_clock();
+
+    // A command line that means something else than it says is refused here,
+    // before it can start a run whose result would be believed.
+    const char* no_window = std::getenv("OSC_NO_WINDOW");
+    const osc::cli::CommandLine args(argc, argv, no_window && *no_window);
+    if (args.has("--help") || args.has("--help-tests")) {
+        std::cout << osc::cli::usage(args.has("--help-tests"));
+        return 0;
+    }
+    if (!args.errors().empty()) {
+        for (const auto& error : args.errors())
+            std::cerr << "opensupcom: " << error << '\n';
+        std::cerr << "opensupcom: --help lists the options\n";
+        return 2;
+    }
+
+    // --dump-bindings, before anything else starts.
+    if (args.has("--dump-bindings")) {
+        return dump_bindings_and_exit();
+    }
+    // Which of them are not real.
+    if (args.has("--dump-stubs")) {
+        return dump_bindings_and_exit(/*stub_mode=*/true);
+    }
+    // For a test that compares it with the list of bindings.
+    if (args.has("--dump-deprecated")) return run_dump_deprecated_block();
+    // --contract-selftest: does the check of bindings tell its faults apart? With rows made for
+    // that, and without a game. The real ones are checked below, with --contract-test.
+    if (args.has("--contract-selftest")) {
+        std::string file = args.text(
+            "--contract-file", "refs/binding-contracts-selftest.tsv");
+        return run_contracts_and_exit(file, /*selftest=*/true);
+    }
+    // Every function with bad arguments, for crashes.
+    if (args.has("--conformance")) {
+        return dump_bindings_and_exit(/*stub_mode=*/false, /*conformance=*/true);
+    }
+
+    // The log goes where the system's users look for it, not into the working directory. Before
+    // --config, which does not move it.
+    std::unique_ptr<osc::platform::PlatformPaths> host_paths =
+        osc::platform::make_native_paths();
+    // How much is logged, from the command line only: the settings are read further below, and
+    // reading them logs something already.
+    spdlog::level::level_enum early_log_level = spdlog::level::info;
+    {
+        const osc::config::CommandLineLayer early_cli(argc, argv);
+        const auto early_level = early_cli.lookup("log.level");
+        if (early_level.has_value()) {
+            const auto parsed =
+                osc::config::log_level_from_name(*early_level);
+            if (parsed != osc::config::LogLevel::Unknown) {
+                early_log_level = spdlog_level_for(parsed);
+            }
+        }
+    }
+    const bool watched = args.screen() == osc::cli::Screen::Shown;
+    osc::log::start(host_paths->user_log_dir(), watched, early_log_level,
+                    osc::platform::system_facts(), osc::platform::home_folders());
+    if (watched) {
+        start_notice.log = host_paths->user_log_dir() / "opensupcom.log";
+        osc::lua::set_trash(osc::platform::move_to_trash); // no test's files go there
+    }
+    if (osc::platform::keep_no_windows()) spdlog::info("macOS brings back no windows after a crash");
+
 #ifdef _WIN32
     SetUnhandledExceptionFilter(crash_handler);
 #endif
 
-    auto config = parse_args(argc, argv);
+    auto config = osc::parse_args(args);
 
-    // Multiplayer LAN verification: two processes (host + join) run a real
-    // TCP lockstep match and self-report sync. Handled before any engine init
-    // since it needs no FA data / window.
+    // The settings, and where they are, by the system's own ways.
     {
-        bool mp_host = parse_flag(argc, argv, "--mp-host");
-        std::string mp_join = parse_string_arg(argc, argv, "--mp-join", "");
-        if (mp_host || !mp_join.empty()) {
-            std::string port_s = parse_string_arg(argc, argv, "--mp-port", "47624");
-            std::string frames_s = parse_string_arg(argc, argv, "--mp-frames", "60");
-            bool inject_desync = parse_flag(argc, argv, "--mp-desync");
-            auto port = static_cast<osc::u16>(std::strtoul(port_s.c_str(), nullptr, 10));
-            auto frames = static_cast<osc::u32>(std::strtoul(frames_s.c_str(), nullptr, 10));
-            return run_mp_lan_test(mp_host, mp_join, port, frames, inject_desync);
-        }
-
-        // Headless LAN lobby lifecycle verification (host + client processes).
-        bool lan_host = parse_flag(argc, argv, "--lan-host");
-        std::string lan_join = parse_string_arg(argc, argv, "--lan-join", "");
-        if (lan_host || !lan_join.empty()) {
-            std::string port_s = parse_string_arg(argc, argv, "--mp-port", "47624");
-            std::string frames_s = parse_string_arg(argc, argv, "--mp-frames", "40");
-            std::string drop_s = parse_string_arg(argc, argv, "--mp-drop-at", "0");
-            auto port = static_cast<osc::u16>(std::strtoul(port_s.c_str(), nullptr, 10));
-            auto frames = static_cast<osc::u32>(std::strtoul(frames_s.c_str(), nullptr, 10));
-            auto drop_at = static_cast<osc::u32>(std::strtoul(drop_s.c_str(), nullptr, 10));
-            return run_lan_lobby_test(lan_host, lan_join, port, frames, drop_at);
-        }
-
-        // Headless check of the LAN UI engine globals (LanHost/LanJoin bindings).
-        if (parse_flag(argc, argv, "--lan-ui-test")) {
-            osc::lua::LuaState uiL;
-            osc::lua::register_lan_ui_bindings(uiL);
-            auto& mp = osc::lua::mp_net_state();
-            mp.reset();
-            int fails = 0;
-            uiL.do_string("__r_host = LanHost()");
-            if (!mp.transport_ready) {
-                spdlog::error("[lan-ui] LanHost did not create a transport");
-                fails++;
-            } else {
-                spdlog::info("[lan-ui] LanHost OK (listening on port {})", mp.port);
-            }
-            osc::lua::mp_teardown();
-            uiL.do_string("__r_join = LanJoin('')");
-            bool rj = false;
-            {
-                lua_State* L = uiL.raw();
-                lua_pushstring(L, "__r_join");
-                lua_rawget(L, LUA_GLOBALSINDEX);
-                rj = lua_toboolean(L, -1) != 0;
-                lua_pop(L, 1);
-            }
-            if (rj || mp.transport_ready) {
-                spdlog::error("[lan-ui] LanJoin(empty) was not rejected");
-                fails++;
-            } else {
-                spdlog::info("[lan-ui] LanJoin(empty) correctly rejected");
-            }
-            osc::lua::mp_teardown();
-            // The LAN dialog snippet must be syntactically valid and pcall-safe:
-            // on a bare state (no maui/UIUtil) it runs its guard, fails to build
-            // the UI, catches that in its pcall, and returns cleanly.
-            uiL.do_string("function LOG(s) end"); // stub the FA logger
-            {
-                auto lr = uiL.do_string(osc::lua::kLanDialogLua);
-                if (!lr) {
-                    spdlog::error("[lan-ui] dialog snippet errored: {}",
-                                  lr.error().message);
-                    fails++;
-                }
-                lua_State* L = uiL.raw();
-                lua_pushstring(L, "__osc_lan_dialog_built");
-                lua_rawget(L, LUA_GLOBALSINDEX);
-                bool built_flag = lua_toboolean(L, -1) != 0;
-                lua_pop(L, 1);
-                if (!built_flag) {
-                    spdlog::error("[lan-ui] dialog snippet did not execute");
-                    fails++;
-                } else {
-                    spdlog::info("[lan-ui] dialog snippet parses + degrades gracefully");
-                }
-            }
-            std::printf("LAN_UI_TEST fails=%d\n", fails);
-            std::fflush(stdout);
-            return fails == 0 ? 0 : 1;
+        const std::string config_override =
+            args.text("--config");
+        if (!config_override.empty()) {
+            host_paths = osc::with_config_file(std::move(host_paths),
+                                               osc::fs::path(config_override));
         }
     }
 
-    auto map_path = parse_map_arg(argc, argv);
-    auto tick_count = parse_ticks_arg(argc, argv);
-    bool damage_test = parse_flag(argc, argv, "--damage-test");
-    bool move_test = parse_flag(argc, argv, "--move-test");
-    bool fire_test = parse_flag(argc, argv, "--fire-test");
-    bool economy_test = parse_flag(argc, argv, "--economy-test");
-    bool build_test = parse_flag(argc, argv, "--build-test");
-    bool chain_test = parse_flag(argc, argv, "--chain-test");
-    bool ai_test = parse_flag(argc, argv, "--ai-test");
-    bool reclaim_test = parse_flag(argc, argv, "--reclaim-test");
-    bool platoon_test = parse_flag(argc, argv, "--platoon-test");
-    bool threat_test = parse_flag(argc, argv, "--threat-test");
-    bool combat_test = parse_flag(argc, argv, "--combat-test");
-    bool repair_test = parse_flag(argc, argv, "--repair-test");
-    bool upgrade_test = parse_flag(argc, argv, "--upgrade-test");
-    bool capture_test = parse_flag(argc, argv, "--capture-test");
-    bool path_test = parse_flag(argc, argv, "--path-test");
-    bool toggle_test = parse_flag(argc, argv, "--toggle-test");
-    bool enhance_test = parse_flag(argc, argv, "--enhance-test");
-    bool intel_test = parse_flag(argc, argv, "--intel-test");
-    bool shield_test = parse_flag(argc, argv, "--shield-test");
-    bool transport_test = parse_flag(argc, argv, "--transport-test");
-    bool fow_test = parse_flag(argc, argv, "--fow-test");
-    bool los_test = parse_flag(argc, argv, "--los-test");
-    bool stall_test = parse_flag(argc, argv, "--stall-test");
-    bool jammer_test = parse_flag(argc, argv, "--jammer-test");
-    bool stub_test = parse_flag(argc, argv, "--stub-test");
-    bool audio_test = parse_flag(argc, argv, "--audio-test");
-    bool bone_test = parse_flag(argc, argv, "--bone-test");
-    bool manip_test = parse_flag(argc, argv, "--manip-test");
-    bool canpath_test = parse_flag(argc, argv, "--canpath-test");
-    bool armor_test = parse_flag(argc, argv, "--armor-test");
-    bool vet_test = parse_flag(argc, argv, "--vet-test");
-    bool wreck_test = parse_flag(argc, argv, "--wreck-test");
-    bool adjacency_test = parse_flag(argc, argv, "--adjacency-test");
-    bool stats_test = parse_flag(argc, argv, "--stats-test");
-    bool silo_test = parse_flag(argc, argv, "--silo-test");
-    bool flags_test = parse_flag(argc, argv, "--flags-test");
-    bool layercap_test = parse_flag(argc, argv, "--layercap-test");
-    bool massstub_test = parse_flag(argc, argv, "--massstub-test");
-    bool massstub2_test = parse_flag(argc, argv, "--massstub2-test");
-    bool massstub3_test = parse_flag(argc, argv, "--massstub3-test");
-    bool anim_test = parse_flag(argc, argv, "--anim-test");
-    bool teamcolor_test = parse_flag(argc, argv, "--teamcolor-test");
-    bool normal_test = parse_flag(argc, argv, "--normal-test");
-    bool prop_test = parse_flag(argc, argv, "--prop-test");
-    bool scale_test = parse_flag(argc, argv, "--scale-test");
-    bool specular_test = parse_flag(argc, argv, "--specular-test");
-    bool terrain_normal_test = parse_flag(argc, argv, "--terrain-normal-test");
-    bool terrain_tex_test = parse_flag(argc, argv, "--terrain-tex-test");
-    bool decal_test = parse_flag(argc, argv, "--decal-test");
-    bool projectile_test = parse_flag(argc, argv, "--projectile-test");
-    bool shadow_test = parse_flag(argc, argv, "--shadow-test");
-    bool massstub4_test = parse_flag(argc, argv, "--massstub4-test");
-    bool spatial_test = parse_flag(argc, argv, "--spatial-test");
-    bool unitsound_test = parse_flag(argc, argv, "--unitsound-test");
-    bool medstub_test = parse_flag(argc, argv, "--medstub-test");
-    bool lowstub_test = parse_flag(argc, argv, "--lowstub-test");
-    bool blend_test = parse_flag(argc, argv, "--blend-test");
-    bool ui_test = parse_flag(argc, argv, "--ui-test");
-    bool bitmap_test = parse_flag(argc, argv, "--bitmap-test");
-    bool text_test = parse_flag(argc, argv, "--text-test");
-    bool edit_test = parse_flag(argc, argv, "--edit-test");
-    bool controls_test = parse_flag(argc, argv, "--controls-test");
-    bool uiboot_test = parse_flag(argc, argv, "--uiboot-test");
-    bool lobby_flow_test = parse_flag(argc, argv, "--lobby-flow-test");
-    bool uirender_test = parse_flag(argc, argv, "--uirender-test");
-    bool font_test = parse_flag(argc, argv, "--font-test");
-    bool scissor_test = parse_flag(argc, argv, "--scissor-test");
-    bool border_render_test = parse_flag(argc, argv, "--border-render-test");
-    bool edit_render_test = parse_flag(argc, argv, "--edit-render-test");
-    bool itemlist_render_test = parse_flag(argc, argv, "--itemlist-render-test");
-    bool scrollbar_render_test = parse_flag(argc, argv, "--scrollbar-render-test");
-    bool anim_render_test = parse_flag(argc, argv, "--anim-render-test");
-    bool tiled_render_test = parse_flag(argc, argv, "--tiled-render-test");
-    bool input_test = parse_flag(argc, argv, "--input-test");
-    bool onframe_test = parse_flag(argc, argv, "--onframe-test");
-    bool cursor_render_test = parse_flag(argc, argv, "--cursor-render-test");
-    bool drag_render_test = parse_flag(argc, argv, "--drag-render-test");
-    bool emitter_test = parse_flag(argc, argv, "--emitter-test");
-    bool collision_test = parse_flag(argc, argv, "--collision-test");
-    bool decalsplat_test = parse_flag(argc, argv, "--decalsplat-test");
-    bool cmd_test = parse_flag(argc, argv, "--cmd-test");
-    bool deposit_test = parse_flag(argc, argv, "--deposit-test");
-    bool beam_test = parse_flag(argc, argv, "--beam-test");
-    bool shield_render_test = parse_flag(argc, argv, "--shield-render-test");
-    bool vet_adj_render_test = parse_flag(argc, argv, "--vet-adj-render-test");
-    bool intel_overlay_test = parse_flag(argc, argv, "--intel-overlay-test");
-    bool enhance_wreck_test = parse_flag(argc, argv, "--enhance-wreck-test");
-    bool vfx_render_test = parse_flag(argc, argv, "--vfx-render-test");
-    bool transport_silo_test = parse_flag(argc, argv, "--transport-silo-test");
-    bool dualstate_test = parse_flag(argc, argv, "--dualstate-test");
-    bool no_fog = parse_flag(argc, argv, "--no-fog");
-    bool no_decals = parse_flag(argc, argv, "--no-decals");
-    bool profile_enabled = parse_flag(argc, argv, "--profile");
-    bool profile_test = parse_flag(argc, argv, "--profile-test");
-    bool construction_test = parse_flag(argc, argv, "--construction-test");
-    bool phase2_test = parse_flag(argc, argv, "--phase2-test");
-    bool phase3_test = parse_flag(argc, argv, "--phase3-test");
-    bool phase4_test = parse_flag(argc, argv, "--phase4-test");
-    bool phase5_test = parse_flag(argc, argv, "--phase5-test");
-    bool smoke_test = parse_flag(argc, argv, "--smoke-test");
-    bool ai_skirmish = parse_flag(argc, argv, "--ai-skirmish");
-    bool draw_test = parse_flag(argc, argv, "--draw-test");
-    bool stress_test = parse_flag(argc, argv, "--stress-test");
-    bool full_smoke_test = parse_flag(argc, argv, "--full-smoke-test");
-    bool instrument = parse_flag(argc, argv, "--instrument");
-    bool builder_debug = parse_flag(argc, argv, "--builder-debug");
-    auto ai_personality = parse_string_arg(argc, argv, "--ai-personality", "adaptive");
+    // The Vulkan driver in the bundle, for a program started from the Finder does not know of
+    // any. Only if the environment names none. Both variables, because older and newer loaders
+    // read different ones.
+#ifdef __APPLE__ // the bundle is macOS's, and so is setenv() as written here
+    // Another program can upset the graphics chip, and everybody's pictures of that moment
+    // are gone. With this MoltenVK goes on after such a one; without it the device counts as
+    // lost, and the match with it. A chip that is really gone still does.
+    ::setenv("MVK_CONFIG_RESUME_LOST_DEVICE", "1", 0);
+    {
+        const char* had_icd = std::getenv("VK_ICD_FILENAMES");
+        const char* had_drv = std::getenv("VK_DRIVER_FILES");
+        const bool env_names_a_driver =
+            (had_icd != nullptr && *had_icd != '\0') ||
+            (had_drv != nullptr && *had_drv != '\0');
+        if (!env_names_a_driver) {
+            const osc::fs::path icd =
+                host_paths->resource_dir().parent_path() / "Frameworks" /
+                "MoltenVK_icd.json";
+            std::error_code ec;
+            if (osc::fs::exists(icd, ec)) {
+                ::setenv("VK_ICD_FILENAMES", icd.string().c_str(), 0);
+                ::setenv("VK_DRIVER_FILES", icd.string().c_str(), 0);
+                spdlog::info("vulkan: using the bundled driver at {}",
+                             icd.string());
+            }
+        }
+    }
+#endif
 
-    // Collect all command-line args for HasCommandLineArg (M147d)
+    osc::config::ValidationReport host_report;
+    const osc::HostConfigResolution host_resolution =
+        osc::resolve_host_config(argc, argv, *host_paths, host_report);
+    const osc::config::HostConfig& host_config = host_resolution.config;
+    config.fa_path = host_config.content.fa_path.value;
+    config.faf_data_path = host_config.content.faf_path.value.empty()
+                               ? osc::fs::path("C:/ProgramData/FAForever")
+                               : osc::fs::path(host_config.content.faf_path.value);
+
+    // --mp-host and --mp-join: two programs over a real connection. Needs no game and no
+    // window.
+    {
+        bool mp_host = args.has("--mp-host");
+        std::string mp_join = args.text("--mp-join");
+        if (mp_host || !mp_join.empty()) {
+            bool inject_desync = args.has("--mp-desync");
+            auto port = static_cast<osc::u16>(args.integer("--mp-port", 47624));
+            auto frames = static_cast<osc::u32>(args.integer("--mp-frames", 60));
+            return run_mp_lan_test(mp_host, mp_join, port, frames, inject_desync);
+        }
+
+        // --lan-host and --lan-join: the same with the lobby.
+        bool lan_host = args.has("--lan-host");
+        std::string lan_join = args.text("--lan-join");
+        if (lan_host || !lan_join.empty()) {
+            auto port = static_cast<osc::u16>(args.integer("--mp-port", 47624));
+            auto frames = static_cast<osc::u32>(args.integer("--mp-frames", 40));
+            auto drop_at = static_cast<osc::u32>(args.integer("--mp-drop-at", 0));
+            return run_lan_lobby_test(lan_host, lan_join, port, frames, drop_at);
+        }
+
+    }
+
+    const std::string map_path = args.text("--map");
+    const auto tick_count = static_cast<osc::u32>(args.integer("--ticks", 0));
+    const bool baseline_mode = args.has("--baseline");
+    const bool sync_digest_mode = args.has("--sync-digest");
+    // --dump-bindings-live <file>: the states as this start has made them. Into a file, because
+    // stdout has the log.
+    const std::string dump_live_path =
+        args.text("--dump-bindings-live");
+    const bool dump_live_bindings = !dump_live_path.empty();
+
+    // --contract-test: the bindings against what they have to do.
+    const bool contract_test = args.has("--contract-test");
+    const std::string contract_file =
+        args.text("--contract-file", "refs/binding-contracts.tsv");
+    // A wrapper is a function of Lua and would give the wrong answer.
+    if (args.has("--ownership-report"))
+        osc::lua::set_deprecation_wrappers_enabled(false);
+
+    // What this run is, for the lines that it writes.
+    std::string scenario_for_artifacts = "session";
+    for (const auto* test : args.tests()) {
+        if (!test->name.ends_with("-test")) continue;
+        scenario_for_artifacts = test->name.substr(2);
+        break;
+    }
+    osc::lua::set_deprecation_scenario_default(scenario_for_artifacts.c_str());
+
+    // --loader-manifest: what was loaded.
+    const std::string loader_manifest_path =
+        args.text("--loader-manifest");
+    if (!loader_manifest_path.empty()) {
+        // The same name, and which game, since the same path can be another file there.
+        osc::lua::set_loader_trace(true, scenario_for_artifacts.c_str(),
+                                   args.text("--init")
+                                           .find("faf") != std::string::npos
+                                       ? "faf" : "retail");
+    }
+    struct LoaderManifestFlush {
+        const std::string& path;
+        ~LoaderManifestFlush() {
+            // Not logged, because the logger may be gone.
+            if (!path.empty())
+                osc::lua::write_loader_manifest(path.c_str(), false);
+        }
+    } loader_manifest_flush{loader_manifest_path};
+
+    // Empty for the log only.
+    const std::string deprecation_evidence_path =
+        args.text("--deprecation-evidence");
+    // However main() ends.
+    struct EvidenceFlush {
+        const std::string& path;
+        ~EvidenceFlush() {
+            // Not logged, because the logger may be gone.
+            if (!path.empty())
+                osc::lua::write_deprecation_evidence(path.c_str(), false);
+        }
+    } evidence_flush{deprecation_evidence_path};
+    const bool no_decals = args.has("--no-decals");
+    const bool profile_enabled = args.has("--profile");
+    const bool ai_skirmish = args.has("--ai-skirmish");
+    const bool builder_debug = args.has("--builder-debug");
+    const std::string ai_personality = args.text("--ai-personality", "adaptive");
+    // One for all, or a list ("turtle,eco").
+    const osc::i32 ai_army_count = args.integer("--ai-armies", 2);
+
+    // Without --seed a run that nobody watches has always the same.
+    const bool sim_seed_set = args.has("--seed");
+    const osc::u64 sim_seed = args.seed("--seed");
+
     std::set<std::string> cmdline_args;
     for (int i = 1; i < argc; ++i) {
         cmdline_args.insert(argv[i]);
     }
 
-    // Determine if any test/headless flag was set
-    bool any_test = damage_test || move_test || fire_test || economy_test ||
-                    build_test || chain_test || ai_test || reclaim_test ||
-                    platoon_test || threat_test || combat_test ||
-                    repair_test || upgrade_test || capture_test ||
-                    path_test || toggle_test || enhance_test ||
-                    intel_test || shield_test || transport_test ||
-                    fow_test || los_test || stall_test || jammer_test ||
-                    stub_test || audio_test || bone_test || manip_test ||
-                    canpath_test || armor_test || vet_test ||
-                    wreck_test || adjacency_test || stats_test ||
-                    silo_test || flags_test || layercap_test ||
-                    massstub_test || massstub2_test || massstub3_test ||
-                    anim_test || teamcolor_test || normal_test ||
-                    prop_test || scale_test || specular_test ||
-                    terrain_normal_test || terrain_tex_test ||
-                    decal_test || projectile_test || shadow_test ||
-                    massstub4_test || spatial_test ||
-                    unitsound_test || medstub_test ||
-                    lowstub_test || blend_test ||
-                    ui_test || bitmap_test ||
-                    text_test || edit_test ||
-                    controls_test || uiboot_test ||
-                    lobby_flow_test ||
-                    uirender_test || font_test ||
-                    scissor_test || border_render_test ||
-                    edit_render_test || itemlist_render_test ||
-                    scrollbar_render_test || anim_render_test ||
-                    tiled_render_test || input_test ||
-                    onframe_test || cursor_render_test ||
-                    drag_render_test || emitter_test ||
-                    collision_test || decalsplat_test ||
-                    cmd_test || deposit_test ||
-                    beam_test || shield_render_test ||
-                    vet_adj_render_test || intel_overlay_test ||
-                    enhance_wreck_test || vfx_render_test ||
-                    transport_silo_test ||
-                    dualstate_test ||
-                    construction_test || phase2_test ||
-                    phase3_test || phase4_test || phase5_test ||
-                    profile_test || smoke_test || ai_skirmish || draw_test ||
-                    stress_test || full_smoke_test;
-    bool headless = (tick_count > 0) || any_test;
+    // The option table says so.
+    const bool unattended = args.unattended();
+    const bool headless = tick_count > 0 || unattended;
 
-    if (config.fa_path.empty()) {
-        spdlog::error("FA installation path not found. Use --fa-path or "
-                       "ensure C:/ProgramData/FAForever/fa_path.lua exists.");
+    // Every lookup of a blueprint is checked, in tests only.
+    if (unattended) osc::blueprints::set_blueprint_lookup_audit(true);
+
+    // A wrong value that somebody has typed is reported by its name.
+    if (!host_report.ok()) {
+        spdlog::error("Configuration is not usable:\n{}", host_report.summary());
         return 1;
     }
 
-    spdlog::info("FA path:   {}", config.fa_path.string());
-    spdlog::info("Init file: {}", config.init_file.string());
-    spdlog::info("FAF data:  {}", config.faf_data_path.string());
+    // Where each value came from, before anything is refused.
+    spdlog::info("FA path:   {} [{}{}]", config.fa_path.string(),
+                 osc::config::source_name(host_config.content.fa_path.source),
+                 host_config.content.fa_path.origin.empty()
+                     ? std::string{}
+                     : " " + host_config.content.fa_path.origin);
 
-    if (!osc::fs::exists(config.init_file)) {
+    // Not having the game, or not any more, is no error: with a window the setup screen comes.
+    // Without one the run ends here with a message. The folder is checked in the same way as on
+    // that screen.
+    osc::content::GameVersions game_versions;
+    bool needs_first_run_setup = config.fa_path.empty();
+    const auto usable = [](osc::content::RootKind kind, const osc::fs::path& root) {
+        const auto check = osc::content::validate_root(kind, root);
+        if (check.usable) return true;
+        std::string why;
+        for (const auto& d : check.diagnoses)
+            if (why.empty() && d.severity == osc::config::Severity::Error) why = d.message;
+        spdlog::warn("first run: the configured {} folder is no longer usable ({}): {} — "
+                     "reopening setup", osc::content::root_kind_name(kind), root.string(), why);
+        return false;
+    };
+    if (!needs_first_run_setup)
+        needs_first_run_setup = !usable(osc::content::RootKind::ForgedAlliance, config.fa_path);
+    // FAF's folder can be gone, too. Without a window it is said below which file is missing.
+    if (!needs_first_run_setup && !headless && !args.has("--init") &&
+        host_config.content.profile.value == osc::config::ContentProfile::Faf &&
+        !host_config.content.faf_path.value.empty())
+        needs_first_run_setup = !usable(osc::content::RootKind::FafData, config.faf_data_path);
+    // Without a window there is no setup screen, unless --first-run-autoapply fills it in.
+    const bool autoapply_requested =
+        args.has("--first-run-autoapply");
+    // Then it needs one all the same, though a hidden one.
+    const bool setup_needs_window = needs_first_run_setup && autoapply_requested;
+    // The same for a hidden window: nobody can click in it.
+    const bool nobody_there = headless || (args.screen() == osc::cli::Screen::Hidden &&
+                                           !args.has("--first-run-frames"));
+    if (needs_first_run_setup && nobody_there && !autoapply_requested) return run_first_run_missing_content_block(config);
+    if (needs_first_run_setup) run_first_run_setup_log_block();
+
+    // Before it is logged. Not while the setup is still to come.
+    if (!needs_first_run_setup) {
+        const auto derived = osc::derive_init_file(args, host_config,
+                                                   host_paths->resource_dir());
+        if (!derived.empty()) config.init_file = derived;
+    }
+
+    spdlog::info("Init file: {}", config.init_file.string());
+    spdlog::info("FAF data:  {} [{}]", config.faf_data_path.string(),
+                 osc::config::source_name(host_config.content.faf_path.source));
+    if (!needs_first_run_setup)
+        game_versions = osc::content::log_game_versions(config.fa_path, config.faf_data_path);
+
+    // Nor this check.
+    if (!needs_first_run_setup && !osc::fs::exists(config.init_file)) {
         spdlog::error("Init file not found: {}", config.init_file.string());
         return 1;
     }
 
-    if (builder_debug) {
-        spdlog::set_level(spdlog::level::debug);
-        spdlog::info("Builder debug mode enabled — verbose logging active");
+    if (builder_debug) run_builder_debug_block();
+
+    // Now from all places. --log-level counts more than --builder-debug.
+    if (!builder_debug || host_config.log.level.is_explicit()) {
+        spdlog::set_level(spdlog_level_for(host_config.log.level.value));
     }
 
-    // Phase 1: Init + VFS (sim Lua state)
-    auto sim_lua_state = std::make_unique<osc::lua::LuaState>();
-    osc::vfs::VirtualFileSystem vfs;
-    osc::lua::InitLoader loader;
+    // Before anybody can open a window: GLFW alone would bring the program to the front on
+    // macOS.
+    using osc::cli::Screen;
+    osc::renderer::set_headless(args.screen() == Screen::None && !setup_needs_window);
+    osc::renderer::set_hidden_window(args.screen() != Screen::Shown);
 
-    auto init_result = loader.execute_init(*sim_lua_state, config, vfs);
-    if (!init_result) {
-        spdlog::error("Init failed: {}", init_result.error().message);
-        return 1;
+    // -- The window --
+    // First of all, because loading the game takes a while. It needs neither the files nor the
+    // blueprints. `app` owns what lives as long as the program; the names below only refer to
+    // it.
+    osc::AppRuntime app{config};
+
+    // In the size that the settings say.
+    osc::WindowOptions window_options;
+    window_options.width = host_config.display.width.value;
+    window_options.height = host_config.display.height.value;
+    if (!headless) {
+        spdlog::info("window: {}x{} [{}]", window_options.width,
+                     window_options.height,
+                     osc::config::source_name(host_config.display.width.source));
     }
 
-    // Phase 2: Blueprint loading (sim Lua state owns the store)
-    osc::blueprints::BlueprintStore store(sim_lua_state->raw());
+    if (app.open_window(headless && !setup_needs_window, window_options)) {
+        // Several frames, until macOS really shows it.
+        for (int i = 0; i < 3; ++i)
+            app.renderer()->present_loading_frame(nullptr);
+    }
+    osc::renderer::Renderer* boot_renderer = app.renderer();
+
+    // -- The setup screen --
+    // Only with a window and without the game. It is gone before the interface is made.
+    if (needs_first_run_setup)
+        if (const auto ended = osc::run_setup_screen(args, host_paths, host_resolution, host_report,
+                                                     boot_renderer, start_notice, app, config, game_versions))
+            return *ended;
+
+    // -- The files and the simulation's Lua state --
+    // `session_rt` owns what lives as long as a match.
+    osc::SessionRuntime session_rt;
+    auto& sim_lua_state = session_rt.sim_lua_state_owner();
+    // From `app`, under its old name.
+    auto& vfs = app.vfs();
+    auto& loader = app.loader();
+
+    // The init file has a state of its own, as in retail (exe 0x00459de0), because it is the
+    // only script that needs `io` and `os`. All that is kept of it is what it mounts.
+    {
+        osc::lua::LuaState init_vm(osc::lua::StandardLibraries::OsIo);
+        osc::lua::set_vm_name(init_vm.raw(), "init");
+        osc::lua::set_vm_instance(init_vm.raw(), "init#1");
+        auto init_result = loader.execute_init(init_vm, config, vfs);
+        if (!init_result) {
+            spdlog::error("Init failed: {}", init_result.error().message);
+            return 1;
+        }
+    }
+
+    // Now it can be told which game this is.
+    osc::adopt_game_profile(
+        [&vfs](std::string_view p) { return vfs.file_exists(p); });
+
+    // There are fonts now, so the window can say what is going on. Static, because the hook is
+    // a plain function. It is taken away before the frame loop begins.
+    static osc::renderer::Renderer* g_loading_renderer = nullptr;
+    static const char* g_loading_message = "starting";
+    if (boot_renderer) {
+        boot_renderer->init_ui_caches(&vfs);
+
+        const std::filesystem::path exe_dir =
+            std::filesystem::path(argv[0]).parent_path();
+        for (const auto& cand :
+             {  // the installed program's own folder comes first
+              // The one picture is used for the setup screen and the icon as well.
+              host_paths->resource_dir() / "bootstrap" / "assets" /
+                  "opensupcom-logo.png",
+              exe_dir / "bootstrap" / "assets" / "opensupcom-logo.png",
+              std::filesystem::path(
+                  "src/bootstrap/assets/opensupcom-logo.png")}) {
+            if (std::filesystem::exists(cand)) {
+                boot_renderer->load_splash(cand.string());
+                break;
+            }
+        }
+        g_loading_renderer = boot_renderer;
+        // Blueprints.lua calls this for each file it loads.
+        osc::lua::set_blueprint_progress_hook([] {
+            if (g_loading_renderer)
+                g_loading_renderer->present_loading_frame(g_loading_message);
+        });
+        g_loading_message = "blueprints";
+        boot_renderer->present_loading_frame(g_loading_message);
+    }
+
+    auto& store = session_rt.store();
 
     auto bp_result = loader.load_blueprints(*sim_lua_state, vfs, store);
     if (!bp_result) {
@@ -1441,7 +701,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // Spot check
     auto* acu = store.find("uel0001");
     if (acu) {
         auto desc = store.get_string_field(*acu, "Description");
@@ -1451,136 +710,54 @@ int main(int argc, char* argv[]) {
         spdlog::warn("Spot check: uel0001 (UEF ACU) not found");
     }
 
-    spdlog::info("OpenSupCom initialization complete.");
+    spdlog::info("OpenSupcom initialization complete.");
 
-    // Phase 3: Map + Sim boot (only when --map provided)
-    std::unique_ptr<osc::sim::SimState> sim_state;
-    osc::lua::ScenarioMetadata scenario_meta;
+    if (boot_renderer) run_boot_renderer_map_block(g_loading_message, boot_renderer);
 
-    if (!map_path.empty()) {
-    sim_state = std::make_unique<osc::sim::SimState>(sim_lua_state->raw(), &store);
+    auto& sim_state = session_rt.sim_state_owner();
+    auto& scenario_meta = session_rt.scenario_meta();
 
-    // Audio system
-    auto sound_mgr = std::make_unique<osc::audio::SoundManager>(
-        config.fa_path / "sounds");
-    {
-        lua_State* L = sim_lua_state->raw();
-        lua_pushstring(L, "osc_sound_manager");
-        lua_pushlightuserdata(L, sound_mgr.get());
-        lua_rawset(L, LUA_REGISTRYINDEX);
-    }
-    sim_state->set_sound_manager(std::move(sound_mgr));
+    // The sound, for the menu too. Not without a window, where nobody listens, except in the
+    // test of sounds, which is silent and does everything.
+    const bool sound_test = args.has("--unitsound-test");
+    app.create_sound_manager(headless && !sound_test,
+                             sound_test ? osc::audio::SoundManager::Output::Memory
+                                        : osc::audio::SoundManager::Output::Device);
+    osc::audio::SoundManager* sound_mgr_raw = app.sound_manager();
 
-    // Bone cache (lazy-loaded per-blueprint SCM bone data)
-    auto bone_cache = std::make_unique<osc::sim::BoneCache>(&vfs, &store);
-    sim_state->set_bone_cache(std::move(bone_cache));
+    // Silent in tests.
+    if (unattended && sound_mgr_raw) sound_mgr_raw->set_muted(true);
 
-    // Animation cache (lazy-loaded SCA animation data)
-    auto anim_cache = std::make_unique<osc::sim::AnimCache>(&vfs);
-    sim_state->set_anim_cache(std::move(anim_cache));
-
-    // Load scenario and map
-    {
-        osc::lua::ScenarioLoader scenario_loader;
-        auto meta_result = scenario_loader.load_scenario(
-            *sim_lua_state, vfs, map_path, *sim_state);
-        if (!meta_result) {
-            spdlog::error("Scenario load failed: {}",
-                          meta_result.error().message);
-            return 1;
-        }
-        scenario_meta = meta_result.value();
-
-        // Add armies from scenario (ai_skirmish limits to 2)
-        size_t army_limit = ai_skirmish ? 2 : scenario_meta.armies.size();
-        for (size_t i = 0; i < std::min(army_limit, scenario_meta.armies.size()); i++) {
-            sim_state->add_army(scenario_meta.armies[i], scenario_meta.armies[i]);
-        }
-    }
-
-    // Fallback: add a default army if none from scenario
-    if (sim_state->army_count() == 0) {
-        sim_state->add_army("ARMY_1", "Player");
-    }
-
-    osc::lua::SimLoader sim_loader;
-    auto sim_result = sim_loader.boot_sim(*sim_lua_state, vfs, *sim_state);
-    if (!sim_result) {
-        spdlog::error("Sim boot failed: {}", sim_result.error().message);
-        return 1;
-    }
-
-    // Register GiveResources SimCallback handler (M151b)
-    // Use rawget/rawset to bypass config.lua global lock
-    {
-        lua_State* sL = sim_lua_state->raw();
-        // Get or create SimCallbacks table
-        lua_pushstring(sL, "SimCallbacks");
-        lua_rawget(sL, LUA_GLOBALSINDEX);
-        if (!lua_istable(sL, -1)) {
-            lua_pop(sL, 1);
-            lua_newtable(sL);
-            lua_pushstring(sL, "SimCallbacks");
-            lua_pushvalue(sL, -2);
-            lua_rawset(sL, LUA_GLOBALSINDEX);
-        }
-        // Register GiveResources function
-        auto give_res = sim_lua_state->do_string(R"(
-            local sc = rawget(_G, 'SimCallbacks')
-            sc.GiveResources = function(args)
-                if not args or not args.From or not args.To then return end
-                LOG('GiveResources: army ' .. tostring(args.From) .. ' -> army ' .. tostring(args.To) ..
-                    ' mass=' .. tostring(args.Mass or 0) .. ' energy=' .. tostring(args.Energy or 0))
-            end
-        )");
-        if (!give_res) {
-            spdlog::warn("GiveResources SimCallback registration error: {}", give_res.error().message);
-        }
-        lua_settop(sL, 0); // clean stack
-    }
-    } // end if (!map_path.empty()) — Phase 3
-
-    // === UI Lua State ===
-    osc::lua::LuaState ui_lua_state;
+    app.create_ui_state();
+    auto& ui_lua_state = app.ui_lua_state();
+    // Its name, before the first script is loaded.
+    osc::lua::set_vm_name(ui_lua_state.raw(), "user");
+    osc::lua::set_vm_instance(ui_lua_state.raw(), "user#1");
     ui_lua_state.set_vfs(&vfs);
     ui_lua_state.set_blueprint_store(&store);
 
-    // Run init sequence on UI state (polyfills, config, class system, import)
-    auto ui_init_result = loader.execute_init(ui_lua_state, config, vfs);
-    if (!ui_init_result) {
-        spdlog::error("UI Lua init failed: {}", ui_init_result.error().message);
-        return 1;
+    // The menu plays sounds as well.
+    {
+        lua_State* uL = ui_lua_state.raw();
+        lua_pushstring(uL, "osc_sound_manager");
+        lua_pushlightuserdata(uL, sound_mgr_raw);
+        lua_rawset(uL, LUA_REGISTRYINDEX);
     }
 
-    // Load blueprints into UI state (separate store — UI refs must not
-    // overwrite sim_L registry refs in the main store)
-    osc::blueprints::BlueprintStore ui_store(ui_lua_state.raw());
+    // With a store of its own, because references belong to one state.
+    app.create_ui_store();
+    auto& ui_store = app.ui_store();
+    if (boot_renderer) run_boot_renderer_interface_block(g_loading_message, boot_renderer);
     auto ui_bp_result = loader.load_blueprints(ui_lua_state, vfs, ui_store);
     if (!ui_bp_result) {
         spdlog::warn("UI blueprint load: {}", ui_bp_result.error().message);
     }
 
-    // Register moho class tables on UI state (unit_methods, etc.)
-    // When no map, create a temporary dummy SimState for registration.
-    // Sim-dependent moho methods check get_sim(L) and return gracefully when null.
-    {
-        std::unique_ptr<osc::sim::SimState> dummy_sim;
-        if (!sim_state) {
-            dummy_sim = std::make_unique<osc::sim::SimState>(sim_lua_state->raw(), &store);
-        }
-        osc::lua::register_moho_bindings(ui_lua_state, sim_state ? *sim_state : *dummy_sim);
-        // If we used a dummy, clear the sim pointer in UI registry so moho methods
-        // return gracefully instead of dereferencing a dangling pointer.
-        if (dummy_sim) {
-            lua_State* uL = ui_lua_state.raw();
-            lua_pushstring(uL, "osc_sim_state");
-            lua_pushlightuserdata(uL, nullptr);
-            lua_rawset(uL, LUA_REGISTRYINDEX);
-        }
-    }
+    // The method tables, for this state
+    osc::lua::register_moho_bindings(ui_lua_state);
 
-    // Localization cache — load strings from VFS, then store pointer in UI registry
-    osc::core::Localization loc_cache;
+    // The texts of the game's language
+    auto& loc_cache = app.localization();
     loc_cache.load_from_vfs(ui_lua_state.raw(), &vfs);
     {
         lua_State* uL = ui_lua_state.raw();
@@ -1589,18 +766,41 @@ int main(int argc, char* argv[]) {
         lua_rawset(uL, LUA_REGISTRYINDEX);
     }
 
-    // Preferences — load Game.prefs if present, store pointer in UI registry
-    osc::core::Preferences prefs;
-    prefs.load("Game.prefs");
+    // The player's settings, Game.prefs, beside config.json. The first is the scripts' and the
+    // second the program's own.
+    auto& prefs = app.preferences();
+    std::string prefs_path;
+    {
+        // Nobody plays without a window. A folder that --config names is taken in any case.
+        const bool nobody_plays =
+            !args.has("--config") &&
+            (headless || osc::renderer::hidden_window() ||
+             args.has("--capture-frames"));
+        const std::filesystem::path dir =
+            osc::preferences_dir(host_paths->user_config_dir(), nobody_plays);
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        if (ec) {
+            // Nothing could be saved then.
+            spdlog::warn("preferences: cannot create {} ({}) — settings will "
+                         "not persist",
+                         dir.string(), ec.message());
+        }
+        prefs_path = (dir / "Game.prefs").string();
+    }
+    prefs.load(prefs_path);
     {
         lua_State* uL = ui_lua_state.raw();
         lua_pushstring(uL, "__osc_preferences");
         lua_pushlightuserdata(uL, &prefs);
         lua_rawset(uL, LUA_REGISTRYINDEX);
+        lua_pushstring(uL, "__osc_preferences_path");
+        lua_pushstring(uL, prefs_path.c_str());
+        lua_rawset(uL, LUA_REGISTRYINDEX);
     }
 
-    // WldUIProvider — long-lived instance stored in registry for InternalCreateWldUIProvider
-    osc::ui::WldUIProvider wld_provider;
+    // For InternalCreateWldUIProvider
+    auto& wld_provider = app.wld_provider();
     {
         lua_State* uL = ui_lua_state.raw();
         lua_pushstring(uL, "__osc_wld_ui_provider");
@@ -1608,38 +808,25 @@ int main(int argc, char* argv[]) {
         lua_rawset(uL, LUA_REGISTRYINDEX);
     }
 
-    // UI control registry (M71)
-    osc::ui::UIControlRegistry ui_registry;
+    auto& ui_registry = app.ui_registry();
 
-    // Register file I/O bindings on ui_L for lobby map enumeration (M148c)
-    // IMPORTANT: must come BEFORE register_ui_bindings so that the real
-    // ForkThread/WaitSeconds/Sound overwrite the blueprint stubs.
-    osc::lua::register_blueprint_bindings(ui_lua_state);
+    // After load_blueprints(), which has registered simpler ones.
 
     osc::lua::register_ui_bindings(ui_lua_state, ui_registry);
 
-    // Set root frame size to window dimensions (1600x900) so LazyVar layout
-    // resolves correctly. Must happen BEFORE CreateUI() so FillParent etc. work.
-    {
-        ui_lua_state.do_string(
-            "local f = GetFrame(0)\n"
-            "if f then\n"
-            "  f.Width:Set(1600)\n"
-            "  f.Height:Set(900)\n"
-            "  f.Left:Set(0)\n"
-            "  f.Top:Set(0)\n"
-            "  f.Right:Set(1600)\n"
-            "  f.Bottom:Set(900)\n"
-            "end\n");
-    }
+    // After all others: calls of bindings that the scripts define themselves are logged.
+    if (const int n = osc::lua::install_deprecation_wrappers(ui_lua_state.raw(), "user"))
+        spdlog::info("Instrumented {} deprecated UI bindings", n);
 
-    // UI-side thread manager (reuses ThreadManager with frame counts instead of sim ticks)
-    osc::sim::ThreadManager ui_thread_manager(ui_lua_state.raw());
+    // The root frame gets its size before CreateUI(), because everything is laid out from it.
+    osc::scripts::call(ui_lua_state.raw(), osc::scripts::game::root_frame_size, 0, 1600, 900);
+
+    // The interface's threads, which count frames and not ticks
+    auto& ui_thread_manager = app.ui_thread_manager();
     ui_thread_manager.register_in_registry(ui_lua_state.raw());
-    osc::u32 ui_frame_count = 0;
+    auto& ui_frame_count = app.ui_frame_count();
 
-    // Also store under __osc_ui_thread_manager for ForkThread lookup.
-    // register_in_registry stores under "osc_thread_mgr" for Destroy() support.
+    // Under two names, for ForkThread and for Destroy().
     {
         lua_State* uL = ui_lua_state.raw();
         lua_pushstring(uL, "__osc_ui_thread_manager");
@@ -1647,8 +834,8 @@ int main(int argc, char* argv[]) {
         lua_rawset(uL, LUA_REGISTRYINDEX);
     }
 
-    // ── Engine state machine ──
-    // Store game state string in UI registry (source of truth for GetCurrentUIState)
+    // -- Menu, loading, match --
+    // For GetCurrentUIState.
     {
         lua_State* uL = ui_lua_state.raw();
         lua_pushstring(uL, "__osc_game_state");
@@ -1656,229 +843,90 @@ int main(int argc, char* argv[]) {
         lua_rawset(uL, LUA_REGISTRYINDEX);
     }
 
-    // Set focus army (0 = ARMY_1)
-    {
+    // 0 is ARMY_1
+    osc::lua::set_focus_army(ui_lua_state.raw(), 0);
+
+    osc::lua::register_economy_bindings(ui_lua_state);
+
+    // What the interface's scripts may ask for is there before the first of them runs,
+    // whichever way the match starts.
+    auto& keymap_registry = app.keymap_registry();
+    auto& front_end_data = app.front_end_data();
+    auto& game_state_mgr = app.game_state_mgr();
+    // A function and not a pointer, because each match has a state of its own.
+    game_state_mgr.set_sim_state_resolver(
+        [&sim_lua_state]() -> lua_State* {
+            return sim_lua_state ? sim_lua_state->raw() : nullptr;
+        });
+    for (const auto& [key, service] :
+         std::initializer_list<std::pair<const char*, void*>>{
+             {"__osc_keymap_registry", &keymap_registry},
+             {"__osc_front_end_data", &front_end_data},
+             {"__osc_cmdline_args", &cmdline_args},
+             {"__osc_game_state_mgr", &game_state_mgr}}) {
         lua_State* uL = ui_lua_state.raw();
-        lua_pushstring(uL, "__osc_focus_army");
-        lua_pushnumber(uL, 0);
+        lua_pushstring(uL, key);
+        lua_pushlightuserdata(uL, service);
         lua_rawset(uL, LUA_REGISTRYINDEX);
     }
 
-    // Register engine globals on UI Lua state
-    // Note: GetCurrentUIState and WorldIsLoading are registered by register_ui_bindings (M144c)
-    ui_lua_state.register_function("FlushEvents", l_FlushEvents);
-    ui_lua_state.register_function("SessionIsReplay", l_SessionIsReplay);
-    ui_lua_state.register_function("SessionGetScenarioInfo", l_SessionGetScenarioInfo);
-    ui_lua_state.register_function("GetEconomyTotals", l_GetEconomyTotals);
-    ui_lua_state.register_function("GetSimTicksPerSecond", l_GetSimTicksPerSecond);
-    ui_lua_state.register_function("GetArmiesTable", l_GetArmiesTable);
-    ui_lua_state.register_function("IsAlly", l_ui_IsAlly);
+    // For the tests, see boot_context.hpp.
+    const osc::lua::SessionConfig command_line_match =
+        command_line_session(args, ai_skirmish || args.has("--ai-armies"), ai_army_count,
+                             ai_personality);
+    const osc::BootContext boot_ctx{
+        config, vfs, loader, store, ui_store,
+        ui_lua_state, ui_registry, wld_provider, ui_thread_manager,
+        ui_frame_count, game_state_mgr,
+        sim_lua_state, sim_state, scenario_meta, map_path, tick_count,
+        args.has("--deathstats-probe"),
+        sim_seed_set ? std::optional(sim_seed) : std::nullopt,
+        args.fog_of_war(),
+        args.has("--lan"),
+        map_path.empty() ? nullptr : &command_line_match,
+        sound_mgr_raw,
+    };
 
-    // State transition: INIT → GAME or INIT → FRONT_END
+    // A match at once, or the menu
     if (!map_path.empty()) {
-        osc::core::call_setup_ui(ui_lua_state.raw());
-        osc::core::call_start_game_ui(ui_lua_state.raw());
+        // What the interface is told of the match, before any of its scripts asks.
+        osc::lua::prepare_ui_scenario_info(ui_lua_state.raw(), vfs, map_path);
+        load_user_init(ui_lua_state, vfs);
+        osc::begin_user_session(ui_lua_state.raw());
+        osc::ui::load_user_sync(ui_lua_state.raw()); // SessionInit.lua:18
+        // As from the lobby, but without a loading screen and without the interface: --map
+        // shows the world alone.
+        if (auto started = osc::start_sim(boot_ctx, map_path, command_line_match); !started) {
+            spdlog::error("The match did not start: {}", started.error().message);
+            return 1;
+        }
+        osc::show_match(boot_ctx, map_path, command_line_match);
+        osc::lua::sync_beat(sim_lua_state->raw(), ui_lua_state.raw());
     } else {
-        // No map: bootstrap front-end menu UI
-        // 1. Run globalInit.lua to flatten moho classes (makes ClassUI work)
-        // Pre-register globals that globalInit.lua's import chain needs.
-        // These must exist before globalInit runs, otherwise Localization.lua
-        // errors out and the moho class flatten loop never executes.
-        {
-            lua_State* uL = ui_lua_state.raw();
-            auto global_is_defined = [&](const char* name) {
-                lua_pushstring(uL, name);
-                lua_rawget(uL, LUA_GLOBALSINDEX);
-                const bool defined = !lua_isnil(uL, -1);
-                lua_pop(uL, 1);
-                return defined;
-            };
-            auto set_stub = [&](const char* name) {
-                if (global_is_defined(name)) return;
-                lua_pushstring(uL, name);
-                lua_pushcfunction(uL, [](lua_State*) -> int { return 0; });
-                lua_rawset(uL, LUA_GLOBALSINDEX);
-            };
-            auto set_str = [&](const char* name, const char* val) {
-                if (global_is_defined(name)) return;
-                lua_pushstring(uL, name);
-                lua_pushstring(uL, val);
-                lua_rawset(uL, LUA_GLOBALSINDEX);
-            };
-            auto set_bool_fn = [&](const char* name, bool val) {
-                if (global_is_defined(name)) return;
-                lua_pushstring(uL, name);
-                lua_pushcfunction(uL, val ?
-                    +[](lua_State* L) -> int { lua_pushboolean(L, 1); return 1; } :
-                    +[](lua_State* L) -> int { lua_pushboolean(L, 0); return 1; });
-                lua_rawset(uL, LUA_GLOBALSINDEX);
-            };
-            set_stub("AudioSetLanguage");
-            set_str("__language", "us");
-            set_bool_fn("HasLocalizedVO", false);
-            // Engine globals needed by FA's UI bootstrap chain
-            // (GetOptions, GetVolume, SetVolume, etc.)
-            auto set_nil_fn = [&](const char* name) {
-                if (global_is_defined(name)) return;
-                lua_pushstring(uL, name);
-                lua_pushcfunction(uL, [](lua_State* L) -> int {
-                    lua_pushnil(L);
-                    return 1;
-                });
-                lua_rawset(uL, LUA_GLOBALSINDEX);
-            };
-            auto set_num_fn = [&](const char* name, double val) {
-                if (global_is_defined(name)) return;
-                lua_pushstring(uL, name);
-                double v = val;
-                lua_pushcfunction(uL, [](lua_State* L) -> int {
-                    lua_pushnumber(L, 1.0); // default volume
-                    return 1;
-                });
-                lua_rawset(uL, LUA_GLOBALSINDEX);
-            };
-            set_nil_fn("GetOptions");          // prefs.lua
-            set_num_fn("GetVolume", 1.0);      // usermusic.lua
-            set_stub("SetVolume");             // volume control
-            set_stub("ConExecute");            // console commands
-            set_stub("ConExecuteSave");        // console commands
-            set_stub("EnableWorldSounds");     // audio
-            set_stub("DisableWorldSounds");    // audio
-            set_stub("AddInputCapture");       // input system
-            set_stub("RemoveInputCapture");    // input system
-            set_bool_fn("AnyInputCapture", false);
-            set_bool_fn("DebugFacilitiesEnabled", false);
-            set_stub("ExitApplication");       // exit
-            set_stub("PrefetchSession");       // loading optimization
-            set_stub("SetFocusArmy");          // army focus
-            set_nil_fn("GetFocusArmy");        // army focus
-            set_stub("ClearFrame");            // UI cleanup
-            set_stub("GpgNetSend");            // multiplayer
-            set_bool_fn("HasCommandLineArg2", false); // command line
-            // Session functions
-            set_bool_fn("SessionIsActive", false);
-            set_bool_fn("SessionIsMultiplayer", false);
-            set_bool_fn("SessionIsObservingAllowed", false);
-            set_bool_fn("SessionIsGameOver", false);
-            set_bool_fn("SessionIsBeingRecorded", false);
-            set_bool_fn("SessionCanRestart", false);
-            set_stub("SessionEndGame");
-            set_nil_fn("SessionGetCommandSourceNames");
-            set_nil_fn("SessionGetLocalCommandSource");
-            // System info
-            set_nil_fn("GetMouseScreenPos");
-            set_stub("SetOverlayFilter");
-            set_stub("SetOverlayFilters");
-            set_nil_fn("GetActiveBuildTemplate");
-            set_nil_fn("GetHighlightCommand");
-            set_nil_fn("GetInputCapture");
-            set_stub("RemoveInputCapture");
-            set_stub("RestartSession");
-            set_nil_fn("GetAntiAliasingOptions");
-            set_nil_fn("GetResolution");
-            set_stub("SetResolution");
-            // __installedlanguages — table of available language codes
-            if (!global_is_defined("__installedlanguages")) {
-                lua_pushstring(uL, "__installedlanguages");
-                lua_newtable(uL);
-                lua_pushstring(uL, "us"); lua_rawseti(uL, -2, 1);
-                lua_rawset(uL, LUA_GLOBALSINDEX);
-            }
-        }
-        {
-            auto gi_data = vfs.read_file("/lua/globalInit.lua");
-            if (gi_data) {
-                auto r = ui_lua_state.do_buffer(gi_data->data(), gi_data->size(),
-                                                 "@/lua/globalInit.lua");
-                if (r) {
-                    spdlog::info("Loaded /lua/globalInit.lua on ui_L");
-                } else {
-                    spdlog::warn("globalInit.lua error: {}", r.error().message);
-                }
-            }
-        }
-        // (debug dump removed)
-        // 2. Load uimain.lua to define global SetupUI()
-        {
-            auto uimain_data = vfs.read_file("/lua/ui/uimain.lua");
-            if (uimain_data) {
-                auto r = ui_lua_state.do_buffer(uimain_data->data(),
-                                                 uimain_data->size(),
-                                                 "@/lua/ui/uimain.lua");
-                if (r) {
-                    spdlog::info("Loaded /lua/ui/uimain.lua");
-                } else {
-                    spdlog::warn("uimain.lua error: {}", r.error().message);
-                }
-            } else {
-                spdlog::warn("uimain.lua not found in VFS");
-            }
-        }
-        // 2. Call SetupUI() (creates cursor, sets skin)
+        load_user_init(ui_lua_state, vfs);
+
+        // uimain.lua, for the engine's own calls
+        osc::publish_uimain(ui_lua_state);
+        // SetupUI() makes the cursor and chooses the skin
         osc::core::call_setup_ui(ui_lua_state.raw());
-        // 2b. Pre-create a default profile so FA skips the profile dialog.
-        // FA's prefs system uses nested tables which our C++ Preferences can't
-        // store. Instead, override GetPreference to intercept profile queries
-        // and return the default profile data from a Lua-side table.
+        // A profile, or the game would ask for one. Only if there is none. The scripts count
+        // from 1.
         {
             ui_lua_state.do_string(R"(
-                local _origGetPref = GetPreference
-                local _origSetPref = SetPreference
-                local _profileData = {
-                    current = 0,
-                    profiles = {
-                        [0] = {
-                            Name = 'Player',
-                            MenuTutorialPrompt = true,
+                if GetPreference('profile') == nil then
+                    SetPreference('profile', {
+                        current = 1,
+                        profiles = {
+                            { Name = 'Player', MenuTutorialPrompt = true }
                         }
-                    }
-                }
-
-                -- Walk a dotted key path through a nested table.
-                -- Numeric segments are coerced (e.g. "profiles.0" → profiles[0]).
-                local function walk_path(tbl, path)
-                    for seg in string.gfind(path, '[^.]+') do
-                        if type(tbl) ~= 'table' then return nil end
-                        local num = tonumber(seg)
-                        if num and tbl[num] ~= nil then
-                            tbl = tbl[num]
-                        elseif tbl[seg] ~= nil then
-                            tbl = tbl[seg]
-                        else
-                            return nil
-                        end
-                    end
-                    return tbl
+                    })
+                    SavePreferences()
+                    LOG('Default profile created: Player')
                 end
-
-                function GetPreference(key, default)
-                    if type(key) == 'string' then
-                        -- Exact 'profile' returns entire profile table
-                        if key == 'profile' then return _profileData end
-                        -- Any profile.* key: walk dotted path
-                        if string.sub(key, 1, 8) == 'profile.' then
-                            local result = walk_path(_profileData, string.sub(key, 9))
-                            if result ~= nil then return result end
-                            return default
-                        end
-                    end
-                    return _origGetPref(key, default)
-                end
-
-                function SetPreference(key, value)
-                    -- Intercept profile writes to keep _profileData in sync
-                    if key == 'profile' and type(value) == 'table' then
-                        _profileData = value
-                        return
-                    end
-                    return _origSetPref(key, value)
-                end
-                LOG('Default profile created: Player')
             )");
         }
-        // 3. Call import('/lua/ui/menus/main.lua').CreateUI()
+        // The menu
         {
-            lua_State* uL = ui_lua_state.raw();
             auto r = ui_lua_state.do_string(
                 "import('/lua/ui/menus/main.lua').CreateUI()");
             if (r) {
@@ -1886,46 +934,14 @@ int main(int argc, char* argv[]) {
             } else {
                 spdlog::warn("Front-end CreateUI error: {}", r.error().message);
             }
-            // Add the LAN Game button + IP/Host/Join dialog to the front end.
-            {
-                auto lr = ui_lua_state.do_string(osc::lua::kLanDialogLua);
-                if (!lr) spdlog::warn("LAN dialog UI error: {}", lr.error().message);
-            }
+            // Our own button for a LAN game
+            if (boot_ctx.lan) osc::lua::show_lan_dialog(ui_lua_state.raw());
         }
-        // Auto-trigger Skirmish: bypass lobby UI, directly launch with sessionConfig
-        if (parse_flag(argc, argv, "--auto-skirmish")) {
-            ui_lua_state.do_string(R"(
-                ForkThread(function()
-                    WaitSeconds(2.0)
-                    LOG('Auto-skirmish: launching with 1 human + 1 AI...')
-                    LaunchSinglePlayerSession({
-                        ScenarioFile = '/maps/SCMP_009/SCMP_009_scenario.lua',
-                        GameOptions = {
-                            ScenarioFile = '/maps/SCMP_009/SCMP_009_scenario.lua',
-                        },
-                        PlayerOptions = {
-                            [1] = {
-                                Human = true,
-                                PlayerName = 'Player',
-                                Faction = 1,
-                                Team = 1,
-                                StartSpot = 1,
-                            },
-                            [2] = {
-                                Human = false,
-                                PlayerName = 'AI: Adaptive',
-                                AIPersonality = 'adaptive',
-                                Faction = 2,
-                                Team = 2,
-                                StartSpot = 2,
-                            },
-                        },
-                    })
-                end)
-            )");
-        }
-        // Auto-trigger lobby via ButtonSkirmish (tests full lobby flow)
-        if (parse_flag(argc, argv, "--auto-lobby")) {
+        // --auto-skirmish: a match at once, without the lobby
+        if (args.has("--auto-skirmish"))
+            osc::scripts::run(ui_lua_state.raw(), osc::scripts::diagnostics::start_auto_skirmish);
+        // --auto-lobby: by the menu's own button
+        if (args.has("--auto-lobby")) {
             ui_lua_state.do_string(R"(
                 ForkThread(function()
                     WaitSeconds(2.0)
@@ -1939,7 +955,14 @@ int main(int argc, char* argv[]) {
 
     spdlog::info("Dual Lua states initialized (sim_L + ui_L)");
 
-    // Terrain query test
+    if (contract_test && tick_count == 0) return run_contract_test_frontend(sim_lua_state.get(), ui_lua_state, map_path, contract_file);
+
+    if (dump_live_bindings) {
+        return write_live_bindings(dump_live_path, args.text("--init", "?"), map_path,
+                                   sim_lua_state.get(), ui_lua_state);
+    }
+
+    // For the log: is there ground?
     if (sim_state && sim_state->terrain()) {
         auto* t = sim_state->terrain();
         osc::f32 cx = static_cast<osc::f32>(t->map_width()) / 2;
@@ -1951,798 +974,110 @@ int main(int argc, char* argv[]) {
                      t->get_surface_height(cx, cz));
     }
 
-    // Phase 4: Session lifecycle
-    if (!map_path.empty()) {
-        osc::lua::SessionManager session_mgr;
-        if (ai_skirmish) {
-            session_mgr.set_ai_armies({0, 1}); // Both armies are AI
-            session_mgr.set_max_armies(2);      // Only create 2 armies
-            session_mgr.set_ai_personality(ai_personality);
-            // Detect cheat variant: personality ending in "cheat"
-            if (ai_personality.size() > 5 &&
-                ai_personality.compare(ai_personality.size() - 5, 5, "cheat") == 0) {
-                session_mgr.set_cheat_mult(2.0);
-                session_mgr.set_build_mult(2.0);
-            }
-        } else if (ai_test || platoon_test || threat_test || combat_test) {
-            session_mgr.set_ai_armies({1}); // ARMY_2 (0-based index 1) is AI
+    // From here on
+    if (profile_enabled) osc::diagnostics::begin_profile(boot_ctx);
+
+    {
+        lua_State* uL = ui_lua_state.raw();
+        // The names of the keys, which retail's engine reads itself as well.
+        keymap_registry.load_key_names(uL);
+
+        // Which letters are on them. Without a window there is no layout to ask.
+        keymap_registry.refresh_layout_names(
+            headless ? nullptr : +[](int key, int scancode) -> const char* {
+                return glfwGetKeyName(key, scancode);
+            });
+        if (spdlog::should_log(spdlog::level::debug)) {
+            for (const auto& line : keymap_registry.describe_key_names())
+                spdlog::debug("[keynames] {}", line);
         }
-        auto session_result = session_mgr.start_session(
-            *sim_lua_state, vfs, *sim_state, scenario_meta);
-        if (!session_result) {
-            spdlog::error("Session start failed: {}",
-                          session_result.error().message);
-            return 1;
-        }
+
+        // The game's own key map. The engine installs it, because no script of vanilla does.
+        keymap_registry.install_default_key_map(uL);
     }
 
-    // Enable profiler if requested
-    if (profile_enabled) {
-        osc::Profiler::instance().set_enabled(true);
-        spdlog::info("Performance profiling enabled");
-    }
-
-    // BeatFunctionRegistry for per-frame Lua callbacks (M145b) — outer scope for headless test access
-    osc::lua::BeatFunctionRegistry beat_registry;
-    {
-        lua_State* uL = ui_lua_state.raw();
-        lua_pushstring(uL, "__osc_beat_registry");
-        lua_pushlightuserdata(uL, &beat_registry);
-        lua_rawset(uL, LUA_REGISTRYINDEX);
-    }
-
-    // Key map registry for hotkey dispatch (M150b) — outer scope for headless test access
-    osc::ui::KeyMapRegistry keymap_registry;
-    {
-        lua_State* uL = ui_lua_state.raw();
-        lua_pushstring(uL, "__osc_keymap_registry");
-        lua_pushlightuserdata(uL, &keymap_registry);
-        lua_rawset(uL, LUA_REGISTRYINDEX);
-    }
-
-    // FrontEndData — cross-state key-value store (M147c)
-    osc::FrontEndData front_end_data;
-    {
-        lua_State* uL = ui_lua_state.raw();
-        lua_pushstring(uL, "__osc_front_end_data");
-        lua_pushlightuserdata(uL, &front_end_data);
-        lua_rawset(uL, LUA_REGISTRYINDEX);
-    }
-
-    // Command-line args for HasCommandLineArg (M147d)
-    {
-        lua_State* uL = ui_lua_state.raw();
-        lua_pushstring(uL, "__osc_cmdline_args");
-        lua_pushlightuserdata(uL, &cmdline_args);
-        lua_rawset(uL, LUA_REGISTRYINDEX);
-    }
-
-    // GameStateManager — outer scope for headless test access (M144b)
-    osc::GameStateManager game_state_mgr;
-    {
-        lua_State* uL = ui_lua_state.raw();
-        lua_pushstring(uL, "__osc_game_state_mgr");
-        lua_pushlightuserdata(uL, &game_state_mgr);
-        lua_rawset(uL, LUA_REGISTRYINDEX);
-    }
-    if (!map_path.empty()) {
-        game_state_mgr.transition_to(osc::GameState::GAME, ui_lua_state.raw());
-        if (sim_lua_state) {
-            lua_State* sL = sim_lua_state->raw();
-            lua_pushstring(sL, "__osc_game_state_mgr");
-            lua_pushlightuserdata(sL, &game_state_mgr);
-            lua_rawset(sL, LUA_REGISTRYINDEX);
-        }
-    } else {
-        // No map: start in FRONT_END state (main menu)
+    if (map_path.empty()) {
         game_state_mgr.transition_to(osc::GameState::FRONT_END, ui_lua_state.raw());
     }
+    osc::ui::apply_saved_options(ui_lua_state.raw());
 
-    if (lobby_flow_test) {
-        if (!map_path.empty()) {
-            spdlog::error("--lobby-flow-test runs from the no-map front-end boot; omit --map");
-            return 1;
-        }
-
-        static osc::lua::SmokeTestHarness lobby_harness;
-        lobby_harness.activate();
-        lobby_harness.set_phase("LOBBY_FLOW");
-        lobby_harness.install_panic_handler(ui_lua_state.raw());
-        lobby_harness.install_global_interceptor(ui_lua_state.raw());
-        lobby_harness.install_all_method_interceptors(ui_lua_state.raw());
-
-        spdlog::info("=== Lobby Flow Test: ButtonSkirmish -> hosted lobby ===");
-        auto trigger_result = ui_lua_state.do_string(R"(
-            rawset(_G, '__osc_lobby_flow_before_count', GetNumRootFrames())
-            import('/lua/user/prefs.lua').SetToCurrentProfile('MenuTutorialPrompt', true)
-            local main_menu = import('/lua/ui/menus/main.lua')
-            rawset(_G, '__osc_lobby_flow_button_skirmish_type', type(main_menu.ButtonSkirmish))
-            main_menu.ButtonSkirmish()
-        )");
-        if (!trigger_result) {
-            spdlog::error("Lobby flow ButtonSkirmish error: {}",
-                          trigger_result.error().message);
-            lobby_harness.print_report(true);
-            lobby_harness.write_report_to_file("smoke_report.txt");
-            lobby_harness.deactivate();
-            return 1;
-        }
-
-        pump_ui_frames_with_controls(ui_lua_state, ui_thread_manager,
-                                     beat_registry, ui_registry, 180,
-                                     ui_frame_count);
-
-        auto verify_result = ui_lua_state.do_string(R"(
-            __osc_lobby_flow_after_count = GetNumRootFrames()
-            __osc_lobby_flow_hosted =
-                rawget(_G, '__osc_lobby_hosting_callback_fired') == true
-                and rawget(_G, '__osc_lobby_connection_callback_fired') == true
-                and rawget(_G, '__osc_pending_host_comm') == nil
-                and __osc_lobby_flow_after_count >= __osc_lobby_flow_before_count
-        )");
-        if (!verify_result) {
-            spdlog::error("Lobby flow verification error: {}",
-                          verify_result.error().message);
-            lobby_harness.print_report(true);
-            lobby_harness.write_report_to_file("smoke_report.txt");
-            lobby_harness.deactivate();
-            return 1;
-        }
-
-        lua_State* uL = ui_lua_state.raw();
-        lua_getglobal(uL, "__osc_lobby_flow_hosted");
-        const bool hosted = lua_toboolean(uL, -1) != 0;
-        lua_pop(uL, 1);
-
-        if (!hosted) {
-            lua_getglobal(uL, "__osc_lobby_host_game_called");
-            const bool host_game_called = lua_toboolean(uL, -1) != 0;
-            lua_pop(uL, 1);
-            lua_getglobal(uL, "__osc_lobby_hosting_callback_fired");
-            const bool hosting_callback = lua_toboolean(uL, -1) != 0;
-            lua_pop(uL, 1);
-            lua_getglobal(uL, "__osc_lobby_connection_callback_fired");
-            const bool connection_callback = lua_toboolean(uL, -1) != 0;
-            lua_pop(uL, 1);
-            lua_getglobal(uL, "__osc_pending_host_comm");
-            const bool pending_host_comm = !lua_isnil(uL, -1);
-            lua_pop(uL, 1);
-            lua_getglobal(uL, "__osc_lobby_flow_button_skirmish_type");
-            const char* button_type = lua_tostring(uL, -1);
-            std::string button_type_text = button_type ? button_type : "<nil>";
-            lua_pop(uL, 1);
-
-            spdlog::error(
-                "Lobby flow did not reach hosted lobby state "
-                "(ButtonSkirmish={}, HostGame={}, Hosting={}, Connection={}, pending_comm={})",
-                button_type_text, host_game_called, hosting_callback,
-                connection_callback, pending_host_comm);
-            lobby_harness.print_report(true);
-            lobby_harness.write_report_to_file("smoke_report.txt");
-            lobby_harness.deactivate();
-            return 1;
-        }
-
-        spdlog::info("=== Lobby Flow Test Complete ===");
-        lobby_harness.print_report(true);
-        lobby_harness.write_report_to_file("smoke_report.txt");
-        lobby_harness.deactivate();
-        return 0;
+    // A test that nobody runs is an error.
+    std::set<std::string_view> not_run;
+    for (const auto* test : args.tests()) not_run.insert(test->name);
+    const auto asked = [&](std::string_view flag) {
+        not_run.erase(flag);
+        return args.has(flag);
+    };
+    const auto finish = [&](int code) {
+        if (code != 0 || not_run.empty()) return code;
+        for (const auto name : not_run)
+            spdlog::error("[GATE] {} was asked for and nothing ran it", name);
+        return 2;
+    };
+    for (const auto* test : args.tests()) {
+        if (test->needs != osc::cli::Needs::Map) continue;
+        if (sim_state && sim_lua_state && sim_state->terrain() &&
+            sim_state->pathfinding_grid())
+            continue;
+        spdlog::error("[GATE] {} cannot run: {} gave no ground to stand on",
+                      test->name, map_path);
+        return 2;
     }
 
-    // Instrumented mode: install SmokeTestHarness for interactive play (M166)
+    if (args.has("--ownership-report")) return run_ownership_report_block(ui_lua_state);
+    for (const auto& gate : kGates)
+        if (asked(gate.flag)) return finish(gate.run(boot_ctx));
+
+    // --instrument: everything unknown that scripts ask for is noted while somebody plays
     std::unique_ptr<osc::lua::SmokeTestHarness> instrument_harness;
-    if (instrument) {
-        instrument_harness = std::make_unique<osc::lua::SmokeTestHarness>();
-        instrument_harness->activate();
-        // Install on ui_L (persistent)
-        instrument_harness->install_panic_handler(ui_lua_state.raw());
-        instrument_harness->install_global_interceptor(ui_lua_state.raw());
-        instrument_harness->install_all_method_interceptors(ui_lua_state.raw());
-        // Install on sim_L if it exists
-        if (sim_lua_state) {
-            instrument_harness->install_panic_handler(sim_lua_state->raw());
-            instrument_harness->install_global_interceptor(sim_lua_state->raw());
-            instrument_harness->install_all_method_interceptors(sim_lua_state->raw());
+    if (args.has("--instrument")) run_instrument_block(instrument_harness, ui_lua_state, sim_lua_state);
+
+    // With a window, or a number of ticks without
+    if (!headless && boot_renderer) {
+        const auto log = std::exchange(start_notice.log, {});
+        const std::string build = osc::log::build_stamp();
+        const std::string about =
+            fmt::format("OpenSupcom 0.1.0 ({}), {}",
+                        build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""),
+                        osc::game_profile() == osc::GameProfile::FafExe
+                            ? "FAF " + game_versions.faf
+                            : "Forged Alliance " + game_versions.game);
+        boot_renderer->performance_overlay().set_context(
+            [&] { return osc::overlay_context(boot_ctx, *boot_renderer, about); });
+        osc::lua::set_engine_stats(osc::engine_stats(boot_ctx, *boot_renderer));
+        const bool ended_well = osc::run_windowed_session(
+            boot_ctx, boot_renderer, instrument_harness, args, no_decals, profile_enabled);
+        osc::lua::set_engine_stats({}); // it asks the match and the renderer
+        boot_renderer->performance_overlay().closed();
+        boot_renderer->performance_overlay().set_context({});
+        if (!ended_well) {
+            if (boot_renderer->device_lost()) {
+                start_notice.title = osc::kHadToEnd;
+                start_notice.log = log;
+            }
+            return 1;
         }
-        spdlog::info("Instrumented mode active — smoke report on exit");
     }
 
-    // Phase 5: Windowed mode (renderer) or headless tick loop
-    if (!headless) {
-        osc::renderer::Renderer renderer;
-        if (renderer.init(1600, 900, "OpenSupCom")) {
-            // Build 3D scene if we have a sim state (--map was provided)
-            if (sim_state) {
-                renderer.build_scene(*sim_state, &vfs, ui_lua_state.raw());
-            }
-
-            // Store renderer pointer in UI Lua registry for WorldView/GetCamera
-            {
-                lua_State* uL = ui_lua_state.raw();
-                lua_pushstring(uL, "__osc_renderer");
-                lua_pushlightuserdata(uL, &renderer);
-                lua_rawset(uL, LUA_REGISTRYINDEX);
-            }
-
-            // Initialize texture/font caches for UI rendering (normally done in build_scene)
-            if (!sim_state) {
-                renderer.init_ui_caches(&vfs);
-            }
-
-            // Player input handler (ARMY_1 = index 0)
-            osc::renderer::InputHandler input_handler;
-            input_handler.set_player_army(0);
-            renderer.set_player_army(0);
-            // Store input_handler pointer in UI Lua registry for selection globals
-            {
-                lua_State* uL = ui_lua_state.raw();
-                lua_pushstring(uL, "__osc_input_handler");
-                lua_pushlightuserdata(uL, &input_handler);
-                lua_rawset(uL, LUA_REGISTRYINDEX);
-            }
-
-            // Factory queue display (M140c)
-            osc::lua::FactoryQueueDisplay factory_queue;
-            {
-                lua_State* uL = ui_lua_state.raw();
-                lua_pushstring(uL, "__osc_factory_queue");
-                lua_pushlightuserdata(uL, &factory_queue);
-                lua_rawset(uL, LUA_REGISTRYINDEX);
-            }
-
-            // SimCallback queue (UI→Sim bridge, M138a)
-            osc::sim::SimCallbackQueue sim_callback_queue;
-            {
-                lua_State* uL = ui_lua_state.raw();
-                lua_pushstring(uL, "__osc_sim_callback_queue");
-                lua_pushlightuserdata(uL, &sim_callback_queue);
-                lua_rawset(uL, LUA_REGISTRYINDEX);
-            }
-
-            // Initialize hover entity ID to 0 (updated by WorldView HitTest, M142a)
-            {
-                lua_State* uL = ui_lua_state.raw();
-                lua_pushstring(uL, "__osc_hover_entity_id");
-                lua_pushnumber(uL, 0);
-                lua_rawset(uL, LUA_REGISTRYINDEX);
-            }
-
-            // Store scenario path for SessionGetScenarioInfo (M145c2)
-            if (!map_path.empty()) {
-                lua_State* uL = ui_lua_state.raw();
-                lua_pushstring(uL, "__osc_scenario_path");
-                lua_pushstring(uL, map_path.c_str());
-                lua_rawset(uL, LUA_REGISTRYINDEX);
-            }
-
-            // keymap_registry already stored in registry at outer scope
-
-            // GameStateManager and BeatFunctionRegistry already declared at outer scope (M144b, M145b)
-
-            if (no_fog) renderer.set_fog_enabled(false);
-            if (no_decals) renderer.set_decals_enabled(false);
-
-            double sim_accumulator = 0.0;
-            auto prev_time = std::chrono::high_resolution_clock::now();
-            bool p_was_pressed = false;
-            bool plus_was_pressed = false;
-            bool minus_was_pressed = false;
-            bool esc_was_pressed = false;
-            double title_update_timer = 0.0;
-            double fps_accum = 0.0;
-            int fps_frames = 0;
-            double display_fps = 0.0;
-            std::unordered_set<osc::u32> prev_selection;
-
-            // Windowed LAN entry: create the transport up front so the front-end
-            // can host/join while it renders; the game loop then drives the lobby
-            // handshake to launch. Same networking path as --lan-host/--lan-join
-            // (verified headless). Absent these flags, single-player is untouched.
-            bool lan_launch_fired = false;
-            bool lan_host_cfg_set = false;
-            {
-                std::string lwp = parse_string_arg(argc, argv, "--mp-port", "47624");
-                auto lport = static_cast<osc::u16>(std::strtoul(lwp.c_str(), nullptr, 10));
-                if (parse_flag(argc, argv, "--lan-window-host")) {
-                    osc::lua::mp_begin_host(lport);
-                }
-                std::string lwj = parse_string_arg(argc, argv, "--lan-window-join", "");
-                if (!lwj.empty()) osc::lua::mp_begin_join(lwj, lport);
-            }
-
-            while (!renderer.should_close()) {
-                osc::Profiler::instance().begin_frame();
-                auto now = std::chrono::high_resolution_clock::now();
-                double dt = std::chrono::duration<double>(now - prev_time).count();
-                prev_time = now;
-                // Clamp dt to avoid spiral of death
-                if (dt > 0.25) dt = 0.25;
-
-                // FPS tracking
-                fps_accum += dt;
-                fps_frames++;
-                if (fps_accum >= 0.5) {
-                    display_fps = fps_frames / fps_accum;
-                    fps_accum = 0.0;
-                    fps_frames = 0;
-                }
-
-                // Pause toggle (P key, edge-triggered)
-                bool p_pressed = renderer.is_key_pressed(GLFW_KEY_P);
-                if (p_pressed && !p_was_pressed) {
-                    game_state_mgr.set_paused(!game_state_mgr.paused(), ui_lua_state.raw());
-                    spdlog::info("Sim {}", game_state_mgr.paused() ? "PAUSED" : "RESUMED");
-                }
-                p_was_pressed = p_pressed;
-
-                // Speed control (+/- keys, edge-triggered)
-                bool plus_pressed = renderer.is_key_pressed(GLFW_KEY_EQUAL) ||
-                                    renderer.is_key_pressed(GLFW_KEY_KP_ADD);
-                if (plus_pressed && !plus_was_pressed) {
-                    game_state_mgr.set_speed(std::min(game_state_mgr.speed() * 2.0, 10.0));
-                    spdlog::info("Sim speed: {:.1f}x", game_state_mgr.speed());
-                }
-                plus_was_pressed = plus_pressed;
-
-                bool minus_pressed = renderer.is_key_pressed(GLFW_KEY_MINUS) ||
-                                     renderer.is_key_pressed(GLFW_KEY_KP_SUBTRACT);
-                if (minus_pressed && !minus_was_pressed) {
-                    game_state_mgr.set_speed(std::max(game_state_mgr.speed() * 0.5, 0.125));
-                    spdlog::info("Sim speed: {:.1f}x", game_state_mgr.speed());
-                }
-                minus_was_pressed = minus_pressed;
-
-                // ESC key — call escape handler (M146c)
-                bool esc_pressed = renderer.is_key_pressed(GLFW_KEY_ESCAPE);
-                if (esc_pressed && !esc_was_pressed) {
-                    lua_State* uiL = ui_lua_state.raw();
-                    lua_pushstring(uiL, "__osc_escape_handler");
-                    lua_rawget(uiL, LUA_REGISTRYINDEX);
-                    if (lua_isfunction(uiL, -1)) {
-                        if (lua_pcall(uiL, 0, 0, 0) != 0) {
-                            spdlog::warn("ESC handler error: {}", lua_tostring(uiL, -1));
-                            lua_pop(uiL, 1);
-                        }
-                    } else {
-                        lua_pop(uiL, 1);
-                    }
-                }
-                esc_was_pressed = esc_pressed;
-
-                // Auto-pause when game ends (M146a)
-                if (sim_state) {
-                osc::i32 game_result = sim_state->player_result();
-                if (game_result != 0 && !game_state_mgr.game_over()) {
-                    game_state_mgr.set_game_over(true);
-                    game_state_mgr.set_paused(true, ui_lua_state.raw());
-                    const char* result_str =
-                        game_result == 1 ? "VICTORY" :
-                        game_result == 2 ? "DEFEAT" : "DRAW";
-                    spdlog::info("Game over: {}", result_str);
-
-                    // Set observer mode
-                    lua_State* uiL = ui_lua_state.raw();
-                    lua_pushstring(uiL, "__osc_focus_army");
-                    lua_pushnumber(uiL, -1);
-                    lua_rawset(uiL, LUA_REGISTRYINDEX);
-
-                    // Call NoteGameOver() in ui_L
-                    lua_pushstring(uiL, "NoteGameOver");
-                    lua_rawget(uiL, LUA_GLOBALSINDEX);
-                    if (lua_isfunction(uiL, -1)) {
-                        if (lua_pcall(uiL, 0, 0, 0) != 0) {
-                            spdlog::warn("NoteGameOver error: {}", lua_tostring(uiL, -1));
-                            lua_pop(uiL, 1);
-                        }
-                    } else {
-                        lua_pop(uiL, 1);
-                    }
-
-                    // Transition to SCORE state (M156a)
-                    game_state_mgr.transition_to(osc::GameState::SCORE, uiL);
-                }
-                } // if (sim_state)
-
-                // Fixed-timestep sim ticking (scaled by sim_speed)
-                if (!game_state_mgr.paused() && sim_state) {
-                    if (osc::lua::mp_net_state().active()) {
-                        // Multiplayer: advance in lockstep. Pace command frames
-                        // at the sim tick rate; the session only advances the
-                        // sim once every peer has confirmed the next frame
-                        // (the classic "waiting for players" stall otherwise).
-                        sim_accumulator += dt * game_state_mgr.speed();
-                        auto* session = osc::lua::mp_net_state().session.get();
-                        int guard = 0;
-                        while (sim_accumulator >=
-                                   osc::sim::SimState::SECONDS_PER_TICK &&
-                               guard++ < 4) {
-                            sim_accumulator -=
-                                osc::sim::SimState::SECONDS_PER_TICK;
-                            osc::lua::mp_pump(); // drain mux game channel + peers
-                            session->send_frame();
-                            session->receive_and_advance();
-                            // A timed-out peer is defeated so the match resolves
-                            // instead of stalling in "waiting for players".
-                            for (osc::u32 src : session->take_dropped()) {
-                                spdlog::warn("[mp] peer {} dropped — defeating "
-                                             "its army",
-                                             src);
-                                sim_state->defeat_army(static_cast<osc::i32>(src));
-                            }
-                        }
-                    } else {
-                        sim_accumulator += dt * game_state_mgr.speed();
-                        while (sim_accumulator >=
-                               osc::sim::SimState::SECONDS_PER_TICK) {
-                            sim_state->tick();
-                            sim_accumulator -= osc::sim::SimState::SECONDS_PER_TICK;
-                        }
-                    }
-                }
-
-                // Process SimCallbacks from UI (M138a)
-                if (!sim_callback_queue.empty() && sim_state && sim_lua_state) {
-                    auto callbacks = sim_callback_queue.drain();
-                    lua_State* sL = sim_lua_state->raw();
-
-                    // These callbacks carry the local player's UI-panel orders,
-                    // so mark human input active: in multiplayer route_command
-                    // then forwards them to the lockstep session for broadcast
-                    // (single-player applies them directly, unaffected).
-                    sim_state->set_human_input_active(true);
-
-                    // Import SimCallbacks module once for the batch
-                    lua_pushstring(sL, "import");
-                    lua_rawget(sL, LUA_GLOBALSINDEX);
-                    bool have_module = false;
-                    if (lua_isfunction(sL, -1)) {
-                        lua_pushstring(sL, "/lua/SimCallbacks.lua");
-                        if (lua_pcall(sL, 1, 1, 0) == 0 && lua_istable(sL, -1)) {
-                            have_module = true;
-                        } else {
-                            if (lua_isstring(sL, -1))
-                                spdlog::warn("SimCallback import error: {}", lua_tostring(sL, -1));
-                            lua_pop(sL, 1);
-                        }
-                    } else {
-                        lua_pop(sL, 1);
-                    }
-
-                    if (have_module) {
-                        int mod = lua_gettop(sL);
-                        for (const auto& cb : callbacks) {
-                            // Get DoCallback function (re-fetch each time since pcall may error)
-                            lua_pushstring(sL, "DoCallback");
-                            lua_rawget(sL, mod);
-                            if (!lua_isfunction(sL, -1)) {
-                                lua_pop(sL, 1);
-                                continue;
-                            }
-
-                            // Arg 1: func name
-                            lua_pushstring(sL, cb.func_name.c_str());
-
-                            // Arg 2: args table
-                            lua_newtable(sL);
-                            for (const auto& [key, val] : cb.args) {
-                                lua_pushstring(sL, key.c_str());
-                                std::visit([&](const auto& v) {
-                                    using T = std::decay_t<decltype(v)>;
-                                    if constexpr (std::is_same_v<T, std::string>) {
-                                        lua_pushstring(sL, v.c_str());
-                                    } else if constexpr (std::is_same_v<T, osc::f64>) {
-                                        lua_pushnumber(sL, static_cast<lua_Number>(v));
-                                    } else if constexpr (std::is_same_v<T, bool>) {
-                                        lua_pushboolean(sL, v ? 1 : 0);
-                                    }
-                                }, val);
-                                lua_rawset(sL, -3);
-                            }
-
-                            // Arg 3: units table (array of unit entity tables), or nil
-                            if (!cb.unit_ids.empty()) {
-                                lua_newtable(sL);
-                                int units_tbl = lua_gettop(sL);
-                                int idx = 1;
-                                for (osc::u32 eid : cb.unit_ids) {
-                                    auto* entity = sim_state->entity_registry().find(eid);
-                                    if (entity && entity->is_unit() && !entity->destroyed()) {
-                                        if (entity->lua_table_ref() >= 0) {
-                                            lua_rawgeti(sL, LUA_REGISTRYINDEX, entity->lua_table_ref());
-                                            lua_rawseti(sL, units_tbl, idx++);
-                                        }
-                                    }
-                                }
-                            } else {
-                                lua_pushnil(sL); // no units
-                            }
-
-                            // Call DoCallback(name, args, units)
-                            if (lua_pcall(sL, 3, 0, 0) != 0) {
-                                const char* err = lua_tostring(sL, -1);
-                                spdlog::warn("SimCallback '{}' error: {}", cb.func_name, err ? err : "(unknown)");
-                                lua_pop(sL, 1);
-                            }
-                        }
-                        lua_pop(sL, 1); // pop module table
-                    }
-                    sim_state->set_human_input_active(false);
-                }
-
-                // OnFirstUpdate — fire once after first sim tick
-                static bool first_update_fired = false;
-                if (!first_update_fired && sim_state && sim_state->tick_count() > 0) {
-                    osc::core::call_on_first_update(ui_lua_state.raw());
-                    first_update_fired = true;
-                }
-
-                renderer.poll_events(dt);
-
-                // Resume UI coroutines
-                ++ui_frame_count;
-                ui_thread_manager.resume_all(ui_frame_count);
-
-                // OnBeat — UI heartbeat each frame
-                osc::core::call_on_beat(ui_lua_state.raw(), dt);
-
-                // Fire beat functions each frame (M145b)
-                beat_registry.fire_all(ui_lua_state.raw());
-
-                // Player input: selection + commands
-                if (sim_state) {
-                input_handler.update(renderer, *sim_state, dt);
-                }
-
-                // Fire OnSelectionChanged callbacks if selection changed
-                {
-                    const auto& cur_sel = input_handler.selected();
-                    if (cur_sel != prev_selection) {
-                        prev_selection = cur_sel;
-                        lua_State* uL = ui_lua_state.raw();
-                        lua_pushstring(uL, "__osc_sel_changed_cbs");
-                        lua_rawget(uL, LUA_REGISTRYINDEX);
-                        if (lua_istable(uL, -1)) {
-                            int cbs_idx = lua_gettop(uL); // index of the callbacks table
-                            // Build the unit array once; we'll push copies for each call
-                            osc::lua::push_selected_units_for_ui(uL);
-                            int arr_idx = lua_gettop(uL); // index of the selection array
-                            int n = luaL_getn(uL, cbs_idx); // Lua 5.0: no lua_objlen
-                            for (int ci = 1; ci <= n; ci++) {
-                                lua_rawgeti(uL, cbs_idx, ci);
-                                if (lua_isfunction(uL, -1)) {
-                                    lua_pushvalue(uL, arr_idx); // copy of selection array
-                                    if (lua_pcall(uL, 1, 0, 0) != 0) {
-                                        std::string err = lua_tostring(uL, -1) ? lua_tostring(uL, -1) : "(unknown)";
-                                        spdlog::warn("OnSelectionChanged[{}] error: {}", ci, err);
-                                        lua_pop(uL, 1); // pop error string
-                                    }
-                                } else {
-                                    lua_pop(uL, 1); // pop non-function
-                                }
-                            }
-                            lua_pop(uL, 1); // pop selection array
-                        }
-                        lua_pop(uL, 1); // pop callbacks table (or nil)
-                    }
-                }
-
-                const auto& sel = input_handler.selected();
-                if (sim_state) {
-                    renderer.render(*sim_state, ui_lua_state.raw(), &ui_registry,
-                                    sel.empty() ? nullptr : &sel);
-                } else {
-                    // No sim state (front-end/lobby) — render UI only
-                    renderer.render_ui_only(ui_lua_state.raw(), &ui_registry);
-                }
-
-                // Update window title periodically
-                title_update_timer += dt;
-                if (title_update_timer >= 0.25) {
-                    title_update_timer = 0.0;
-                    char title[256];
-                    if (sim_state) {
-                        const char* status_str =
-                            game_state_mgr.game_over() ? "GAME OVER " :
-                            game_state_mgr.paused() ? "PAUSED " : "";
-                        std::snprintf(title, sizeof(title),
-                            "OpenSupCom | %s%.1fx | T:%u (%.1fs) | %zu entities | %zu sel | %.0f FPS",
-                            status_str,
-                            game_state_mgr.speed(),
-                            sim_state->tick_count(),
-                            sim_state->game_time(),
-                            sim_state->entity_registry().count(),
-                            sel.size(),
-                            display_fps);
-                    } else {
-                        std::snprintf(title, sizeof(title),
-                            "OpenSupCom | Lobby | %.0f FPS", display_fps);
-                    }
-                    renderer.set_window_title(title);
-                }
-
-                // Check for exit request (M146d)
-                {
-                    lua_State* uiL = ui_lua_state.raw();
-                    lua_pushstring(uiL, "__osc_exit_requested");
-                    lua_rawget(uiL, LUA_REGISTRYINDEX);
-                    if (lua_toboolean(uiL, -1)) {
-                        lua_pop(uiL, 1);
-                        break;
-                    }
-                    lua_pop(uiL, 1);
-                }
-
-                // LAN lobby: drive the host/client handshake during the
-                // front-end and fire the launch barrier. Inert unless a LAN
-                // transport exists (only when the LAN window flags were set).
-                {
-                    auto& mpn = osc::lua::mp_net_state();
-                    auto* lob = osc::lua::mp_lobby();
-                    if (lob && !mpn.active() && !lan_launch_fired) {
-                        if (lob->role() == osc::lua::LanLobby::Role::Host &&
-                            !lan_host_cfg_set) {
-                            lob->set_host_config(osc::lua::LanSessionConfig{
-                                "/maps/SCMP_009/SCMP_009_scenario.lua", mpn.seed});
-                            lan_host_cfg_set = true;
-                        }
-                        osc::lua::mp_pump();
-                        lob->poll();
-                        if (lob->role() == osc::lua::LanLobby::Role::Host &&
-                            lob->state() == osc::lua::LanLobby::State::Ready) {
-                            lob->request_launch();
-                        }
-                        if (lob->launch_ready()) {
-                            lan_launch_fired = true;
-                            mpn.seed = lob->config().seed;
-                            lan_launch_session(ui_lua_state.raw(),
-                                               lob->config().scenario);
-                        }
-                    }
-                }
-
-                // Check for game launch request from lobby (M148a)
-                {
-                    lua_State* uiL = ui_lua_state.raw();
-                    lua_pushstring(uiL, "__osc_launch_requested");
-                    lua_rawget(uiL, LUA_REGISTRYINDEX);
-                    if (lua_toboolean(uiL, -1)) {
-                        lua_pop(uiL, 1);
-
-                        // Clear the flag
-                        lua_pushstring(uiL, "__osc_launch_requested");
-                        lua_pushnil(uiL);
-                        lua_rawset(uiL, LUA_REGISTRYINDEX);
-
-                        // Read scenario path
-                        lua_pushstring(uiL, "__osc_launch_scenario");
-                        lua_rawget(uiL, LUA_REGISTRYINDEX);
-                        const char* sc = lua_tostring(uiL, -1);
-                        std::string launch_scenario = sc ? sc : "";
-                        lua_pop(uiL, 1);
-
-                        if (!launch_scenario.empty()) {
-                            spdlog::info("Launch requested: {}", launch_scenario);
-
-                            // Transition to LOADING and show loading screen
-                            game_state_mgr.transition_to(osc::GameState::LOADING, ui_lua_state.raw());
-                            wld_provider.start_loading_dialog(ui_lua_state.raw());
-
-                            // Pump one UI frame to display loading screen
-                            pump_ui_frames(ui_lua_state, ui_thread_manager, beat_registry, 1, ui_frame_count);
-                            renderer.render_ui_only(ui_lua_state.raw(), &ui_registry);
-
-                            // Execute reload in stages, pumping UI frames between each
-                            execute_reload_sequence(
-                                sim_lua_state, sim_state,
-                                ui_lua_state, vfs, store,
-                                loader, config, scenario_meta,
-                                game_state_mgr,
-                                &renderer, &input_handler,
-                                &prev_selection,
-                                sim_accumulator,
-                                launch_scenario);
-
-                            // Reset per-session state for the new game
-                            first_update_fired = false;
-
-                            // Multiplayer: if the lobby stood up a network
-                            // transport (HostGame/JoinGame), build the lockstep
-                            // session over it now that the game's sim exists.
-                            // No-op in single-player.
-                            if (sim_state) {
-                                osc::lua::mp_attach_session(*sim_state);
-                            }
-
-                            // Re-install instrument harness on new sim VM (M166)
-                            if (instrument_harness && sim_lua_state) {
-                                instrument_harness->install_panic_handler(sim_lua_state->raw());
-                                instrument_harness->install_global_interceptor(sim_lua_state->raw());
-                                instrument_harness->install_all_method_interceptors(sim_lua_state->raw());
-                            }
-
-                            // Stop loading dialog and transition to GAME
-                            wld_provider.stop_loading_dialog(ui_lua_state.raw());
-                        }
-                    } else {
-                        lua_pop(uiL, 1);
-                    }
-                }
-
-                // Check for return-to-lobby request (M156b — score screen "Continue")
-                {
-                    lua_State* uiL = ui_lua_state.raw();
-                    lua_pushstring(uiL, "__osc_return_to_lobby");
-                    lua_rawget(uiL, LUA_REGISTRYINDEX);
-                    if (lua_toboolean(uiL, -1)) {
-                        lua_pop(uiL, 1);
-
-                        // Clear the flag
-                        lua_pushstring(uiL, "__osc_return_to_lobby");
-                        lua_pushnil(uiL);
-                        lua_rawset(uiL, LUA_REGISTRYINDEX);
-
-                        spdlog::info("Returning to lobby...");
-
-                        // Tear down any multiplayer session/transport before the
-                        // sim it references is destroyed.
-                        osc::lua::mp_teardown();
-
-                        // Tear down game state
-                        renderer.clear_scene();
-                        sim_state.reset();
-                        sim_lua_state.reset();
-
-                        // Reset game state
-                        game_state_mgr.set_game_over(false);
-                        game_state_mgr.set_paused(false, uiL);
-                        sim_accumulator = 0.0;
-                        input_handler.set_selected({});
-                        prev_selection.clear();
-
-                        // Clear hover
-                        lua_pushstring(uiL, "__osc_hover_entity_id");
-                        lua_pushnumber(uiL, 0);
-                        lua_rawset(uiL, LUA_REGISTRYINDEX);
-
-                        // Transition to FRONT_END
-                        game_state_mgr.transition_to(
-                            osc::GameState::FRONT_END, uiL);
-
-                        // Re-show lobby UI
-                        osc::core::call_lua_global(uiL, "CreateUI");
-
-                        // Rebuild the LAN dialog on the fresh front end.
-                        {
-                            lua_pushstring(uiL, "__osc_lan_dialog_built");
-                            lua_pushnil(uiL);
-                            lua_rawset(uiL, LUA_GLOBALSINDEX);
-                            auto lr = ui_lua_state.do_string(osc::lua::kLanDialogLua);
-                            if (!lr)
-                                spdlog::warn("LAN dialog UI (relobby) error: {}",
-                                             lr.error().message);
-                        }
-
-                        spdlog::info("=== Returned to lobby ===");
-                    } else {
-                        lua_pop(uiL, 1);
-                    }
-                }
-
-                osc::Profiler::instance().end_frame();
-            }
-
-            renderer.shutdown();
-        } else {
-            spdlog::warn("Vulkan init failed — falling back to headless "
-                         "(100 ticks)");
-            if (sim_state) {
-                for (osc::u32 i = 0; i < 100; i++)
-                    sim_state->tick();
-            }
+    // By itself, so that the part above can stand alone.
+    if (!headless && !boot_renderer) {
+        // The window could not be opened.
+        if (args.has("--capture-frames")) {
+            spdlog::error("[capture] no window, so no frame to save");
+            return 2;
+        }
+        if (watched) { // 100 ticks that nobody sees help no player
+            spdlog::error(osc::kNoWindow);
+            return 1;
+        }
+        spdlog::warn("Vulkan init failed — falling back to headless "
+                     "(100 ticks)");
+        if (sim_state) {
+            for (osc::u32 i = 0; i < 100; i++)
+                sim_state->tick();
         }
 
-        // Dump instrument report on exit (M166)
+        // What --instrument has noted
         if (instrument_harness) {
             instrument_harness->print_report(false);
             instrument_harness->write_report_to_file("smoke_report.txt", false);
@@ -2750,420 +1085,49 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // === Full Smoke Test: 5-phase game lifecycle ===
-    if (full_smoke_test && !map_path.empty()) {
-        // Static so the harness outlives ui_lua_state — interceptor closures
-        // capture a lightuserdata pointer to the harness, and lua_close() during
-        // main() cleanup would segfault if the harness were already freed.
-        static osc::lua::SmokeTestHarness harness;
-        harness.activate();
-        osc::u32 ui_frame_counter = 0;
-
-        // Install interceptors on ui_L (persistent across all phases)
-        harness.install_panic_handler(ui_lua_state.raw());
-        harness.install_global_interceptor(ui_lua_state.raw());
-        harness.install_all_method_interceptors(ui_lua_state.raw());
-
-        // --- Phase 1: FRONT_END ---
-        spdlog::info("=== Phase 1: FRONT_END ===");
-        harness.set_phase("FRONT_END");
-        // Destroy sim to match real FRONT_END state (sim_state is null during lobby)
-        sim_state.reset();
-        sim_lua_state.reset();
-        store.rebind(nullptr); // Detach from destroyed sim Lua state
-        game_state_mgr.transition_to(osc::GameState::FRONT_END, ui_lua_state.raw());
-        osc::core::call_lua_global(ui_lua_state.raw(), "CreateUI");
-        pump_ui_frames(ui_lua_state, ui_thread_manager, beat_registry, 10, ui_frame_counter);
-
-        // --- Phase 2: LOBBY ---
-        spdlog::info("=== Phase 2: LOBBY ===");
-        harness.set_phase("LOBBY");
-        {
-            lua_State* uL = ui_lua_state.raw();
-            lua_pushstring(uL, "__osc_full_smoke_map_path");
-            lua_pushstring(uL, map_path.c_str());
-            lua_rawset(uL, LUA_GLOBALSINDEX);
-
-            lua_pushstring(uL, "__osc_full_smoke_ai_personality");
-            lua_pushstring(uL, ai_personality.c_str());
-            lua_rawset(uL, LUA_GLOBALSINDEX);
-
-            spdlog::info("Full smoke: launching through lobby:LaunchGame");
-            auto launch_result = ui_lua_state.do_string(R"(
-                local LobbyClass = {}
-                for k, v in moho.lobby_methods do LobbyClass[k] = v end
-                local lobby = InternalCreateLobby(LobbyClass, 'UDP', 6112, 16, 'Full Smoke Host')
-                local scenario = rawget(_G, '__osc_full_smoke_map_path')
-                local ai = rawget(_G, '__osc_full_smoke_ai_personality') or 'adaptive'
-                lobby:LaunchGame({
-                    GameOptions = {
-                        ScenarioFile = scenario,
-                    },
-                    PlayerOptions = {
-                        [1] = {
-                            Human = true,
-                            PlayerName = 'Player',
-                            Faction = 1,
-                            Team = 1,
-                            StartSpot = 1,
-                        },
-                        [2] = {
-                            Human = false,
-                            PlayerName = 'AI',
-                            AIPersonality = ai,
-                            Faction = 2,
-                            Team = 2,
-                            StartSpot = 2,
-                        },
-                    },
-                })
-                rawset(_G, '__osc_full_smoke_map_path', nil)
-                rawset(_G, '__osc_full_smoke_ai_personality', nil)
-            )");
-            if (!launch_result) {
-                spdlog::warn("Full smoke lobby LaunchGame error: {}",
-                             launch_result.error().message);
-            }
-        }
-        pump_ui_frames(ui_lua_state, ui_thread_manager, beat_registry, 10, ui_frame_counter);
-
-        // --- Phase 3: GAME ---
-        spdlog::info("=== Phase 3: GAME (3000 ticks) ===");
-        harness.set_phase("GAME");
-
-        // Execute reload sequence to create sim state (headless — no renderer)
-        double sim_accumulator_fst = 0.0;
-        bool reload_ok = execute_reload_sequence(
-            sim_lua_state, sim_state,
-            ui_lua_state, vfs, store,
-            loader, config, scenario_meta,
-            game_state_mgr,
-            nullptr,   // renderer (headless)
-            nullptr,   // input_handler (headless)
-            nullptr,   // prev_selection (headless)
-            sim_accumulator_fst,
-            map_path);
-
-        if (!reload_ok) {
-            spdlog::error("Phase 3: Reload failed — skipping remaining phases");
-            harness.print_report(true);
-            harness.write_report_to_file("smoke_report.txt");
-            harness.deactivate();
-            return 1;
-        }
-
-        // After reload, re-install interceptors on fresh sim_L
-        if (sim_lua_state) {
-            harness.install_panic_handler(sim_lua_state->raw());
-            harness.install_global_interceptor(sim_lua_state->raw());
-            harness.install_all_method_interceptors(sim_lua_state->raw());
-        }
-
-        // Fire OnFirstUpdate once
-        osc::core::call_on_first_update(ui_lua_state.raw());
-
-        for (int t = 0; t < 3000; t++) {
-            if (sim_state) sim_state->tick();
-            if ((t + 1) % 10 == 0) {
-                pump_ui_frames(ui_lua_state, ui_thread_manager, beat_registry, 1, ui_frame_counter);
-            }
-            if ((t + 1) % 250 == 0) {
-                osc::i32 prop_count = 0;
-                std::string army_summary;
-
-                if (sim_state) {
-                    sim_state->entity_registry().for_each(
-                        [&](const osc::sim::Entity& e) {
-                            if (!e.destroyed() && !e.is_unit()) prop_count++;
-                        });
-
-                    for (size_t a = 0; a < sim_state->army_count(); a++) {
-                        auto* brain = sim_state->army_at(a);
-                        if (!brain || brain->is_civilian()) continue;
-
-                        osc::i32 units = 0, structures = 0;
-                        sim_state->entity_registry().for_each(
-                            [&](const osc::sim::Entity& e) {
-                                if (e.army() == static_cast<osc::i32>(a) &&
-                                    !e.destroyed() && e.is_unit()) {
-                                    auto* u = static_cast<const osc::sim::Unit*>(&e);
-                                    if (u->has_category("STRUCTURE"))
-                                        structures++;
-                                    else
-                                        units++;
-                                }
-                            });
-
-                        if (!army_summary.empty()) army_summary += ", ";
-                        army_summary += "a" + std::to_string(a) + ": " +
-                                       std::to_string(units) + "u/" +
-                                       std::to_string(structures) + "s";
-                    }
-                }
-
-                spdlog::info("  tick {}/3000 — props:{} {}", t + 1, prop_count, army_summary);
-            }
-        }
-
-        // End-of-GAME army summary
-        if (sim_state) {
-            for (size_t a = 0; a < sim_state->army_count(); a++) {
-                auto* brain = sim_state->army_at(a);
-                if (!brain || brain->is_civilian()) continue;
-
-                osc::i32 units = 0, structures = 0;
-                sim_state->entity_registry().for_each(
-                    [&](const osc::sim::Entity& e) {
-                        if (e.army() == static_cast<osc::i32>(a) &&
-                            !e.destroyed() && e.is_unit()) {
-                            auto* u = static_cast<const osc::sim::Unit*>(&e);
-                            if (u->has_category("STRUCTURE"))
-                                structures++;
-                            else
-                                units++;
-                        }
-                    });
-
-                spdlog::info("  Army {} ({}): {} units, {} structures, kills={:.0f} built={:.0f}",
-                             a, brain->name(), units, structures,
-                             brain->get_stat("Units_Killed"),
-                             brain->get_stat("Units_Built"));
-            }
-        }
-
-        // --- Phase 4: SCORE ---
-        spdlog::info("=== Phase 4: SCORE ===");
-        harness.set_phase("SCORE");
-        if (sim_state) {
-            for (size_t i = 0; i < sim_state->army_count(); i++) {
-                auto* brain = sim_state->army_at(i);
-                if (brain && !brain->is_civilian() && static_cast<osc::i32>(i) != 0) {
-                    brain->set_state(osc::sim::BrainState::Defeat);
-                }
-            }
-            osc::i32 result = sim_state->player_result();
-            spdlog::info("  player_result() = {} (expected 1=Victory)", result);
-            osc::core::call_lua_global(ui_lua_state.raw(), "NoteGameOver");
-            game_state_mgr.set_game_over(true);
-            game_state_mgr.transition_to(osc::GameState::SCORE, ui_lua_state.raw());
-        }
-        pump_ui_frames(ui_lua_state, ui_thread_manager, beat_registry, 10, ui_frame_counter);
-
-        // --- Phase 5: RETURN ---
-        spdlog::info("=== Phase 5: RETURN ===");
-        harness.set_phase("RETURN");
-        {
-            lua_State* uL = ui_lua_state.raw();
-            lua_pushstring(uL, "__osc_return_to_lobby");
-            lua_pushboolean(uL, 1);
-            lua_rawset(uL, LUA_REGISTRYINDEX);
-        }
-        sim_state.reset();
-        sim_lua_state.reset();
-        // Detach store from destroyed sim Lua state to prevent dangling luaL_unref
-        store.rebind(nullptr);
-        game_state_mgr.set_game_over(false);
-        game_state_mgr.transition_to(osc::GameState::FRONT_END, ui_lua_state.raw());
-        osc::core::call_lua_global(ui_lua_state.raw(), "CreateUI");
-        pump_ui_frames(ui_lua_state, ui_thread_manager, beat_registry, 10, ui_frame_counter);
-
-        // --- Report ---
-        spdlog::info("=== Full Smoke Test Complete ===");
-        harness.print_report(true);
-        harness.write_report_to_file("smoke_report.txt");
-        spdlog::info("Report written to smoke_report.txt");
-        harness.deactivate();
-        return 0;
+    // The whole life of a match
+    if (asked("--full-smoke-test")) {
+        asked("--deathstats-probe"); // counts in the game this one plays
+        return finish(run_full_smoke_test(boot_ctx, ai_personality));
     }
 
-    // === Smoke Test ===
-    if (smoke_test && !map_path.empty()) {
-        osc::lua::SmokeTestHarness harness;
-
-        // Install interceptors on sim state
-        harness.install_panic_handler(sim_lua_state->raw());
-        harness.install_global_interceptor(sim_lua_state->raw());
-        harness.install_all_method_interceptors(sim_lua_state->raw());
-
-        // Install interceptors on UI state
-        harness.install_panic_handler(ui_lua_state.raw());
-        harness.install_global_interceptor(ui_lua_state.raw());
-        harness.install_all_method_interceptors(ui_lua_state.raw());
-
-        spdlog::info("=== Smoke Test: Running 100 sim ticks ===");
-        for (int i = 0; i < 100; i++) {
-            sim_state->tick();
-        }
-
-        spdlog::info("=== Smoke Test: Running 100 UI frame dispatches ===");
-        for (int i = 0; i < 100; i++) {
-            ui_thread_manager.resume_all(static_cast<osc::u32>(i));
-        }
-
-        harness.print_report(false);
-        spdlog::info("=== Smoke Test Complete ===");
+    const bool smoke_test = asked("--smoke-test");
+    if (smoke_test) {
+        const int rc = run_smoke_test_harness(boot_ctx);
+        if (rc != 0) return rc;
     }
 
-    // === AI-vs-AI Skirmish (M163) ===
-    if (ai_skirmish && !map_path.empty()) {
-        osc::u32 max_ticks = tick_count > 0 ? tick_count : 6000; // default 10 min
-        spdlog::info("=== AI-vs-AI Skirmish: up to {} ticks ({:.0f}s) ===",
-                     max_ticks,
-                     max_ticks * osc::sim::SimState::SECONDS_PER_TICK);
+    // -- --smoke-test: two tests --
+    // Both run, and the result is that of the first that has failed.
+    int smoke_pair_rc = 0;
 
-        osc::u32 ticks_run = 0;
-        osc::i32 result = 0;
-        osc::u32 log_interval = 100; // log stats every 10 game seconds
-
-        for (osc::u32 i = 0; i < max_ticks; i++) {
-            sim_state->tick();
-            ticks_run++;
-
-            // Periodic stats logging
-            if (ticks_run % log_interval == 0) {
-                osc::u32 total_units = 0;
-                osc::u32 total_vet = 0;
-                for (size_t a = 0; a < sim_state->army_count(); a++) {
-                    auto* brain = sim_state->army_at(a);
-                    if (!brain || brain->is_civilian()) continue;
-                    total_units += static_cast<osc::u32>(
-                        brain->get_unit_cost_total(sim_state->entity_registry()));
-                }
-                sim_state->entity_registry().for_each([&](const osc::sim::Entity& e) {
-                    if (!e.destroyed() && e.is_unit()) {
-                        auto& u = static_cast<const osc::sim::Unit&>(e);
-                        if (u.vet_level() > 0) total_vet++;
-                    }
-                });
-                spdlog::info("  Tick {}: {:.1f}s | {} units alive | {} vetted",
-                             ticks_run,
-                             ticks_run * osc::sim::SimState::SECONDS_PER_TICK,
-                             total_units, total_vet);
-            }
-
-            // Check for game over
-            result = sim_state->player_result();
-            if (result != 0) {
-                const char* result_str =
-                    result == 1 ? "ARMY_1 WINS" :
-                    result == 2 ? "ARMY_2 WINS" : "DRAW";
-                spdlog::info("=== Game Over at tick {} ({:.1f}s): {} ===",
-                             ticks_run,
-                             ticks_run * osc::sim::SimState::SECONDS_PER_TICK,
-                             result_str);
-                break;
-            }
-        }
-
-        if (result == 0) {
-            spdlog::info("=== AI Skirmish: tick limit reached, no winner ===");
-        }
-
-        // Final summary
-        spdlog::info("=== AI Skirmish Summary ===");
-        spdlog::info("  Map: {}", map_path);
-        spdlog::info("  Ticks: {} ({:.1f}s game time)",
-                     ticks_run,
-                     ticks_run * osc::sim::SimState::SECONDS_PER_TICK);
-        spdlog::info("  Result: {}",
-                     result == 1 ? "ARMY_1 wins" :
-                     result == 2 ? "ARMY_2 wins" :
-                     result == 0 ? "No winner (timeout)" : "Draw");
-        for (size_t a = 0; a < sim_state->army_count(); a++) {
-            auto* brain = sim_state->army_at(a);
-            if (!brain || brain->is_civilian()) continue;
-            osc::u32 surviving = 0;
-            osc::u32 vetted = 0;
-            osc::i32 army_idx = static_cast<osc::i32>(a);
-            sim_state->entity_registry().for_each(
-                [&](const osc::sim::Entity& e) {
-                    if (!e.destroyed() && e.is_unit() && e.army() == army_idx) {
-                        surviving++;
-                        auto& u = static_cast<const osc::sim::Unit&>(e);
-                        if (u.vet_level() > 0) vetted++;
-                    }
-                });
-            spdlog::info("  Army {} ({}): {} units surviving, {} vetted",
-                         a + 1, brain->is_defeated() ? "DEFEATED" : "alive",
-                         surviving, vetted);
-        }
-        spdlog::info("=== End AI Skirmish ===");
+    // With a Pathfinder of its own, so that the match's searches do not count.
+    if (smoke_test) {
+        const int rc = run_pathfinding_separation_gate(boot_ctx);
+        if (rc != 0 && smoke_pair_rc == 0) smoke_pair_rc = rc;
     }
 
-    // === Draw Test: simultaneous ACU death ===
-    if (draw_test && sim_state) {
-        spdlog::info("=== DRAW TEST: simultaneous ACU death ===");
-        // Set both armies to defeated
-        for (size_t i = 0; i < sim_state->army_count(); i++) {
-            auto* brain = sim_state->army_at(i);
-            if (brain && !brain->is_civilian()) {
-                brain->set_state(osc::sim::BrainState::Defeat);
-            }
-        }
-        osc::i32 result = sim_state->player_result();
-        if (result == 3) {
-            spdlog::info("  PASS — simultaneous defeat returns Draw (3)");
-        } else {
-            spdlog::error("  FAIL — expected Draw (3), got {}", result);
-            return 1;
-        }
-        return 0;
+    // Bad places are refused and a good one is not.
+    if (smoke_test) {
+        const int rc = run_placement_validity_gate(boot_ctx);
+        if (rc != 0 && smoke_pair_rc == 0) smoke_pair_rc = rc;
     }
 
-    // === Stress Test: 10000-tick AI-vs-AI stability validation ===
-    if (stress_test && sim_state) {
-        spdlog::info("=== STRESS TEST: 10000-tick AI-vs-AI ===");
+    if (smoke_pair_rc != 0) return smoke_pair_rc;
 
-        osc::i32 peak_entities = 0;
-        osc::i32 tick_target = 10000;
-
-        for (osc::i32 t = 0; t < tick_target; t++) {
-            sim_state->tick();
-
-            osc::i32 entity_count = 0;
-            sim_state->entity_registry().for_each([&](const osc::sim::Entity& e) {
-                if (!e.destroyed()) entity_count++;
-            });
-            if (entity_count > peak_entities) peak_entities = entity_count;
-
-            // Log progress every 1000 ticks
-            if ((t + 1) % 1000 == 0) {
-                spdlog::info("  tick {}/{} — {} entities (peak {})",
-                             t + 1, tick_target, entity_count, peak_entities);
-            }
-
-            // Check game-over — continue tracking but note it
-            osc::i32 result = sim_state->player_result();
-            if (result != 0 && !sim_state->game_ended()) {
-                const char* result_str = result == 1 ? "VICTORY" :
-                                          result == 2 ? "DEFEAT" : "DRAW";
-                spdlog::info("  Game over at tick {}: {}", t + 1, result_str);
-                sim_state->set_game_ended(true);
-            }
-        }
-
-        // Report results
-        spdlog::info("=== STRESS TEST COMPLETE ===");
-        spdlog::info("  Peak entities: {}", peak_entities);
-
-        // Report army stats
-        for (size_t i = 0; i < sim_state->army_count(); i++) {
-            auto* brain = sim_state->army_at(i);
-            if (!brain || brain->is_civilian()) continue;
-            spdlog::info("  Army {} ({}): kills={:.0f} losses={:.0f} built={:.0f} mass={:.0f}",
-                         i, brain->name(),
-                         brain->get_stat("Units_Killed"),
-                         brain->get_stat("Units_Lost"),
-                         brain->get_stat("Units_Built"),
-                         brain->get_stat("Economy_TotalProduced_Mass"));
-        }
-
-        spdlog::info("  PASS — no crashes in {} ticks", tick_target);
-        return 0;
+    if (ai_skirmish) {
+        asked("--acu-path-test");
+        return finish(run_ai_skirmish(boot_ctx, {.armies = ai_army_count,
+                                                 .print_baseline = baseline_mode,
+                                                 .print_digest = sync_digest_mode,
+                                                 .upgrade_commander = args.has("--acu-path-test")}));
     }
 
-    // Headless tick loop
-    if (!ai_skirmish && !map_path.empty() && tick_count > 0) {
+    if (asked("--draw-test")) return finish(run_draw_test(sim_state.get()));
+
+    if (asked("--stress-test")) return finish(run_stress_test(sim_state.get()));
+
+    if (!map_path.empty() && tick_count > 0) {
         spdlog::info("Running {} sim ticks ({:.1f}s game time)...",
                      tick_count,
                      tick_count * osc::sim::SimState::SECONDS_PER_TICK);
@@ -3174,625 +1138,26 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // With --ticks, when there are units to ask.
+    if (asked("--contract-test"))
+        return finish(run_contract_test_after_ticks(sim_lua_state.get(), ui_lua_state, contract_file));
 
-    // ── Integration tests (require --map) ──
+    int failures = 0;
+
     if (sim_state && sim_lua_state) {
     osc::test::TestContext test_ctx{*sim_state, *sim_lua_state, sim_lua_state->raw(), vfs, store};
 
-    if (damage_test && !map_path.empty()) osc::test::test_damage(test_ctx);
-    if (move_test && !map_path.empty()) osc::test::test_move(test_ctx);
-    if (fire_test && !map_path.empty()) osc::test::test_fire(test_ctx);
-    if (economy_test && !map_path.empty()) osc::test::test_economy(test_ctx);
-    if (build_test && !map_path.empty()) osc::test::test_build(test_ctx);
-    if (chain_test && !map_path.empty()) osc::test::test_chain(test_ctx);
-    if (ai_test && !map_path.empty()) osc::test::test_ai(test_ctx);
-    if (reclaim_test && !map_path.empty()) osc::test::test_reclaim(test_ctx);
-    if (threat_test && !map_path.empty()) osc::test::test_threat(test_ctx);
-    if (combat_test && !map_path.empty()) osc::test::test_combat(test_ctx);
-    if (platoon_test && !map_path.empty()) osc::test::test_platoon(test_ctx);
-    if (repair_test && !map_path.empty()) osc::test::test_repair(test_ctx);
-    if (upgrade_test && !map_path.empty()) osc::test::test_upgrade(test_ctx);
-    if (capture_test && !map_path.empty()) osc::test::test_capture(test_ctx);
-    if (path_test && !map_path.empty()) osc::test::test_path(test_ctx);
-    if (toggle_test && !map_path.empty()) osc::test::test_toggle(test_ctx);
-    if (enhance_test && !map_path.empty()) osc::test::test_enhance(test_ctx);
-    if (intel_test && !map_path.empty()) osc::test::test_intel(test_ctx);
-    if (shield_test && !map_path.empty()) osc::test::test_shield(test_ctx);
-    if (transport_test && !map_path.empty()) osc::test::test_transport(test_ctx);
-    if (fow_test && !map_path.empty()) osc::test::test_fow(test_ctx);
-    if (los_test && !map_path.empty()) osc::test::test_los(test_ctx);
-    if (stall_test && !map_path.empty()) osc::test::test_stall(test_ctx);
-    if (jammer_test && !map_path.empty()) osc::test::test_jammer(test_ctx);
-    if (stub_test && !map_path.empty()) osc::test::test_stub(test_ctx);
-    if (audio_test && !map_path.empty()) osc::test::test_audio(test_ctx);
-    if (bone_test && !map_path.empty()) osc::test::test_bone(test_ctx);
-    if (manip_test && !map_path.empty()) osc::test::test_manip(test_ctx);
-    if (canpath_test && !map_path.empty()) osc::test::test_canpath(test_ctx);
-    if (armor_test && !map_path.empty()) osc::test::test_armor(test_ctx);
-    if (vet_test && !map_path.empty()) osc::test::test_vet(test_ctx);
-    if (wreck_test && !map_path.empty()) osc::test::test_wreck(test_ctx);
-    if (adjacency_test && !map_path.empty()) osc::test::test_adjacency(test_ctx);
-    if (stats_test && !map_path.empty()) osc::test::test_stats(test_ctx);
-    if (silo_test && !map_path.empty()) osc::test::test_silo(test_ctx);
-    if (flags_test && !map_path.empty()) osc::test::test_flags(test_ctx);
-    if (layercap_test && !map_path.empty()) osc::test::test_layercap(test_ctx);
-    if (massstub_test && !map_path.empty()) osc::test::test_massstub(test_ctx);
-    if (massstub2_test && !map_path.empty()) osc::test::test_massstub2(test_ctx);
-    if (massstub3_test && !map_path.empty()) osc::test::test_massstub3(test_ctx);
-    if (anim_test && !map_path.empty()) osc::test::test_anim(test_ctx);
-    if (teamcolor_test && !map_path.empty()) osc::test::test_teamcolor(test_ctx);
-    if (normal_test && !map_path.empty()) osc::test::test_normal(test_ctx);
-    if (prop_test && !map_path.empty()) osc::test::test_prop(test_ctx);
-    if (scale_test && !map_path.empty()) osc::test::test_scale(test_ctx);
-    if (specular_test && !map_path.empty()) osc::test::test_specular(test_ctx);
-    if (terrain_normal_test && !map_path.empty()) osc::test::test_terrain_normal(test_ctx);
-    if (decal_test && !map_path.empty()) osc::test::test_decal(test_ctx);
-    if (projectile_test && !map_path.empty()) osc::test::test_projectile(test_ctx);
-    if (terrain_tex_test && !map_path.empty()) osc::test::test_terrain_tex(test_ctx);
-    if (shadow_test && !map_path.empty()) osc::test::test_shadow(test_ctx);
-    if (massstub4_test && !map_path.empty()) osc::test::test_massstub4(test_ctx);
-    if (spatial_test && !map_path.empty()) osc::test::test_spatial(test_ctx);
-    if (unitsound_test && !map_path.empty()) osc::test::test_unitsound(test_ctx);
-    if (medstub_test && !map_path.empty()) osc::test::test_medstub(test_ctx);
-    if (lowstub_test && !map_path.empty()) osc::test::test_lowstub(test_ctx);
-    if (blend_test && !map_path.empty()) osc::test::test_blend(test_ctx);
-    if (ui_test && !map_path.empty()) osc::test::test_ui(test_ctx);
-    if (bitmap_test && !map_path.empty()) osc::test::test_bitmap(test_ctx);
-    if (text_test && !map_path.empty()) osc::test::test_text(test_ctx);
-    if (edit_test && !map_path.empty()) osc::test::test_edit(test_ctx);
-    if (controls_test && !map_path.empty()) osc::test::test_controls(test_ctx);
-    if (uiboot_test && !map_path.empty()) osc::test::test_uiboot(test_ctx);
-    if (uirender_test && !map_path.empty()) osc::test::test_uirender(test_ctx);
-    if (font_test && !map_path.empty()) osc::test::test_font(test_ctx);
-    if (scissor_test && !map_path.empty()) osc::test::test_scissor(test_ctx);
-    if (border_render_test && !map_path.empty()) osc::test::test_border_render(test_ctx);
-    if (edit_render_test && !map_path.empty()) osc::test::test_edit_render(test_ctx);
-    if (itemlist_render_test && !map_path.empty()) osc::test::test_itemlist_render(test_ctx);
-    if (scrollbar_render_test && !map_path.empty()) osc::test::test_scrollbar_render(test_ctx);
-    if (anim_render_test && !map_path.empty()) osc::test::test_anim_render(test_ctx);
-    if (tiled_render_test && !map_path.empty()) osc::test::test_tiled_render(test_ctx);
-    if (input_test && !map_path.empty()) osc::test::test_input(test_ctx);
-    if (onframe_test && !map_path.empty()) osc::test::test_onframe(test_ctx);
-    if (cursor_render_test && !map_path.empty()) osc::test::test_cursor_render(test_ctx);
-    if (drag_render_test && !map_path.empty()) osc::test::test_drag_render(test_ctx);
-    if (emitter_test && !map_path.empty()) osc::test::test_emitter(test_ctx);
-    if (collision_test && !map_path.empty()) osc::test::test_collision_beam(test_ctx);
-    if (decalsplat_test && !map_path.empty()) osc::test::test_decal_splat(test_ctx);
-    if (cmd_test && !map_path.empty()) osc::test::test_commands(test_ctx);
-    if (deposit_test && !map_path.empty()) osc::test::test_deposits(test_ctx);
-    if (beam_test && !map_path.empty()) osc::test::test_beams(test_ctx);
-    if (shield_render_test && !map_path.empty()) osc::test::test_shield_render(test_ctx);
-    if (vet_adj_render_test && !map_path.empty()) osc::test::test_vet_adj_render(test_ctx);
-    if (intel_overlay_test && !map_path.empty()) osc::test::test_intel_overlay(test_ctx);
-    if (enhance_wreck_test && !map_path.empty()) osc::test::test_enhance_wreck_render(test_ctx);
-    if (vfx_render_test && !map_path.empty()) osc::test::test_vfx_render(test_ctx);
-    if (transport_silo_test && !map_path.empty()) osc::test::test_transport_silo_render(test_ctx);
-    if (profile_test && !map_path.empty()) osc::test::test_profile(test_ctx);
-
-    // Dual-state isolation test (does not require map)
-    if (dualstate_test) {
-        spdlog::info("=== Dual Lua State Test ===");
-        int pass = 0, fail = 0;
-
-        // 1. Both states initialized
-        if (sim_lua_state->raw() && ui_lua_state.raw()) {
-            spdlog::info("[PASS] Both Lua states initialized");
-            pass++;
-        } else {
-            spdlog::error("[FAIL] Lua state initialization");
-            fail++;
-        }
-
-        // 2. sim_L has CreateUnit but NOT InternalCreateGroup
-        //    Use lua_rawget on globals index to avoid __index metamethod
-        //    (config.lua locks globals and errors on undefined access)
-        {
-            lua_State* sL = sim_lua_state->raw();
-            lua_pushstring(sL, "CreateUnit");
-            lua_rawget(sL, LUA_GLOBALSINDEX);
-            bool sim_has_create_unit = !lua_isnil(sL, -1);
-            lua_pop(sL, 1);
-            lua_pushstring(sL, "InternalCreateGroup");
-            lua_rawget(sL, LUA_GLOBALSINDEX);
-            bool sim_has_ui_func = !lua_isnil(sL, -1);
-            lua_pop(sL, 1);
-
-            if (sim_has_create_unit) {
-                spdlog::info("[PASS] sim_L has CreateUnit");
-                pass++;
-            } else {
-                spdlog::error("[FAIL] sim_L missing CreateUnit");
-                fail++;
-            }
-            if (!sim_has_ui_func) {
-                spdlog::info("[PASS] sim_L does NOT have InternalCreateGroup");
-                pass++;
-            } else {
-                spdlog::error("[FAIL] sim_L has InternalCreateGroup (should be ui_L only)");
-                fail++;
-            }
-        }
-
-        // 3. ui_L has InternalCreateGroup but NOT CreateUnit
-        {
-            lua_State* uL = ui_lua_state.raw();
-            lua_pushstring(uL, "InternalCreateGroup");
-            lua_rawget(uL, LUA_GLOBALSINDEX);
-            bool ui_has_create_group = !lua_isnil(uL, -1);
-            lua_pop(uL, 1);
-            lua_pushstring(uL, "CreateUnit");
-            lua_rawget(uL, LUA_GLOBALSINDEX);
-            bool ui_has_sim_func = !lua_isnil(uL, -1);
-            lua_pop(uL, 1);
-
-            if (ui_has_create_group) {
-                spdlog::info("[PASS] ui_L has InternalCreateGroup");
-                pass++;
-            } else {
-                spdlog::error("[FAIL] ui_L missing InternalCreateGroup");
-                fail++;
-            }
-            if (!ui_has_sim_func) {
-                spdlog::info("[PASS] ui_L does NOT have CreateUnit");
-                pass++;
-            } else {
-                spdlog::error("[FAIL] ui_L has CreateUnit (should be sim_L only)");
-                fail++;
-            }
-        }
-
-        // 4. Both share the same VFS
-        {
-            auto* sim_vfs = osc::lua::LuaState::get_vfs(sim_lua_state->raw());
-            auto* ui_vfs = osc::lua::LuaState::get_vfs(ui_lua_state.raw());
-            if (sim_vfs && ui_vfs && sim_vfs == ui_vfs) {
-                spdlog::info("[PASS] Both states share the same VFS");
-                pass++;
-            } else {
-                spdlog::error("[FAIL] VFS mismatch (sim={}, ui={})",
-                              static_cast<void*>(sim_vfs),
-                              static_cast<void*>(ui_vfs));
-                fail++;
-            }
-        }
-
-        spdlog::info("=== Dual State Test: {} passed, {} failed ===", pass, fail);
-    }
-
-    // M140d: Construction panel integration test
-    if (construction_test && !map_path.empty()) {
-        spdlog::info("=== M140 Construction Panel Test ===");
-
-        auto result = ui_lua_state.do_string(R"(
-            local cat = ParseEntityCategory('FACTORY LAND TECH1')
-            local units = EntityCategoryGetUnitList(cat)
-            assert(type(units) == 'table', 'Expected table from EntityCategoryGetUnitList')
-            print('EntityCategoryGetUnitList returned ' .. table.getn(units) .. ' entries')
-            for i, id in ipairs(units) do
-                if i <= 5 then print('  ' .. id) end
-            end
-        )");
-        if (result.ok()) {
-            spdlog::info("=== M140 Construction Panel Test PASSED ===");
-        } else {
-            spdlog::error("=== M140 Construction Panel Test FAILED ===");
-        }
-    }
-
-    // M140-M143: Phase 2 integration test
-    if (phase2_test && !map_path.empty()) {
-        spdlog::info("=== Phase 2 Integration Test ===");
-        int pass = 0, fail = 0;
-
-        // Test 1: EntityCategoryGetUnitList returns results
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local cat = ParseEntityCategory('STRUCTURE LAND')
-                local list = EntityCategoryGetUnitList(cat)
-                assert(type(list) == 'table', 'EntityCategoryGetUnitList failed')
-                print('M140: EntityCategoryGetUnitList returned ' .. table.getn(list) .. ' blueprints')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] EntityCategoryGetUnitList"); pass++; }
-            else { spdlog::error("[FAIL] EntityCategoryGetUnitList"); fail++; }
-        }
-
-        // Test 2: GetOrderBitmapNames returns 8 values
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local a,b,c,d,e,f,g,h = GetOrderBitmapNames('move')
-                assert(a ~= nil, 'GetOrderBitmapNames returned nil')
-                assert(type(g) == 'string', 'Expected sound cue string')
-                print('M141: GetOrderBitmapNames("move") up=' .. a)
-            )");
-            if (r.ok()) { spdlog::info("[PASS] GetOrderBitmapNames"); pass++; }
-            else { spdlog::error("[FAIL] GetOrderBitmapNames"); fail++; }
-        }
-
-        // Test 3: GetRolloverInfo returns nil when nothing hovered
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local info = GetRolloverInfo()
-                print('M142: GetRolloverInfo type=' .. type(info))
-            )");
-            if (r.ok()) { spdlog::info("[PASS] GetRolloverInfo"); pass++; }
-            else { spdlog::error("[FAIL] GetRolloverInfo"); fail++; }
-        }
-
-        // Test 4: StartCursorText doesn't crash
-        {
-            auto r = ui_lua_state.do_string(R"(
-                StartCursorText(100, 100, 'Test', {1,1,0,1}, 1.0, false)
-                print('M143: StartCursorText succeeded')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] StartCursorText"); pass++; }
-            else { spdlog::error("[FAIL] StartCursorText"); fail++; }
-        }
-
-        // Test 5: orders.lua boots (pcall, allow WARN)
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local ok, err = pcall(function()
-                    local orders = import('/lua/ui/game/orders.lua')
-                    assert(orders ~= nil, 'orders.lua import returned nil')
-                end)
-                if ok then print('M141: orders.lua boot OK')
-                else print('M141: orders.lua boot WARN: ' .. tostring(err)) end
-            )");
-            if (r.ok()) { spdlog::info("[PASS] orders.lua boot"); pass++; }
-            else { spdlog::error("[FAIL] orders.lua boot"); fail++; }
-        }
-
-        // Test 6: unitview.lua boots (pcall, allow WARN)
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local ok, err = pcall(function()
-                    local unitview = import('/lua/ui/game/unitview.lua')
-                    assert(unitview ~= nil, 'unitview.lua import returned nil')
-                end)
-                if ok then print('M142: unitview.lua boot OK')
-                else print('M142: unitview.lua boot WARN: ' .. tostring(err)) end
-            )");
-            if (r.ok()) { spdlog::info("[PASS] unitview.lua boot"); pass++; }
-            else { spdlog::error("[FAIL] unitview.lua boot"); fail++; }
-        }
-
-        spdlog::info("=== Phase 2 Integration Test: {}/{} passed ===", pass, pass + fail);
-    }
-
-    // M144-M146: Phase 3 integration test
-    if (phase3_test && !map_path.empty()) {
-        spdlog::info("=== Phase 3 Integration Test ===");
-        int pass = 0, fail = 0;
-
-        // Test 1: GetCurrentUIState returns "game"
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local state = GetCurrentUIState()
-                assert(state == 'game', 'Expected "game", got: ' .. tostring(state))
-                print('M144: GetCurrentUIState = ' .. state)
-            )");
-            if (r.ok()) { spdlog::info("[PASS] GetCurrentUIState"); pass++; }
-            else { spdlog::error("[FAIL] GetCurrentUIState"); fail++; }
-        }
-
-        // Test 2: AddBeatFunction registers and fires
-        {
-            auto r = ui_lua_state.do_string(R"(
-                __test_beat_called = false
-                local function myBeat() __test_beat_called = true end
-                AddBeatFunction(myBeat, 'test_beat')
-                print('M145: AddBeatFunction registered')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] AddBeatFunction registration"); pass++; }
-            else { spdlog::error("[FAIL] AddBeatFunction registration"); fail++; }
-        }
-
-        // Fire beat functions
-        beat_registry.fire_all(ui_lua_state.raw());
-
-        {
-            auto r = ui_lua_state.do_string(R"(
-                assert(__test_beat_called == true, 'BeatFunction was not called')
-                RemoveBeatFunction('test_beat')
-                print('M145: BeatFunction fired and removed OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] BeatFunction fire + remove"); pass++; }
-            else { spdlog::error("[FAIL] BeatFunction fire + remove"); fail++; }
-        }
-
-        // Test 3: Time queries
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local t = GetGameTimeSeconds()
-                local tick = GameTick()
-                local gt = GetGameTime()
-                local rate = GetSimRate()
-                assert(type(t) == 'number', 'GetGameTimeSeconds failed')
-                assert(type(tick) == 'number', 'GameTick failed')
-                assert(type(gt) == 'string', 'GetGameTime should return string')
-                assert(rate == 10, 'GetSimRate should be 10')
-                print('M145: Time queries OK (t=' .. t .. ' tick=' .. tick .. ' gt=' .. gt .. ')')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] Time queries"); pass++; }
-            else { spdlog::error("[FAIL] Time queries"); fail++; }
-        }
-
-        // Test 4: Speed control
-        {
-            auto r = ui_lua_state.do_string(R"(
-                SetGameSpeed(2.0)
-                local spd = GetGameSpeed()
-                assert(spd == 2.0, 'SetGameSpeed failed: got ' .. tostring(spd))
-                SetGameSpeed(1.0)
-                print('M145: Speed control OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] Speed control"); pass++; }
-            else { spdlog::error("[FAIL] Speed control"); fail++; }
-        }
-
-        // Test 5: EscapeHandler
-        {
-            auto r = ui_lua_state.do_string(R"(
-                __test_esc_called = false
-                SetEscapeHandler(function() __test_esc_called = true end)
-                EscapeHandler()
-                assert(__test_esc_called, 'EscapeHandler not called')
-                print('M146: EscapeHandler OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] EscapeHandler"); pass++; }
-            else { spdlog::error("[FAIL] EscapeHandler"); fail++; }
-        }
-
-        spdlog::info("=== Phase 3 Integration Test: {}/{} passed ===", pass, pass + fail);
-    }
-
-    // M147-M149: Phase 4 integration test
-    if (phase4_test && !map_path.empty()) {
-        spdlog::info("=== Phase 4 Integration Test ===");
-        int pass = 0, fail = 0;
-
-        // Test 1: FrontEndData round-trip
-        {
-            auto r = ui_lua_state.do_string(R"(
-                SetFrontEndData('testKey', {value=42, name='test'})
-                local d = GetFrontEndData('testKey')
-                assert(d ~= nil, 'FrontEndData lost')
-                assert(d.value == 42, 'FrontEndData value mismatch')
-                print('M147: FrontEndData round-trip OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] FrontEndData"); pass++; }
-            else { spdlog::error("[FAIL] FrontEndData"); fail++; }
-        }
-
-        // Test 2: HasCommandLineArg
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local has = HasCommandLineArg('--phase4-test')
-                assert(has == true, 'Expected --phase4-test to be present')
-                local no = HasCommandLineArg('--nonexistent')
-                assert(no == false, 'Expected --nonexistent to be absent')
-                print('M147: HasCommandLineArg OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] HasCommandLineArg"); pass++; }
-            else { spdlog::error("[FAIL] HasCommandLineArg"); fail++; }
-        }
-
-        // Test 3: PlaySound doesn't crash
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local h = PlaySound('test_click')
-                assert(type(h) == 'number', 'PlaySound should return handle')
-                print('M147: PlaySound OK (handle=' .. h .. ')')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] PlaySound"); pass++; }
-            else { spdlog::error("[FAIL] PlaySound"); fail++; }
-        }
-
-        // Test 4: Skin selection
-        {
-            auto r = ui_lua_state.do_string(R"(
-                UIUtil.SetCurrentSkin('cybran')
-                local skin = UIUtil.GetCurrentSkin()
-                assert(skin == 'cybran', 'Skin mismatch: ' .. tostring(skin))
-                print('M149: Skin selection OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] Skin selection"); pass++; }
-            else { spdlog::error("[FAIL] Skin selection"); fail++; }
-        }
-
-        // Test 5: Layout preference
-        {
-            auto r = ui_lua_state.do_string(R"(
-                UIUtil.SetLayoutPreference('right')
-                local layout = UIUtil.GetLayoutPreference()
-                assert(layout == 'right', 'Layout mismatch: ' .. tostring(layout))
-                print('M149: Layout preference OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] Layout preference"); pass++; }
-            else { spdlog::error("[FAIL] Layout preference"); fail++; }
-        }
-
-        // Test 6: GetKeyBindings returns table
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local kb = GetKeyBindings()
-                assert(type(kb) == 'table', 'GetKeyBindings should return table')
-                assert(kb.attack == 'A', 'attack binding wrong')
-                assert(kb.move == 'M', 'move binding wrong')
-                print('M149: GetKeyBindings OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] GetKeyBindings"); pass++; }
-            else { spdlog::error("[FAIL] GetKeyBindings"); fail++; }
-        }
-
-        // Test 7: Prefs table exists
-        {
-            auto r = ui_lua_state.do_string(R"(
-                assert(type(Prefs) == 'table', 'Prefs not found')
-                assert(type(Prefs.GetFromCurrentProfile) == 'function', 'GetFromCurrentProfile missing')
-                assert(type(Prefs.SetToCurrentProfile) == 'function', 'SetToCurrentProfile missing')
-                print('M149: Prefs table OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] Prefs table"); pass++; }
-            else { spdlog::error("[FAIL] Prefs table"); fail++; }
-        }
-
-        // Test 8: LaunchSinglePlayerSession sets launch signal
-        {
-            auto r = ui_lua_state.do_string(R"(
-                LaunchSinglePlayerSession({ScenarioFile='/maps/test/test_scenario.lua'})
-                print('M148: LaunchSinglePlayerSession OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] LaunchSinglePlayerSession"); pass++; }
-            else { spdlog::error("[FAIL] LaunchSinglePlayerSession"); fail++; }
-
-            // Clear the launch flag so we don't actually try to launch
-            lua_State* uL = ui_lua_state.raw();
-            lua_pushstring(uL, "__osc_launch_requested");
-            lua_pushnil(uL);
-            lua_rawset(uL, LUA_REGISTRYINDEX);
-        }
-
-        // Test 9: DiskFindFiles accessible on ui_L
-        {
-            auto r = ui_lua_state.do_string(R"(
-                assert(type(DiskFindFiles) == 'function', 'DiskFindFiles not on ui_L')
-                assert(type(DiskGetFileInfo) == 'function', 'DiskGetFileInfo not on ui_L')
-                assert(type(exists) == 'function', 'exists not on ui_L')
-                print('M148: File I/O on ui_L OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] File I/O on ui_L"); pass++; }
-            else { spdlog::error("[FAIL] File I/O on ui_L"); fail++; }
-        }
-
-        spdlog::info("=== Phase 4 Integration Test: {}/{} passed ===", pass, pass + fail);
-    }
-
-    // M150-M152: Phase 5 integration test
-    if (phase5_test && !map_path.empty()) {
-        spdlog::info("=== Phase 5 Integration Test ===");
-        int pass = 0, fail = 0;
-
-        // Test 1: IN_AddKeyMapTable / IN_RemoveKeyMapTable
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local action_called = false
-                local km = {A = function() action_called = true end}
-                IN_AddKeyMapTable(km)
-                IN_RemoveKeyMapTable(km)
-                print('M150: IN_AddKeyMapTable/IN_RemoveKeyMapTable OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] KeyMap add/remove"); pass++; }
-            else { spdlog::error("[FAIL] KeyMap add/remove"); fail++; }
-        }
-
-        // Test 2: IsKeyDown exists and returns boolean
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local down = IsKeyDown(65)  -- GLFW_KEY_A = 65
-                assert(type(down) == 'boolean', 'IsKeyDown should return boolean')
-                print('M150: IsKeyDown OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] IsKeyDown"); pass++; }
-            else { spdlog::error("[FAIL] IsKeyDown"); fail++; }
-        }
-
-        // Test 3: Camera SaveSettings / RestoreSettings
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local cam = GetCamera('WorldCamera')
-                if cam then
-                    local settings = cam:SaveSettings()
-                    assert(type(settings) == 'table', 'SaveSettings should return table')
-                    if settings.distance ~= nil then
-                        -- Full camera available (renderer present)
-                        assert(settings.target_x ~= nil, 'Missing target_x field')
-                        cam:RestoreSettings(settings)
-                        print('M150: Camera Save/RestoreSettings OK')
-                    else
-                        -- Headless mode: SaveSettings returns empty table
-                        print('M150: Camera headless (empty settings) - OK')
-                    end
-                else
-                    print('M150: Camera not available (headless) - skipping')
-                end
-            )");
-            if (r.ok()) { spdlog::info("[PASS] Camera Save/RestoreSettings"); pass++; }
-            else { spdlog::error("[FAIL] Camera Save/RestoreSettings"); fail++; }
-        }
-
-        // Test 4: UIZoomTo exists
-        {
-            auto r = ui_lua_state.do_string(R"(
-                assert(type(UIZoomTo) == 'function', 'UIZoomTo not registered')
-                UIZoomTo({})  -- empty array, should not crash
-                print('M150: UIZoomTo OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] UIZoomTo"); pass++; }
-            else { spdlog::error("[FAIL] UIZoomTo"); fail++; }
-        }
-
-        // Test 5: RegisterChatFunc + SessionSendChatMessage
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local received = nil
-                RegisterChatFunc(function(msg) received = msg end, 'test')
-                SessionSendChatMessage({}, {text='hello', from='Player'})
-                assert(received ~= nil, 'Chat func not called')
-                assert(received.text == 'hello', 'Chat text mismatch')
-                print('M151: Chat system OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] Chat system"); pass++; }
-            else { spdlog::error("[FAIL] Chat system"); fail++; }
-        }
-
-        // Test 6: SendSystemMessage
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local sys_msg = nil
-                RegisterChatFunc(function(msg) sys_msg = msg end, 'sys')
-                SendSystemMessage('Test announcement')
-                assert(sys_msg ~= nil, 'System message not received')
-                assert(sys_msg.from == 'System', 'Expected from=System')
-                assert(sys_msg.text == 'Test announcement', 'Text mismatch')
-                print('M151: SendSystemMessage OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] SendSystemMessage"); pass++; }
-            else { spdlog::error("[FAIL] SendSystemMessage"); fail++; }
-        }
-
-        // Test 7: GetSessionClients returns table with player
-        {
-            auto r = ui_lua_state.do_string(R"(
-                local clients = GetSessionClients()
-                assert(type(clients) == 'table', 'GetSessionClients should return table')
-                assert(clients[1] ~= nil, 'Expected at least one client')
-                assert(clients[1].name ~= nil, 'Client needs name')
-                print('M151: GetSessionClients OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] GetSessionClients"); pass++; }
-            else { spdlog::error("[FAIL] GetSessionClients"); fail++; }
-        }
-
-        // Test 8: GiveResources SimCallback exists
-        {
-            auto r = sim_lua_state->do_string(R"(
-                local sc = rawget(_G, 'SimCallbacks')
-                assert(type(sc) == 'table', 'SimCallbacks not found')
-                assert(type(sc.GiveResources) == 'function', 'GiveResources missing')
-                sc.GiveResources({From=1, To=2, Mass=100, Energy=200})
-                print('M151: GiveResources SimCallback OK')
-            )");
-            if (r.ok()) { spdlog::info("[PASS] GiveResources SimCallback"); pass++; }
-            else { spdlog::error("[FAIL] GiveResources SimCallback"); fail++; }
-        }
-
-        spdlog::info("=== Phase 5 Integration Test: {}/{} passed ===", pass, pass + fail);
-    }
+    for (const auto& suite : kSuites)
+        if (asked(suite.flag)) failures += suite.run(test_ctx);
 
     } // end if (sim_state && sim_lua_state) — integration tests
 
-    // Report final state
+    // If anything has failed so has the run.
+    if (failures > 0) {
+        spdlog::error("[GATE] {} gated-suite failure(s) — failing the run", failures);
+        return 1;
+    }
+
     if (sim_state) {
         spdlog::info("Sim: {} armies, {} entities, {} active threads, "
                      "{} ticks ({:.1f}s game time)",
@@ -3803,11 +1168,8 @@ int main(int argc, char* argv[]) {
                      sim_state->game_time());
     }
 
-    // Print profiling summary if enabled
-    if (profile_enabled) {
-        osc::Profiler::instance().log_summary();
-    }
+    if (profile_enabled) osc::diagnostics::report_profile();
 
-    osc::log::shutdown();
-    return 0;
+    // The guard at the top of main() closes the log when everything else is gone.
+    return finish(0);
 }

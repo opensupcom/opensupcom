@@ -2,23 +2,24 @@
 
 #include "renderer/dds_decode.hpp"
 
+#include "renderer/dds_parser.hpp"
+
 #include <cstring>
 
 using namespace osc;
 using namespace osc::renderer;
 
-// Helper: build a BC3 block from explicit alpha and color sub-blocks
+// A block of BC3 from its two halves.
 static void make_bc3_block(const u8 alpha_block[8], const u8 color_block[8], u8 out[16]) {
     std::memcpy(out, alpha_block, 8);
     std::memcpy(out + 8, color_block, 8);
 }
 
 TEST_CASE("decode_bc3_block: solid white opaque", "[dds_decode]") {
-    // Alpha block: a0=255, a1=255, all indices = 0 (use a0 = 255)
+    // 255 everywhere.
     u8 alpha_blk[8] = {255, 255, 0, 0, 0, 0, 0, 0};
 
-    // Color block: c0 = white (0xFFFF in RGB565), c1 = white, all indices = 0
-    // RGB565 white: R=31, G=63, B=31 -> 0xFFFF
+    // White is 0xFFFF.
     u8 color_blk[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
 
     u8 block[16];
@@ -37,20 +38,11 @@ TEST_CASE("decode_bc3_block: solid white opaque", "[dds_decode]") {
 }
 
 TEST_CASE("decode_bc3_block: neutral normal (DXT5nm G=128 A=128)", "[dds_decode]") {
-    // DXT5nm encodes normal X in alpha, normal Y in green.
-    // Neutral normal = (0,0,1) encoded as G=128, A=128.
 
-    // Alpha block: a0=128, a1=128, all indices = 0 -> all alpha = 128
+    // 128 everywhere.
     u8 alpha_blk[8] = {128, 128, 0, 0, 0, 0, 0, 0};
 
-    // Color block: we want G=128, R and B don't matter much for DXT5nm
-    // but let's encode a solid color with G≈128.
-    // RGB565 with R=0, G=32 (out of 63), B=0:
-    // G=32 in 6-bit -> expanded: (32<<2)|(32>>4) = 128|2 = 130 ≈ 128
-    // Actually: G6=32 -> (32<<2)|(32>>4) = 128+2 = 130. Close enough.
-    // Let's use G6=31: (31<<2)|(31>>4) = 124+1 = 125. Not great.
-    // G6=32 gives 130. That's the closest to 128 in RGB565.
-    // RGB565 value: (0 << 11) | (32 << 5) | 0 = 0x0400
+    // Green as near to 128 as it gets: 32 of 63, which is 130.
     u8 color_blk[8] = {0x00, 0x04, 0x00, 0x04, 0, 0, 0, 0};
 
     u8 block[16];
@@ -61,7 +53,7 @@ TEST_CASE("decode_bc3_block: neutral normal (DXT5nm G=128 A=128)", "[dds_decode]
 
     for (u32 i = 0; i < 16; ++i) {
         INFO("pixel " << i);
-        // Green should be ~128 (actually 130 due to RGB565 quantization)
+        // 130.
         CHECK(pixels[i * 4 + 1] >= 125);
         CHECK(pixels[i * 4 + 1] <= 132);
         // Alpha should be exactly 128
@@ -70,7 +62,7 @@ TEST_CASE("decode_bc3_block: neutral normal (DXT5nm G=128 A=128)", "[dds_decode]
 }
 
 TEST_CASE("decode_bc3_to_rgba: 4x4 single block", "[dds_decode]") {
-    // Single block = 4x4 image, solid black with alpha=200
+    // Black, with an alpha of 200.
     u8 alpha_blk[8] = {200, 200, 0, 0, 0, 0, 0, 0};
     u8 color_blk[8] = {0, 0, 0, 0, 0, 0, 0, 0}; // black
 
@@ -89,8 +81,7 @@ TEST_CASE("decode_bc3_to_rgba: 4x4 single block", "[dds_decode]") {
 }
 
 TEST_CASE("decode_bc3_to_rgba: non-multiple-of-4 dimensions", "[dds_decode]") {
-    // 5x5 image = 2x2 blocks = 4 blocks
-    // All solid white opaque
+    // 5 by 5 pixels are four blocks. All white.
     u8 alpha_blk[8] = {255, 255, 0, 0, 0, 0, 0, 0};
     u8 color_blk[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
 
@@ -102,12 +93,45 @@ TEST_CASE("decode_bc3_to_rgba: non-multiple-of-4 dimensions", "[dds_decode]") {
     auto pixels = decode_bc3_to_rgba(blocks, 5, 5);
     REQUIRE(pixels.size() == 5 * 5 * 4);
 
-    // Check corner pixels
-    // Top-left (0,0)
+    // The first pixel,
     CHECK(pixels[0] == 255);
     CHECK(pixels[3] == 255);
-    // Bottom-right (4,4)
+    // and the last.
     u32 off = (4 * 5 + 4) * 4;
     CHECK(pixels[off + 0] == 255);
     CHECK(pixels[off + 3] == 255);
+}
+
+TEST_CASE("parse_dds: 24-bit RGB expands to opaque RGBA", "[dds_decode]") {
+    // 2 by 2, with 24 bits.
+    std::vector<char> dds(128 + 2 * 2 * 3, 0);
+    auto put32 = [&](size_t off, u32 v) {
+        std::memcpy(dds.data() + off, &v, 4);
+    };
+    put32(0, 0x20534444);        // magic "DDS "
+    put32(12, 2);                // height
+    put32(16, 2);                // width
+    put32(28, 1);                // mip count
+    put32(80, 0x40);             // ddspf flags = DDPF_RGB
+    put32(88, 24);               // bit count
+    put32(92, 0x00FF0000);       // R mask (BGR order)
+    put32(96, 0x0000FF00);       // G mask
+    put32(100, 0x000000FF);      // B mask
+    put32(104, 0x00000000);      // A mask
+    // blue, green, red, white
+    const u8 px[12] = {255,0,0, 0,255,0, 0,0,255, 255,255,255};
+    std::memcpy(dds.data() + 128, px, 12);
+
+    auto tex = parse_dds(dds);
+    REQUIRE(tex.has_value());
+    CHECK(tex->width == 2);
+    CHECK(tex->height == 2);
+    CHECK(tex->mip_count == 1);
+    CHECK(tex->mips[0].size == 16);
+    const u8* d = reinterpret_cast<const u8*>(tex->mips[0].data);
+    // In the order B, G, R, A.
+    CHECK(d[0] == 255); CHECK(d[1] == 0);   CHECK(d[2] == 0);   CHECK(d[3] == 255);
+    CHECK(d[4] == 0);   CHECK(d[5] == 255); CHECK(d[6] == 0);   CHECK(d[7] == 255);
+    CHECK(d[8] == 0);   CHECK(d[9] == 0);   CHECK(d[10] == 255); CHECK(d[11] == 255);
+    CHECK(d[12] == 255); CHECK(d[13] == 255); CHECK(d[14] == 255); CHECK(d[15] == 255);
 }

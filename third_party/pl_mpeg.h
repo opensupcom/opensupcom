@@ -144,6 +144,7 @@ See below for detailed the API documentation.
 #define PL_MPEG_H
 
 #include <stdint.h>
+#include <stddef.h> // size_t (required when built with PLM_NO_STDIO on non-MSVC)
 
 
 #ifdef __cplusplus
@@ -2750,6 +2751,11 @@ struct plm_video_t {
 
 	int has_reference_frame;
 	int assume_no_b_frames;
+
+	// OSC local patch: set TRUE once an intra (I) picture has been decoded, so
+	// callers can skip predicted frames decoded against uninitialized reference
+	// planes when a stream begins mid-GOP (see VideoDecoder::prime_first_frame).
+	int has_decoded_intra;
 };
 
 static inline uint8_t plm_clamp(int n) {
@@ -2845,6 +2851,7 @@ void plm_video_rewind(plm_video_t *self) {
 	self->time = 0;
 	self->frames_decoded = 0;
 	self->has_reference_frame = FALSE;
+	self->has_decoded_intra = FALSE; // OSC local patch (see struct field)
 	self->start_code = -1;
 }
 
@@ -3009,7 +3016,12 @@ int plm_video_decode_sequence_header(plm_video_t *self) {
 	size_t chroma_plane_size = self->chroma_width * self->chroma_height;
 	size_t frame_data_size = (luma_plane_size + 2 * chroma_plane_size);
 
-	self->frames_data = (uint8_t*)PLM_MALLOC(frame_data_size * 3);
+	// OSC local patch: half-pixel prediction reads one row and one column past
+	// a macroblock, so a damaged motion vector on the last row of the last plane
+	// ran off the end of the allocation. Give it that much to read.
+	size_t overread = self->luma_width + 1;
+	self->frames_data = (uint8_t*)PLM_MALLOC(frame_data_size * 3 + overread);
+	memset(self->frames_data + frame_data_size * 3, 0, overread);
 	plm_video_init_frame(self, &self->frame_current, self->frames_data + frame_data_size * 0);
 	plm_video_init_frame(self, &self->frame_forward, self->frames_data + frame_data_size * 1);
 	plm_video_init_frame(self, &self->frame_backward, self->frames_data + frame_data_size * 2);
@@ -3041,6 +3053,11 @@ void plm_video_decode_picture(plm_video_t *self) {
 	plm_buffer_skip(self->buffer, 10); // skip temporalReference
 	self->picture_type = plm_buffer_read(self->buffer, 3);
 	plm_buffer_skip(self->buffer, 16); // skip vbv_delay
+
+	// OSC local patch: remember once we have decoded a real intra picture.
+	if (self->picture_type == PLM_VIDEO_PICTURE_TYPE_INTRA) {
+		self->has_decoded_intra = TRUE;
+	}
 
 	// D frames or unknown coding type
 	if (self->picture_type <= 0 || self->picture_type > PLM_VIDEO_PICTURE_TYPE_B) {
@@ -3189,7 +3206,12 @@ void plm_video_decode_macroblock(plm_video_t *self) {
 	self->mb_row = self->macroblock_address / self->mb_width;
 	self->mb_col = self->macroblock_address % self->mb_width;
 
-	if (self->mb_col >= self->mb_width || self->mb_row >= self->mb_height) {
+	// OSC local patch: the address is negative when the first increment of
+	// slice 1 is not a valid code, and the block would land before the frame.
+	if (
+		self->macroblock_address < 0 ||
+		self->mb_col >= self->mb_width || self->mb_row >= self->mb_height
+	) {
 		return; // corrupt stream;
 	}
 

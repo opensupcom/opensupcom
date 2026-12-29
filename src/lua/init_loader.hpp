@@ -19,31 +19,28 @@ namespace osc::lua {
 
 class LuaState;
 
-/// Configuration for the init loader.
 struct InitConfig {
     fs::path init_file;    ///< Path to init.lua / init_faf.lua
     fs::path fa_path;      ///< FA installation directory
     fs::path faf_data_path; ///< FAF data directory (parent of gamedata/)
 };
 
-/// Orchestrates the two-phase initialization:
-/// Phase 1: Execute init.lua to discover VFS mount points.
-/// Phase 2: Load blueprints using the VFS.
 class InitLoader {
 public:
-    /// Phase 1: Execute the init file and build the VFS.
+    /// Runs the init file and mounts what it names.
     Result<void> execute_init(LuaState& state, const InitConfig& config,
                               vfs::VirtualFileSystem& vfs);
 
-    /// Phase 2: Load all blueprints via the VFS.
+    /// Loads all blueprints from the mounted files.
     Result<void> load_blueprints(LuaState& state,
                                   const vfs::VirtualFileSystem& vfs,
                                   blueprints::BlueprintStore& store);
 
 private:
-    /// Parse the path table from Lua state into VFS mounts.
+    /// Mounts the entries of the table `path`.
     Result<void> build_vfs_from_path_table(lua_State* L,
-                                            vfs::VirtualFileSystem& vfs);
+                                            vfs::VirtualFileSystem& vfs,
+                                            const fs::path& fa_path);
 };
 
 } // namespace osc::lua

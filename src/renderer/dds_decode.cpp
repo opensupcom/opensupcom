@@ -4,20 +4,18 @@
 
 namespace osc::renderer {
 
-// ---------------------------------------------------------------------------
-// Alpha block decoding (first 8 bytes of a BC3 block)
-// ---------------------------------------------------------------------------
+// -- Alpha: the first 8 bytes of a BC3 block --
 
 static void decode_alpha_block(const u8* src, u8 alpha_out[16]) {
     const u8 a0 = src[0];
     const u8 a1 = src[1];
 
-    // Build 8-entry interpolation table
+    // Eight values.
     u8 table[8];
     table[0] = a0;
     table[1] = a1;
     if (a0 > a1) {
-        // 8-value mode: rounded division per BC3 spec (+ 3) / 7
+        // All eight between the two, rounded as the format says.
         table[2] = static_cast<u8>((6 * a0 + 1 * a1 + 3) / 7);
         table[3] = static_cast<u8>((5 * a0 + 2 * a1 + 3) / 7);
         table[4] = static_cast<u8>((4 * a0 + 3 * a1 + 3) / 7);
@@ -25,7 +23,7 @@ static void decode_alpha_block(const u8* src, u8 alpha_out[16]) {
         table[6] = static_cast<u8>((2 * a0 + 5 * a1 + 3) / 7);
         table[7] = static_cast<u8>((1 * a0 + 6 * a1 + 3) / 7);
     } else {
-        // 6-value mode: rounded division per BC3 spec (+ 2) / 5
+        // Six of them, and 0 and 255.
         table[2] = static_cast<u8>((4 * a0 + 1 * a1 + 2) / 5);
         table[3] = static_cast<u8>((3 * a0 + 2 * a1 + 2) / 5);
         table[4] = static_cast<u8>((2 * a0 + 3 * a1 + 2) / 5);
@@ -34,8 +32,7 @@ static void decode_alpha_block(const u8* src, u8 alpha_out[16]) {
         table[7] = 255;
     }
 
-    // 6 bytes of 3-bit indices (48 bits = 16 pixels).
-    // Each group of 3 bytes holds 8 indices (24 bits / 3 bits each).
+    // 16 pixels of 3 bits: eight in every three bytes.
     const u8* idx_bytes = src + 2;
     for (u32 group = 0; group < 2; ++group) {
         u32 packed = static_cast<u32>(idx_bytes[group * 3 + 0])
@@ -48,16 +45,12 @@ static void decode_alpha_block(const u8* src, u8 alpha_out[16]) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Color block decoding (last 8 bytes of a BC3 block)
-// ---------------------------------------------------------------------------
+// -- Colour: the last 8 bytes --
 
 static void decode_color_block(const u8* src, u8 rgb_out[16 * 3]) {
-    // Two RGB565 endpoints
     u16 c0_raw = static_cast<u16>(src[0]) | (static_cast<u16>(src[1]) << 8);
     u16 c1_raw = static_cast<u16>(src[2]) | (static_cast<u16>(src[3]) << 8);
 
-    // Expand RGB565 to RGB888
     auto expand565 = [](u16 c, u8& r, u8& g, u8& b) {
         u8 r5 = static_cast<u8>((c >> 11) & 0x1F);
         u8 g6 = static_cast<u8>((c >> 5) & 0x3F);
@@ -72,20 +65,20 @@ static void decode_color_block(const u8* src, u8 rgb_out[16 * 3]) {
     expand565(c1_raw, colors[1][0], colors[1][1], colors[1][2]);
 
     if (c0_raw > c1_raw) {
-        // 4-color mode: 2 interpolated, rounded division per BC spec
+        // Four colours, rounded as the format says.
         for (u32 ch = 0; ch < 3; ++ch) {
             colors[2][ch] = static_cast<u8>((2 * colors[0][ch] + colors[1][ch] + 1) / 3);
             colors[3][ch] = static_cast<u8>((colors[0][ch] + 2 * colors[1][ch] + 1) / 3);
         }
     } else {
-        // 3-color + transparent mode, rounded division
+        // Three colours, and one that is clear.
         for (u32 ch = 0; ch < 3; ++ch) {
             colors[2][ch] = static_cast<u8>((colors[0][ch] + colors[1][ch] + 1) / 2);
             colors[3][ch] = 0;
         }
     }
 
-    // 4 bytes of 2-bit indices (16 pixels)
+    // 16 pixels of 2 bits.
     const u8* idx_bytes = src + 4;
     for (u32 row = 0; row < 4; ++row) {
         u8 bits = idx_bytes[row];
@@ -99,19 +92,17 @@ static void decode_color_block(const u8* src, u8 rgb_out[16 * 3]) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
+// -- For the others --
 
 void decode_bc3_block(const u8* block, u8* out_rgba) {
-    // BC3 block = 8 bytes alpha + 8 bytes color = 16 bytes total
+    // 8 bytes of alpha and 8 of colour.
     u8 alpha[16];
     u8 rgb[16 * 3];
 
     decode_alpha_block(block, alpha);
     decode_color_block(block + 8, rgb);
 
-    // Interleave into RGBA
+    // Together.
     for (u32 i = 0; i < 16; ++i) {
         out_rgba[i * 4 + 0] = rgb[i * 3 + 0]; // R
         out_rgba[i * 4 + 1] = rgb[i * 3 + 1]; // G
@@ -121,7 +112,7 @@ void decode_bc3_block(const u8* block, u8* out_rgba) {
 }
 
 std::vector<u8> decode_bc3_to_rgba(const u8* block_data, u32 width, u32 height) {
-    // BC3 blocks are 4x4 pixels, dimensions rounded up to multiples of 4
+    // In blocks of 4 by 4 pixels, also at the edges.
     const u32 bw = (width + 3) / 4;   // blocks wide
     const u32 bh = (height + 3) / 4;  // blocks tall
 
@@ -134,7 +125,7 @@ std::vector<u8> decode_bc3_to_rgba(const u8* block_data, u32 width, u32 height) 
             u8 decoded[64]; // 16 pixels * 4 bytes
             decode_bc3_block(block, decoded);
 
-            // Copy decoded pixels into the output image, clamping at edges
+            // Only the pixels within the picture.
             for (u32 py = 0; py < 4; ++py) {
                 const u32 y = by * 4 + py;
                 if (y >= height) break;

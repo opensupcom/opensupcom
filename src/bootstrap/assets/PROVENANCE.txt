@@ -1,0 +1,77 @@
+Origin of what the setup screen is made of
+==========================================
+
+Every file of src/bootstrap that goes into the app is here: who made it, from what,
+and under which licence it may be passed on. None of it is copied, traced or taken
+from Supreme Commander, Forged Alliance or Forged Alliance Forever.
+
+"The project's licence" is the one in LICENSE at the root of the source.
+
+
+opensupcom-logo.png
+-------------------
+  What          The logo: 1024 x 1024 points, transparent around it. The setup
+                screen and the loading screen show it, and the icon of the app is
+                made from it (cmake/PROVENANCE.txt). docs/images/logo.png is
+                the same, smaller and without the space around it.
+  Made by       the project lead, with OpenAI's Codex, 28 July 2026.
+                Copyright (c) 2026 Magnus Lundstedt
+  Made from     nothing of the game or of FAF: no logo, font, texture or emblem.
+  Licence       the project's.
+
+
+The pictures: button_*, check_*, divider_*, field_*, panel_*, status_*
+----------------------------------------------------------------------
+  PROVENANCE-visual-package.txt lists them. They are CC0 1.0, not under the project's
+  licence.
+
+
+ChakraPetch-Regular.ttf, OFL-ChakraPetch.txt
+--------------------------------------------
+  What          The font of the setup screen, and its licence, which has to travel
+                with it.
+  Made by       as the font itself says: Copyright 2018 The Chakra Petch Project Authors
+                (https://github.com/m4rc1e/Chakra-Petch.git), manufacturer Cadson Demak
+                Co.,Ltd., designer Katatrad Aksorn Co.,Ltd. Version 1.000.
+  From          https://github.com/google/fonts, ofl/chakrapetch. Unchanged.
+  SHA-256       98fcd638baa5c81ff0316b7538ce330ee3b23b1302726de3526d5933a8ecf986
+  Licence       SIL Open Font License 1.1.
+
+
+osc-setup-5x7.oscfont
+---------------------
+  What          A font of 5 x 7 points for the 95 printable ASCII characters. It takes
+                over when the font above cannot be read. The file is text and its own
+                source: seven rows a character.
+  Made by       this project, 2026-08-03, by hand. No other font was used.
+  Licence       the project's.
+
+
+setup-ambience.ogg
+------------------
+  What          The music of the setup screen. Ogg Vorbis, stereo, 44100 Hz, 153 seconds,
+                played in a loop.
+  Made by       the project lead, 2026-08-04, with MiniMax's paid music service (its
+                programming interface, model music-3.0), from a description in words
+                alone: no recording was given to it.
+  Rights        The terms of the MiniMax Open Platform that were in force that
+                day (effective 2026-03-30): "As between you and us, and to the
+                extent permitted by applicable laws, you retain your ownership
+                rights in Client input and generated content."
+                https://platform.minimax.io/protocol/terms-of-service
+  AI mark       The file says in its metadata that it was made by AI ("aigc"). That is
+                left in on purpose.
+  Made from     no sound of the game or of FAF.
+  Licence       the project's.
+
+
+lua/init_retail.lua, the other scripts in lua/, bootstrap.manifest
+------------------------------------------------------------------
+  What          init_retail.lua says which folders and archives of an installed Forged
+                Alliance the engine opens. The original has no such script; its list is
+                in the program. Ours has the names of the archives, as they lie in the
+                folder of the game. The others are the setup screen: strings_en.lua,
+                widgets.lua, layout.lua and setup.lua. bootstrap.manifest lists the files
+                and has the colours.
+  Made by       this project, August 2026. No script of the game or of FAF is in them.
+  Licence       the project's.

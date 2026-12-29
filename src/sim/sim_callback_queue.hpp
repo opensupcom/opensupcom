@@ -1,19 +1,17 @@
 #pragma once
 
 #include "core/types.hpp"
+#include "lua/lua_value.hpp"
 #include <string>
-#include <unordered_map>
-#include <variant>
 #include <vector>
 
 namespace osc::sim {
 
 struct SimCallbackEntry {
     std::string func_name;
-    // Args: simple key→value map. Values can be string, number, or bool.
-    // This covers the vast majority of FA SimCallback usage.
-    std::unordered_map<std::string, std::variant<std::string, f64, bool>> args;
-    // Optional: selected unit entity IDs (when addUnitSelection=true)
+    // As the script passed them, tables included.
+    lua::LuaValue args;
+    // With addUnitSelection.
     std::vector<u32> unit_ids;
 };
 
@@ -30,6 +28,8 @@ public:
     }
 
     bool empty() const { return queue_.empty(); }
+    /// What has been sent and not applied yet, in order.
+    const std::vector<SimCallbackEntry>& pending() const { return queue_; }
 
 private:
     std::vector<SimCallbackEntry> queue_;

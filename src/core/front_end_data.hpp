@@ -10,12 +10,8 @@ extern "C" {
 
 namespace osc {
 
-/// Simple key->Lua-value store for cross-state communication.
-/// Used by GetFrontEndData / SetFrontEndData to pass data between
-/// front-end (lobby) and loading/game states.
-/// Values are stored as Lua registry refs.
-/// Note: No destructor — this object shares lifetime with the Lua state
-/// in main(). Call clear(L) explicitly if reusing across game sessions.
+/// What the menu hands over to the match (GetFrontEndData, SetFrontEndData), by name. It holds
+/// references into the Lua state and does not give them back by itself; see clear().
 class FrontEndData {
 public:
     void set(lua_State* L, const std::string& key, int value_idx);

@@ -1,0 +1,60 @@
+Origin of what the macOS app is made of
+=======================================
+
+What cmake/osc_bundle.cmake puts into OpenSupcom.app, who made it, and under which licence
+it may be passed on. packaging/audit_payload.py goes through a finished app and refuses
+any file that is not expected there.
+
+"The project's licence" is the one in LICENSE, which lies beside this file in the app.
+
+
+Contents/MacOS/opensupcom
+-------------------------
+  The program, built from this source, with the libraries that vcpkg fetches inside.
+  THIRD_PARTY_NOTICES.md names them.
+
+
+Contents/Resources/bootstrap/
+-----------------------------
+  The setup screen: its scripts, pictures, music and fonts, one of them by others
+  (Chakra Petch, SIL Open Font License 1.1). The logo is there as well.
+  bootstrap/assets/PROVENANCE.txt says where each comes from.
+
+
+Contents/Resources/AppIcon.icns
+-------------------------------
+  The icon of the app: the logo, src/bootstrap/assets/opensupcom-logo.png, made smaller to
+  the sizes that macOS asks for, with Apple's `sips` and `iconutil`. Its origin and
+  licence are those of the logo.
+
+
+Contents/Info.plist
+-------------------
+  Made by CMake from cmake/Info.plist.in, which was written for this project. The
+  project's licence.
+
+
+Contents/Resources: LICENSE, NOTICE, THIRD_PARTY_NOTICES.md, LICENSES/, PROVENANCE.txt
+-------------------------------------------------------------------------------------
+  Copies of the files at the root of the source, and of this one.
+
+
+Contents/Frameworks/: the Vulkan loader and MoltenVK
+----------------------------------------------------
+  libvulkan.<version>.dylib   The Vulkan loader of the Khronos Group, built by vcpkg.
+                              Apache License 2.0, LICENSE-Vulkan-Loader.txt beside it.
+  libMoltenVK.dylib           MoltenVK of the Khronos Group and The Brenwill Workshop, as
+                              the copy has it that the build was pointed at
+                              (VK_ICD_FILENAMES or OSC_MOLTENVK_ICD). Apache License 2.0,
+                              LICENSE-MoltenVK.txt beside it. THIRD_PARTY_NOTICES.md
+                              names the libraries inside it.
+  MoltenVK_icd.json           The file by which the loader finds MoltenVK: that of
+                              MoltenVK, with the path changed.
+  Without them the app does not start from Finder. A build that finds no MoltenVK says
+  so and leaves this folder out.
+
+
+Not in the app
+--------------
+  Nothing of the game or of FAF: no map, unit, picture, sound, font, script, shader or
+  program. None of the player's own files either.

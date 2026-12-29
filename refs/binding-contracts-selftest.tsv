@@ -1,0 +1,44 @@
+# Rows that are wrong on purpose, each in one way, with the verdict that it has to get in the column
+# `expect`. The functions are real; only what the row says of them is not. If a row gets another
+# verdict, the runner is at fault (`opensupcom --contract-test`, refs/binding-contracts.tsv).
+name	direction	vm	lifetime	receiver	args	returns	error_args	side_effect	evidence	expect
+# A name that exists nowhere.
+OscDefinitelyNotABinding	lua->c	sim	any	global		number	-	pure	self-test fixture	missing
+# A function of the interface, said to be in the simulation. It must not count as missing.
+GetCursor	lua->c	sim	any	global		userdata	-	reads-state	self-test fixture: really a user binding	wrong-state
+# One of ours, said to be the script's.
+GetGameTimeSeconds	lua-owned	sim	any	global		number	-	pure	self-test fixture: really ours	wrong-owner
+# Another type than it returns.
+GetGameTimeSeconds	lua->c	sim	any	global		string	-	pure	self-test fixture: really returns a number	wrong-shape
+# Said to refuse arguments that it takes.
+GetGameTimeSeconds	lua->c	sim	any	global		number	'nonsense'	pure	self-test fixture: it tolerates extra args	wrong-error
+# And one that is right, or a runner that calls everything wrong would pass.
+GetGameTimeSeconds	lua->c	sim	any	global		number	-	pure	LUADOC Sim.GetGameTimeSeconds	pass
+# What gives the object must be called once, not once for the type and again for its methods. This
+# one, made by the runner, fails at the second call.
+__osc_probe_once	lua->c	sim	any	global		protocol:frame	-	pure	self-test fixture: raises if called more than once	pass
+# One that is not to be called: `skipped`, never `pass`, because nothing was checked.
+CreatePropHPR	lua->c	sim	any	global	-	-	-	mutates-state	self-test fixture: present, and the contract declines to call it	skipped
+# One that needs a match, asked without one. Not `skipped`: that would mean that the row did not
+# want a call.
+CreatePropHPR	lua->c	sim	game	global	-	-	-	mutates-state	self-test fixture: a game-lifetime row against a surface with no session	not-in-this-boot
+# `destructive` is never called, also if the row has arguments.
+GetGameTimeSeconds	lua->c	sim	any	global		number	-	destructive	self-test fixture: callable and harmless, but declared destructive	skipped
+# We call it and the script defines it. This one is really ours, so the owner is wrong.
+GetGameTimeSeconds	c->lua	sim	any	global		number	-	pure	self-test fixture: really a C binding, not a callback	wrong-owner
+# Our own, which no script may define. The runner defines this one in Lua.
+__osc_selftest_lua_shadow	internal	sim	any	global		number	-	pure	self-test fixture: a Lua function standing where an internal is declared	wrong-owner
+# The same name as the script's is right.
+__osc_selftest_lua_shadow	lua-owned	sim	any	global		number	-	pure	self-test fixture: Lua really does own it	pass
+# `instance:` with an expression, called once. The runner does not know how to make an object of
+# each class, so the row says it.
+__osc_probe_receiver_once.Width	lua->c	sim	any	instance:__osc_probe_receiver_once()		number	-	pure	self-test fixture: the receiver is produced once and Width is called on THAT object. The producer raises on a second invocation, so a runner that re-evaluated the expression for the call fails here. Its own counter, because probe_once has already spent its single call on the protocol row	pass
+# The object is there and has no such method: `skipped`, because the function may well exist.
+__osc_anything.NoSuchMethod	lua->c	sim	any	instance:{}		number	-	pure	self-test fixture: the receiver is a perfectly good empty table and the method is not on it. Deliberately NOT the one-shot producer — that has already spent its call, so the row would have passed on "receiver raised" instead of on "method absent", which is the same verdict for a different reason	skipped
+# The expression gives nothing: `skipped` too. The function is not at fault.
+GetCursor.Reset	lua->c	sim	any	instance:OscNoSuchProducer()		none	-	reads-state	self-test fixture: the receiver expression raises	skipped
+# An object that raises when a field is missing, as _G does here. The run has to go on.
+_G.OscNoSuchField	lua->c	sim	any	instance:_G	-	presence-only	-	pure	self-test fixture: indexing a strict-global table must be caught, not fatal	skipped
+# `required-on-instance`, for functions that we took out because the script's own is always there.
+# If that one goes, it is `missing` and the run fails; `skipped` would pass in silence.
+OscDeletedThing.NoSuchMethod	lua->c	sim	any	instance:{}	-	required-on-instance	-	pure	self-test fixture: a required instance method that is not there must be MISSING, not skipped	missing

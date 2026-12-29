@@ -119,8 +119,7 @@ void LanLobby::poll() {
             }
         }
     }
-    // Host keeps advertising until a client readies (covers a client that
-    // connected after the first CONFIG went out).
+    // Until a guest is ready, since one may connect after the first message.
     if (role_ == Role::Host && state_ == State::Idle && have_config_) {
         send_config();
     }

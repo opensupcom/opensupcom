@@ -1,71 +1,29 @@
 #include "sim/replay.hpp"
 
-#include <cstring>
+#include "sim/command_codec.hpp"
+
+#include <algorithm>
+#include <stdexcept>
 
 namespace osc::sim {
 
 namespace {
 
-// --- Little-endian byte writer ---
-void put_u8(std::vector<u8>& b, u8 v) { b.push_back(v); }
-void put_u32(std::vector<u8>& b, u32 v) {
-    b.push_back(static_cast<u8>(v & 0xFF));
-    b.push_back(static_cast<u8>((v >> 8) & 0xFF));
-    b.push_back(static_cast<u8>((v >> 16) & 0xFF));
-    b.push_back(static_cast<u8>((v >> 24) & 0xFF));
+CommandLayout layout_of(u32 version) {
+    return version >= 2 ? CommandLayout::WithFormation
+                        : CommandLayout::WithoutFormation;
 }
-void put_f32(std::vector<u8>& b, f32 v) {
-    u32 bits;
-    std::memcpy(&bits, &v, sizeof(bits));
-    put_u32(b, bits);
-}
-void put_str(std::vector<u8>& b, const std::string& s) {
-    put_u32(b, static_cast<u32>(s.size()));
-    b.insert(b.end(), s.begin(), s.end());
-}
-
-// --- Little-endian byte reader with bounds checks ---
-struct Reader {
-    const std::vector<u8>& b;
-    size_t pos = 0;
-    bool ok = true;
-
-    bool need(size_t n) {
-        if (pos + n > b.size()) ok = false;
-        return ok;
-    }
-    u8 u8v() {
-        if (!need(1)) return 0;
-        return b[pos++];
-    }
-    u32 u32v() {
-        if (!need(4)) return 0;
-        u32 v = static_cast<u32>(b[pos]) |
-                (static_cast<u32>(b[pos + 1]) << 8) |
-                (static_cast<u32>(b[pos + 2]) << 16) |
-                (static_cast<u32>(b[pos + 3]) << 24);
-        pos += 4;
-        return v;
-    }
-    f32 f32v() {
-        u32 bits = u32v();
-        f32 v;
-        std::memcpy(&v, &bits, sizeof(v));
-        return v;
-    }
-    std::string strv() {
-        u32 len = u32v();
-        if (!need(len)) return {};
-        std::string s(b.begin() + static_cast<long>(pos),
-                      b.begin() + static_cast<long>(pos + len));
-        pos += len;
-        return s;
-    }
-};
 
 } // namespace
 
 std::vector<u8> Replay::serialize() const {
+    if (version != 1 && version != kVersion)
+        throw std::invalid_argument("unsupported replay version");
+    if (version == 1) {
+        for (const auto &c : commands)
+            if (!c.command.formation_name.empty() || c.command.formation_heading != 0)
+                throw std::invalid_argument("replay v1 cannot represent formation orders");
+    }
     std::vector<u8> b;
     b.push_back('O');
     b.push_back('S');
@@ -76,59 +34,42 @@ std::vector<u8> Replay::serialize() const {
     put_u32(b, command_delay);
     put_str(b, victory_condition);
     put_u32(b, static_cast<u32>(commands.size()));
-    for (const auto& c : commands) {
-        put_u32(b, c.exec_tick);
-        put_u32(b, c.source);
-        put_u8(b, c.clear_existing ? 1 : 0);
-        put_u8(b, static_cast<u8>(c.command.type));
-        put_f32(b, c.command.target_pos.x);
-        put_f32(b, c.command.target_pos.y);
-        put_f32(b, c.command.target_pos.z);
-        put_u32(b, c.command.target_id);
-        put_u32(b, c.command.command_id);
-        put_str(b, c.command.blueprint_id);
-        put_u32(b, static_cast<u32>(c.unit_ids.size()));
-        for (u32 id : c.unit_ids) put_u32(b, id);
-    }
+    for (const auto& c : commands) write_command(b, c, layout_of(version));
     return b;
 }
 
-bool Replay::deserialize(const std::vector<u8>& bytes, Replay& out) {
+bool Replay::deserialize(const std::vector<u8>& bytes, Replay& out,
+                         std::string_view name) {
     out = Replay{};
-    Reader r{bytes};
-    if (r.u8v() != 'O' || r.u8v() != 'S' || r.u8v() != 'C' || r.u8v() != 'R')
-        return false;
-    out.version = r.u32v();
-    if (!r.ok || out.version != kVersion) {
-        out = Replay{};
+    ByteReader r(bytes);
+    if (r.read_text(4) != "OSCR") {
+        reject_file("Replay", name, "bad magic");
         return false;
     }
-    out.final_tick = r.u32v();
-    out.command_delay = r.u32v();
-    out.victory_condition = r.strv();
-    u32 count = r.u32v();
-    out.commands.reserve(count);
-    for (u32 i = 0; i < count && r.ok; ++i) {
-        ScheduledCommand c;
-        c.exec_tick = r.u32v();
-        c.source = r.u32v();
-        c.clear_existing = r.u8v() != 0;
-        c.command.type = static_cast<CommandType>(r.u8v());
-        c.command.target_pos.x = r.f32v();
-        c.command.target_pos.y = r.f32v();
-        c.command.target_pos.z = r.f32v();
-        c.command.target_id = r.u32v();
-        c.command.command_id = r.u32v();
-        c.command.blueprint_id = r.strv();
-        u32 n = r.u32v();
-        c.unit_ids.reserve(n);
-        for (u32 j = 0; j < n && r.ok; ++j) c.unit_ids.push_back(r.u32v());
-        out.commands.push_back(std::move(c));
-    }
-    if (!r.ok) {
-        out = Replay{};
+    Replay read;
+    read.version = r.read_u32();
+    if (!r.ok() || (read.version != 1 && read.version != kVersion)) {
+        reject_file("Replay", name, "unsupported version {}", read.version);
         return false;
     }
+    read.final_tick = r.read_u32();
+    read.command_delay = r.read_u32();
+    read.victory_condition = r.read_text(r.read_u32());
+    const u32 count = r.read_u32();
+    if (!r.ok() || !r.can_hold(count, kSmallestCommand)) {
+        reject_file("Replay", name, "{} commands do not fit in {} bytes", count,
+                    bytes.size());
+        return false;
+    }
+    read.commands.resize(count);
+    for (auto& c : read.commands) {
+        if (!read_command(r, c, layout_of(read.version))) {
+            reject_file("Replay", name, "command {} of {} is damaged",
+                        &c - read.commands.data() + 1, count);
+            return false;
+        }
+    }
+    out = std::move(read);
     return true;
 }
 

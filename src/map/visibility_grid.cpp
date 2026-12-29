@@ -1,260 +1,194 @@
 #include "map/visibility_grid.hpp"
-#include "map/terrain.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace osc::map {
 
+IntelGrid::IntelGrid(u32 map_width, u32 map_height, u32 cell_size)
+    : cell_size_(cell_size), width_(std::max(1u, map_width / cell_size)),
+      height_(std::max(1u, map_height / cell_size)) {}
+
+namespace {
+
+/// The cell a place is in (exe 0x0050d920).
+i32 cell_of(f32 world, u32 cell_size) {
+    return static_cast<i32>(
+        std::floor(world * (1.0f / static_cast<f32>(cell_size))));
+}
+
+} // namespace
+
+template <typename Cell>
+void IntelGrid::each_cell(f32 x, f32 z, u32 radius, Cell&& cell) {
+    const i32 r = static_cast<i32>(radius / cell_size_);
+    if (r == 0 || width_ == 0 || !std::isfinite(x) || !std::isfinite(z)) return;
+    if (cells_.empty()) cells_.resize(static_cast<size_t>(width_) * height_, 0);
+    const i32 cx = cell_of(x, cell_size_);
+    const i32 cz = cell_of(z, cell_size_);
+
+    // Retail takes the columns [cx - r, cx + r) and in each the cells
+    // [cz - h, cz + h) with h = trunc(sqrt(r*r - dx*dx)). These are the same
+    // cells row by row.
+    const i32 first = std::max(cz - r, 0);
+    const i32 last = std::min(cz + r, static_cast<i32>(height_));
+    for (i32 row = first; row < last; ++row) {
+        const i32 dz = row - cz;
+        const f64 k = dz >= 0 ? dz + 1 : -dz;
+        const i32 half =
+            static_cast<i32>(std::sqrt(static_cast<f64>(r) * r - k * k));
+        const i32 from = std::max(cx - half, 0);
+        const i32 to = std::min(cx + half + 1, static_cast<i32>(width_));
+        u8* cells = cells_.data() + static_cast<size_t>(row) * width_;
+        for (i32 column = from; column < to; ++column) cell(cells[column]);
+    }
+}
+
+void IntelGrid::raster(f32 x, f32 z, u32 radius, bool add) {
+    const u8 delta = add ? 1 : 0xff;
+    each_cell(x, z, radius,
+              [delta](u8& cell) { cell = static_cast<u8>(cell + delta); });
+}
+
+void IntelGrid::mark(f32 x, f32 z, u32 radius) {
+    each_cell(x, z, radius, [](u8& cell) { cell = 1; });
+}
+
+bool IntelGrid::is_visible(f32 x, f32 z) const {
+    if (cells_.empty() || !std::isfinite(x) || !std::isfinite(z)) return false;
+    const u32 cx = static_cast<u32>(cell_of(x, cell_size_));
+    const u32 cz = static_cast<u32>(cell_of(z, cell_size_));
+    return cx < width_ && cz < height_ &&
+           cells_[static_cast<size_t>(cz) * width_ + cx] != 0;
+}
+
 VisibilityGrid::VisibilityGrid(u32 map_width, u32 map_height)
-    : map_width_(map_width), map_height_(map_height) {
-    grid_width_ = map_width_ / CELL_SIZE;
-    grid_height_ = map_height_ / CELL_SIZE;
-    if (grid_width_ == 0) grid_width_ = 1;
-    if (grid_height_ == 0) grid_height_ = 1;
-    for (u32 i = 0; i < MAX_ARMIES; ++i) {
-        cells_[i].resize(
-            static_cast<size_t>(grid_width_) * grid_height_, VisFlag::None);
+    : grid_width_(std::max(1u, map_width / CELL_SIZE)),
+      grid_height_(std::max(1u, map_height / CELL_SIZE)) {
+    for (u32 army = 0; army < MAX_ARMIES; ++army) {
+        for (u32 layer = 0; layer < kIntelLayers; ++layer)
+            grids_[army][layer] = IntelGrid(
+                map_width, map_height,
+                layer == static_cast<u32>(IntelLayer::Vision) ? FOG_CELL_SIZE
+                                                              : CELL_SIZE);
+        seen_[army] = IntelGrid(map_width, map_height, FOG_CELL_SIZE);
+        sharing_[army] = 1u << army;
     }
 }
 
 void VisibilityGrid::world_to_grid(f32 wx, f32 wz, u32& gx, u32& gz) const {
-    f32 fx = wx / static_cast<f32>(CELL_SIZE);
-    f32 fz = wz / static_cast<f32>(CELL_SIZE);
-    gx = static_cast<u32>(std::max(
-        0.0f, std::min(fx, static_cast<f32>(grid_width_ - 1))));
-    gz = static_cast<u32>(std::max(
-        0.0f, std::min(fz, static_cast<f32>(grid_height_ - 1))));
+    const auto clamped = [](f32 world, u32 cells) {
+        return static_cast<u32>(std::clamp(
+            world / static_cast<f32>(CELL_SIZE), 0.0f,
+            static_cast<f32>(cells - 1)));
+    };
+    gx = clamped(wx, grid_width_);
+    gz = clamped(wz, grid_height_);
 }
 
-void VisibilityGrid::clear_transient() {
-    for (u32 a = 0; a < MAX_ARMIES; ++a) {
-        for (auto& cell : cells_[a]) {
-            cell = cell & VisFlag::EverSeen; // keep only EverSeen
-        }
-    }
-}
-
-void VisibilityGrid::reveal_all(u32 army) {
+void VisibilityGrid::raster(u32 army, IntelLayer layer, f32 x, f32 z,
+                            u32 radius, bool add) {
     if (army >= MAX_ARMIES) return;
-    const VisFlag full = VisFlag::Vision | VisFlag::Omni | VisFlag::EverSeen;
-    for (auto& cell : cells_[army]) cell = full;
+    grid(army, layer).raster(x, z, radius, add);
+    painters_[static_cast<u32>(layer)] |= 1u << army;
+    // Ours: the exe knows no unexplored map.
+    if (add && !explored_ &&
+        (layer == IntelLayer::Vision || layer == IntelLayer::WaterVision)) {
+        seen_[army].mark(x, z, radius);
+    }
 }
 
 void VisibilityGrid::paint_circle(u32 army, f32 wx, f32 wz, f32 radius,
-                                  VisFlag flag) {
-    if (army >= MAX_ARMIES || radius <= 0.0f) return;
-
-    // Compute grid bounding box
-    u32 gx_min, gz_min, gx_max, gz_max;
-    world_to_grid(wx - radius, wz - radius, gx_min, gz_min);
-    world_to_grid(wx + radius, wz + radius, gx_max, gz_max);
-
-    f32 r_sq = radius * radius;
-
-    for (u32 gz = gz_min; gz <= gz_max; ++gz) {
-        for (u32 gx = gx_min; gx <= gx_max; ++gx) {
-            // Cell center in world coordinates
-            f32 cx =
-                (static_cast<f32>(gx) + 0.5f) * static_cast<f32>(CELL_SIZE);
-            f32 cz =
-                (static_cast<f32>(gz) + 0.5f) * static_cast<f32>(CELL_SIZE);
-            f32 dx = cx - wx;
-            f32 dz = cz - wz;
-            if (dx * dx + dz * dz <= r_sq) {
-                u32 idx = gz * grid_width_ + gx;
-                cells_[army][idx] |= flag;
-                // Vision also sets EverSeen
-                if (has_flag(flag, VisFlag::Vision)) {
-                    cells_[army][idx] |= VisFlag::EverSeen;
-                }
-            }
-        }
-    }
+                                  VisFlag flags) {
+    if (radius <= 0.0f) return;
+    const u32 r = static_cast<u32>(radius);
+    const auto paint = [&](VisFlag flag, IntelLayer layer) {
+        if (has_flag(flags, flag)) raster(army, layer, wx, wz, r, true);
+    };
+    paint(VisFlag::Vision | VisFlag::SurfaceVision, IntelLayer::Vision);
+    paint(VisFlag::WaterVision, IntelLayer::WaterVision);
+    paint(VisFlag::Radar, IntelLayer::Radar);
+    paint(VisFlag::Sonar, IntelLayer::Sonar);
+    paint(VisFlag::Omni, IntelLayer::Omni);
 }
 
-void VisibilityGrid::merge_armies(u32 dst, u32 src) {
-    if (dst >= MAX_ARMIES || src >= MAX_ARMIES) return;
-    u32 total = grid_width_ * grid_height_;
-    for (u32 i = 0; i < total; ++i) {
-        cells_[dst][i] |= cells_[src][i];
+void VisibilityGrid::set_sharing(u32 viewer, u32 armies) {
+    if (viewer < MAX_ARMIES) sharing_[viewer] = armies | (1u << viewer);
+}
+
+bool VisibilityGrid::seen_by(f32 wx, f32 wz, u32 army, IntelLayer layer) const {
+    if (army >= MAX_ARMIES) return false;
+    for (u32 left = sharing_[army] & painters_[static_cast<u32>(layer)]; left;
+         left &= left - 1) {
+        if (grid(static_cast<u32>(std::countr_zero(left)), layer)
+                .is_visible(wx, wz))
+            return true;
     }
+    return false;
+}
+
+bool VisibilityGrid::has_vision(f32 wx, f32 wz, u32 army) const {
+    return has_layer_vision(wx, wz, army, false) ||
+           has_layer_vision(wx, wz, army, true);
+}
+
+bool VisibilityGrid::has_layer_vision(f32 wx, f32 wz, u32 army,
+                                      bool underwater) const {
+    if (!fog_) return true;
+    return seen_by(wx, wz, army,
+                   underwater ? IntelLayer::WaterVision : IntelLayer::Vision);
+}
+
+bool VisibilityGrid::has_radar(f32 wx, f32 wz, u32 army) const {
+    return seen_by(wx, wz, army, IntelLayer::Radar);
+}
+
+bool VisibilityGrid::has_sonar(f32 wx, f32 wz, u32 army) const {
+    return seen_by(wx, wz, army, IntelLayer::Sonar);
+}
+
+bool VisibilityGrid::has_omni(f32 wx, f32 wz, u32 army) const {
+    return seen_by(wx, wz, army, IntelLayer::Omni);
+}
+
+bool VisibilityGrid::in_foreign_field(f32 wx, f32 wz, u32 army,
+                                      IntelLayer field) const {
+    if (army >= MAX_ARMIES) return false;
+    for (u32 left = painters_[static_cast<u32>(field)] & ~(1u << army); left;
+         left &= left - 1) {
+        if (grid(static_cast<u32>(std::countr_zero(left)), field)
+                .is_visible(wx, wz))
+            return true;
+    }
+    return false;
+}
+
+bool VisibilityGrid::ever_seen(f32 wx, f32 wz, u32 army) const {
+    if (explored_ || !fog_) return true;
+    if (army >= MAX_ARMIES) return false;
+    for (u32 left = sharing_[army]; left; left &= left - 1) {
+        if (seen_[static_cast<u32>(std::countr_zero(left))].is_visible(wx, wz))
+            return true;
+    }
+    return false;
 }
 
 VisFlag VisibilityGrid::get(u32 gx, u32 gz, u32 army) const {
     if (army >= MAX_ARMIES || gx >= grid_width_ || gz >= grid_height_)
         return VisFlag::None;
-    return cells_[army][gz * grid_width_ + gx];
-}
-
-bool VisibilityGrid::has_vision(f32 wx, f32 wz, u32 army) const {
-    u32 gx, gz;
-    world_to_grid(wx, wz, gx, gz);
-    return has_flag(get(gx, gz, army), VisFlag::Vision);
-}
-
-bool VisibilityGrid::has_radar(f32 wx, f32 wz, u32 army) const {
-    u32 gx, gz;
-    world_to_grid(wx, wz, gx, gz);
-    return has_flag(get(gx, gz, army), VisFlag::Radar);
-}
-
-bool VisibilityGrid::has_sonar(f32 wx, f32 wz, u32 army) const {
-    u32 gx, gz;
-    world_to_grid(wx, wz, gx, gz);
-    return has_flag(get(gx, gz, army), VisFlag::Sonar);
-}
-
-bool VisibilityGrid::has_omni(f32 wx, f32 wz, u32 army) const {
-    u32 gx, gz;
-    world_to_grid(wx, wz, gx, gz);
-    return has_flag(get(gx, gz, army), VisFlag::Omni);
-}
-
-bool VisibilityGrid::ever_seen(f32 wx, f32 wz, u32 army) const {
-    u32 gx, gz;
-    world_to_grid(wx, wz, gx, gz);
-    return has_flag(get(gx, gz, army), VisFlag::EverSeen);
-}
-
-void VisibilityGrid::build_height_grid(const Terrain& terrain) {
-    height_grid_.resize(static_cast<size_t>(grid_width_) * grid_height_);
-    for (u32 gz = 0; gz < grid_height_; ++gz) {
-        for (u32 gx = 0; gx < grid_width_; ++gx) {
-            f32 cx =
-                (static_cast<f32>(gx) + 0.5f) * static_cast<f32>(CELL_SIZE);
-            f32 cz =
-                (static_cast<f32>(gz) + 0.5f) * static_cast<f32>(CELL_SIZE);
-            height_grid_[gz * grid_width_ + gx] =
-                terrain.get_terrain_height(cx, cz);
-        }
-    }
-}
-
-bool VisibilityGrid::check_los(u32 src_gx, u32 src_gz, u32 tgt_gx,
-                                u32 tgt_gz, f32 eye_height) const {
-    if (src_gx == tgt_gx && src_gz == tgt_gz) return true;
-
-    f32 cell_f = static_cast<f32>(CELL_SIZE);
-    f32 src_wx = (static_cast<f32>(src_gx) + 0.5f) * cell_f;
-    f32 src_wz = (static_cast<f32>(src_gz) + 0.5f) * cell_f;
-
-    // Bresenham setup
-    i32 dx = static_cast<i32>(tgt_gx) - static_cast<i32>(src_gx);
-    i32 dz = static_cast<i32>(tgt_gz) - static_cast<i32>(src_gz);
-    i32 sx = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
-    i32 sz = dz > 0 ? 1 : (dz < 0 ? -1 : 0);
-    dx = std::abs(dx);
-    dz = std::abs(dz);
-
-    i32 x = static_cast<i32>(src_gx);
-    i32 z = static_cast<i32>(src_gz);
-
-    // Track max slope using signed-square form to avoid sqrt:
-    // slope = h_diff / dist, so slope^2 * sign = h_diff * |h_diff| / dist_sq
-    // Ordering is preserved since dist > 0 always.
-    f32 max_ssq = -1e30f; // max signed-slope-squared
-
-    auto signed_slope_sq = [](f32 h_diff, f32 dist_sq) -> f32 {
-        return h_diff * std::abs(h_diff) / dist_sq;
-    };
-
-    // Walk Bresenham, checking intermediate cells' terrain slopes.
-    // Target is visible if its slope >= max intermediate slope.
-    if (dx >= dz) {
-        i32 err = dx / 2;
-        for (i32 i = 0; i <= dx; ++i) {
-            // Skip source cell
-            if (!(static_cast<u32>(x) == src_gx &&
-                  static_cast<u32>(z) == src_gz)) {
-                f32 cwx = (static_cast<f32>(x) + 0.5f) * cell_f;
-                f32 cwz = (static_cast<f32>(z) + 0.5f) * cell_f;
-                f32 ddx = cwx - src_wx;
-                f32 ddz = cwz - src_wz;
-                f32 dist_sq = ddx * ddx + ddz * ddz;
-                f32 h = height_grid_[static_cast<u32>(z) * grid_width_ +
-                                     static_cast<u32>(x)];
-                f32 ssq = signed_slope_sq(h - eye_height, dist_sq);
-                if (static_cast<u32>(x) == tgt_gx &&
-                    static_cast<u32>(z) == tgt_gz) {
-                    return ssq >= max_ssq;
-                }
-                max_ssq = std::max(max_ssq, ssq);
-            }
-            err -= dz;
-            if (err < 0) {
-                z += sz;
-                err += dx;
-            }
-            x += sx;
-        }
-    } else {
-        i32 err = dz / 2;
-        for (i32 i = 0; i <= dz; ++i) {
-            if (!(static_cast<u32>(x) == src_gx &&
-                  static_cast<u32>(z) == src_gz)) {
-                f32 cwx = (static_cast<f32>(x) + 0.5f) * cell_f;
-                f32 cwz = (static_cast<f32>(z) + 0.5f) * cell_f;
-                f32 ddx = cwx - src_wx;
-                f32 ddz = cwz - src_wz;
-                f32 dist_sq = ddx * ddx + ddz * ddz;
-                f32 h = height_grid_[static_cast<u32>(z) * grid_width_ +
-                                     static_cast<u32>(x)];
-                f32 ssq = signed_slope_sq(h - eye_height, dist_sq);
-                if (static_cast<u32>(x) == tgt_gx &&
-                    static_cast<u32>(z) == tgt_gz) {
-                    return ssq >= max_ssq;
-                }
-                max_ssq = std::max(max_ssq, ssq);
-            }
-            err -= dx;
-            if (err < 0) {
-                x += sx;
-                err += dz;
-            }
-            z += sz;
-        }
-    }
-
-    return true; // fallback — Bresenham always reaches target
-}
-
-void VisibilityGrid::paint_circle_los(u32 army, f32 wx, f32 wz, f32 radius,
-                                       f32 eye_height) {
-    if (army >= MAX_ARMIES || radius <= 0.0f || height_grid_.empty()) return;
-
-    u32 src_gx, src_gz;
-    world_to_grid(wx, wz, src_gx, src_gz);
-
-    u32 gx_min, gz_min, gx_max, gz_max;
-    world_to_grid(wx - radius, wz - radius, gx_min, gz_min);
-    world_to_grid(wx + radius, wz + radius, gx_max, gz_max);
-
-    f32 r_sq = radius * radius;
-
-    for (u32 gz = gz_min; gz <= gz_max; ++gz) {
-        for (u32 gx = gx_min; gx <= gx_max; ++gx) {
-            f32 cx =
-                (static_cast<f32>(gx) + 0.5f) * static_cast<f32>(CELL_SIZE);
-            f32 cz =
-                (static_cast<f32>(gz) + 0.5f) * static_cast<f32>(CELL_SIZE);
-            f32 ddx = cx - wx;
-            f32 ddz = cz - wz;
-            if (ddx * ddx + ddz * ddz > r_sq) continue;
-
-            // Source cell: always visible
-            if (gx == src_gx && gz == src_gz) {
-                u32 idx = gz * grid_width_ + gx;
-                cells_[army][idx] |= VisFlag::Vision | VisFlag::EverSeen;
-                continue;
-            }
-
-            if (check_los(src_gx, src_gz, gx, gz, eye_height)) {
-                u32 idx = gz * grid_width_ + gx;
-                cells_[army][idx] |= VisFlag::Vision | VisFlag::EverSeen;
-            }
-        }
-    }
+    const f32 x = (static_cast<f32>(gx) + 0.5f) * static_cast<f32>(CELL_SIZE);
+    const f32 z = (static_cast<f32>(gz) + 0.5f) * static_cast<f32>(CELL_SIZE);
+    VisFlag flags = VisFlag::None;
+    if (has_layer_vision(x, z, army, false))
+        flags |= VisFlag::Vision | VisFlag::SurfaceVision;
+    if (has_layer_vision(x, z, army, true))
+        flags |= VisFlag::Vision | VisFlag::WaterVision;
+    if (has_radar(x, z, army)) flags |= VisFlag::Radar;
+    if (has_sonar(x, z, army)) flags |= VisFlag::Sonar;
+    if (has_omni(x, z, army)) flags |= VisFlag::Omni;
+    if (ever_seen(x, z, army)) flags |= VisFlag::EverSeen;
+    return flags;
 }
 
 } // namespace osc::map

@@ -1,0 +1,57 @@
+# What single functions between the game's scripts and the engine have to do. That one exists says
+# little: `CanBuild` existed and answered wrongly. `opensupcom --contract-test` tells the faults apart:
+#
+#   missing      it is not in the Lua state that the row names
+#   wrong-state  not there, but in the other one
+#   wrong-owner  there, but from the wrong side: ours where the game's script should be, or the reverse
+#   wrong-shape  it can be called, and returns other types or another number of values
+#   wrong-error  it takes arguments that it has to refuse, or refuses good ones
+#
+# These rows are written by hand; tools/generate_contracts.py makes the others. The columns:
+#   name         its name, `moho.<table>.<method>` for a method
+#   direction    lua->c: the scripts call it and it is ours. lua-owned: the game's script defines it.
+#                c->lua: we call it and the script defines it. internal: our own, no script may define it
+#   vm           sim | user, the Lua state it has to be in
+#   lifetime     boot | front-end | game | any, when it has to be there
+#   receiver     global, or instance:<a Lua expression that gives the object>
+#   args         Lua expressions for a good call; `-`: it is not called
+#   returns      the types that come back, with commas between them, or `none`
+#   error_args   Lua expressions that it has to refuse, or `-`
+#   side_effect  pure | reads-state | mutates-state | destructive; the last is never called
+#   evidence     how we know
+name	direction	vm	lifetime	receiver	args	returns	error_args	side_effect	evidence
+# In the simulation's state. `game`, because in the menu ours exists only to load the blueprints.
+GetGameTimeSeconds	lua->c	sim	game	global		number	-	pure	LUADOC Sim.GetGameTimeSeconds
+GetGameTick	lua->c	sim	game	global		number	-	pure	LUADOC Sim.GetGameTick
+CreatePropHPR	lua->c	sim	game	global	-	-	-	mutates-state	LUADOC Sim.CreatePropHPR; not called here — it spawns a prop
+# In the interface's state.
+GetFrame	lua->c	user	any	global	0	protocol:frame	-	reads-state	LUADOC User.GetFrame declares a `frame`, not a Lua type. Retail returns userdata and we return a table; what the shipped Lua depends on is that it answers :Width()
+# The cursor, first what GetCursor() gives while there is none, and the table of its methods.
+GetCursor	lua->c	user	any	global		protocol:cursor	-	reads-state	only while there is no cursor. The scripts then call SetTexture and Reset of their own class on it, so it has these as well
+moho.cursor_methods.SetNewTexture	lua->c	user	any	global	-	presence-only	-	reads-state	maui/cursor.lua calls it, in both games
+moho.cursor_methods.ResetToDefault	lua->c	user	any	global	-	presence-only	-	reads-state	the same
+# Then a real cursor, through its class, as the scripts reach it. maui/cursor.lua defines SetTexture
+# and Reset itself, so these two are the script's; ResetToDefault is ours.
+moho.cursor_methods.Reset	lua-owned	user	front-end	instance:GetCursor()	-	presence-only	-	mutates-state	on the object GetCursor() really returns, maui/cursor.lua:49 owns Reset
+moho.cursor_methods.SetTexture	lua-owned	user	front-end	instance:GetCursor()	-	presence-only	-	mutates-state	maui/cursor.lua:23 owns SetTexture on the instance
+moho.cursor_methods.ResetToDefault	lua->c	user	front-end	instance:GetCursor()	-	presence-only	-	mutates-state	not overridden by maui/cursor.lua, so the moho base method must still be reachable through the class chain
+# What the game's scripts define themselves. If one of ours answers here, it hides theirs.
+LOC	lua-owned	user	any	global	'hello'	string	-	pure	lua/system/Localization.lua:91, reached by globalInit's doscript chain
+LOCF	lua-owned	user	any	global	'%d', 1	string	-	pure	lua/system/Localization.lua, same chain as LOC
+# From /lua/dataInit.lua, for the files of the maps. RECTANGLE takes four numbers and gives a table
+# with a tag.
+RECTANGLE	lua-owned	sim	game	global	1, 2, 3, 4	table	-	pure	dataInit.lua:23 — returns {x0,y0,x1,y1,type='RECTANGLE'}
+VECTOR3	lua-owned	sim	game	global	1, 2, 3	table	-	pure	dataInit.lua:19 — returns {x,y,z,type='VECTOR3'}
+INTEGER	lua-owned	sim	game	global	7	number	-	pure	dataInit.lua:7 — identity; the value itself
+# From userInit.lua. It counts seconds of the clock, not pictures. Not called, because it yields.
+WaitSeconds	lua-owned	user	any	global	-	-	-	reads-state	userInit.lua:15 — `local later = CurrentTime() + n`, wall-clock, not frames
+# The files of saved games, replays and profiles, which the lists in the menu read. An unknown kind
+# has to be refused: an empty list would look like "you have no saves".
+# tests/test_special_files.cpp checks what the answers look like.
+GetSpecialFiles	lua->c	user	any	global	'SaveGame'	table	'Nonsense'	reads-state	filepicker.lua:609 reads .directory/.extension/.files[profile]; engine/User.lua in FAForever/fa describes the same
+GetSpecialFileInfo	lua->c	user	any	global	'Default','no-such-save-178','SaveGame'	nil	'Default','x','Nonsense'	reads-state	LUADOC: "nil if unable to find". saveload.lua:176 uses the whole return as the overwrite guard, so nil-when-absent is the contract
+GetSpecialFilePath	lua->c	user	any	global	'Default','quicksave','Replay'	string	'Default','x','Nonsense'	pure	gamemain.lua:1015 QuickSave; must agree with filepicker.lua:678's own fspec concatenation
+LoadSavedGame	lua->c	user	any	global	'/nonexistent-178.SCFASaveGame'	boolean,string,string	-	reads-state	saveload.lua:199 destructures three values and keys SaveErrors with the second
+StopAllSounds	lua->c	user	any	global		none	-	mutates-state	score.lua CreateDialog calls it in its body, so it fires at the end of every completed game
+InternalSaveGame	lua->c	user	any	global	-	-	-	destructive	saveload.lua:162 — writes a savegame; the runner must not call it. Presence and ownership only
+RemoveSpecialFile	lua->c	user	any	global	-	-	-	destructive	saveload.lua:132 / replay.lua:119 — deletes a file off the disk; presence and ownership only

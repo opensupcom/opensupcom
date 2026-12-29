@@ -6,28 +6,36 @@
 
 namespace osc::vfs {
 
-DirectoryMount::DirectoryMount(std::filesystem::path root)
-    : root_(std::move(root)) {}
+namespace fs = std::filesystem;
 
-std::filesystem::path DirectoryMount::resolve(
+DirectoryMount::DirectoryMount(fs::path root) : root_(std::move(root)) {}
+
+std::optional<fs::path> DirectoryMount::resolve(
     std::string_view relative_path) const {
-    // Strip leading slash if present
-    if (!relative_path.empty() && relative_path[0] == '/') {
+    while (!relative_path.empty() && relative_path.front() == '/')
         relative_path.remove_prefix(1);
-    }
-    return root_ / std::filesystem::path(relative_path);
+    const fs::path relative(relative_path);
+    // `root_ / relative` is just `relative` when that names its own root.
+    if (relative.has_root_path()) return std::nullopt;
+    for (const auto& part : relative)
+        if (part == "..") return std::nullopt;
+    return root_ / relative;
 }
 
 std::optional<std::vector<char>> DirectoryMount::read_file(
     std::string_view relative_path) const {
-    auto full_path = resolve(relative_path);
+    const auto full_path = resolve(relative_path);
+    std::error_code ec;
+    // Opening a folder or a pipe can succeed, and then has no size to read.
+    if (!full_path || !fs::is_regular_file(*full_path, ec)) return std::nullopt;
 
-    std::ifstream file(full_path, std::ios::binary | std::ios::ate);
+    std::ifstream file(*full_path, std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
         return std::nullopt;
     }
 
-    auto size = file.tellg();
+    const auto size = file.tellg();
+    if (size < 0) return std::nullopt;
     file.seekg(0, std::ios::beg);
 
     std::vector<char> buffer(static_cast<size_t>(size));
@@ -39,35 +47,39 @@ std::optional<std::vector<char>> DirectoryMount::read_file(
 }
 
 bool DirectoryMount::file_exists(std::string_view relative_path) const {
-    auto full_path = resolve(relative_path);
-    return std::filesystem::exists(full_path);
+    const auto full_path = resolve(relative_path);
+    std::error_code ec; // a name too long for the disk is an error, not a "no"
+    return full_path && fs::exists(*full_path, ec);
 }
 
 std::vector<std::string> DirectoryMount::find_files(
     std::string_view directory, std::string_view pattern) const {
-    auto dir_path = resolve(directory);
+    const auto dir_path = resolve(directory);
     std::vector<std::string> results;
 
-    if (!std::filesystem::exists(dir_path) ||
-        !std::filesystem::is_directory(dir_path)) {
+    std::error_code ec;
+    if (!dir_path || !fs::is_directory(*dir_path, ec)) {
         return results;
     }
 
-    // Convert pattern to a simple suffix match (handles "*.bp", "*_unit.bp")
+    // Such as "*.bp" or "*_unit.bp": compared by the end.
     std::string pat(pattern);
     std::transform(pat.begin(), pat.end(), pat.begin(),
                    [](unsigned char c) { return std::tolower(c); });
 
-    // Extract the suffix after '*'
     std::string suffix;
     if (!pat.empty() && pat[0] == '*') {
         suffix = pat.substr(1);
     }
 
-    std::error_code ec;
-    for (auto& entry :
-         std::filesystem::recursive_directory_iterator(dir_path, ec)) {
-        if (entry.is_regular_file()) {
+    // Every step reports into `ec`: the throwing forms end the process on a
+    // folder that cannot be read or a link that points at itself.
+    fs::recursive_directory_iterator it(
+        *dir_path, fs::directory_options::skip_permission_denied, ec);
+    for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const auto& entry = *it;
+        std::error_code entry_ec;
+        if (entry.is_regular_file(entry_ec)) {
             std::string filename = entry.path().filename().string();
             std::string filename_lower = filename;
             std::transform(filename_lower.begin(), filename_lower.end(),
@@ -83,35 +95,35 @@ std::vector<std::string> DirectoryMount::find_files(
             }
 
             if (match) {
-                // Build the virtual path relative to the mount root
-                auto rel = std::filesystem::relative(entry.path(), root_, ec);
-                if (!ec) {
-                    std::string virtual_path = "/" + rel.generic_string();
-                    std::transform(virtual_path.begin(), virtual_path.end(),
-                                   virtual_path.begin(),
-                                   [](unsigned char c) { return std::tolower(c); });
-                    results.push_back(std::move(virtual_path));
-                }
+                const auto rel = entry.path().lexically_relative(root_);
+                std::string virtual_path = "/" + rel.generic_string();
+                std::transform(virtual_path.begin(), virtual_path.end(),
+                               virtual_path.begin(),
+                               [](unsigned char c) { return std::tolower(c); });
+                results.push_back(std::move(virtual_path));
             }
         }
     }
 
+    // Sorted, because the order differs from one file system to another, and scripts go by it:
+    // the later file wins.
+    std::sort(results.begin(), results.end());
     return results;
 }
 
 std::optional<FileInfo> DirectoryMount::get_file_info(
     std::string_view relative_path) const {
-    auto full_path = resolve(relative_path);
+    const auto full_path = resolve(relative_path);
     std::error_code ec;
 
-    if (!std::filesystem::exists(full_path, ec)) {
+    if (!full_path || !fs::exists(*full_path, ec)) {
         return std::nullopt;
     }
 
     FileInfo info;
-    info.is_folder = std::filesystem::is_directory(full_path, ec);
+    info.is_folder = fs::is_directory(*full_path, ec);
     if (!info.is_folder) {
-        info.size_bytes = std::filesystem::file_size(full_path, ec);
+        info.size_bytes = fs::file_size(*full_path, ec);
     }
     return info;
 }

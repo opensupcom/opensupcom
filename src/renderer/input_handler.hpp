@@ -3,8 +3,9 @@
 #include "core/types.hpp"
 #include "sim/entity.hpp" // Vector3
 
-#include <array>
-#include <unordered_set>
+#include <set>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace osc::sim {
@@ -16,77 +17,69 @@ namespace osc::renderer {
 class Camera;
 class Renderer;
 
-/// Handles player input: unit selection, command dispatch, drag selection box,
-/// control groups (Ctrl+0-9), and camera bookmarks (Ctrl+Shift+0-9).
+/// What the player has selected, and in which of the numbered sets each unit is. The keys for
+/// these sets come through the game's key map and selection.lua, and clicks into the world
+/// through the WorldView (UIDispatch::handle_world_view_click).
 class InputHandler {
 public:
-    /// Set which army the player controls (0-based).
+    /// Whose eyes the interface sees with and whose units it commands (0-based), or -1 for an
+    /// observer: the sim's focus army, which prune_hidden_selection keeps up with.
     void set_player_army(i32 army) { player_army_ = army; }
     i32 player_army() const { return player_army_; }
 
-    /// Process input each frame. Call after poll_events.
+    /// Once a frame, after poll_events.
     void update(Renderer& renderer, sim::SimState& sim, f64 dt);
 
-    /// Currently selected unit IDs.
-    const std::unordered_set<u32>& selected() const { return selected_; }
+    /// Follows the focus army, which a script changes after a defeat and in a replay, and drops
+    /// what this player can no longer see. Buildings that were seen once stay selected.
+    void prune_hidden_selection(const sim::SimState& sim);
 
-    /// Replace the current selection (called from Lua SelectUnits).
-    void set_selected(const std::unordered_set<u32>& sel) { selected_ = sel; }
+    /// In the order of their ids, always: scripts get a list of them, orders go to a list of
+    /// them, and the first one stands for all in the build panel.
+    const std::set<u32>& selected() const { return selected_; }
 
-    /// Whether a drag-selection box is active.
-    bool is_dragging() const { return dragging_; }
+    /// Those of them that the player commands. Others may be selected to look at them and are
+    /// never given an order.
+    std::vector<u32> commanded(const sim::SimState& sim) const;
 
-    /// Drag box corners in screen pixels (valid when is_dragging).
-    void drag_rect(f32& x0, f32& y0, f32& x1, f32& y1) const {
-        x0 = drag_start_x_; y0 = drag_start_y_;
-        x1 = drag_end_x_; y1 = drag_end_y_;
+    /// Another selection, from a script or from the mouse.
+    void set_selected(const std::set<u32>& sel) { selected_ = sel; }
+
+    /// Has one of the selected asked for a refresh (Entity::request_ui_refresh)? Then the
+    /// scripts hear of the same selection again. Asking takes it back. What one that was not
+    /// selected the last time has asked for since the match began is passed over: the scripts
+    /// have just heard of it. What they are to hear of as new leaves `announced`, the selection
+    /// they were told last.
+    bool take_selection_refresh(sim::SimState& sim, std::set<u32>& announced);
+
+    // -- In which sets a unit is --
+    // selection.lua says it for each unit, and FAF's asks for it again. Only the interface
+    // knows it, as in retail, and never the simulation.
+    void selection_set_add(u32 entity_id, const std::string& name) {
+        selection_set_membership_[entity_id].insert(name);
     }
-
-    /// Drag box corners in world XZ (for rendering).
-    void drag_world_rect(f32& x0, f32& z0, f32& x1, f32& z1) const {
-        x0 = drag_world_x0_; z0 = drag_world_z0_;
-        x1 = drag_world_x1_; z1 = drag_world_z1_;
+    void selection_set_remove(u32 entity_id, const std::string& name) {
+        auto it = selection_set_membership_.find(entity_id);
+        if (it == selection_set_membership_.end()) return;
+        it->second.erase(name);
+        if (it->second.empty()) selection_set_membership_.erase(it);
     }
-
-    static constexpr u32 NUM_GROUPS = 10; // 0-9
+    /// In order. FAF goes through the values.
+    std::vector<std::string> selection_sets_of(u32 entity_id) const {
+        auto it = selection_set_membership_.find(entity_id);
+        if (it == selection_set_membership_.end()) return {};
+        return {it->second.begin(), it->second.end()};
+    }
 
 private:
     i32 player_army_ = 0;
-    std::unordered_set<u32> selected_;
+    std::set<u32> selected_;
+    std::set<u32> watched_; ///< selected when a refresh was last asked for
 
-    // Left mouse state (selection)
-    bool lmb_was_pressed_ = false;
-    bool dragging_ = false;
-    f32 drag_start_x_ = 0, drag_start_y_ = 0;
-    f32 drag_end_x_ = 0, drag_end_y_ = 0;
-    f32 drag_world_x0_ = 0, drag_world_z0_ = 0;
-    f32 drag_world_x1_ = 0, drag_world_z1_ = 0;
-    static constexpr f32 DRAG_THRESHOLD = 5.0f; // pixels before drag starts
-
-    // Right mouse state (commands)
+    // The right button, for one order a click.
     bool rmb_was_pressed_ = false;
 
-    // Control groups (Ctrl+0-9 to assign, 0-9 to recall)
-    std::array<std::unordered_set<u32>, NUM_GROUPS> control_groups_;
-    std::array<bool, NUM_GROUPS> number_was_pressed_{};
-
-    // Camera bookmarks (Ctrl+Shift+0-9 to save, Shift+0-9 to recall)
-    struct CameraBookmark {
-        f32 x = 0, z = 0;
-        bool valid = false;
-    };
-    std::array<CameraBookmark, NUM_GROUPS> camera_bookmarks_{};
-
-    void handle_left_click(Renderer& renderer, sim::SimState& sim,
-                           f32 mx, f32 my);
-    void handle_drag_select(Renderer& renderer, sim::SimState& sim);
-    void handle_right_click(Renderer& renderer, sim::SimState& sim,
-                            f32 mx, f32 my);
-    void handle_groups_and_bookmarks(Renderer& renderer,
-                                     sim::SimState& sim);
-
-    /// Find the nearest player-owned unit to a world XZ point within radius.
-    u32 pick_unit(sim::SimState& sim, f32 wx, f32 wz, f32 radius) const;
+    std::unordered_map<u32, std::set<std::string>> selection_set_membership_;
 };
 
 } // namespace osc::renderer

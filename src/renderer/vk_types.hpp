@@ -19,14 +19,13 @@ struct AllocatedImage {
     VkImageView view = VK_NULL_HANDLE;
 };
 
-/// Upload data via staging buffer → device-local buffer.
-/// Returns a null buffer on failure.
+/// A buffer on the graphics card with this in it. A null buffer if it did not work.
 AllocatedBuffer upload_buffer(VkDevice device, VmaAllocator allocator,
                               VkCommandPool cmd_pool, VkQueue queue,
                               const void* data, VkDeviceSize size,
                               VkBufferUsageFlags usage);
 
-/// LIFO cleanup queue — objects are destroyed in reverse insertion order.
+/// What has to be destroyed at the end, the last one first.
 class DeletionQueue {
 public:
     void push(std::function<void()>&& fn) { deletors_.push_back(std::move(fn)); }

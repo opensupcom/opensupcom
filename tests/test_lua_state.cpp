@@ -1,12 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include "core/front_end_data.hpp"
+#include "lua/engine_bindings.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
+#include "lua/session_chat.hpp"
 #include "sim/sim_state.hpp"
 #include "ui/ui_control.hpp"
 #include "vfs/mount_point.hpp"
 #include "vfs/virtual_file_system.hpp"
 
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -56,6 +59,10 @@ public:
 
 private:
     std::unordered_map<std::string, std::vector<char>> files_;
+
+    std::string provider_id() const override {
+        return "test:memory";
+    }
 };
 
 bool global_bool(lua_State* L, const char* name) {
@@ -87,6 +94,50 @@ TEST_CASE("LuaState creation and basic execution", "[lua]") {
 
     auto result = state.do_string("x = 1 + 2");
     REQUIRE(result.ok());
+}
+
+TEST_CASE("a plain table answers no name of the library", "[lua]") {
+    for (const auto libs : {StandardLibraries::OsIo, StandardLibraries::Base}) {
+        LuaState state(libs);
+        // Every name there is, by the libraries themselves: globals and what is in `table`.
+        const auto result = state.do_string(R"(
+            local names, asked = {}, 0
+            for name in table do names[name] = true end
+            for name, value in _G do if type(value) == 'function' or type(value) == 'cfunction' then names[name] = true end end
+            answered = ''
+            for name in names do
+                asked = asked + 1
+                local t = {}
+                if t[name] ~= nil then answered = answered .. ' ' .. name end
+            end
+            enough = asked > 25 and names.next and names.unpack and names.insert and names.getn
+            -- What FAF's profiler does with the name of each function that is called.
+            counted = pcall(function() local t = {} t.next = (t.next or 0) + 1 end)
+            method = pcall(function() return ({ 10, 20 }):getn() end)
+            text = ('abc'):upper()
+            -- getmetatable gives what they all share, and it is empty.
+            local shared = getmetatable({})
+            same = type(shared) == 'table' and shared == getmetatable({ 1 }) and next(shared) == nil
+            own = getmetatable(setmetatable({}, { __index = table })).__index == table and setmetatable({ 1, 2 }, { __index = table }):getn() == 2
+        )");
+        REQUIRE(result.ok());
+        lua_State* L = state.raw();
+        const auto global = [&](const char* name) {
+            lua_getglobal(L, name);
+            std::string text = lua_isboolean(L, -1) || lua_isnil(L, -1) ? (lua_toboolean(L, -1) ? "true" : "false")
+                               : lua_isstring(L, -1)                      ? lua_tostring(L, -1)
+                                                                         : "something";
+            lua_pop(L, 1);
+            return text;
+        };
+        CHECK(global("answered") == "");
+        CHECK(global("enough") != "false");
+        CHECK(global("counted") == "true");
+        CHECK(global("method") == "false");
+        CHECK(global("text") == "ABC");
+        CHECK(global("same") == "true");
+        CHECK(global("own") == "true");
+    }
 }
 
 TEST_CASE("LuaState register and call C function", "[lua]") {
@@ -152,10 +203,63 @@ TEST_CASE("LuaState hex literals (LuaPlus patch)", "[lua]") {
     lua_pop(state.raw(), 1);
 }
 
+TEST_CASE("LuaState GPG bitwise operators (SupCom dialect)", "[lua]") {
+    LuaState state;
+
+    // | & << >> work on whole numbers of 32 bits without a sign, and ^ is exclusive or. The first four bind tighter than + and *, and ^ still tighter, from the right.
+    auto run = [&](const char* code, const char* name, double expect) {
+        INFO(std::string(name) + ": " + code);
+        auto result = state.do_string(code);
+        REQUIRE(result.ok());
+        lua_getglobal(state.raw(), name);
+        // The result is a float again, so it is rounded.
+        CHECK(lua_tonumber(state.raw(), -1) ==
+              static_cast<lua_Number>(expect));
+        lua_pop(state.raw(), 1);
+    };
+
+    run("bor = 5 | 3", "bor", 7);          // 0b101 | 0b011
+    run("band = 5 & 3", "band", 1);        // 0b101 & 0b011
+    run("xorv = 5 ^ 3", "xorv", 6);        // xor, not pow
+    run("shl = 1 << 4", "shl", 16);
+    run("shr = 256 >> 4", "shr", 16);
+    // tighter than + and *
+    run("prec1 = 2 + 1 << 3", "prec1", 10);   // 2 + (1<<3)
+    run("prec2 = 1 << 2 | 3", "prec2", 7);    // (1<<2) | 3, left assoc
+    run("prec3 = 8 >> 1 + 1", "prec3", 5);    // (8>>1) + 1
+    run("prec4 = 2 * 3 & 4", "prec4", 0);     // 2 * (3&4) — bitwise binds tighter than *
+    // from the right
+    run("rassoc = 2 ^ 3 ^ 2", "rassoc", 3);   // 2 ^ (3 ^ 2)
+    // without a sign
+    run("neg = -1 >> 1", "neg", 2147483647.0); // 0xFFFFFFFF >> 1
+    // no power; that is math.pow
+    run("notpow = 2 ^ 3", "notpow", 1);       // xor: 1 (pow would be 8)
+    run("realpow = math.pow(2, 3)", "realpow", 8);
+    // comments with #, and {&a&h}
+    {
+        auto result = state.do_string("hint = {&1&1 n=5} # trailing comment");
+        INFO("constructor hints + # comment");
+        REQUIRE(result.ok());
+        lua_getglobal(state.raw(), "hint");
+        lua_pushstring(state.raw(), "n");
+        lua_rawget(state.raw(), -2);
+        CHECK(lua_tonumber(state.raw(), -1) == 5);
+        lua_pop(state.raw(), 2);
+    }
+}
+
+TEST_CASE("LuaState GPG bitwise operators reject non-numbers", "[lua]") {
+    LuaState state;
+
+    // Anything but a number is an error.
+    auto result = state.do_string("x = {} | 2");
+    CHECK(!result.ok());
+}
+
 TEST_CASE("LuaState per-type metatables (LuaPlus patch)", "[lua]") {
     LuaState state;
 
-    // getmetatable(nil) should return a table
+    // A table, also for nil.
     auto result = state.do_string(R"(
         local mt = getmetatable(nil)
         mt_type = type(mt)
@@ -166,21 +270,18 @@ TEST_CASE("LuaState per-type metatables (LuaPlus patch)", "[lua]") {
     CHECK(std::string(lua_tostring(state.raw(), -1)) == "table");
     lua_pop(state.raw(), 1);
 
-    // Full metacleanup pattern from config.lua
+    // What config.lua does with them: each gets a metatable of its own that
+    // refuses new fields.
     result = state.do_string(R"(
-        local function metacleanup(obj)
-            local name = type(obj)
-            local mmt = {
-                __newindex = function(_, key, _)
-                    error(("Attempt to set attribute '%s' on %s"):format(tostring(key), name), 2)
-                end,
-            }
-            setmetatable(getmetatable(obj), mmt)
+        local refuse = {
+            __newindex = function(_, field)
+                error('no field ' .. tostring(field) .. ' on a basic type', 2)
+            end,
+        }
+        setmetatable(getmetatable(nil), refuse)
+        for _, sample in {false, 0, ''} do
+            setmetatable(getmetatable(sample), refuse)
         end
-        metacleanup(nil)
-        metacleanup(false)
-        metacleanup(0)
-        metacleanup('')
         cleanup_ok = true
     )");
     REQUIRE(result.ok());
@@ -207,56 +308,17 @@ TEST_CASE("LuaState table iteration without pairs()", "[lua]") {
     lua_pop(state.raw(), 1);
 }
 
-TEST_CASE("MapPreview constructor returns controls for lobby preview swaps", "[lua][ui]") {
-    LuaState state;
-    osc::sim::SimState sim(state.raw(), nullptr);
-    osc::ui::UIControlRegistry ui_registry;
-
-    register_moho_bindings(state, sim);
-    register_ui_bindings(state, ui_registry);
-
-    auto result = state.do_string(R"(
-        parent = {}
-        InternalCreateGroup(parent)
-
-        first_preview = MapPreview(parent)
-        first_is_table = type(first_preview) == 'table'
-        first_has_control = first_preview and first_preview._c_object != nil
-        first_can_clear = first_preview and type(first_preview.ClearTexture) == 'function'
-        if first_preview then
-            first_preview:ClearTexture()
-        end
-
-        active_preview = MapPreview(parent)
-        swapped_without_nil = active_preview != nil
-        swapped_to_new_control = active_preview != first_preview
-        second_has_control = active_preview and active_preview._c_object != nil
-        second_can_clear = active_preview and type(active_preview.ClearTexture) == 'function'
-    )");
-    if (!result.ok()) {
-        UNSCOPED_INFO(result.error().message);
-    }
-    REQUIRE(result.ok());
-
-    lua_State* L = state.raw();
-    CHECK(global_bool(L, "first_is_table"));
-    CHECK(global_bool(L, "first_has_control"));
-    CHECK(global_bool(L, "first_can_clear"));
-    CHECK(global_bool(L, "swapped_without_nil"));
-    CHECK(global_bool(L, "swapped_to_new_control"));
-    CHECK(global_bool(L, "second_has_control"));
-    CHECK(global_bool(L, "second_can_clear"));
-    CHECK(ui_registry.count() == 4);
-}
-
 TEST_CASE("MapPreview texture state survives lobby clear and replacement", "[lua][ui]") {
     LuaState state;
     osc::sim::SimState sim(state.raw(), nullptr);
     osc::ui::UIControlRegistry ui_registry;
     osc::vfs::VirtualFileSystem vfs;
     auto mount = std::make_unique<MemoryMount>();
-    mount->add("/maps/alpha/lobby/preview.dds", {'D', 'D', 'S', ' ', 'a'});
-    mount->add("/maps/bravo/lobby/preview.dds", {'D', 'D', 'S', ' ', 'b'});
+    // The bytes say what they are, not the name: one grey pixel each.
+    std::vector<char> pixel(19);
+    pixel[2] = 3, pixel[12] = 1, pixel[14] = 1, pixel[16] = 8;
+    mount->add("/maps/alpha/lobby/preview.dds", pixel);
+    mount->add("/maps/bravo/lobby/preview.dds", pixel);
     vfs.mount("/", std::move(mount));
     state.set_vfs(&vfs);
 
@@ -264,15 +326,16 @@ TEST_CASE("MapPreview texture state survives lobby clear and replacement", "[lua
     register_ui_bindings(state, ui_registry);
 
     auto result = state.do_string(R"(
-        parent = {}
+        local preview = moho.ui_map_preview_methods
+        local parent, first, second = {}, {}, {}
         InternalCreateGroup(parent)
 
-        first = MapPreview(parent)
-        alpha_loaded = first:SetTexture('/maps/alpha/lobby/preview.dds')
-        first:ClearTexture()
+        InternalCreateMapPreview(first, parent)
+        alpha_loaded = preview.SetTexture(first, '/maps/alpha/lobby/preview.dds')
+        preview.ClearTexture(first)
 
-        second = MapPreview(parent)
-        bravo_loaded = second:SetTexture('/maps/bravo/lobby/preview.dds')
+        InternalCreateMapPreview(second, parent)
+        bravo_loaded = preview.SetTexture(second, '/maps/bravo/lobby/preview.dds')
     )");
     if (!result.ok()) {
         UNSCOPED_INFO(result.error().message);
@@ -331,6 +394,25 @@ TEST_CASE("Lobby peer methods maintain single-process peer state", "[lua][ui]") 
     lua_getglobal(L, "peer_after_eject");
     CHECK(lua_isnil(L, -1));
     lua_pop(L, 1);
+}
+
+TEST_CASE("a lobby calls the player by the name it was created with", "[lua][ui]") {
+    LuaState state;
+    osc::sim::SimState sim(state.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+    register_moho_bindings(state, sim);
+    register_ui_bindings(state, ui_registry);
+    auto result = state.do_string(R"(
+        LobbyClass = {}
+        for k, v in moho.lobby_methods do LobbyClass[k] = v end
+        named = InternalCreateLobby(LobbyClass, 'None', 0, 16, 'Newcomer', nil, nil):GetLocalPlayerName()
+        other = InternalCreateLobby(LobbyClass, 'None', 0, 16, 'Somebody'):GetLocalPlayerName()
+        nameless = InternalCreateLobby(LobbyClass, 'None', 0, 16):GetLocalPlayerName()
+    )");
+    REQUIRE(result.ok());
+    CHECK(global_string(state.raw(), "named") == "Newcomer");
+    CHECK(global_string(state.raw(), "other") == "Somebody");
+    CHECK(global_string(state.raw(), "nameless") == "Player");
 }
 
 TEST_CASE("Lobby LaunchGame preserves lobby config for skirmish launch", "[lua][ui]") {
@@ -412,7 +494,7 @@ TEST_CASE("Lobby LaunchGame preserves lobby config for skirmish launch", "[lua][
     front_end_data.clear(L);
 }
 
-TEST_CASE("Discovery service tracks advertised lobby entries", "[lua][ui]") {
+TEST_CASE("The search for games finds none", "[lua][ui]") {
     LuaState state;
     osc::sim::SimState sim(state.raw(), nullptr);
     osc::ui::UIControlRegistry ui_registry;
@@ -424,32 +506,17 @@ TEST_CASE("Discovery service tracks advertised lobby entries", "[lua][ui]") {
         DiscoveryClass = {}
         for k, v in moho.discovery_service_methods do DiscoveryClass[k] = v end
         discovery = InternalCreateDiscoveryService(DiscoveryClass)
-
-        discovery:AddGame({Name = 'Setons Test', Host = 'Player', Map = '/maps/setons.scmap'})
-        discovery:AddGame({Name = 'Theta Test', Host = 'AI', Map = '/maps/theta.scmap'})
-        game_count_before_reset = discovery:GetGameCount()
-        first_game = discovery:GetGame(1)
-        first_game_name = first_game and first_game.Name
-
         discovery:Reset()
-        game_count_after_reset = discovery:GetGameCount()
+        assert(discovery:GetGameCount() == 0)
+        discovery:Destroy()
     )");
-    if (!result.ok()) {
-        UNSCOPED_INFO(result.error().message);
-    }
+    INFO((result.ok() ? std::string() : result.error().message));
     REQUIRE(result.ok());
-
-    lua_State* L = state.raw();
-    lua_getglobal(L, "game_count_before_reset");
-    CHECK(lua_tonumber(L, -1) == 2);
-    lua_pop(L, 1);
-    CHECK(global_string(L, "first_game_name") == "Setons Test");
-    lua_getglobal(L, "game_count_after_reset");
-    CHECK(lua_tonumber(L, -1) == 0);
-    lua_pop(L, 1);
 }
 
-TEST_CASE("Front-end options persist skin layout and key binding overrides", "[lua][ui]") {
+// What the interface keeps of its skin and layout is up to the game's own uiutil.lua, so it is
+// tested with the files.
+TEST_CASE("Front-end key binding overrides persist", "[lua][ui]") {
     LuaState state;
     osc::sim::SimState sim(state.raw(), nullptr);
     osc::ui::UIControlRegistry ui_registry;
@@ -458,14 +525,11 @@ TEST_CASE("Front-end options persist skin layout and key binding overrides", "[l
     register_ui_bindings(state, ui_registry);
 
     auto result = state.do_string(R"(
-        UIUtil.SetCurrentSkin('cybran')
-        UIUtil.SetLayoutPreference('right')
-        SetKeyBinding('attack', 'Q')
+        -- The engine makes no global UIUtil, or it would hide the game's own module.
+        uiutil_global_absent = (rawget(_G, 'UIUtil') == nil)
 
-        selected_skin = UIUtil.GetCurrentSkin()
-        selected_layout = UIUtil.GetLayoutPreference()
-        key_bindings = GetKeyBindings()
-        attack_binding = key_bindings.attack
+        -- Without an error. There is no way to read it back, as in retail.
+        IN_AddKeyMapTable({ Q = 'attack' })
     )");
     if (!result.ok()) {
         UNSCOPED_INFO(result.error().message);
@@ -473,121 +537,263 @@ TEST_CASE("Front-end options persist skin layout and key binding overrides", "[l
     REQUIRE(result.ok());
 
     lua_State* L = state.raw();
-    CHECK(global_string(L, "selected_skin") == "cybran");
-    CHECK(global_string(L, "selected_layout") == "right");
-    CHECK(global_string(L, "attack_binding") == "Q");
+    lua_getglobal(L, "uiutil_global_absent");
+    CHECK(lua_toboolean(L, -1) != 0);
+    lua_pop(L, 1);
 }
 
-TEST_CASE("Chat handlers receive lobby messages and history", "[lua][ui]") {
+// -- The chat --
+namespace {
+
+/// The interface without the game's files: ReceiveChat is a global one and notes what comes.
+struct ChatFixture {
     LuaState state;
-    osc::sim::SimState sim(state.raw(), nullptr);
-    osc::ui::UIControlRegistry ui_registry;
+    osc::sim::SimState sim{state.raw(), nullptr};
+    osc::ui::UIControlRegistry controls;
 
-    register_moho_bindings(state, sim);
-    register_ui_bindings(state, ui_registry);
-
-    auto result = state.do_string(R"(
-        received_count = 0
-        last_text = nil
-        RegisterChatFunc(function(msg)
-            received_count = received_count + 1
-            last_text = msg.text
-        end, 'test')
-
-        SessionSendChatMessage({'1'}, {text = 'hello lobby', from = 'Player'})
-        SendSystemMessage('system ready')
-
-        history = GetChatHistory()
-        history_count = table.getn(history)
-        first_history_text = history[1] and history[1].text
-        second_history_text = history[2] and history[2].text
-    )");
-    if (!result.ok()) {
-        UNSCOPED_INFO(result.error().message);
+    ChatFixture() {
+        register_moho_bindings(state, sim);
+        register_ui_bindings(state, controls);
+        run("heard = {} function ReceiveChat(sender, data) table.insert(heard, {sender, data}) end");
     }
-    REQUIRE(result.ok());
 
-    lua_State* L = state.raw();
-    lua_getglobal(L, "received_count");
-    CHECK(lua_tonumber(L, -1) == 2);
-    lua_pop(L, 1);
-    CHECK(global_string(L, "last_text") == "system ready");
-    lua_getglobal(L, "history_count");
-    CHECK(lua_tonumber(L, -1) == 2);
-    lua_pop(L, 1);
-    CHECK(global_string(L, "first_history_text") == "hello lobby");
-    CHECK(global_string(L, "second_history_text") == "system ready");
+    void run(const char* source) {
+        auto result = state.do_string(source);
+        INFO(source);
+        INFO((result.ok() ? std::string() : result.error().message));
+        REQUIRE(result.ok());
+    }
+
+    void frame() { deliver_chat(state.raw()); }
+
+    bool raises(const char* source) { return !state.do_string(source).ok(); }
+
+    std::string text(const char* expression) {
+        run((std::string("answer = tostring(") + expression + ")").c_str());
+        lua_State* L = state.raw();
+        lua_getglobal(L, "answer");
+        const std::string out = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        return out;
+    }
+};
+
+} // namespace
+
+TEST_CASE("A chat message comes back to the player with the next frame, as a copy", "[lua][ui]") {
+    ChatFixture chat;
+    chat.run(R"(
+        local message = {Chat = true, to = 'all', text = 'hello', deep = {1, {yes = false}}}
+        SessionSendChatMessage(message)
+        message.text = 'changed'
+        message.deep[2].yes = true
+        SessionSendChatMessage(1, {text = 'to client 1'})
+        SessionSendChatMessage({1}, {text = 'to a list'})
+        SessionSendChatMessage({}, {text = 'to nobody'})
+    )");
+    CHECK(chat.text("table.getn(heard)") == "0");
+    chat.frame();
+    REQUIRE(chat.text("table.getn(heard)") == "3");
+    CHECK(chat.text("heard[1][1]") == "Player");
+    CHECK(chat.text("heard[1][2].text") == "hello");
+    CHECK(chat.text("heard[1][2].deep[2].yes") == "false");
+    CHECK(chat.text("heard[2][2].text") == "to client 1");
+    CHECK(chat.text("heard[3][2].text") == "to a list");
+    chat.frame();
+    CHECK(chat.text("table.getn(heard)") == "3");
 }
 
-TEST_CASE("ReturnToLobby clears chat history before the next lobby", "[lua][ui]") {
-    LuaState state;
-    osc::sim::SimState sim(state.raw(), nullptr);
-    osc::ui::UIControlRegistry ui_registry;
-
-    register_moho_bindings(state, sim);
-    register_ui_bindings(state, ui_registry);
-
-    auto result = state.do_string(R"(
-        SessionSendChatMessage({'1'}, {text = 'previous lobby', from = 'Player'})
-        SendSystemMessage('previous system')
-
-        ReturnToLobby()
-        after_return_count = table.getn(GetChatHistory())
-
-        SessionSendChatMessage({'1'}, {text = 'next lobby', from = 'Player'})
-        next_history = GetChatHistory()
-        next_count = table.getn(next_history)
-        next_first_text = next_history[1] and next_history[1].text
-        next_second_text = next_history[2] and next_history[2].text
+TEST_CASE("An answer to a chat message waits for the frame after", "[lua][ui]") {
+    ChatFixture chat;
+    chat.run(R"(
+        function ReceiveChat(sender, data)
+            table.insert(heard, data.text)
+            if data.text == 'ping' then SessionSendChatMessage({text = 'pong'}) end
+            if data.text == 'bad' then error('a fault in a script') end
+        end
+        SessionSendChatMessage({text = 'bad'})
+        SessionSendChatMessage({text = 'ping'})
     )");
-    if (!result.ok()) {
-        UNSCOPED_INFO(result.error().message);
-    }
-    REQUIRE(result.ok());
-
-    lua_State* L = state.raw();
-    lua_getglobal(L, "after_return_count");
-    CHECK(lua_tonumber(L, -1) == 0);
-    lua_pop(L, 1);
-    lua_getglobal(L, "next_count");
-    CHECK(lua_tonumber(L, -1) == 1);
-    lua_pop(L, 1);
-    CHECK(global_string(L, "next_first_text") == "next lobby");
-    CHECK(global_string(L, "next_second_text").empty());
+    chat.frame();
+    CHECK(chat.text("table.concat(heard, ' ')") == "bad ping");
+    chat.frame();
+    CHECK(chat.text("table.concat(heard, ' ')") == "bad ping pong");
 }
 
-TEST_CASE("Fresh front-end boot clears stale chat history", "[lua][ui]") {
+TEST_CASE("What is no chat message raises, and nothing is sent", "[lua][ui]") {
+    ChatFixture chat;
+    CHECK(chat.raises("SessionSendChatMessage()"));
+    CHECK(chat.raises("SessionSendChatMessage(1, {}, 3)"));
+    CHECK(chat.raises("SessionSendChatMessage(0, {})"));
+    CHECK(chat.raises("SessionSendChatMessage(2, {})"));
+    CHECK(chat.raises("SessionSendChatMessage({1, 2}, {})"));
+    CHECK(chat.raises("SessionSendChatMessage('all', {})"));
+    CHECK(chat.raises("SessionSendChatMessage({'x'}, {})"));
+    CHECK(chat.raises("SessionSendChatMessage({text = function() end})"));
+    CHECK(chat.raises("local t = {} t.t = t SessionSendChatMessage(t)"));
+    // One byte for the kind and one for the end of the text.
+    CHECK_FALSE(chat.raises("SessionSendChatMessage(string.rep('x', 1022))"));
+    CHECK(chat.raises("SessionSendChatMessage(string.rep('x', 1023))"));
+    chat.frame();
+    CHECK(chat.text("table.getn(heard)") == "1");
+}
+
+TEST_CASE("A new start of the interface forgets the chat of the last", "[lua][ui]") {
+    ChatFixture chat;
+    chat.run("SessionSendChatMessage({text = 'old'})");
+    register_ui_bindings(chat.state, chat.controls);
+    chat.frame();
+    CHECK(chat.text("table.getn(heard)") == "0");
+}
+
+// -- Hooks --
+// SupComDataPath.lua says hook = { '/schook' }: when the engine loads P it loads /schook..P
+// right after it, in the same environment.
+TEST_CASE("schook overlay runs after the base file in the same env",
+          "[lua][schook]") {
     LuaState state;
-    osc::sim::SimState sim(state.raw(), nullptr);
-    osc::ui::UIControlRegistry ui_registry;
+    osc::vfs::VirtualFileSystem vfs;
+    auto mount = std::make_unique<MemoryMount>();
 
-    register_moho_bindings(state, sim);
-    register_ui_bindings(state, ui_registry);
+    auto to_vec = [](const char* s) {
+        return std::vector<char>(s, s + std::strlen(s));
+    };
 
-    auto seed_result = state.do_string(R"(
-        SessionSendChatMessage({'1'}, {text = 'old boot message', from = 'Player'})
-        SendSystemMessage('old boot system')
-    )");
-    if (!seed_result.ok()) {
-        UNSCOPED_INFO(seed_result.error().message);
-    }
-    REQUIRE(seed_result.ok());
+    // The file: an empty table, and marks for the order.
+    mount->add("/lua/probe.lua", to_vec(
+        "trace = 'base'\n"
+        "styles = {}\n"
+        "styles.fromBase = true\n"
+        "baseValue = 41\n"));
+    // Its hook, which finds them.
+    mount->add("/schook/lua/probe.lua", to_vec(
+        "trace = trace .. '+hook'\n"   // reads base's global => ran 2nd, same env
+        "styles.fromHook = true\n"     // patches the SAME table the base created
+        "baseValue = baseValue + 1\n"  // reads base's 41 => 42
+        "hookOnly = 'configButton'\n")); // hook-only key (cf. styles.configButton)
+    // One without a file. It must never be loaded.
+    mount->add("/schook/lua/orphan.lua", to_vec("orphanLoaded = true\n"));
 
-    register_ui_bindings(state, ui_registry);
-
-    auto result = state.do_string(R"(
-        boot_history = GetChatHistory()
-        boot_history_count = table.getn(boot_history)
-        boot_first_text = boot_history[1] and boot_history[1].text
-    )");
-    if (!result.ok()) {
-        UNSCOPED_INFO(result.error().message);
-    }
-    REQUIRE(result.ok());
+    vfs.mount("/", std::move(mount));
+    state.set_vfs(&vfs);
+    register_blueprint_bindings(state); // registers doscript (calls run_schook_hooks)
 
     lua_State* L = state.raw();
-    lua_getglobal(L, "boot_history_count");
-    CHECK(lua_tonumber(L, -1) == 0);
-    lua_pop(L, 1);
-    CHECK(global_string(L, "boot_first_text").empty());
+
+    SECTION("doscript(name, env) applies the overlay in the module env") {
+        // As import.lua loads a module.
+        auto r = state.do_string(R"(
+            module = setmetatable({}, { __index = _G })
+            doscript('/lua/probe.lua', module)
+            r_trace    = module.trace
+            r_fromBase = module.styles.fromBase
+            r_fromHook = module.styles.fromHook
+            r_value    = module.baseValue
+            r_hookOnly = module.hookOnly
+            g_leak     = rawget(_G, 'hookOnly')
+        )");
+        if (!r.ok()) UNSCOPED_INFO(r.error().message);
+        REQUIRE(r.ok());
+        // First the file and then the hook, in one environment.
+        CHECK(global_string(L, "r_trace") == "base+hook");
+        CHECK(global_bool(L, "r_fromBase"));
+        CHECK(global_bool(L, "r_fromHook"));           // hook patched base's table
+        CHECK(global_number(L, "r_value") == 42.0);    // hook read+overwrote base's value
+        CHECK(global_string(L, "r_hookOnly") == "configButton"); // hook-only proof
+        lua_getglobal(L, "g_leak"); // module env did not leak into globals
+        CHECK(lua_isnil(L, -1));
+        lua_pop(L, 1);
+    }
+
+    SECTION("overlay shares the global env when no module env is given") {
+        // And in the global one, as when the game starts.
+        auto r = state.do_string("doscript('/lua/probe.lua')");
+        if (!r.ok()) UNSCOPED_INFO(r.error().message);
+        REQUIRE(r.ok());
+        CHECK(global_string(L, "trace") == "base+hook");
+        CHECK(global_string(L, "hookOnly") == "configButton");
+        CHECK(global_number(L, "baseValue") == 42.0);
+    }
+
+    SECTION("hook-only files never load without a matching base path") {
+        // Only the hook that belongs to the file.
+        auto r = state.do_string(
+            "module = setmetatable({}, { __index = _G })\n"
+            "doscript('/lua/probe.lua', module)");
+        REQUIRE(r.ok());
+        lua_getglobal(L, "orphanLoaded");
+        CHECK(lua_isnil(L, -1));
+        lua_pop(L, 1);
+
+        // And it does not make up for a file that is not there.
+        auto r2 = state.do_string("doscript('/lua/orphan.lua')");
+        CHECK_FALSE(r2.ok());
+    }
+}
+
+TEST_CASE("for-in over nil is an empty loop, as in retail", "[lua][dialect]") {
+    // A loop over nil does nothing, as in retail and not as in ordinary Lua. FAF's
+    // enhancementqueue.lua needs it whenever something is selected that cannot build.
+    LuaState state;
+
+    SECTION("a nil iterator runs the body zero times and does not raise") {
+        auto r = state.do_string(
+            "count = 0 for k, v in nil do count = count + 1 end done = true");
+        REQUIRE(r.ok());
+        lua_State* L = state.raw();
+        lua_getglobal(L, "count");
+        CHECK(lua_tonumber(L, -1) == 0);
+        lua_pop(L, 1);
+        lua_getglobal(L, "done");
+        CHECK(lua_toboolean(L, -1) != 0);   // execution continued past the loop
+        lua_pop(L, 1);
+    }
+
+    SECTION("the shipped-Lua shape that motivated this") {
+        auto r = state.do_string(R"(
+            bp = { Economy = { BuildCostMass = 75 } }   -- no BuildableCategory
+            cats = 0
+            for i, category in bp.Economy.BuildableCategory do
+                cats = cats + 1
+            end
+            survived = true
+        )");
+        REQUIRE(r.ok());
+        lua_State* L = state.raw();
+        lua_getglobal(L, "survived");
+        CHECK(lua_toboolean(L, -1) != 0);
+        lua_pop(L, 1);
+    }
+
+    SECTION("a real table still iterates") {
+        // An ordinary one still works.
+        auto r = state.do_string(
+            "n = 0 for k, v in {'a','b','c'} do n = n + 1 end");
+        REQUIRE(r.ok());
+        lua_State* L = state.raw();
+        lua_getglobal(L, "n");
+        CHECK(lua_tonumber(L, -1) == 3);
+        lua_pop(L, 1);
+    }
+
+    SECTION("a non-nil, non-table, non-function iterator still raises") {
+        // A number is an error.
+        auto r = state.do_string("for k, v in 42 do end");
+        CHECK_FALSE(r.ok());
+    }
+}
+
+TEST_CASE("print is for the player's screen, LOG for the log alone", "[lua][console]") {
+    osc::lua::LuaState state;
+    osc::lua::register_init_bindings(state);
+    REQUIRE(state.do_string(R"(
+        shown = ''
+        AddConsoleOutputReciever(function(text) shown = shown .. '<' .. text .. '>' end)
+        LOG('for the log')
+        SPEW('for the log')
+        print('for', 'the player', 3)
+    )").ok());
+    lua_getglobal(state.raw(), "shown");
+    CHECK(std::string(lua_tostring(state.raw(), -1)) == "<for\tthe player\t3>");
+    lua_pop(state.raw(), 1);
 }

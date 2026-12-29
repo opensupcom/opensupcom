@@ -1,6 +1,7 @@
 add_library(osc_blueprints STATIC
     blueprint_store.cpp
-    blueprint_loader.cpp
+    technique_table.cpp
+    mesh_paths.cpp
 )
 add_library(osc::blueprints ALIAS osc_blueprints)
 

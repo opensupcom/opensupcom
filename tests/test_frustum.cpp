@@ -7,7 +7,7 @@
 using namespace osc;
 using namespace osc::renderer;
 
-// Build a known VP matrix: camera at (0, 100, 0) looking down at origin
+// Eye at (0, 100, 0), looking down at the origin.
 static std::array<f32, 16> make_test_vp() {
     auto view = math::look_at(0, 100, 0,   // eye
                                0, 0, 0,     // target
@@ -23,13 +23,13 @@ TEST_CASE("Frustum: sphere at origin is visible from above", "[frustum]") {
 
 TEST_CASE("Frustum: sphere above camera (opposite view direction) is not visible", "[frustum]") {
     Frustum f(make_test_vp());
-    // Camera at Y=100 looking down. Sphere at Y=200 is above eye, outside frustum.
+    // Above the eye.
     CHECK_FALSE(f.is_sphere_visible(0, 200, 0, 5.0f));
 }
 
 TEST_CASE("Frustum: sphere just behind near plane is not visible", "[frustum]") {
     Frustum f(make_test_vp());
-    // Camera at Y=100 looking down, near=1.0. Sphere at Y=100.5 is behind near plane.
+    // In front of the near plane, which is at 1.0.
     CHECK_FALSE(f.is_sphere_visible(0, 100.5f, 0, 0.1f));
 }
 

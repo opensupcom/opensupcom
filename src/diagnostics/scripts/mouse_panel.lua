@@ -1,0 +1,10 @@
+-- A panel in the corner of the screen, on top of everything, to end a drag on.
+local root = GetFrame(0)
+local panel = import('/lua/maui/bitmap.lua').Bitmap(root)
+panel:SetSolidColor('ff404040')
+panel.Left:Set(root.Width() - 100)
+panel.Top:Set(root.Height() - 100)
+panel.Width:Set(80)
+panel.Height:Set(80)
+panel.Depth:Set(root:GetTopmostDepth() + 1)
+rawset(_G, '__m6_panel', panel)

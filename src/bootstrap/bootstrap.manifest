@@ -1,0 +1,149 @@
+# The files of the setup screen, all of them. Nothing else in this folder is opened, and
+# packaging/audit_payload.py checks the finished app against this list. Where each file comes from is
+# written in assets/PROVENANCE.txt. They are read from the disk, because there is no game yet.
+#
+# Paths are from this file's folder on and may not leave it. One entry in a line, # is a comment:
+#
+#   version <n>            of this format; the loader takes no other
+#   lua <path>             run in this order, all in one environment
+#   font <name> <path>     a font
+#   image <name> <path>    a picture
+#   music <name> <path>    Ogg Vorbis, played from the disk
+#   init <name> <path>     an init script for the engine. Not run here, only remembered
+#   colour <role> <hex>    RRGGBB or RRGGBBAA
+#   text <role> <units>    a size in units of the layout, which is 1600x900 on every screen
+
+version 1
+
+# Each needs the ones before it.
+lua lua/strings_en.lua
+lua lua/widgets.lua
+lua lua/layout.lua
+lua lua/setup.lua
+
+# For Forged Alliance without FAF, which has no init script of its own. bundled_retail_init() looks
+# for this file.
+init retail lua/init_retail.lua
+
+# Chakra Petch, licence in assets/OFL-ChakraPetch.txt. TrueType outlines only: the program cannot
+# read CFF or variable fonts.
+font body assets/ChakraPetch-Regular.ttf
+
+# Our own 5x7 font of pixels, for when the other one is missing or damaged.
+font bodyBitmap assets/osc-setup-5x7.oscfont
+
+# The logo, for the setup screen, the loading screen and the app's icon.
+image logo assets/opensupcom-logo.png
+
+# Begins when the screen can be used. Without this line there is no sound at all.
+music ambient assets/setup-ambience.ogg
+
+# Sizes. For a font with outlines it is the em box, of which a capital has about two thirds; the font
+# of pixels is scaled to look the same. What is left out has a value in shell_raster.cpp.
+
+# The title is larger than the text.
+text heading 42
+text body    24
+text control 24
+# Help is smaller and dimmer.
+text help    20
+
+# Colours. What is left out has a value in shell_raster.cpp.
+colour background     0E1116
+colour panel          171C24
+colour panelEdge      272F3B
+colour field          0A0D12
+colour button         222A36
+colour buttonDisabled 181C22
+colour focus          4E9AD6
+colour text           D6DDE6
+colour textDim        86909E
+# The blue of the logo, lightened. The heading is the brighter of the two.
+colour heading        4FB4EE
+colour accent         3E93C6
+colour error          E06C60
+colour warning        D8A64B
+colour ok             6EC07E
+
+# Pictures. Nine pieces make a frame, named as the original names its own, and shell_raster.cpp finds
+# them by the beginning of the name. If one of the nine is missing the frame is drawn plain.
+
+image panel_brd_ul                 assets/panel_brd_ul.png
+image panel_brd_ur                 assets/panel_brd_ur.png
+image panel_brd_ll                 assets/panel_brd_ll.png
+image panel_brd_lr                 assets/panel_brd_lr.png
+image panel_brd_horz_um            assets/panel_brd_horz_um.png
+image panel_brd_lm                 assets/panel_brd_lm.png
+image panel_brd_vert_l             assets/panel_brd_vert_l.png
+image panel_brd_vert_r             assets/panel_brd_vert_r.png
+image panel_brd_m                  assets/panel_brd_m.png
+
+image field_brd_ul                 assets/field_brd_ul.png
+image field_brd_ur                 assets/field_brd_ur.png
+image field_brd_ll                 assets/field_brd_ll.png
+image field_brd_lr                 assets/field_brd_lr.png
+image field_brd_horz_um            assets/field_brd_horz_um.png
+image field_brd_lm                 assets/field_brd_lm.png
+image field_brd_vert_l             assets/field_brd_vert_l.png
+image field_brd_vert_r             assets/field_brd_vert_r.png
+image field_brd_m                  assets/field_brd_m.png
+
+image field_focus_brd_ul           assets/field_focus_brd_ul.png
+image field_focus_brd_ur           assets/field_focus_brd_ur.png
+image field_focus_brd_ll           assets/field_focus_brd_ll.png
+image field_focus_brd_lr           assets/field_focus_brd_lr.png
+image field_focus_brd_horz_um      assets/field_focus_brd_horz_um.png
+image field_focus_brd_lm           assets/field_focus_brd_lm.png
+image field_focus_brd_vert_l       assets/field_focus_brd_vert_l.png
+image field_focus_brd_vert_r       assets/field_focus_brd_vert_r.png
+image field_focus_brd_m            assets/field_focus_brd_m.png
+
+image button_up_brd_ul             assets/button_up_brd_ul.png
+image button_up_brd_ur             assets/button_up_brd_ur.png
+image button_up_brd_ll             assets/button_up_brd_ll.png
+image button_up_brd_lr             assets/button_up_brd_lr.png
+image button_up_brd_horz_um        assets/button_up_brd_horz_um.png
+image button_up_brd_lm             assets/button_up_brd_lm.png
+image button_up_brd_vert_l         assets/button_up_brd_vert_l.png
+image button_up_brd_vert_r         assets/button_up_brd_vert_r.png
+image button_up_brd_m              assets/button_up_brd_m.png
+
+image button_over_brd_ul           assets/button_over_brd_ul.png
+image button_over_brd_ur           assets/button_over_brd_ur.png
+image button_over_brd_ll           assets/button_over_brd_ll.png
+image button_over_brd_lr           assets/button_over_brd_lr.png
+image button_over_brd_horz_um      assets/button_over_brd_horz_um.png
+image button_over_brd_lm           assets/button_over_brd_lm.png
+image button_over_brd_vert_l       assets/button_over_brd_vert_l.png
+image button_over_brd_vert_r       assets/button_over_brd_vert_r.png
+image button_over_brd_m            assets/button_over_brd_m.png
+
+image button_down_brd_ul           assets/button_down_brd_ul.png
+image button_down_brd_ur           assets/button_down_brd_ur.png
+image button_down_brd_ll           assets/button_down_brd_ll.png
+image button_down_brd_lr           assets/button_down_brd_lr.png
+image button_down_brd_horz_um      assets/button_down_brd_horz_um.png
+image button_down_brd_lm           assets/button_down_brd_lm.png
+image button_down_brd_vert_l       assets/button_down_brd_vert_l.png
+image button_down_brd_vert_r       assets/button_down_brd_vert_r.png
+image button_down_brd_m            assets/button_down_brd_m.png
+
+image button_dis_brd_ul            assets/button_dis_brd_ul.png
+image button_dis_brd_ur            assets/button_dis_brd_ur.png
+image button_dis_brd_ll            assets/button_dis_brd_ll.png
+image button_dis_brd_lr            assets/button_dis_brd_lr.png
+image button_dis_brd_horz_um       assets/button_dis_brd_horz_um.png
+image button_dis_brd_lm            assets/button_dis_brd_lm.png
+image button_dis_brd_vert_l        assets/button_dis_brd_vert_l.png
+image button_dis_brd_vert_r        assets/button_dis_brd_vert_r.png
+image button_dis_brd_m             assets/button_dis_brd_m.png
+
+image check_off                    assets/check_off.png
+image check_on                     assets/check_on.png
+image check_off_dis                assets/check_off_dis.png
+image check_on_dis                 assets/check_on_dis.png
+image status_error                 assets/status_error.png
+image status_warning               assets/status_warning.png
+image status_ok                    assets/status_ok.png
+image divider_horz                 assets/divider_horz.png
+image panel_corner_accent          assets/panel_corner_accent.png

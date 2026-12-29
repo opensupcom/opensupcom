@@ -1,0 +1,27 @@
+Pictures for tests/test_picture_file.cpp -- provenance
+======================================================
+
+Author: OpenSupcom project (2026-12-25)
+Derived from: nothing. The picture is a formula: 20 x 14 points, and the one at
+(x, y) has the colour (12x, 17y, 255 - 6x - 6y). No photograph, no file of the
+game and no picture of anybody else's is in them.
+Licence: same as the repository.
+
+They are files, and not written by the test like its PNG, TGA and BMP, because an
+encoder that is not ours has to have made them.
+
+- baseline.jpg
+- grey.jpg
+- progressive.jpg
+- progressive-444.jpg
+- restart.jpg
+
+libjpeg-turbo 3.2.0 makes the same files again, byte for byte:
+
+    python3 -c "import sys; sys.stdout.buffer.write(b'P6 20 14 255\n' + bytes(
+        c for y in range(14) for x in range(20) for c in (12*x, 17*y, 255-6*x-6*y)))" > p.ppm
+    cjpeg -quality 97 -optimize -outfile baseline.jpg p.ppm
+    cjpeg -quality 97 -optimize -grayscale -outfile grey.jpg p.ppm
+    cjpeg -quality 97 -progressive -outfile progressive.jpg p.ppm
+    cjpeg -quality 97 -progressive -sample 1x1 -outfile progressive-444.jpg p.ppm
+    cjpeg -quality 97 -optimize -sample 2x1 -restart 1B -outfile restart.jpg p.ppm

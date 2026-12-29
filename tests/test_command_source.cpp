@@ -1,0 +1,191 @@
+// Who gives an order: four functions answer that, and the scripts use one with the other, as in
+// SessionGetCommandSourceNames()[SessionGetLocalCommandSource()]. So they have to agree,
+// whatever the number is.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "lua/lua_state.hpp"
+#include "lua/moho_bindings.hpp"
+#include "lua/sim_bindings.hpp"
+#include "sim/army_brain.hpp"
+#include "sim/sim_state.hpp"
+#include "ui/ui_control.hpp"
+
+extern "C" {
+#include <lua.h>
+}
+
+#include <string>
+
+namespace {
+
+/// Fails with an error of the script.
+double eval_number(osc::lua::LuaState& lua, const std::string& expr) {
+    auto r = lua.do_string("__t = " + expr);
+    REQUIRE(r.ok());
+    lua_State* L = lua.raw();
+    lua_pushstring(L, "__t");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    REQUIRE(lua_isnumber(L, -1));
+    const double v = lua_tonumber(L, -1);
+    lua_pop(L, 1);
+    return v;
+}
+
+std::string eval_string(osc::lua::LuaState& lua, const std::string& expr) {
+    auto r = lua.do_string("__t = " + expr);
+    REQUIRE(r.ok());
+    lua_State* L = lua.raw();
+    lua_pushstring(L, "__t");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    REQUIRE(lua_isstring(L, -1));
+    std::string v = lua_tostring(L, -1);
+    lua_pop(L, 1);
+    return v;
+}
+
+bool eval_bool(osc::lua::LuaState& lua, const std::string& expr) {
+    auto r = lua.do_string("__t = " + expr);
+    REQUIRE(r.ok());
+    lua_State* L = lua.raw();
+    lua_pushstring(L, "__t");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    const bool v = lua_toboolean(L, -1) != 0;
+    lua_pop(L, 1);
+    return v;
+}
+
+} // namespace
+
+TEST_CASE("the command-source bindings agree with each other", "[session][lua]") {
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+
+    auto& human = sim.add_army("ARMY_1", "ARMY_1");
+    human.set_human(true);
+    human.set_nickname("Player");
+    auto& ai = sim.add_army("ARMY_2", "ARMY_2");
+    ai.set_human(false);
+    ai.set_nickname("Yare (AI: Easy)");
+
+    osc::lua::register_moho_bindings(lua, sim);
+    osc::lua::register_ui_bindings(lua, ui_registry);
+
+    // The player's.
+    lua_State* L = lua.raw();
+    lua_pushstring(L, "__osc_focus_army");
+    lua_pushnumber(L, 0);
+    lua_rawset(L, LUA_REGISTRYINDEX);
+
+    SECTION("the local source is a source a real session hands out") {
+        // From 1 on; 0 is nobody.
+        REQUIRE(eval_number(lua, "SessionGetLocalCommandSource()") >= 1.0);
+    }
+
+    SECTION("the names table answers for the local source") {
+        // As tabs.lua asks for it when the game is paused.
+        REQUIRE(eval_string(
+            lua,
+            "SessionGetCommandSourceNames()[SessionGetLocalCommandSource()]")
+                == "Player");
+    }
+
+    SECTION("the client record carries the same source and the same name") {
+        REQUIRE(eval_number(lua, "table.getn(GetSessionClients())") == 1.0);
+        // chat.lua:546 calls table.getn on this field; nil would raise.
+        REQUIRE(eval_number(
+            lua, "table.getn(GetSessionClients()[1].authorizedCommandSources)")
+                == 1.0);
+        REQUIRE(eval_number(
+            lua, "GetSessionClients()[1].authorizedCommandSources[1]")
+                == eval_number(lua, "SessionGetLocalCommandSource()"));
+        REQUIRE(eval_string(lua, "GetSessionClients()[1].name") == "Player");
+        // connectivity.lua formats both with %d.
+        REQUIRE(eval_number(lua, "GetSessionClients()[1].ping") == 0.0);
+        REQUIRE(eval_number(lua, "GetSessionClients()[1].quiet") == 0.0);
+        REQUIRE(eval_bool(lua, "GetSessionClients()[1].connected"));
+        // `local` is a Lua keyword — the field is only reachable by index.
+        REQUIRE(eval_bool(lua, "GetSessionClients()[1]['local']"));
+        // Present and empty: disconnect.lua walks it.
+        REQUIRE(eval_number(lua, "table.getn(GetSessionClients()[1].ejectedBy)")
+                == 0.0);
+    }
+
+    SECTION("an army has the fields of the original, and only those") {
+        // As in retail (exe 0x008496e4 to 0x008498df). FAF's window for making units and its
+        // marks at the start positions ask for `name`.
+        human.set_color({255, 128, 0});
+        human.set_icon_color({1, 2, 0xab});
+        REQUIRE(lua.do_string(R"(
+            wrong = ''
+            for i, army in GetArmiesTable().armiesTable do
+                local left = {}
+                for field in army do left[field] = true end
+                for _, field in { 'name', 'nickname', 'faction', 'color', 'iconColor', 'showScore',
+                                  'civilian', 'human', 'outOfGame', 'authorizedCommandSources' } do
+                    if not left[field] then wrong = wrong .. ' no ' .. field end
+                    left[field] = nil
+                end
+                for field in left do wrong = wrong .. ' ' .. field end
+            end
+        )").ok());
+        CHECK(eval_string(lua, "wrong") == "");
+        CHECK(eval_string(lua, "GetArmiesTable().armiesTable[1].name") == "ARMY_1");
+        CHECK(eval_string(lua, "GetArmiesTable().armiesTable[2].name") == "ARMY_2");
+        CHECK(eval_string(lua, "GetArmiesTable().armiesTable[1].color") == "ffff8000");
+        CHECK(eval_string(lua, "GetArmiesTable().armiesTable[1].iconColor") == "ff0102ab");
+        human.set_color({0, 0, 1}); // as the sim's SetArmyColor does: both
+        CHECK(eval_string(lua, "GetArmiesTable().armiesTable[1].iconColor") == "ff000001");
+    }
+
+    SECTION("armies carry the field chat.lua iterates, on every army") {
+        // Every army needs the field, because the scripts go through all of them.
+        REQUIRE(eval_number(
+            lua,
+            "table.getn(GetArmiesTable().armiesTable[1].authorizedCommandSources)")
+                == 1.0);
+        REQUIRE(eval_number(
+            lua,
+            "GetArmiesTable().armiesTable[1].authorizedCommandSources[1]")
+                == eval_number(lua, "SessionGetLocalCommandSource()"));
+        REQUIRE(eval_number(
+            lua,
+            "table.getn(GetArmiesTable().armiesTable[2].authorizedCommandSources)")
+                == 0.0);
+    }
+}
+
+TEST_CASE("the sim stamps queries with the source the UI recognises",
+          "[session][lua]") {
+    // A question from the simulation is answered by the source that it names, so both states
+    // have to have the same number.
+    osc::lua::LuaState sim_lua;
+    osc::sim::SimState sim(sim_lua.raw(), nullptr);
+    osc::lua::register_moho_bindings(sim_lua, sim);
+    osc::lua::register_sim_bindings(sim_lua, sim);
+
+    osc::lua::LuaState ui_lua;
+    osc::sim::SimState ui_sim(ui_lua.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+    osc::lua::register_moho_bindings(ui_lua, ui_sim);
+    osc::lua::register_ui_bindings(ui_lua, ui_registry);
+
+    REQUIRE(eval_number(sim_lua, "GetCurrentCommandSource()")
+            == eval_number(ui_lua, "SessionGetLocalCommandSource()"));
+}
+
+TEST_CASE("SessionIsGameOver follows the sim, not a constant",
+          "[session][lua]") {
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+
+    osc::lua::register_moho_bindings(lua, sim);
+    osc::lua::register_ui_bindings(lua, ui_registry);
+
+    // Some keys of the game ask for this.
+    REQUIRE_FALSE(eval_bool(lua, "SessionIsGameOver()"));
+    sim.set_game_ended(true);
+    REQUIRE(eval_bool(lua, "SessionIsGameOver()"));
+}

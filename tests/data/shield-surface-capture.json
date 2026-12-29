@@ -1,0 +1,39 @@
+{
+  "map": "/maps/X1MP_009/X1MP_009_scenario.lua",
+  "unit": "ueb4202",
+  "frames": [60, 90, 120, 150, 180],
+  "camera": {
+    "x": 542,
+    "z": 205,
+    "distance": 45,
+    "yaw": 0,
+    "pitch": 0.82,
+    "fov": 0.785
+  },
+  "dome_region": {
+    "center_x_fraction": 0.5,
+    "center_y_fraction": 0.5611111111,
+    "radius_x_fraction": 0.203125,
+    "radius_y_fraction": 0.3444444444,
+    "center_exclusion_x_fraction": 0.03125,
+    "center_exclusion_y_fraction": 0.0555555556,
+    "sample_step": 4
+  },
+  "expected_material_logs": [
+    "[capture] mesh_materials=MapImager:1,NormalMappedAlpha:1,NormalMappedTerrain:65,ShieldFill:1,ShieldUEF:1,Unit:1",
+    "[capture] mesh_materials=MapImager:1,NormalMappedTerrain:65,ShieldFill:1,ShieldUEF:1,Unit:1"
+  ],
+  "expected_control_material_logs": [
+    "[capture] mesh_materials=MapImager:1,NormalMappedAlpha:1,NormalMappedTerrain:65,Unit:1",
+    "[capture] mesh_materials=MapImager:1,NormalMappedTerrain:65,Unit:1"
+  ],
+  "dark_sum_margin": 12,
+  "blue_channel_margin": 3,
+  "min_mean_delta": 3.0,
+  "max_dark_fraction": 0.08,
+  "min_blue_fraction": 0.26,
+  "min_mean_blue_minus_red": 0.75,
+  "temporal_large_sum_margin": 6,
+  "temporal_min_mean_delta": 1.7,
+  "temporal_min_large_fraction": 0.195
+}

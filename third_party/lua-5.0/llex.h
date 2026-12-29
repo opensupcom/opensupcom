@@ -29,7 +29,10 @@ enum RESERVED {
   TK_RETURN, TK_THEN, TK_TRUE, TK_UNTIL, TK_WHILE,
   /* other terminal symbols */
   TK_NAME, TK_CONCAT, TK_DOTS, TK_EQ, TK_GE, TK_LE, TK_NE, TK_NUMBER,
-  TK_STRING, TK_EOS
+  TK_STRING,
+  /* SupCom/GPG dialect: bitwise shift tokens (| and & are single-char) */
+  TK_BSHL, TK_BSHR,
+  TK_EOS
 };
 
 /* number of reserved words */

@@ -40,3 +40,92 @@ TEST_CASE("SFD demuxer", "[video]") {
         REQUIRE(result.empty());
     }
 }
+
+// -- The game's own films --
+// Skipped without the game.
+
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace {
+
+std::vector<u8> read_file(const std::string& path) {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return {};
+    std::fseek(f, 0, SEEK_END);
+    long sz = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    std::vector<u8> data(static_cast<size_t>(sz));
+    std::fread(data.data(), 1, data.size(), f);
+    std::fclose(f);
+    return data;
+}
+
+// By FA_PATH; empty without it.
+std::string fa_movie(const char* name) {
+    const char* fa = std::getenv("FA_PATH");
+    if (!fa || !*fa) return {};
+    return (std::filesystem::path(fa) / "movies" / name).string();
+}
+const std::string kIntroPath = fa_movie("FMV_SCX_Intro.sfd");
+const std::string kPortraitPath = fa_movie("Abasi.sfd");
+
+} // namespace
+
+TEST_CASE("Retail .sfd decodes via pl_mpeg (plain MPEG-PS)", "[video]") {
+    auto data = read_file(kIntroPath);
+    if (data.empty()) {
+        WARN("FA movies not present, skipping retail .sfd probe");
+        return;
+    }
+
+    // They are ordinary MPEG streams and need no unpacking.
+    REQUIRE(data[0] == 0x00);
+    REQUIRE(data[1] == 0x00);
+    REQUIRE(data[2] == 0x01);
+    REQUIRE(data[3] == 0xBA);
+    REQUIRE(video::demux_sfd(data.data(), data.size()).empty());
+
+    video::VideoDecoder dec;
+    REQUIRE(dec.open_file(data.data(), data.size()));
+    CHECK(dec.width() == 1600);
+    CHECK(dec.height() == 672);
+    CHECK(dec.framerate() > 24.0);
+    CHECK(dec.framerate() < 31.0);
+    CHECK(dec.total_frames() > 1000);
+
+    // The first pictures are black.
+    for (int i = 0; i < 5; i++) REQUIRE(dec.decode_next_frame());
+    long long sum = 0;
+    for (size_t i = 0; i < static_cast<size_t>(dec.width()) * dec.height() * 4;
+         i += 991) {
+        sum += dec.rgba_data()[i];
+    }
+    CHECK(sum > 0);
+
+    // 30 a second, so about 3 in 0.1 s.
+    i32 before = dec.frames_decoded();
+    CHECK(dec.advance(0.1));
+    CHECK(dec.advance(0.1));
+    i32 advanced = dec.frames_decoded() - before;
+    CHECK(advanced >= 5);
+    CHECK(advanced <= 8);
+    // No time, no new one.
+    CHECK_FALSE(dec.advance(0.0));
+}
+
+TEST_CASE("Retail portrait .sfd decodes", "[video]") {
+    auto data = read_file(kPortraitPath);
+    if (data.empty()) {
+        WARN("FA movies not present, skipping portrait probe");
+        return;
+    }
+    video::VideoDecoder dec;
+    REQUIRE(dec.open_file(data.data(), data.size()));
+    CHECK(dec.width() == 192);
+    CHECK(dec.height() == 192);
+    REQUIRE(dec.decode_next_frame());
+}

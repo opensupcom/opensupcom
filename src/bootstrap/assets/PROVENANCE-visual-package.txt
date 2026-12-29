@@ -1,0 +1,87 @@
+Origin of the pictures of the setup screen
+==========================================
+
+Made by       OpenAI's Codex, for this project, August 2026: simple shapes, drawn by a
+              program of its own. No texture, font, icon, screenshot or other picture was
+              used, and nothing of the game or of FAF.
+Licence       CC0 1.0, as far as anybody has rights in them: everybody may use them for
+              anything. https://creativecommons.org/publicdomain/zero/1.0/legalcode
+Source        the drawings in src/, one SVG for each picture.
+
+The drawings in src/ are under CC0 1.0 as well. The logo, the font and the music are not
+in this list and not under CC0: PROVENANCE.txt has them.
+
+The pictures:
+
+- button_dis_brd_horz_um.png
+- button_dis_brd_ll.png
+- button_dis_brd_lm.png
+- button_dis_brd_lr.png
+- button_dis_brd_m.png
+- button_dis_brd_ul.png
+- button_dis_brd_ur.png
+- button_dis_brd_vert_l.png
+- button_dis_brd_vert_r.png
+- button_down_brd_horz_um.png
+- button_down_brd_ll.png
+- button_down_brd_lm.png
+- button_down_brd_lr.png
+- button_down_brd_m.png
+- button_down_brd_ul.png
+- button_down_brd_ur.png
+- button_down_brd_vert_l.png
+- button_down_brd_vert_r.png
+- button_over_brd_horz_um.png
+- button_over_brd_ll.png
+- button_over_brd_lm.png
+- button_over_brd_lr.png
+- button_over_brd_m.png
+- button_over_brd_ul.png
+- button_over_brd_ur.png
+- button_over_brd_vert_l.png
+- button_over_brd_vert_r.png
+- button_up_brd_horz_um.png
+- button_up_brd_ll.png
+- button_up_brd_lm.png
+- button_up_brd_lr.png
+- button_up_brd_m.png
+- button_up_brd_ul.png
+- button_up_brd_ur.png
+- button_up_brd_vert_l.png
+- button_up_brd_vert_r.png
+- check_off.png
+- check_off_dis.png
+- check_on.png
+- check_on_dis.png
+- divider_horz.png
+- field_brd_horz_um.png
+- field_brd_ll.png
+- field_brd_lm.png
+- field_brd_lr.png
+- field_brd_m.png
+- field_brd_ul.png
+- field_brd_ur.png
+- field_brd_vert_l.png
+- field_brd_vert_r.png
+- field_focus_brd_horz_um.png
+- field_focus_brd_ll.png
+- field_focus_brd_lm.png
+- field_focus_brd_lr.png
+- field_focus_brd_m.png
+- field_focus_brd_ul.png
+- field_focus_brd_ur.png
+- field_focus_brd_vert_l.png
+- field_focus_brd_vert_r.png
+- panel_brd_horz_um.png
+- panel_brd_ll.png
+- panel_brd_lm.png
+- panel_brd_lr.png
+- panel_brd_m.png
+- panel_brd_ul.png
+- panel_brd_ur.png
+- panel_brd_vert_l.png
+- panel_brd_vert_r.png
+- panel_corner_accent.png
+- status_error.png
+- status_ok.png
+- status_warning.png

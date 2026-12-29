@@ -28,6 +28,11 @@
 #include "ltm.h"
 #include "lvm.h"
 
+/* Set by the host (src/lua/lua_shape.cpp) so a tolerated nil iterator is
+** reported once per Lua site. NULL in a bare Lua build, which keeps this
+** translation unit free of any link dependency on the host. */
+void (*osc_lua_nil_foreach_hook)(lua_State *L) = NULL;
+
 
 
 /* function to convert a lua_Number to a string */
@@ -133,10 +138,13 @@ static const TObject *luaV_index (lua_State *L, const TObject *t,
 
 static const TObject *luaV_getnotable (lua_State *L, const TObject *t,
                                        TObject *key, int loop) {
-  /* LuaPlus: indexing nil returns nil instead of error */
-  if (ttisnil(t))
-    return &luaO_nilobject;
-  const TObject *tm = luaT_gettmbyobj(L, t, TM_INDEX);
+  const TObject *tm;
+  if (!ttisuserdata(t)) {
+    TObject shared;
+    sethvalue(&shared, *luaT_shared(L, t));
+    return luaV_gettable(L, &shared, key, loop);
+  }
+  tm = luaT_gettmbyobj(L, t, TM_INDEX);
   if (ttisnil(tm))
     luaG_typeerror(L, t, "index");
   if (ttisfunction(tm)) {
@@ -171,6 +179,7 @@ const TObject *luaV_gettable (lua_State *L, const TObject *t, TObject *key,
 */
 void luaV_settable (lua_State *L, const TObject *t, TObject *key, StkId val) {
   const TObject *tm;
+  TObject shared;
   int loop = 0;
   do {
     if (ttistable(t)) {  /* `t' is a table? */
@@ -182,6 +191,11 @@ void luaV_settable (lua_State *L, const TObject *t, TObject *key, StkId val) {
         return;
       }
       /* else will try the tag method */
+    }
+    else if (!ttisuserdata(t)) {
+      sethvalue(&shared, *luaT_shared(L, t));
+      t = &shared;
+      continue;
     }
     else if (ttisnil(tm = luaT_gettmbyobj(L, t, TM_NEWINDEX)))
       luaG_typeerror(L, t, "index");
@@ -261,8 +275,11 @@ static int luaV_strcmp (const TString *ls, const TString *rs) {
 int luaV_lessthan (lua_State *L, const TObject *l, const TObject *r) {
   int res;
   if (ttype(l) != ttype(r)) {
-    /* LuaPlus: mixed-type comparisons return false instead of error */
-    return 0;
+    /* LuaPlus: values of different types are ordered by their type, and raise
+       nothing: nil < boolean < number < string < table < function < userdata
+       (exe 0x00994c9e, FAF 0x009296fe: cmp of the two types, setl). So a number
+       is more than nil, which FAF's GetTopmostWorldViewAt starts from. */
+    return ttype(l) < ttype(r);
   }
   else if (ttisnumber(l))
     return nvalue(l) < nvalue(r);
@@ -276,10 +293,8 @@ int luaV_lessthan (lua_State *L, const TObject *l, const TObject *r) {
 
 static int luaV_lessequal (lua_State *L, const TObject *l, const TObject *r) {
   int res;
-  if (ttype(l) != ttype(r)) {
-    /* LuaPlus: mixed-type comparisons return false instead of error */
-    return 0;
-  }
+  if (ttype(l) != ttype(r))
+    return ttype(l) < ttype(r); /* as above (exe 0x00994d14) */
   else if (ttisnumber(l))
     return nvalue(l) <= nvalue(r);
   else if (ttisstring(l))
@@ -569,6 +584,67 @@ StkId luaV_execute (lua_State *L) {
         Arith(L, ra, RKB(i), RKC(i), TM_POW);
         break;
       }
+      /* GPG/SupCom bitwise operators: unsigned-32-bit semantics on numbers,
+         matching FAForever/lua-lang. No metamethods; operands must be
+         numbers (string coercion intentionally not applied, as in lua-lang).
+         Conversion goes through long long first: casting a negative double
+         straight to unsigned int is undefined and SATURATES to 0 on ARM64
+         (fcvtzu) instead of wrapping like x86. */
+      case OP_BAND: {
+        TObject *rb = RKB(i);
+        TObject *rc = RKC(i);
+        if (ttisnumber(rb) && ttisnumber(rc)) {
+          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) &
+                                     (unsigned int)(long long)nvalue(rc)));
+        }
+        else
+          luaG_runerror(L, "`&' operands must be numbers");
+        break;
+      }
+      case OP_BOR: {
+        TObject *rb = RKB(i);
+        TObject *rc = RKC(i);
+        if (ttisnumber(rb) && ttisnumber(rc)) {
+          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) |
+                                     (unsigned int)(long long)nvalue(rc)));
+        }
+        else
+          luaG_runerror(L, "`|' operands must be numbers");
+        break;
+      }
+      case OP_BSHL: {
+        TObject *rb = RKB(i);
+        TObject *rc = RKC(i);
+        if (ttisnumber(rb) && ttisnumber(rc)) {
+          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) <<
+                                     (unsigned int)(long long)nvalue(rc)));
+        }
+        else
+          luaG_runerror(L, "`<<' operands must be numbers");
+        break;
+      }
+      case OP_BSHR: {
+        TObject *rb = RKB(i);
+        TObject *rc = RKC(i);
+        if (ttisnumber(rb) && ttisnumber(rc)) {
+          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) >>
+                                     (unsigned int)(long long)nvalue(rc)));
+        }
+        else
+          luaG_runerror(L, "`>>' operands must be numbers");
+        break;
+      }
+      case OP_XOR: {
+        TObject *rb = RKB(i);
+        TObject *rc = RKC(i);
+        if (ttisnumber(rb) && ttisnumber(rc)) {
+          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) ^
+                                     (unsigned int)(long long)nvalue(rc)));
+        }
+        else
+          luaG_runerror(L, "`^' operands must be numbers");
+        break;
+      }
       case OP_UNM: {
         const TObject *rb = RB(i);
         TObject temp;
@@ -752,6 +828,41 @@ StkId luaV_execute (lua_State *L) {
           setobjs2s(ra+1, ra);
           setobj2s(ra, luaH_getstr(hvalue(gt(L)), luaS_new(L, "next")));
         }
+        else if (ttisnil(ra)) {
+          /* GPG/LuaPlus FIDELITY: `for k,v in <nil> do` is an EMPTY LOOP in
+          ** retail, not an error. Stock 5.0 falls through here and TFORLOOP
+          ** then calls nil, raising "attempt to call a nil value".
+          **
+          ** The shipped Lua depends on this. FAF's
+          ** /lua/ui/notify/enhancementqueue.lua:84 does
+          **     for categoryIndex, category in bp.Economy.BuildableCategory do
+          ** with no guard, and that field is genuinely ABSENT from passive
+          ** structures — UEB1101 (power generator) and UEB5101 (wall) have no
+          ** BuildableCategory in their retail .bp, while UEB0101 (factory)
+          ** does. That code runs on EVERY selection change, so under stock 5.0
+          ** semantics selecting a power generator raises inside
+          ** OnSelectionChanged, the handler aborts before it reaches
+          ** construction.OnSelection, and the build menu keeps showing the
+          ** PREVIOUS unit's items. Which is exactly the symptom that sent us
+          ** looking.
+          **
+          ** Retail's own scripts guard this field (AdjacencyBuffFunctions.lua
+          ** :26/:49), so retail never needed the tolerance for this case — but
+          ** FAF ships without the guard and works, and the binary archaeology
+          ** records LuaPlus carrying "generic-for opcodes TFORPREP/TFORLOOP
+          ** beyond stock 5.0". The exact
+          ** LuaPlus implementation is not in hand; this reproduces its
+          ** observable behaviour.
+          **
+          ** Made VISIBLE rather than silent: the hook logs the Lua site once,
+          ** so tolerating a nil iterator can never quietly hide a real bug.
+          */
+          if (osc_lua_nil_foreach_hook != NULL)
+            osc_lua_nil_foreach_hook(L);
+          sethvalue(ra+1, luaH_new(L, 0, 0));
+          setobj2s(ra, luaH_getstr(hvalue(gt(L)), luaS_new(L, "next")));
+          luaC_checkGC(L);
+        }
         dojump(pc, GETARG_sBx(i));
         break;
       }
@@ -801,5 +912,4 @@ StkId luaV_execute (lua_State *L) {
     }
   }
 }
-
 

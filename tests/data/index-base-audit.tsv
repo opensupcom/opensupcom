@@ -1,0 +1,92 @@
+# Every place where the number of an army or of a bone goes from Lua to C++ or back, and that it
+# is right (tools/audit_index_base.py).
+# Columns: file, fingerprint, disposition, note. The fingerprint is of the lines around the place, so
+# a row follows its code, and a place that has changed needs a new look. Where each place is now:
+#     python3 tools/audit_index_base.py -v
+
+src/lua/bindings/moho_internal.hpp	b8eae8dc4811	correct	bone indices 0-based both sides
+src/lua/bindings/sim_ai.cpp	8ebf73fef2af	correct	brain_GetArmyIndex: index()+1 for Lua
+src/lua/bindings/sim_ai.cpp	eeac6a77c1a6	correct	brain_GetArmyIndex: index()+1 for Lua
+src/lua/bindings/sim_manipulator.cpp	e6508074d747	correct	bone indices 0-based both sides
+src/lua/bindings/sim_shield_blip.cpp	e62739437ba1	correct	push_recon_bit: the army a script names, one-based, to the zero-based index of its blips
+src/lua/bindings/sim_unit.cpp	aa0c3c7a1442	correct	bone indices 0-based both sides
+src/lua/bindings/sim_unit.cpp	7d50336dc7ff	correct	GetBoneDirection: resolve_bone_index and BoneData use 0-based indices on both sides
+src/lua/bindings/sim_unit.cpp	d34a8b7913ef	correct	GetPosition optional bone: resolve_bone_index and BoneData use 0-based indices on both sides
+src/lua/bindings/sim_unit.cpp	7d29b6c5c7d6	correct	GetPositionXYZ optional bone: resolve_bone_index and BoneData use 0-based indices on both sides
+src/lua/bindings/sim_unit.cpp	08571007883a	correct	entity_GetArmy: comment says 1-based for FA Lua
+src/lua/bindings/sim_unit.cpp	037e19dbffcc	correct	entity_GetArmy: army()+1 return
+src/lua/bindings/sim_unit.cpp	7a37524aa83d	correct	CreateProjectileAtBone: resolve_bone_index and BoneData use 0-based indices on both sides
+src/lua/bindings/sim_unit.cpp	b6b23316e105	correct	bone indices 0-based both sides
+src/lua/bindings/sim_unit.cpp	0b38159ac50b	correct	bone indices 0-based both sides
+src/lua/bindings/sim_unit.cpp	ed48b40d28c9	correct	bone indices 0-based both sides
+src/lua/bindings/sim_unit.cpp	7dcf9eebc814	correct	CreatePropAtBone: resolve_bone_index and BoneData use 0-based indices on both sides
+src/lua/bindings/sim_unit.cpp	358c8bc32336	correct	unit_GetBlip: the army a script names, one-based, to the zero-based index of its blips
+src/lua/bindings/sim_unit.cpp	d844e5f8e14b	correct	unit_GetWeapon: 1-based Lua index -> 0-based via -1
+src/lua/bindings/sim_unit.cpp	7cf1f3b1de8a	correct	AttachBoneToEntityBone self bone: resolve_bone_index uses retail/Lua 0-based bone indices
+src/lua/bindings/sim_unit.cpp	20fb7c53086e	correct	AttachBoneToEntityBone other bone: resolve_bone_index uses retail/Lua 0-based bone indices
+src/lua/bindings/sim_unit.cpp	8cf99000b4fc	correct	attach_bone (AttachTo, AttachBoneTo): resolve_bone_index and BoneData are 0-based on both sides; -1 (middle of the body) and -2 (its origin) are handed on as they are
+src/lua/bindings/sim_unit.cpp	787bc93a0c4a	correct	bone indices 0-based both sides
+src/lua/bindings/sim_weapon_projectile.cpp	c206fc915d3a	correct	proj_GetArmy adds 1. Unit.lua:1443 stores it into LastUnitKilledBy via a 1-BASED ArmyBrains index, and the AI reads that
+src/lua/bindings/sim_weapon_projectile.cpp	c8b880aba628	correct	proj_GetArmy adds 1. The -1 for a dead projectile stays: 0 is an army in C++.
+src/lua/engine_bindings.cpp	ab871f7bc0bd	ignore	engine_bindings stub: always returns -1
+src/lua/sim_bindings.cpp	ebe25a897e71	correct	ArmyGetHandicap: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	8bf4e0d2076a	correct	ArmyIsCivilian: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	d989319a236e	correct	ArmyIsOutOfGame: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	554ca8b257f4	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	8a1f7609925e	correct	l_CreateUnit: army resolved via resolve_army path
+src/lua/sim_bindings.cpp	fb107ba248de	correct	l_create_building_unit: lua_tonumber-1 for army
+src/lua/sim_bindings.cpp	4e29d4933bb8	correct	l_CreateUnit2: army re-encoded +1 for downstream
+src/lua/sim_bindings.cpp	594faf2192b9	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	ee73c161352f	correct	l_CreateInitialArmyUnit: 1-based -> -1
+src/lua/sim_bindings.cpp	08c0eb1dd7b7	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	a40038a8d949	correct	l_CreateInitialArmyUnit: army_index +1 for l_CreateUnit
+src/lua/sim_bindings.cpp	41220ec9e7d2	correct	army_index +1 push for Lua
+src/lua/sim_bindings.cpp	d8ca7ce8d356	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	cb8dae8693a8	needs_review	l_CreateEmitterAtEntity: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	b7c2eb0b7974	needs_review	l_CreateEmitterAtBone: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	a5fbc1dc6412	needs_review	l_CreateAttachedEmitter: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	4cdb9a7333d2	needs_review	l_CreateTrail: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	c032ed64f55b	correct	l_OkayToMessWithArmy: luaL_optnumber-1
+src/lua/sim_bindings.cpp	ad8fc5da2202	needs_review	l_CreateBeamEmitter: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	32a7804c4576	needs_review	l_CreateAttachedBeam: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	a606d5c75e08	needs_review	l_AttachBeamEntityToEntity: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	aa1dcbc0d671	needs_review	l_CreateLightParticle: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	82fc7babcbff	needs_review	l_CreateDecal: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	e8970a568bbe	needs_review	l_CreateSplat: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	46c89a385991	needs_review	l_CreateSplatOnBone: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based).
+src/lua/sim_bindings.cpp	e58f8b242302	correct	l_SetAlliance: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	56e9c9dd779c	correct	l_SetAllianceOneWay: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	73b9972adfee	correct	l_SetAllianceOneWay: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	e644703fc8d4	correct	l_IsAlly: both army arguments come from resolve_army; the lines around it are the end of l_SetAllianceOneWay
+src/lua/sim_bindings.cpp	b2500afc5311	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	39ad7138bf2c	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	262d1dea8a18	correct	detected conversion/pattern correct
+src/lua/sim_bindings.cpp	38952cdfe8e2	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	6f09904fc310	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	ca7b9ac38ed4	correct	detected conversion/pattern correct
+src/lua/sim_bindings.cpp	a7b7ef710d32	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	83fb005ea575	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	f53e5af964ff	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	d72c8740db2a	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	0e18243c63d4	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	38f606af0142	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	497651d0c675	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	6e6b42988312	correct	l_SetArmyStart: resolve_army wrapper handles 1->0 conversion.
+src/sim/unit.cpp	b096ac9f2424	correct	unit::start_build: army()+1 for Lua
+src/sim/weapon.cpp	87046d24923a	correct	weapon CameraInfo: army()+1 for Lua
+src/lua/sim_bindings.cpp	7ccb67ba0a10	correct	resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	7f44baa4bf36	correct	AddBuildRestriction: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	87543c44fe0a	correct	RemoveBuildRestriction: resolve_army wrapper handles 1->0 conversion
+src/lua/bindings/ui_globals_orders.cpp	4a4a97da556b	correct	GetFocusArmy: the shared 0-based focus army +1 for Lua; observer -1 passes through
+src/lua/bindings/ui_globals_orders.cpp	7d6a4f138476	correct	SetFocusArmy: the argument is already 0-based per retail's own syntax string
+src/lua/sim_bindings.cpp	25e32271b460	correct	GetFocusArmy: the shared 0-based focus army +1 for Lua; observer -1 passes through
+src/lua/sim_bindings.cpp	5674f04aea18	correct	SetFocusArmy: the argument is already 0-based per retail's own syntax string
+src/lua/sim_bindings.cpp	6a5fdf85c00c	correct	l_CreateUnit: army resolved via resolve_army
+src/lua/sim_bindings.cpp	844494eaab72	correct	l_CreateUnitHPR: army resolved via resolve_army
+src/lua/sim_bindings.cpp	85a7fd0cb53e	correct	l_GenerateArmyStart: resolve_army wrapper handles 1->0 conversion; ScenarioUtilities.InitializeStartLocation passes the name of the army, and a number is converted as in l_SetArmyStart
+src/lua/bindings/sim_ai.cpp	0873bc8c37e4	correct	create_complete_unit: ArmyBrain stores 0-based army indices; CreateUnitHPR's Lua contract is 1-based
+src/lua/sim_bindings.cpp	2cd46224e6fd	correct	l_SetArmyColorIndex: resolve_army accepts an army name or converts the Lua 1-based numeric form to the engine's 0-based index; the reported read_sim_draw_color name is the text scanner's enclosing-function attribution
+src/lua/sim_bindings.cpp	73dad3ac56a5	correct	SetArmyOutOfGame: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	4998154eda4f	correct	SetIgnorePlayableRect: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	ee4cf633573f	correct	l_GetArmyUnitCostTotal: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	7d267748f4b7	correct	l_ChangeUnitArmy: to_army-1 conversion

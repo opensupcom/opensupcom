@@ -1,0 +1,11 @@
+# Who answers for a method on a real object: the game's script or we? tools/binding_ledger.py decides
+# it from the text of the scripts, and these rows ask the running game.
+#
+#   lua-owned  the ledger says `shadowed`: the script has its own, and ours is never reached
+#   lua->c     the ledger says `invented`: only we have it
+#
+# None is called, because a call would change the match. Kept by hand.
+# Needs a match that has begun: --contract-test --contract-file refs/binding-contracts-receivers.tsv
+# --map <scenario> --ticks 60.
+name	direction	vm	lifetime	receiver	args	returns	error_args	side_effect	evidence
+moho.weapon_methods.OnMotionVertEventChange	lua->c	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	presence-only	-	reads-state	ours on a real object, though the ledger says `shadowed`; receiver: the ACU's first weapon

@@ -1,0 +1,77 @@
+#pragma once
+
+#include "core/types.hpp"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+struct lua_State;
+
+namespace osc::lua {
+
+/// Against tables inside themselves. Scripts of the game nest two or three deep.
+inline constexpr int kMaxLuaValueDepth = 16;
+
+struct LuaPair;
+
+/// A Lua value outside of Lua, on its way from one state to the other: the sync table, and
+/// SimCallback. Functions, userdata and threads do not cross, as in retail.
+struct LuaValue {
+    struct Nil {};
+    /// In the order of lua_next, with every key written out.
+    using Table = std::vector<LuaPair>;
+
+    std::variant<Nil, bool, f64, std::string, Table> value;
+
+    LuaValue() = default;
+    LuaValue(bool b);
+    LuaValue(f64 n);
+    LuaValue(std::string s);
+    LuaValue(const char* s);
+    LuaValue(Table t);
+
+    bool is_nil() const;
+    const bool* as_bool() const;
+    const f64* as_number() const;
+    const std::string* as_string() const;
+    const Table* as_table() const;
+
+    /// Or null.
+    const LuaValue* find(std::string_view key) const;
+
+    /// Makes a table of an empty value. For calls that the engine itself makes.
+    void set(std::string key, LuaValue v);
+};
+
+struct LuaPair {
+    LuaValue key;
+    LuaValue value;
+};
+
+inline LuaValue::LuaValue(bool b) : value(b) {}
+inline LuaValue::LuaValue(f64 n) : value(n) {}
+inline LuaValue::LuaValue(std::string s) : value(std::move(s)) {}
+inline LuaValue::LuaValue(const char* s) : value(std::string(s ? s : "")) {}
+inline LuaValue::LuaValue(Table t) : value(std::move(t)) {}
+
+inline bool LuaValue::is_nil() const { return std::holds_alternative<Nil>(value); }
+inline const bool* LuaValue::as_bool() const { return std::get_if<bool>(&value); }
+inline const f64* LuaValue::as_number() const { return std::get_if<f64>(&value); }
+inline const std::string* LuaValue::as_string() const {
+    return std::get_if<std::string>(&value);
+}
+inline const LuaValue::Table* LuaValue::as_table() const {
+    return std::get_if<Table>(&value);
+}
+
+/// Nothing for a value that does not cross, or that is nested too deep. Inside a table its key
+/// is left out.
+std::optional<LuaValue> read_lua_value(lua_State* L, int idx);
+
+/// With lua_rawset, so no metamethod is called.
+void push_lua_value(lua_State* L, const LuaValue& v);
+
+} // namespace osc::lua

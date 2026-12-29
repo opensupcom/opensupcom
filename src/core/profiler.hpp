@@ -3,61 +3,117 @@
 #include "core/types.hpp"
 
 #include <spdlog/spdlog.h>
+#include <spdlog/fmt/fmt.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#if defined(__APPLE__)
+extern "C" int thread_selfcounts(int kind, void* out, unsigned long bytes)
+    __attribute__((weak_import));
+#endif
+
 namespace osc {
 
-/// Per-zone accumulated statistics over a sliding window.
+/// What a zone counts. Time says how long a player waits; on a machine that others use
+/// too it says little about the program: the same tick took 19 ms and 24. How many
+/// instructions a zone needs is the same to a part in a hundred whatever runs beside it,
+/// and the cycles say how much of the rest is waiting for memory.
+enum class ProfileUnit : u8 { Microseconds, Instructions, Cycles };
+
+/// How often something happened in a frame. The zones say where the time went, and this may say
+/// why.
+struct ProfileCounter {
+    const char* name = "";
+    u64 last = 0;     // this frame
+    f64 avg = 0;      // rolling mean over the window
+    u64 max = 0;      // worst frame in the window
+    u64 total = 0;    // since start
+};
+
+/// Over the last frames.
 struct ProfileZoneStats {
     const char* name = "";
     f64 last_us = 0;        // most recent sample (microseconds)
     f64 avg_us = 0;         // rolling average
     f64 min_us = 1e12;      // min over window
     f64 max_us = 0;         // max over window
+    f64 self_us = 0;        // most recent sample, without the zones inside it
     u32 call_count = 0;     // calls this frame
     u32 depth = 0;          // nesting depth (for display indentation)
 };
 
-/// Lightweight performance profiler with scoped timers and per-zone stats.
-///
-/// Usage:
+/// Times named parts of the frame.
 ///   Profiler::instance().begin_frame();
 ///   { PROFILE_ZONE("Sim"); ... }
 ///   { PROFILE_ZONE("Render"); ... }
 ///   Profiler::instance().end_frame();
-///
-/// Stats are accumulated in a ring buffer for rolling averages.
 class Profiler {
 public:
     static constexpr u32 HISTORY_SIZE = 120;  // ~2 seconds at 60fps
-    static constexpr u32 MAX_ZONES = 64;
+    static constexpr u32 MAX_ZONES = 160;
 
     static Profiler& instance() {
         static Profiler s_instance;
         return s_instance;
     }
 
-    void set_enabled(bool e) { enabled_ = e; }
-    bool enabled() const { return enabled_; }
+    ~Profiler() {
+        if (rows_) std::fclose(rows_);
+    }
 
-    /// Call at the start of each frame to reset per-frame accumulators.
+    void set_enabled(bool e) { on_ = e; }
+    bool enabled() const { return on_; }
+    /// What a zone asks when nothing is measured: one load and one branch.
+    static bool on() { return on_; }
+
+    /// Before the first zone. The thread's instructions or cycles, in thousands, stand
+    /// where the microseconds do. False where the system does not count them, or will not.
+    bool set_unit(ProfileUnit unit) {
+#if defined(__APPLE__)
+        if (unit != ProfileUnit::Microseconds) {
+            u64 counts[2] = {};
+            if (!thread_selfcounts || thread_selfcounts(1, counts, sizeof counts) != 0 ||
+                counts[0] == 0 || counts[1] == 0)
+                return false;
+        }
+        unit_ = unit;
+        return true;
+#else
+        return unit == ProfileUnit::Microseconds;
+#endif
+    }
+
+    /// Write every frame to `path` as well, for tools/profile_game.py: medians and
+    /// percentiles need the frames themselves, and the window here is 120 long.
+    ///   Z <zone> <depth> <name>    a zone, the first time it runs
+    ///   N <counter> <name>         a counter, likewise
+    ///   F <tick> <us> <zone>:<us>:<us without the zones inside>:<calls> ... <counter>=<n> ...
+    bool record_rows(const char* path) {
+        if (rows_) std::fclose(rows_);
+        rows_ = std::fopen(path, "w");
+        rows_zones_ = rows_counters_ = 0;
+        return rows_ != nullptr;
+    }
+    void set_tick(u32 tick) { tick_ = tick; }
+
+    /// At the beginning of each frame.
     void begin_frame() {
-        if (!enabled_) return;
-        frame_zone_count_ = 0;
+        if (!on_) return;
+        for (u32 i = 0; i < persistent_zone_count_; ++i) frame_zones_[i] = {};
         depth_ = 0;
     }
 
-    /// Call at the end of each frame to commit samples to the ring buffer.
+    /// At its end.
     void end_frame() {
-        if (!enabled_) return;
+        if (!on_) return;
         frame_count_++;
 
-        // Compute frame total
         auto frame_end = clock::now();
         if (frame_start_valid_) {
             f64 frame_us = to_us(frame_end - frame_start_);
@@ -65,24 +121,22 @@ public:
         }
         frame_start_ = frame_end;
         frame_start_valid_ = true;
+        if (rows_) write_row(frame_time_history_[history_index_]);
 
-        // Commit zone samples
-        for (u32 i = 0; i < frame_zone_count_; ++i) {
-            auto& sample = frame_zones_[i];
-            // Find or create persistent zone
-            i32 idx = find_or_create_zone(sample.name);
-            if (idx < 0) continue;
-
-            auto& zone = zones_[idx];
-            zone.depth = sample.depth;
+        // A zone that did not run has no sample.
+        for (u32 i = 0; i < persistent_zone_count_; ++i) {
+            const auto& sample = frame_zones_[i];
+            const bool ran = sample.call_count > 0;
+            auto& zone = zones_[i];
+            if (ran) zone.depth = sample.depth;
             zone.last_us = sample.elapsed_us;
+            zone.self_us = sample.elapsed_us - sample.inside_us;
             zone.call_count = sample.call_count;
 
-            // Update history ring buffer
-            auto& hist = zone_history_[idx];
-            hist[history_index_] = sample.elapsed_us;
+            auto& hist = zone_history_[i];
+            hist[history_index_] = ran ? sample.elapsed_us : -1.0;
 
-            // Recompute rolling stats
+            // Over the window.
             f64 sum = 0, mn = 1e12, mx = 0;
             u32 valid_count = 0;
             u32 window = std::min(frame_count_, HISTORY_SIZE);
@@ -101,52 +155,131 @@ public:
             zone.max_us = mx;
         }
 
+        // And for the next frame from 0.
+        for (u32 i = 0; i < counter_count_; ++i) {
+            auto& c = counters_[i];
+            c.last = frame_counts_[i];
+            c.total += frame_counts_[i];
+            counter_history_[i][history_index_] = frame_counts_[i];
+            u64 sum = 0, mx = 0;
+            const u32 window = std::min(frame_count_, HISTORY_SIZE);
+            for (u32 j = 0; j < window; ++j) {
+                u32 hi = (history_index_ + HISTORY_SIZE - j) % HISTORY_SIZE;
+                sum += counter_history_[i][hi];
+                mx = std::max(mx, counter_history_[i][hi]);
+            }
+            c.avg = window ? static_cast<f64>(sum) / window : 0;
+            c.max = mx;
+            frame_counts_[i] = 0;
+        }
+
+        // A frame that took more than twice the median is logged with all its counters.
+        if (frame_start_valid_ && frame_count_ > HISTORY_SIZE / 4) {
+            f64 p50 = 0, p95 = 0, p99 = 0, mx = 0;
+            frame_percentiles(p50, p95, p99, mx);
+            const f64 this_frame = frame_time_history_[history_index_];
+            if (p50 > 0 && this_frame > 2.0 * p50 && this_frame > 8000.0) {
+                std::string zones;
+                for (u32 i = 0; i < persistent_zone_count_; ++i) {
+                    if (zones_[i].last_us < this_frame * 0.05) continue;
+                    if (!zones.empty()) zones += ", ";
+                    zones += fmt::format("{}={:.1f}ms", zones_[i].name,
+                                         zones_[i].last_us / 1000.0);
+                }
+                std::string cnts;
+                for (u32 i = 0; i < counter_count_; ++i) {
+                    if (counters_[i].last == 0) continue;
+                    if (!cnts.empty()) cnts += ", ";
+                    cnts += fmt::format("{}={}", counters_[i].name,
+                                        counters_[i].last);
+                }
+                spdlog::warn("[HITCH] {:.1f}ms frame ({:.1f}x median) | {} | {}",
+                             this_frame / 1000.0, this_frame / p50,
+                             zones.empty() ? "no dominant zone" : zones,
+                             cnts.empty() ? "no counters" : cnts);
+            }
+        }
+
         history_index_ = (history_index_ + 1) % HISTORY_SIZE;
     }
 
     /// Start timing a named zone (typically called via PROFILE_ZONE macro).
-    void push_zone(const char* name) {
-        if (!enabled_) return;
-        if (stack_depth_ >= MAX_STACK) return;
-
-        stack_[stack_depth_] = {name, clock::now(), depth_};
-        stack_depth_++;
+    /// `slot` is where the caller keeps the zone's number; 0 is "not known yet".
+    /// False when the zone could not be opened: then it must not be closed either.
+    bool push_zone(const char* name, u32& slot) {
+        if (stack_depth_ >= MAX_STACK) return false;
+        if (slot == 0) slot = find_or_create_zone(name);
+        if (slot == 0) return false;
+        stack_[stack_depth_++] = {slot - 1, now(), depth_, 0};
         depth_++;
+        return true;
     }
 
-    /// End timing the current zone.
+    /// Ends the zone that is running.
     void pop_zone() {
-        if (!enabled_ || stack_depth_ == 0) return;
-
-        stack_depth_--;
-        auto& entry = stack_[stack_depth_];
-        f64 elapsed = to_us(clock::now() - entry.start);
+        if (stack_depth_ == 0) return;
+        const auto& entry = stack_[--stack_depth_];
+        const f64 elapsed = now() - entry.start;
         depth_ = entry.depth;
-
-        // Accumulate into frame zones
-        i32 fz = find_frame_zone(entry.name);
-        if (fz >= 0) {
-            frame_zones_[fz].elapsed_us += elapsed;
-            frame_zones_[fz].call_count++;
-        } else if (frame_zone_count_ < MAX_ZONES) {
-            auto& z = frame_zones_[frame_zone_count_++];
-            z.name = entry.name;
-            z.elapsed_us = elapsed;
-            z.call_count = 1;
-            z.depth = entry.depth;
-        }
+        if (stack_depth_ > 0) stack_[stack_depth_ - 1].inside_us += elapsed;
+        add_to(entry.zone, elapsed, entry.inside_us, entry.depth);
     }
 
-    /// Get all active zone stats (for overlay display or log output).
+    /// A time that was measured elsewhere, by the GPU's clock for one.
+    void add_sample(const char* name, f64 us) {
+        if (!on_) return;
+        if (const u32 slot = find_or_create_zone(name)) add_to(slot - 1, us, 0, 0);
+    }
+
     const ProfileZoneStats* zone_stats() const { return zones_; }
     u32 zone_count() const { return persistent_zone_count_; }
 
-    /// Get frame time history (for sparkline graph).
     const f64* frame_time_history() const { return frame_time_history_; }
     u32 history_index() const { return history_index_; }
     u32 frame_count() const { return frame_count_; }
 
-    /// Get average frame time in microseconds.
+    /// Costs next to nothing when nothing is measured.
+    void count(const char* name, u64 n = 1) {
+        if (!on_ || n == 0) return;
+        for (u32 i = 0; i < counter_count_; ++i) {
+            if (std::strcmp(counters_[i].name, name) == 0) {
+                frame_counts_[i] += n;
+                return;
+            }
+        }
+        if (counter_count_ < MAX_ZONES) {
+            counters_[counter_count_].name = name;
+            frame_counts_[counter_count_] = n;
+            counter_history_[counter_count_].fill(0);
+            counter_count_++;
+        }
+    }
+
+    const ProfileCounter* counter_stats() const { return counters_; }
+    u32 counter_count() const { return counter_count_; }
+
+    /// In microseconds. Not the mean, which would not tell a slow game from one that stalls now
+    /// and then.
+    void frame_percentiles(f64& p50, f64& p95, f64& p99, f64& mx) const {
+        p50 = p95 = p99 = mx = 0;
+        const u32 window = std::min(frame_count_, HISTORY_SIZE);
+        if (window == 0) return;
+        std::vector<f64> v;
+        v.reserve(window);
+        for (u32 i = 0; i < window; ++i) {
+            u32 hi = (history_index_ + HISTORY_SIZE - 1 - i) % HISTORY_SIZE;
+            if (frame_time_history_[hi] > 0) v.push_back(frame_time_history_[hi]);
+        }
+        if (v.empty()) return;
+        std::sort(v.begin(), v.end());
+        auto pick = [&](f64 q) {
+            return v[std::min(v.size() - 1,
+                              static_cast<size_t>(q * (v.size() - 1)))];
+        };
+        p50 = pick(0.50); p95 = pick(0.95); p99 = pick(0.99);
+        mx = v.back();
+    }
+
     f64 avg_frame_time_us() const {
         u32 window = std::min(frame_count_, HISTORY_SIZE);
         if (window == 0) return 0;
@@ -158,26 +291,38 @@ public:
         return sum / window;
     }
 
-    /// Print a summary report to spdlog.
     void log_summary() const {
         if (persistent_zone_count_ == 0) return;
 
-        f64 avg_frame = avg_frame_time_us();
-        spdlog::info("=== Performance Profile Summary ===");
-        spdlog::info("  Avg frame: {:.1f} us ({:.1f} FPS)",
-                     avg_frame, avg_frame > 0 ? 1e6 / avg_frame : 0);
-        spdlog::info("  {:<30s} {:>8s} {:>8s} {:>8s} {:>8s}",
-                     "Zone", "Last", "Avg", "Min", "Max");
-        spdlog::info("  {:-<30s} {:-<8s} {:-<8s} {:-<8s} {:-<8s}",
-                     "", "", "", "", "");
-
+        f64 p50 = 0, p95 = 0, p99 = 0, mx = 0;
+        frame_percentiles(p50, p95, p99, mx);
+        spdlog::info("=== Performance Profile ===");
+        // p50 is what a player sees as the frame rate, p99 and the largest are the stalls.
+        spdlog::info("  frame p50 {:.1f}ms ({:.0f} FPS) | p95 {:.1f} | p99 {:.1f}"
+                     " | max {:.1f}ms",
+                     p50 / 1000.0, p50 > 0 ? 1e6 / p50 : 0,
+                     p95 / 1000.0, p99 / 1000.0, mx / 1000.0);
+        spdlog::info("  {:<28s} {:>9s} {:>9s} {:>9s} {:>6s}",
+                     "Zone", "last", "avg", "max", "%p50");
         for (u32 i = 0; i < persistent_zone_count_; ++i) {
             auto& z = zones_[i];
             std::string indent(z.depth * 2, ' ');
-            spdlog::info("  {:<30s} {:>7.1f}us {:>7.1f}us {:>7.1f}us {:>7.1f}us",
-                         indent + z.name, z.last_us, z.avg_us, z.min_us, z.max_us);
+            spdlog::info("  {:<28s} {:>7.2f}ms {:>7.2f}ms {:>7.2f}ms {:>5.1f}%",
+                         indent + z.name, z.last_us / 1000.0,
+                         z.avg_us / 1000.0, z.max_us / 1000.0,
+                         p50 > 0 ? 100.0 * z.avg_us / p50 : 0.0);
         }
-        spdlog::info("===================================");
+        if (counter_count_ > 0) {
+            spdlog::info("  {:<28s} {:>9s} {:>9s} {:>9s}",
+                         "Per-frame counter", "last", "avg", "max");
+            for (u32 i = 0; i < counter_count_; ++i) {
+                auto& c = counters_[i];
+                if (c.total == 0) continue;
+                spdlog::info("  {:<28s} {:>9d} {:>9.1f} {:>9d}",
+                             c.name, c.last, c.avg, c.max);
+            }
+        }
+        spdlog::info("===========================");
     }
 
 private:
@@ -188,35 +333,51 @@ private:
         return std::chrono::duration<f64, std::micro>(d).count();
     }
 
+    /// Microseconds, or thousands of what is counted.
+    f64 now() const {
+#if defined(__APPLE__)
+        if (unit_ != ProfileUnit::Microseconds) {
+            u64 counts[2] = {}; // THSC_CPI: instructions, cycles
+            thread_selfcounts(1, counts, sizeof counts);
+            return static_cast<f64>(counts[unit_ == ProfileUnit::Cycles]) / 1000.0;
+        }
+#endif
+        return to_us(clock::now() - since_);
+    }
+
     struct StackEntry {
-        const char* name;
-        time_point start;
+        u32 zone;
+        f64 start;
         u32 depth;
+        f64 inside_us; // of the zones that were opened and closed inside
     };
 
     struct FrameZone {
-        const char* name = "";
         f64 elapsed_us = 0;
+        f64 inside_us = 0;
         u32 call_count = 0;
         u32 depth = 0;
     };
 
     static constexpr u32 MAX_STACK = 16;
 
-    bool enabled_ = false;
+    static inline bool on_ = false;
+    ProfileUnit unit_ = ProfileUnit::Microseconds;
+    clock::time_point since_ = clock::now();
     u32 depth_ = 0;
     u32 stack_depth_ = 0;
     StackEntry stack_[MAX_STACK] = {};
 
-    // Per-frame accumulation (reset each begin_frame)
-    FrameZone frame_zones_[MAX_ZONES] = {};
-    u32 frame_zone_count_ = 0;
+    FrameZone frame_zones_[MAX_ZONES] = {}; // by the zone's number
 
-    // Persistent zone stats
     ProfileZoneStats zones_[MAX_ZONES] = {};
     u32 persistent_zone_count_ = 0;
 
-    // History ring buffers
+    ProfileCounter counters_[MAX_ZONES] = {};
+    u64 frame_counts_[MAX_ZONES] = {};
+    std::array<u64, HISTORY_SIZE> counter_history_[MAX_ZONES] = {};
+    u32 counter_count_ = 0;
+
     std::array<f64, HISTORY_SIZE> zone_history_[MAX_ZONES] = {};
     f64 frame_time_history_[HISTORY_SIZE] = {};
     u32 history_index_ = 0;
@@ -225,38 +386,71 @@ private:
     time_point frame_start_;
     bool frame_start_valid_ = false;
 
-    i32 find_frame_zone(const char* name) const {
-        for (u32 i = 0; i < frame_zone_count_; ++i) {
-            if (std::strcmp(frame_zones_[i].name, name) == 0)
-                return static_cast<i32>(i);
-        }
-        return -1;
+    std::FILE* rows_ = nullptr;
+    u32 rows_zones_ = 0;    // of zones_, how many the file knows
+    u32 rows_counters_ = 0; // of counters_
+    u32 tick_ = 0;
+
+    void add_to(u32 zone, f64 elapsed, f64 inside, u32 depth) {
+        auto& z = frame_zones_[zone];
+        if (z.call_count == 0) z.depth = depth;
+        z.elapsed_us += elapsed;
+        z.inside_us += inside;
+        z.call_count++;
     }
 
-    i32 find_or_create_zone(const char* name) {
+    void write_row(f64 frame_us) {
+        for (; rows_zones_ < persistent_zone_count_; ++rows_zones_)
+            std::fprintf(rows_, "Z %u %u %s\n", rows_zones_,
+                         frame_zones_[rows_zones_].depth, zones_[rows_zones_].name);
+        for (; rows_counters_ < counter_count_; ++rows_counters_)
+            std::fprintf(rows_, "N %u %s\n", rows_counters_, counters_[rows_counters_].name);
+        std::fprintf(rows_, "F %u %.0f", tick_, frame_us);
+        for (u32 i = 0; i < persistent_zone_count_; ++i)
+            if (const auto& z = frame_zones_[i]; z.call_count > 0)
+                std::fprintf(rows_, " %u:%.1f:%.1f:%u", i, z.elapsed_us,
+                             z.elapsed_us - z.inside_us, z.call_count);
+        for (u32 i = 0; i < counter_count_; ++i)
+            if (frame_counts_[i] > 0)
+                std::fprintf(rows_, " %u=%llu", i,
+                             static_cast<unsigned long long>(frame_counts_[i]));
+        std::fputc('\n', rows_);
+    }
+
+    /// The zone's number plus one, or 0 when there is no room for another.
+    u32 find_or_create_zone(const char* name) {
         for (u32 i = 0; i < persistent_zone_count_; ++i) {
-            if (std::strcmp(zones_[i].name, name) == 0)
-                return static_cast<i32>(i);
+            if (std::strcmp(zones_[i].name, name) == 0) return i + 1;
         }
-        if (persistent_zone_count_ < MAX_ZONES) {
-            zones_[persistent_zone_count_].name = name;
-            // Initialize history to -1 (invalid)
-            zone_history_[persistent_zone_count_].fill(-1.0);
-            return static_cast<i32>(persistent_zone_count_++);
-        }
-        return -1;
+        if (persistent_zone_count_ >= MAX_ZONES) return 0;
+        zones_[persistent_zone_count_].name = name;
+        zone_history_[persistent_zone_count_].fill(-1.0);
+        frame_zones_[persistent_zone_count_] = {};
+        return ++persistent_zone_count_;
     }
 };
 
-/// RAII scoped timer that pushes/pops a profiler zone.
+/// A zone for as long as it lives.
 struct ProfileScope {
-    ProfileScope(const char* name) { Profiler::instance().push_zone(name); }
-    ~ProfileScope() { Profiler::instance().pop_zone(); }
+    ProfileScope(const char* name, u32& slot)
+        : open_(Profiler::on() && Profiler::instance().push_zone(name, slot)) {}
+    ~ProfileScope() {
+        if (open_) Profiler::instance().pop_zone();
+    }
+    ProfileScope(const ProfileScope&) = delete;
+    ProfileScope& operator=(const ProfileScope&) = delete;
+
+private:
+    const bool open_;
 };
 
 } // namespace osc
 
-/// Convenience macro for scoped profiling. Uses a static string literal.
+/// For the main thread only. Where nothing is measured it costs a load and a branch, so it may
+/// stand in what runs for every unit.
 #define PROFILE_CONCAT_(a, b) a##b
 #define PROFILE_CONCAT(a, b) PROFILE_CONCAT_(a, b)
-#define PROFILE_ZONE(name) ::osc::ProfileScope PROFILE_CONCAT(_profile_scope_, __LINE__)(name)
+#define PROFILE_ZONE(name)                                          \
+    static ::osc::u32 PROFILE_CONCAT(_profile_slot_, __LINE__) = 0; \
+    ::osc::ProfileScope PROFILE_CONCAT(_profile_scope_, __LINE__)(  \
+        name, PROFILE_CONCAT(_profile_slot_, __LINE__))

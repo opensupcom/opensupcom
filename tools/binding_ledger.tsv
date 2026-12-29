@@ -1,0 +1,1346 @@
+# Every function of the engine that scripts can call: whether we have it, and how often the
+# games' scripts call it. Made by tools/binding_ledger.py, not by hand.
+# Sources: refs/luadoc_1.5.3599.tsv (state and class), refs/retail_bindings.txt (signatures),
+# src/lua/*.cpp and src/main.cpp (what we register), and 4338 shipped .lua files.
+# lua_calls counts the name in the text, comments and strings included, and is the same for all
+# rows with that name, whatever the class. It is a hint and no proof.
+# LUADOC is not complete, so 'invented' means: look at it.
+name	luadoc_state	luadoc_scope	class	our_status	our_where	our_states	lua_calls	faf_calls	lua_defines	faf_api	lua_top_file	signature
+AITarget	User	Core	<global>	present	<global>	both	0	0	-	()	-	-
+AddBlinkyBox	User	User	<global>	missing	-	-	0	0	-	(entityId, onTime, offTime, totalTime)	-	-
+AddBuildRestriction	Sim	Sim	<global>	present	<global>	sim	3	8	-	(army, category)	units.scd:units/UEL0001/UEL0001_script.lua	-
+AddCommandFeedbackBlip	User	User	<global>	present	<global>	user	4	8	-	(meshInfo, duration)	lua.scd:lua/ui/game/commandmode.lua	-
+AddConsoleOutputReciever	User	User	<global>	present	<global>	both	2	2	-	(func)	lua.scd:lua/ui/dialogs/console.lua	-
+AddInputCapture	User	User	<global>	present	<global>	user	12	15	-	(control)	lua.scd:lua/ui/game/objectiveDetail.lua	-
+AddSelectUnits	User	User	<global>	present	<global>	user	0	4	-	(selection)	-	-
+AddToSessionExtraSelectList	User	User	<global>	present	<global>	user	1	1	-	(unit)	lua.scd:lua/ui/game/construction.lua	-
+AnyInputCapture	User	User	<global>	present	<global>	user	0	0	-	() -> boolean	-	-
+ArmyGetHandicap	Sim	Sim	<global>	present	<global>	sim	2	4	-	(army)	lua.scd:lua/shield.lua	-
+ArmyInitializePrebuiltUnits	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army)	mohodata.scd:lua/simInit.lua	-
+ArmyIsCivilian	Sim	Sim	<global>	present	<global>	sim	1	35	-	(army) -> boolean	lua.scd:lua/victory.lua	-
+ArmyIsOutOfGame	Sim	Sim	<global>	present	<global>	sim	1	4	-	(army) -> boolean	lua.scd:lua/aibrain.lua	-
+AttachBeamEntityToEntity	Sim	Sim	<global>	present	<global>	sim	31	59	-	(entityA, boneA, entityB, boneB, army, texture) -> moho.IEffect	lua.scd:lua/EffectUtilities.lua	-
+AttachBeamToEntity	Sim	Sim	<global>	present	<global>	sim	7	8	-	(emitter, entity, bone, army) -> moho.IEffect	projectiles.scd:projectiles/MissileCruiseSubTerran01/MissileCruiseSubTerran01_script.lua	-
+AudioSetLanguage	Sim	Sim	<global>	present	<global>	both	3	5	lua_global	(language)	mohodata.scd:lua/system/Localization.lua	-
+AudioSetLanguage	User	User	<global>	present	<global>	both	3	5	lua_global	(language)	mohodata.scd:lua/system/Localization.lua	-
+Basename	User	Core	<global>	present	<global>	both	4	4	-	(fullPath, stripExtension) -> FileName	lua.scd:lua/ui/dialogs/saveload.lua	-
+BeginLoggingStats	User	Core	<global>	present	<global>	both	0	0	-	(filename)	-	-
+BlueprintLoaderUpdateProgress	User	Core	<global>	stubbed	<global>	both	5	21	-	()	mohodata.scd:lua/system/Blueprints.lua	-
+ChangeUnitArmy	Sim	Sim	<global>	present	<global>	sim	5	12	-	(unit, army, allowCommanders) -> Unit|nil	units.scd:units/XEB2402/XEB2402_Script.lua	-
+CheatsEnabled	Sim	Sim	<global>	present	<global>	sim	0	5	-	() -> boolean	-	-
+ClearBuildTemplates	User	User	<global>	present	<global>	user	4	14	-	()	lua.scd:lua/ui/game/construction.lua	-
+ClearCurrentFactoryForQueueDisplay	User	User	<global>	present	<global>	user	4	5	-	()	lua.scd:lua/ui/game/construction.lua	-
+ClearFrame	User	User	<global>	stubbed	<global>	user	1	1	-	(head)	lua.scd:lua/ui/game/multihead.lua	-
+ClearSessionExtraSelectList	User	User	<global>	present	<global>	user	1	1	-	()	lua.scd:lua/ui/game/construction.lua	-
+ConExecute	User	User	<global>	present	<global>	user	58	152	lua_global	(command)	lua.scd:lua/options/options.lua	-
+ConExecuteSave	User	User	<global>	present	<global>	user	3	6	lua_global	(command)	lua.scd:lua/ui/dialogs/createunit.lua	-
+ConTextMatches	User	User	<global>	present	<global>	user	1	1	-	(text) -> string[]	lua.scd:lua/ui/dialogs/console.lua	-
+CoordinateAttacks	Sim	Sim	<global>	missing	-	-	0	0	-	()	-	-
+CopyCurrentReplay	User	User	<global>	missing	-	-	1	1	-	(profile, newFilename)	lua.scd:lua/ui/dialogs/replay.lua	-
+CreateAimController	Sim	Sim	<global>	present	<global>	sim	4	10	-	(weapon, label, yawBone, pitchBone, muzzleBone) -> moho.AimManipulator	mohodata.scd:lua/sim/weapon.lua	-
+CreateAnimator	Sim	Sim	<global>	present	<global>	sim	76	128	-	(object, alignWithSpeed) -> moho.AnimationManipulator	lua.scd:lua/cybranunits.lua	-
+CreateAttachedBeam	Sim	Sim	<global>	present	<global>	sim	0	0	-	(object, bone, army, length, thickness, blueprint) -> moho.IEffect	-	-
+CreateAttachedEmitter	Sim	Sim	<global>	present	<global>	sim	208	338	-	(object, bone, army, blueprint) -> moho.IEffect	lua.scd:lua/EffectUtilities.lua	-
+CreateBeamEmitter	Sim	Sim	<global>	present	<global>	sim	7	8	-	(blueprint, army) -> moho.IEffect	projectiles.scd:projectiles/MissileCruiseSubTerran01/MissileCruiseSubTerran01_script.lua	-
+CreateBeamEmitterOnEntity	Sim	Sim	<global>	present	<global>	sim	6	13	-	(object, tobone, army, blueprint) -> moho.IEffect	mohodata.scd:lua/sim/DefaultProjectiles.lua	-
+CreateBeamEntityToEntity	Sim	Sim	<global>	present	<global>	sim	2	5	-	(object, bone, other, otherBone, army, blueprint) -> moho.CollisionBeamEntity	lua.scd:lua/defaultcollisionbeams.lua	-
+CreateBeamToEntityBone	Sim	Sim	<global>	missing	-	-	0	0	-	(object, bone, other, otherBone, army, thickness, texture) -> moho.CollisionBeamEntity	-	-
+CreateBuilderArmController	Sim	Sim	<global>	present	<global>	sim	5	11	-	(unit, turretBone, barrelBone, aimBone) -> moho.BuilderArmManipulator	lua.scd:lua/sim/Unit.lua	-
+CreateCollisionDetector	Sim	Sim	<global>	present	<global>	sim	3	6	-	(unit) -> moho.CollisionManipulator	lua.scd:lua/sim/Unit.lua	-
+CreateDecal	Sim	Sim	<global>	present	<global>	sim	40	89	-	(position, heading, textureName1, textureName2, type, sizeX, sizeZ, lodParam, duration, army, fidelity) -> moho.CDecalHandle	lua.scd:lua/terranprojectiles.lua	-
+CreateEconomyEvent	Sim	Sim	<global>	present	<global>	sim	2	10	-	(unit, totalEnergy, totalMass, timeInSeconds, callback) -> EconomyEvent	lua.scd:lua/sim/Unit.lua	-
+CreateEmitterAtBone	Sim	Sim	<global>	present	<global>	sim	46	111	-	(object, bone, army, blueprint) -> moho.IEffect	lua.scd:lua/EffectUtilities.lua	-
+CreateEmitterAtEntity	Sim	Sim	<global>	present	<global>	sim	80	138	-	(object, army, blueprint) -> moho.IEffect	lua.scd:lua/defaultexplosions.lua	-
+CreateEmitterOnEntity	Sim	Sim	<global>	present	<global>	sim	62	126	-	(object, army, blueprint) -> moho.IEffect	lua.scd:lua/EffectUtilities.lua	-
+CreateFootPlantController	Sim	Sim	<global>	present	<global>	sim	1	2	-	(unit, footBone, kneeBone, hipBone, straightLegs, maxFootFall) -> moho.FootPlantManipulator	lua.scd:lua/sim/Unit.lua	-
+CreateInitialArmyUnit	Sim	Sim	<global>	present	<global>	sim	2	2	-	(army, unitId) -> Unit	mods.scd:mods/Chess/hook/lua/sim/ScenarioUtilities.lua	-
+CreateLightParticle	Sim	Sim	<global>	present	<global>	sim	37	90	-	(object, bone, army, size, lifetime, texture, rampName) -> moho.IEffect	effects.scd:effects/Entities/SeraphimNukeEffectController01/SeraphimNukeEffectController01_script.lua	-
+CreateLightParticleIntel	Sim	Sim	<global>	present	<global>	sim	10	19	-	(object, bone, army, size, lifetime, texture, rampName) -> moho.IEffect	effects.scd:effects/Entities/UnitTeleport01/UnitTeleport01_script.lua	-
+CreatePrefetchSet	User	Core	<global>	present	<global>	both	2	4	-	() -> moho.CPrefetchSet	mohodata.scd:lua/simInit.lua	-
+CreateProp	Sim	Sim	<global>	present	<global>	sim	1	6	-	(location, blueprintId) -> Prop	lua.scd:lua/sim/Unit.lua	-
+CreatePropHPR	Sim	Sim	<global>	present	<global>	sim	3	6	-	(blueprintPath, x, y, z, heading, pitch, roll) -> Prop	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+CreateResourceDeposit	Sim	Sim	<global>	present	<global>	sim	1	2	-	(type, x, y, z, size)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+CreateRotator	Sim	Sim	<global>	present	<global>	sim	137	203	-	(object, bone, axis, goal, speed, accel, goalspeed) -> moho.RotateManipulator	units.scd:units/OPC2002/OPC2002_Script.lua	-
+CreateSlaver	Sim	Sim	<global>	present	<global>	sim	2	5	-	(object, destBone, srcBone) -> moho.SlaveManipulator	mohodata.scd:lua/sim/weapon.lua	-
+CreateSlider	Sim	Sim	<global>	present	<global>	sim	46	82	-	(object, bone, goalX, goalY, goalZ, speed, worldSpace) -> moho.SlideManipulator	units.scd:units/UEA0104/UEA0104_Script.lua	-
+CreateSplat	Sim	Sim	<global>	present	<global>	sim	13	20	-	(position, heading, texture, sizeX, sizeZ, lodParam, duration, army, fidelity)	lua.scd:lua/defaultcollisionbeams.lua	-
+CreateSplatOnBone	Sim	Sim	<global>	present	<global>	sim	3	6	-	(object, offset, bone, texture, sizeX, sizeZ, lodParam, duration, army)	lua.scd:lua/sim/Unit.lua	-
+CreateStorageManip	Sim	Sim	<global>	present	<global>	sim	9	16	-	(object, bone, resource, minX, minY, minZ, maxX, maxY, maxZ) -> moho.StorageManipulator	units.scd:units/UAB1105/UAB1105_script.lua	-
+CreateThrustController	Sim	Sim	<global>	present	<global>	sim	5	6	-	(unit, label, thrustBone) -> moho.ThrustManipulator	units.scd:units/UEA0104/UEA0104_Script.lua	-
+CreateTrail	Sim	Sim	<global>	present	<global>	sim	15	17	-	(object, bone, army, trailBlueprint) -> moho.IEffect	mohodata.scd:lua/sim/DefaultProjectiles.lua	-
+CreateUnit	Sim	Sim	<global>	present	<global>	sim	3	50	-	(blueprintId, army, x, y, z, qx, qy, qz, qw, layer) -> Unit	lua.scd:lua/EffectUtilities.lua	-
+CreateUnit2	Sim	Sim	<global>	present	<global>	sim	0	0	-	(blueprintId, army, layer, x, z, heading) -> Unit	-	-
+CreateUnitAtMouse	User	User	<global>	missing	-	-	0	0	-	(blueprintId, ownerArmyIndex, offsetMouseWorldPosX, offsetMouseWorldPosZ, rotation) -> UserUnit	-	-
+CreateUnitHPR	Sim	Sim	<global>	present	<global>	sim	12	36	-	(blueprint, army, x, y, z, heading, pitch, roll) -> Unit	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+CurrentThread	User	Core	<global>	present	<global>	both	3	3	-	() -> thread?	mohodata.scd:lua/system/MultiEvent.lua	-
+CurrentTime	User	User	<global>	present	<global>	user	2	25	-	() -> number	mohodata.scd:lua/userInit.lua	-
+Damage	Sim	Sim	<global>	present	<global>	sim	5	13	lua_global	(instigator, location, target, amount, damageType)	projectiles.scd:projectiles/ADFShieldDisruptor01/ADFShieldDisruptor01_script.lua	-
+DamageArea	Sim	Sim	<global>	present	<global>	sim	44	83	lua_global	(instigator, location, radius, damage, damageType, damageFriendly, damageSelf)	projectiles.scd:projectiles/AIFQuantumWarhead02/AIFQuantumWarhead02_script.lua	-
+DamageRing	Sim	Sim	<global>	present	<global>	sim	32	57	-	(instigator, location, minRadius, maxRadius, damage, damageType, damageFriendly, damageSelf)	effects.scd:effects/Entities/UnitTeleport01/UnitTeleport01_script.lua	-
+DebugFacilitiesEnabled	User	User	<global>	present	<global>	user	5	3	-	() -> boolean	lua.scd:lua/keymap/keymapper.lua	-
+DebugGetSelection	Sim	Sim	<global>	present	<global>	sim	1	2	-	() -> Unit[]	lua.scd:lua/sim/Buff.lua	-
+DecreaseBuildCountInQueue	User	User	<global>	present	<global>	user	2	7	lua_global	(queueIndex, count)	lua.scd:lua/ui/game/construction.lua	-
+DeleteCommand	User	User	<global>	missing	-	-	1	1	-	(commandId)	lua.scd:lua/ui/game/commandgraph.lua	-
+Dirname	User	Core	<global>	present	<global>	both	2	6	-	(fullPath) -> string	mohodata.scd:lua/mods.lua	-
+DisableWorldSounds	User	User	<global>	present	<global>	user	1	2	-	()	lua.scd:lua/ui/dialogs/score.lua	-
+DiskFindFiles	User	Core	<global>	present	<global>	both	12	53	-	(directory, pattern) -> FileName[]	mohodata.scd:lua/simInit.lua	-
+DiskGetFileInfo	User	Core	<global>	present	<global>	both	33	63	lua_global	(filename) -> table	lua.scd:lua/ui/game/avatars.lua	-
+DiskToLocal	User	Core	<global>	present	<global>	both	1	2	-	(SysOrLocalPath) -> FileName	mohodata.scd:lua/system/Blueprints.lua	-
+DisplayAchievementScreen	-	-	<global>	missing	-	-	0	0	-	-	-	-
+DrawCircle	Sim	Sim	<global>	present	<global>	sim	2	45	-	(center, diameter, color)	lua.scd:lua/AI/aiattackutilities.lua	-
+DrawLine	Sim	Sim	<global>	present	<global>	sim	0	6	-	(pointA, pointB, color)	-	-
+DrawLinePop	Sim	Sim	<global>	present	<global>	sim	1	7	-	(start, finish, color)	lua.scd:lua/AI/aiattackutilities.lua	-
+EconomyEventIsDone	Sim	Sim	<global>	present	<global>	sim	0	0	-	(event) -> boolean	-	-
+EjectSessionClient	User	User	<global>	missing	-	-	1	6	-	(clientIndex)	lua.scd:lua/ui/dialogs/disconnect.lua	-
+EnableWorldSounds	User	User	<global>	present	<global>	user	1	2	-	()	lua.scd:lua/ui/game/gamemain.lua	-
+EndGame	Sim	Sim	<global>	present	<global>	sim	4	6	lua_global	()	lua.scd:lua/ui/game/tabs.lua	-
+EndLoggingStats	User	Core	<global>	present	<global>	both	0	0	-	(exit)	-	-
+EngineStartFrontEndUI	User	User	<global>	missing	-	-	2	4	-	()	lua.scd:lua/ui/splash/splash.lua	-
+EngineStartSplashScreens	User	User	<global>	missing	-	-	0	0	-	()	-	-
+EntityCategoryContains	Sim	Sim	<global>	present	<global>	both	279	595	-	(category, unit) -> boolean	lua.scd:lua/sim/Unit.lua	-
+EntityCategoryContains	User	User	<global>	present	<global>	both	279	595	-	(category, unit) -> boolean	lua.scd:lua/sim/Unit.lua	-
+EntityCategoryCount	Sim	Sim	<global>	present	<global>	sim	2	5	-	(category, tblUnits) -> number	lua.scd:lua/sim/EngineerManager.lua	-
+EntityCategoryCountAroundPosition	Sim	Sim	<global>	missing	-	-	0	0	-	(category, position) -> number	-	-
+EntityCategoryEmpty	User	Core	<global>	present	<global>	both	0	1	-	(category) -> boolean	-	-
+EntityCategoryFilterDown	Sim	Sim	<global>	present	<global>	both	48	107	-	(category, units) -> Unit[]	lua.scd:lua/ui/game/avatars.lua	-
+EntityCategoryFilterDown	User	User	<global>	present	<global>	both	48	107	-	(category, units) -> Unit[]	lua.scd:lua/ui/game/avatars.lua	-
+EntityCategoryFilterOut	User	User	<global>	present	<global>	both	0	3	lua_global	(category, units) -> UserUnit[]	-	-
+EntityCategoryGetUnitList	User	Core	<global>	present	<global>	both	5	20	-	(category) -> UnitId[]	lua.scd:lua/ScenarioFramework.lua	-
+EnumColorNames	User	Core	<global>	present	<global>	both	0	1	-	() -> EnumColor[]	-	-
+EulerToQuaternion	User	Core	<global>	present	<global>	sim	0	2	-	(roll, pitch, yaw) -> Quaternion	-	-
+ExecLuaInSim	User	User	<global>	missing	-	-	13	13	-	(func, arg)	lua.scd:lua/debug/PathDebugger.lua	-
+ExitApplication	User	User	<global>	present	<global>	user	11	12	-	()	lua.scd:lua/ui/game/tabs.lua	-
+ExitGame	User	User	<global>	present	<global>	user	4	11	lua_global	()	lua.scd:lua/ui/dialogs/score.lua	-
+FileCollapsePath	User	Core	<global>	present	<global>	both	1	1	-	(fullPath) -> FileName	mohodata.scd:lua/system/import.lua	-
+FlattenMapRect	Sim	Sim	<global>	present	<global>	sim	1	2	-	(x, z, sizeX, sizeZ, elevation)	lua.scd:lua/defaultunits.lua	-
+FlushEvents	User	User	<global>	present	<global>	user	5	9	-	()	lua.scd:lua/ui/game/gamemain.lua	-
+FlushIntelInRect	Sim	Sim	<global>	present	<global>	sim	1	2	-	(minX, minZ, maxX, maxZ)	lua.scd:lua/ScenarioFramework.lua	-
+ForkThread	User	Core	<global>	present	<global>	both	172	355	lua_global,lua_method	(callback, ...) -> thread	lua.scd:lua/aibrain.lua	-
+FormatTime	User	User	<global>	present	<global>	user	7	9	lua_global	(seconds) -> string	lua.scd:lua/ui/game/unitviewDetail.lua	-
+GameTick	User	User	<global>	present	<global>	user	4	12	-	() -> number	lua.scd:lua/UserMusic.lua	-
+GameTime	User	User	<global>	present	<global>	user	4	6	-	() -> number	lua.scd:lua/ui/game/objectives2.lua	-
+GenerateArmyStart	Sim	Sim	<global>	present	<global>	sim	1	2	-	(armyName)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+GenerateBuildTemplateFromSelection	User	User	<global>	present	<global>	user	1	1	-	()	lua.scd:lua/ui/game/build_templates.lua	-
+GenerateRandomOrientation	Sim	Sim	<global>	missing	-	-	0	0	-	() -> Quaternion	-	-
+GetActiveBuildTemplate	User	User	<global>	present	<global>	user	1	1	-	() -> UIBuildTemplate	lua.scd:lua/ui/game/build_templates.lua	-
+GetAntiAliasingOptions	User	User	<global>	present	<global>	user	1	2	-	() -> number[]	lua.scd:lua/options/options.lua	-
+GetArmiesTable	User	User	<global>	present	<global>	user	30	75	-	() -> ArmiesTable	lua.scd:lua/ui/game/chat.lua	-
+GetArmyAvatars	User	User	<global>	present	<global>	user	2	3	-	() -> UserUnit[]	lua.scd:lua/ui/game/avatars.lua	-
+GetArmyBrain	Sim	Sim	<global>	present	<global>	sim	49	82	-	(army) -> AIBrain	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+GetArmyScore	User	User	<global>	present	<global>	user	0	0	-	(armyIndex) -> number	-	-
+GetArmyUnitCap	Sim	Sim	<global>	present	<global>	sim	4	14	-	(army) -> number	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+GetArmyUnitCostTotal	Sim	Sim	<global>	present	<global>	sim	4	10	-	(army) -> number	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+GetAssistingUnitsList	User	User	<global>	present	<global>	user	1	1	-	(units) -> UserUnit[]	lua.scd:lua/ui/game/orders.lua	-
+GetAttachedUnitsList	User	User	<global>	present	<global>	user	3	5	-	(units) -> UserUnit[]	lua.scd:lua/ui/game/unitview.lua	-
+GetBlueprint	Sim	Sim	<global>	missing	-	-	0	0	lua_global,lua_method	(object) -> Blueprint	lua.scd:lua/sim/Unit.lua	-
+GetBlueprint	User	User	<global>	missing	-	-	0	0	lua_global,lua_method	(object) -> Blueprint	lua.scd:lua/sim/Unit.lua	-
+GetCamera	User	User	<global>	present	<global>	user	30	53	-	(name) -> Camera	lua.scd:lua/ui/game/zoomslider.lua	-
+GetCommandLineArg	User	User	<global>	present	<global>	user	11	34	-	(option, maxArgs) -> (string	lua.scd:lua/SinglePlayerLaunch.lua	-
+GetCueBank	User	Core	<global>	present	<global>	both	1	2	-	(sound) -> string,string	lua.scd:lua/aibrain.lua	-
+GetCurrentCommandSource	Sim	Sim	<global>	present	<global>	sim	2	2	-	() -> integer	mohodata.scd:lua/SimPlayerQuery.lua	-
+GetCurrentUIState	User	User	<global>	present	<global>	user	1	1	-	() -> 'splash'	lua.scd:lua/ui/game/borders.lua	-
+GetCursor	User	User	<global>	present	<global>	user	41	67	lua_global	() -> UICursor	lua.scd:lua/ui/controls/worldview.lua	-
+GetDepositsAroundPoint	-	-	<global>	faf	<global>	both	0	1	-	(x, z, radius, type) -> PatchedDepositResult[]	-	-
+GetEconomyTotals	User	User	<global>	present	<global>	user	3	5	-	() -> EconomyTotals	lua.scd:lua/ui/game/orders.lua	-
+GetEntitiesInRect	Sim	Sim	<global>	missing	-	-	0	0	-	(rectangle)	-	-
+GetEntityById	Sim	Sim	<global>	present	<global>	sim	5	23	-	(id) -> Entity	schook.scd:schook/lua/SimSync.lua	-
+GetFireState	User	User	<global>	present	<global>	user	2	2	-	(units) -> FireState	lua.scd:lua/ui/game/orders.lua	-
+GetFocusArmy	Sim	Sim	<global>	present	<global>	both	70	168	-	() -> integer	lua.scd:lua/SimObjectives.lua	-
+GetFocusArmy	User	User	<global>	present	<global>	both	70	168	-	() -> integer	lua.scd:lua/SimObjectives.lua	-
+GetFrame	User	User	<global>	present	<global>	user	208	378	-	(head) -> Frame	lua.scd:lua/ui/game/tabs.lua	-
+GetFrontEndData	User	User	<global>	present	<global>	user	3	6	-	(key) -> any	lua.scd:lua/ui/uimain.lua	-
+GetGameSpeed	User	User	<global>	present	<global>	user	2	6	-	() -> number	lua.scd:lua/ui/game/gamemain.lua	-
+GetGameTick	Sim	Sim	<global>	present	<global>	sim	0	18	-	() -> integer	-	-
+GetGameTime	User	User	<global>	present	<global>	user	7	10	-	() -> string	lua.scd:lua/ui/game/score.lua	-
+GetGameTimeSeconds	Sim	Sim	<global>	present	<global>	both	29	142	-	() -> number	lua.scd:lua/platoon.lua	-
+GetGameTimeSeconds	User	User	<global>	present	<global>	both	29	142	-	() -> number	lua.scd:lua/platoon.lua	-
+GetHighlightCommand	-	-	<global>	faf	<global>	user	0	0	-	() -> UIHighlightedCommand?	-	-
+GetIdleEngineers	User	User	<global>	present	<global>	user	2	8	-	() -> UserUnit[]	lua.scd:lua/ui/game/avatars.lua	-
+GetIdleFactories	User	User	<global>	present	<global>	user	1	3	-	() -> UserUnit[]	lua.scd:lua/ui/game/avatars.lua	-
+GetInputCapture	User	User	<global>	present	<global>	user	0	0	-	()	-	-
+GetIsAutoMode	User	User	<global>	present	<global>	user	1	1	-	(units) -> boolean	lua.scd:lua/ui/game/orders.lua	-
+GetIsAutoSurfaceMode	User	User	<global>	present	<global>	user	1	1	-	(units) -> boolean	lua.scd:lua/ui/game/orders.lua	-
+GetIsPaused	User	User	<global>	present	<global>	user	5	4	-	(units) -> boolean	lua.scd:lua/ui/game/construction.lua	-
+GetIsSubmerged	User	User	<global>	present	<global>	user	1	3	-	(units) -> SubmergeStatus	lua.scd:lua/ui/game/orders.lua	-
+GetMapSize	Sim	Sim	<global>	present	<global>	sim	6	38	-	() -> number,number	lua.scd:lua/AI/AIBaseTemplates/RushMainAir.lua	-
+GetMouseScreenPos	User	User	<global>	present	<global>	user	0	0	-	() -> Vector2	-	-
+GetMouseWorldPos	User	User	<global>	present	<global>	user	7	30	-	() -> Vector	lua.scd:lua/debug/PathDebugger.lua	-
+GetMovieDuration	User	Core	<global>	missing	-	-	1	4	-	(localFileName) -> number	lua.scd:lua/ScenarioFramework.lua	-
+GetMovieVolume	User	User	<global>	missing	-	-	0	0	-	() -> number	-	-
+GetNumRootFrames	User	User	<global>	present	<global>	user	6	9	-	() -> number	lua.scd:lua/ui/game/gamemain.lua	-
+GetOptions	User	User	<global>	present	<global>	user	1	1	-	(key) -> any	mohodata.scd:lua/user/prefs.lua	-
+GetPreference	User	User	<global>	present	<global>	user	29	72	-	(string, default) -> any	lua.scd:lua/ui/dialogs/profile.lua	-
+GetReclaimablesInRect	Sim	Sim	<global>	present	<global>	sim	1	8	-	(rectangle) -> ReclaimObject[]	lua.scd:lua/AI/aiutilities.lua	-
+GetResourceSharing	User	User	<global>	missing	-	-	0	0	-	() -> boolean	-	-
+GetRolloverInfo	User	User	<global>	present	<global>	user	1	4	-	() -> RolloverInfo	lua.scd:lua/ui/game/unitview.lua	-
+GetScriptBit	User	User	<global>	present	<global>	user	1	5	-	(unit, bit) -> boolean	lua.scd:lua/ui/game/orders.lua	-
+GetSelectedUnits	User	User	<global>	present	<global>	user	16	100	-	() -> UserUnit[]	lua.scd:lua/ui/game/avatars.lua	-
+GetSessionClients	User	User	<global>	present	<global>	user	8	19	-	() -> Client[]	lua.scd:lua/ui/game/chat.lua	-
+GetSimRate	User	User	<global>	present	<global>	user	0	4	-	() -> number	-	-
+GetSimTicksPerSecond	User	User	<global>	present	<global>	user	1	1	-	() -> number	lua.scd:lua/ui/game/economy.lua	-
+GetSpecialFileInfo	User	User	<global>	present	<global>	user	5	5	-	(profileName, basename, type) -> table	lua.scd:lua/ui/controls/filepicker.lua	-
+GetSpecialFilePath	User	User	<global>	present	<global>	user	1	2	-	(profilename,  filename,  type) -> string	lua.scd:lua/ui/game/gamemain.lua	-
+GetSpecialFiles	User	User	<global>	present	<global>	user	1	1	-	(type) -> {	lua.scd:lua/ui/controls/filepicker.lua	-
+GetSpecialFolder	User	User	<global>	missing	-	-	0	0	-	(type) -> string	-	-
+GetSurfaceHeight	Sim	Sim	<global>	present	<global>	sim	32	158	-	(x, z) -> number	lua.scd:lua/AI/aiutilities.lua	-
+GetSystemTime	User	User	<global>	missing	-	-	0	0	-	() -> string	-	-
+GetSystemTimeSeconds	User	User	<global>	present	<global>	user	3	9	-	() -> number	lua.scd:lua/ui/game/selection.lua	-
+GetSystemTimeSecondsOnlyForProfileUse	Sim	Sim	<global>	present	<global>	sim	2	284	-	() -> number	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+GetTerrainHeight	Sim	Sim	<global>	present	<global>	sim	16	126	-	(x, z) -> number	lua.scd:lua/AI/aiattackutilities.lua	-
+GetTerrainType	Sim	Sim	<global>	present	<global>	sim	15	23	-	(x, z) -> TerrainType	lua.scd:lua/sim/Unit.lua	-
+GetTerrainTypeOffset	Sim	Sim	<global>	present	<global>	sim	2	40	-	(x, z) -> number	lua.scd:lua/sim/Unit.lua	-
+GetTextureDimensions	User	User	<global>	present	<global>	user	5	12	-	(filename,  border) -> number,number	lua.scd:lua/ui/game/shareResources.lua	-
+GetUIControlsAlpha	User	User	<global>	missing	-	-	0	0	-	() -> number	-	-
+GetUnitBlueprintByName	Sim	Sim	<global>	present	<global>	sim	2	4	-	(bpName) -> UnitBlueprint	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+GetUnitById	Sim	Sim	<global>	present	<global>	user	3	16	-	(id) -> UserUnit	lua.scd:lua/ui/game/unittext.lua	-
+GetUnitById	User	User	<global>	present	<global>	user	3	16	-	(id) -> UserUnit	lua.scd:lua/ui/game/unittext.lua	-
+GetUnitCommandData	User	User	<global>	present	<global>	user	2	16	-	(unitSet) -> string[],CommandCap[],EntityCategory	lua.scd:lua/ui/game/buildmode.lua	-
+GetUnitCommandFromCommandCap	User	User	<global>	present	<global>	user	3	4	-	(rule) -> string	lua.scd:lua/ui/game/orders.lua	-
+GetUnitsInRect	Sim	Sim	<global>	present	<global>	sim	9	28	-	(rectangle) -> Unit[]	lua.scd:lua/ScenarioFramework.lua	-
+GetValidAttackingUnits	User	User	<global>	present	<global>	user	2	2	-	() -> UserUnit[]	lua.scd:lua/ui/controls/worldview.lua	-
+GetVersion	User	Core	<global>	present	<global>	both	1	2	lua_global	() -> VERSION	lua.scd:lua/ui/menus/main.lua	-
+GetVolume	User	User	<global>	present	<global>	user	5	10	-	(category) -> number	lua.scd:lua/options/options.lua	-
+GpgNetActive	User	User	<global>	missing	-	-	2	3	-	() -> boolean	lua.scd:lua/ui/lobby/lobby.lua	-
+GpgNetSend	User	User	<global>	stubbed	<global>	both	10	57	-	(command, ...)	lua.scd:lua/ui/lobby/lobby.lua	-
+HasCommandLineArg	User	User	<global>	present	<global>	user	11	43	-	(option) -> boolean	lua.scd:lua/SinglePlayerLaunch.lua	-
+HasLocalizedVO	Sim	Sim	<global>	present	<global>	both	2	3	-	(language)	lua.scd:lua/ui/campaign/campaignmovies.lua	-
+HasLocalizedVO	User	User	<global>	present	<global>	both	2	3	-	(language)	lua.scd:lua/ui/campaign/campaignmovies.lua	-
+IN_AddKeyMapTable	User	User	<global>	present	<global>	user	2	14	lua_global	(keyMapTable)	lua.scd:lua/ui/dialogs/keybindings.lua	-
+IN_ClearKeyMap	User	User	<global>	present	<global>	user	2	8	-	()	lua.scd:lua/ui/dialogs/keybindings.lua	-
+IN_RemoveKeyMapTable	User	User	<global>	present	<global>	user	1	1	-	(keyMapTable)	lua.scd:lua/ui/uimain.lua	-
+IncreaseBuildCountInQueue	User	User	<global>	present	<global>	user	1	2	-	(queueIndex, count)	lua.scd:lua/ui/game/construction.lua	-
+InitializeArmyAI	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army)	mohodata.scd:lua/simInit.lua	-
+InternalCreateBitmap	User	User	<global>	present	<global>	user	1	1	-	(bitmap, parent)	mohodata.scd:lua/maui/bitmap.lua	-
+InternalCreateBorder	User	User	<global>	present	<global>	user	1	1	-	(border, parent)	mohodata.scd:lua/maui/border.lua	-
+InternalCreateDiscoveryService	User	User	<global>	present	<global>	user	1	2	-	(serviceClass) -> UILobbyDiscoveryService	lua.scd:lua/ui/lobby/lobbyComm.lua	-
+InternalCreateDragger	User	User	<global>	present	<global>	user	1	1	-	(dragger)	mohodata.scd:lua/maui/dragger.lua	-
+InternalCreateEdit	User	User	<global>	present	<global>	user	1	1	-	(edit, parent)	mohodata.scd:lua/maui/edit.lua	-
+InternalCreateFrame	User	User	<global>	present	<global>	user	1	1	-	(frame)	mohodata.scd:lua/maui/frame.lua	-
+InternalCreateGroup	User	User	<global>	present	<global>	user	1	1	-	(group, parent)	mohodata.scd:lua/maui/group.lua	-
+InternalCreateHistogram	User	User	<global>	present	<global>	user	1	1	-	(histogram, parent)	mohodata.scd:lua/maui/histogram.lua	-
+InternalCreateItemList	User	User	<global>	present	<global>	user	1	1	-	(itemList, parent)	mohodata.scd:lua/maui/itemlist.lua	-
+InternalCreateLobby	User	User	<global>	present	<global>	user	1	2	-	(lobbyComClass, protocol, localPort, maxConnections, playerName, playerUID, natTraversalProvider) -> T	lua.scd:lua/ui/lobby/lobbyComm.lua	-
+InternalCreateMapPreview	User	User	<global>	present	<global>	user	1	1	-	(mapPreview, parent)	lua.scd:lua/ui/controls/mappreview.lua	-
+InternalCreateMesh	User	User	<global>	missing	-	-	1	1	-	(mesh, parent)	mohodata.scd:lua/maui/mesh.lua	-
+InternalCreateMovie	User	User	<global>	present	<global>	user	1	1	-	(movie, parent)	mohodata.scd:lua/maui/movie.lua	-
+InternalCreateScrollbar	User	User	<global>	present	<global>	user	1	1	-	(scrollBar, parent, axis)	mohodata.scd:lua/maui/scrollbar.lua	-
+InternalCreateSteamDiscoveryService	-	-	<global>	missing	-	-	1	0	-	-	lua.scd:lua/ui/lobby/lobbyComm.lua	-
+InternalCreateText	User	User	<global>	present	<global>	user	1	1	-	(text, parent)	mohodata.scd:lua/maui/text.lua	-
+InternalCreateWldUIProvider	User	User	<global>	present	<global>	user	1	1	-	(wldUIProvider)	lua.scd:lua/ui/game/wlduiprovider.lua	-
+InternalCreateWorldMesh	User	User	<global>	present	<global>	user	1	1	-	(worldMesh)	lua.scd:lua/ui/controls/worldmesh.lua	-
+InternalSaveGame	User	User	<global>	present	<global>	user	2	3	-	(filename, friendlyname, oncompletion)	lua.scd:lua/ui/dialogs/saveload.lua	-
+InternalStartSteamDiscoveryService	-	-	<global>	present	<global>	user	1	0	lua_global	-	lua.scd:lua/ui/lobby/gameselect.lua	-
+IsAlly	Sim	Sim	<global>	present	<global>	both	13	98	-	(army1, army2) -> boolean	lua.scd:lua/SimPing.lua	-
+IsAlly	User	User	<global>	present	<global>	both	13	98	-	(army1, army2) -> boolean	lua.scd:lua/SimPing.lua	-
+IsBlip	Sim	Sim	<global>	present	<global>	sim	0	2	-	(object) -> boolean	-	-
+IsCollisionBeam	Sim	Sim	<global>	present	<global>	sim	1	1	-	(object) -> boolean	lua.scd:lua/defaultunits.lua	-
+IsCommandDone	Sim	Sim	<global>	present	<global>	sim	1	1	-	(cmd) -> boolean	lua.scd:lua/defaultunits.lua	-
+IsDestroyed	User	Core	<global>	present	<global>	both	0	57	-	(entity) -> boolean	-	-
+IsEnemy	Sim	Sim	<global>	present	<global>	both	5	35	-	(army1, army2) -> boolean	lua.scd:lua/shield.lua	-
+IsEnemy	User	User	<global>	present	<global>	both	5	35	-	(army1, army2) -> boolean	lua.scd:lua/shield.lua	-
+IsEntity	Sim	Sim	<global>	present	<global>	sim	2	10	-	(object) -> boolean	lua.scd:lua/SimObjectives.lua	-
+IsGameOver	Sim	Sim	<global>	present	<global>	sim	1	3	-	() -> boolean	lua.scd:lua/aibrain.lua	-
+IsKeyDown	User	User	<global>	present	<global>	user	1	23	-	(keyCode) -> boolean	lua.scd:lua/ui/game/commandmode.lua	-
+IsNeutral	Sim	Sim	<global>	present	<global>	both	0	1	-	(army1, army2) -> boolean	-	-
+IsNeutral	User	User	<global>	present	<global>	both	0	1	-	(army1, army2) -> boolean	-	-
+IsObserver	User	User	<global>	present	<global>	user	5	18	lua_global	() -> boolean	lua.scd:lua/ui/lobby/lobby.lua	-
+IsProjectile	Sim	Sim	<global>	present	<global>	sim	1	5	-	(object) -> boolean	lua.scd:lua/defaultunits.lua	-
+IsProp	Sim	Sim	<global>	present	<global>	sim	1	8	-	(object) -> boolean	lua.scd:lua/sim/Unit.lua	-
+IsSignedInToSteam	-	-	<global>	present	<global>	user	2	0	-	-	lua.scd:lua/ui/lobby/gamecreate.lua	-
+IsUnit	Sim	Sim	<global>	present	<global>	sim	18	49	-	(object) -> boolean	lua.scd:lua/sim/EngineerManager.lua	-
+IssueAggressiveMove	Sim	Sim	<global>	present	<global>	sim	5	22	-	(units, target) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
+IssueAttack	Sim	Sim	<global>	present	<global>	sim	9	34	-	(units, target) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
+IssueBlueprintCommand	User	User	<global>	present	<global>	user	4	16	-	(command, blueprintid, count, clear)	lua.scd:lua/ui/game/buildmode.lua	-
+IssueBuildFactory	Sim	Sim	<global>	present	<global>	sim	0	2	-	(units, blueprintID, count) -> SimCommand	-	-
+IssueBuildMobile	Sim	Sim	<global>	present	<global>	both	0	4	-	(units, position, blueprintID, table)	-	-
+IssueCapture	Sim	Sim	<global>	present	<global>	sim	2	6	-	(units, target) -> SimCommand	lua.scd:lua/AI/aiutilities.lua	-
+IssueClearCommands	Sim	Sim	<global>	present	<global>	sim	61	242	-	(units) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
+IssueClearFactoryCommands	Sim	Sim	<global>	present	<global>	sim	2	9	-	(factories) -> SimCommand	lua.scd:lua/aibrain.lua	-
+IssueCommand	User	User	<global>	present	<global>	user	6	5	-	(command, luaParams, clear)	lua.scd:lua/ui/game/construction.lua	-
+IssueDestroySelf	Sim	Sim	<global>	missing	-	-	0	0	-	(units) -> SimCommand	-	-
+IssueDive	Sim	Sim	<global>	present	<global>	sim	2	9	-	(units) -> SimCommand	lua.scd:lua/platoon.lua	-
+IssueDockCommand	User	User	<global>	present	<global>	user	2	3	-	(clear)	lua.scd:lua/ui/game/orders.lua	-
+IssueFactoryAssist	Sim	Sim	<global>	present	<global>	sim	1	2	-	(units, target) -> SimCommand	lua.scd:lua/aibrain.lua	-
+IssueFactoryRallyPoint	Sim	Sim	<global>	present	<global>	sim	2	8	-	(units, position) -> SimCommand	lua.scd:lua/aibrain.lua	-
+IssueFerry	Sim	Sim	<global>	present	<global>	sim	0	1	-	(units, position) -> SimCommand	-	-
+IssueFormAggressiveMove	Sim	Sim	<global>	present	<global>	sim	0	3	-	(units, position, formation, degrees)	-	-
+IssueFormAttack	Sim	Sim	<global>	present	<global>	sim	2	13	-	(units, target, formation, degrees)	lua.scd:lua/platoon.lua	-
+IssueFormMove	Sim	Sim	<global>	present	<global>	sim	0	2	-	(units, position, formation, degrees)	-	-
+IssueFormPatrol	Sim	Sim	<global>	present	<global>	sim	1	4	-	(units, position, formation, degrees)	lua.scd:lua/ScenarioFramework.lua	-
+IssueGuard	Sim	Sim	<global>	present	<global>	sim	22	54	-	(units, target) -> SimCommand	lua.scd:lua/ScenarioPlatoonAI.lua	-
+IssueKillSelf	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units) -> SimCommand	-	-
+IssueMove	Sim	Sim	<global>	present	<global>	sim	31	87	-	(units, position) -> SimCommand	lua.scd:lua/ScenarioPlatoonAI.lua	-
+IssueMoveOffFactory	Sim	Sim	<global>	present	<global>	sim	8	12	-	(units, position) -> SimCommand	lua.scd:lua/seraphimunits.lua	-
+IssueNuke	Sim	Sim	<global>	present	<global>	sim	1	7	-	(units, position) -> SimCommand	lua.scd:lua/platoon.lua	-
+IssueOverCharge	Sim	Sim	<global>	present	<global>	sim	2	7	-	(units, target) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
+IssuePatrol	Sim	Sim	<global>	present	<global>	sim	12	16	-	(units, position) -> SimCommand	lua.scd:lua/ScenarioFramework.lua	-
+IssuePause	Sim	Sim	<global>	missing	-	-	0	3	-	(units)	-	-
+IssueReclaim	Sim	Sim	<global>	present	<global>	sim	2	12	-	(units, target) -> SimCommand	lua.scd:lua/AI/aiutilities.lua	-
+IssueRepair	Sim	Sim	<global>	present	<global>	sim	6	14	-	(units, target) -> SimCommand	lua.scd:lua/AI/OpAI/BaseManagerPlatoonThreads.lua	-
+IssueSacrifice	Sim	Sim	<global>	present	<global>	sim	0	0	-	(tblUnits, target) -> SimCommand	-	-
+IssueScript	Sim	Sim	<global>	present	<global>	sim	1	13	-	(tblUnits, order) -> ScriptTask	lua.scd:lua/platoon.lua	-
+IssueSiloBuildNuke	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units) -> SimCommand	-	-
+IssueSiloBuildTactical	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units) -> SimCommand	-	-
+IssueStop	Sim	Sim	<global>	present	<global>	sim	13	53	-	(units)	lua.scd:lua/ScenarioPlatoonAI.lua	-
+IssueTactical	Sim	Sim	<global>	present	<global>	sim	1	9	-	(units, target) -> SimCommand	lua.scd:lua/platoon.lua	-
+IssueTeleport	Sim	Sim	<global>	present	<global>	sim	1	6	-	(units, position) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
+IssueTeleportToBeacon	Sim	Sim	<global>	missing	-	-	0	0	-	(units, beacon) -> SimCommand	-	-
+IssueTransportLoad	Sim	Sim	<global>	present	<global>	sim	3	9	-	(units, transport) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
+IssueTransportUnload	Sim	Sim	<global>	present	<global>	sim	5	22	-	(units, position) -> SimCommand	lua.scd:lua/platoon.lua	-
+IssueTransportUnloadSpecific	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units, category, position) -> SimCommand	-	-
+IssueUnitCommand	User	User	<global>	present	<global>	user	0	3	-	(unitList, command, luaParams, clear)	-	-
+IssueUpgrade	Sim	Sim	<global>	present	<global>	sim	3	14	-	(units, blueprintID) -> SimCommand	lua.scd:lua/AI/OpAI/BaseManager.lua	-
+KeycodeMSWToMaui	User	User	<global>	missing	-	-	0	0	-	(charcode) -> number	-	-
+KeycodeMauiToMSW	User	User	<global>	missing	-	-	0	0	-	(charcode) -> number	-	-
+KillThread	User	Core	<global>	present	<global>	both	103	231	-	(thread)	lua.scd:lua/defaultcollisionbeams.lua	-
+LOG	User	Core	<global>	present	<global>	both	540	1224	-	(out, ...)	lua.scd:lua/sim/Unit.lua	-
+LUnitMove	Sim	Sim	<global>	missing	-	-	0	0	-	(unit, target)	-	-
+LUnitMoveNear	Sim	Sim	<global>	missing	-	-	0	0	-	(unit, target, range)	-	-
+LanHost	-	-	<global>	osc	<global>	user	0	0	-	-	-	-
+LanJoin	-	-	<global>	osc	<global>	user	0	0	-	-	-	-
+LanNetStatus	-	-	<global>	osc	<global>	user	0	0	-	-	-	-
+LaunchGPGNet	User	User	<global>	missing	-	-	0	0	-	()	-	-
+LaunchReplaySession	User	User	<global>	present	<global>	user	2	3	-	(filename) -> boolean	lua.scd:lua/ui/dialogs/replay.lua	-
+LaunchSinglePlayerSession	User	User	<global>	present	<global>	user	4	5	-	(sessionInfo)	lua.scd:lua/SinglePlayerLaunch.lua	-
+ListArmies	Sim	Sim	<global>	present	<global>	sim	3	12	-	() -> string[]	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+LoadSavedGame	User	User	<global>	present	<global>	user	1	1	-	(filename) -> boolean	lua.scd:lua/ui/dialogs/saveload.lua	-
+MATH_IRound	User	Core	<global>	present	<global>	both	0	0	-	(number) -> integer	-	-
+MATH_Lerp	User	Core	<global>	present	<global>	both	48	98	-	(s, a, b) -> number	mohodata.scd:lua/maui/effecthelpers.lua	-
+MapBorderAdd	User	User	<global>	present	<global>	user	4	8	-	(blueprintId)	lua.scd:lua/ui/uiutil.lua	-
+MapBorderClear	User	User	<global>	present	<global>	user	2	4	-	()	lua.scd:lua/ui/uiutil.lua	-
+MetaImpact	Sim	Sim	<global>	present	<global>	sim	3	2	-	(instigator, location, maxRadius, amount, affectsCategory, damageFriendly)	lua.scd:lua/sim/Projectile.lua	-
+MinLerp	User	Core	<global>	missing	-	-	0	0	-	(alpha, L, R) -> Quaternion	-	-
+MinSlerp	User	Core	<global>	missing	-	-	0	0	-	(alpha, L, R) -> Quaternion	-	-
+NotifyUpgrade	Sim	Sim	<global>	present	<global>	sim	3	5	-	(from, to)	lua.scd:lua/defaultunits.lua	-
+OkayToMessWithArmy	Sim	Sim	<global>	present	<global>	sim	17	29	-	(army) -> boolean	lua.scd:lua/SimUtils.lua	-
+OpenURL	User	User	<global>	present	<global>	user	0	6	-	(url)	-	-
+OrientFromDir	User	Core	<global>	present	<global>	sim	5	19	-	(vector) -> Quaternion	lua.scd:lua/shield.lua	-
+ParseEntityCategory	Sim	Sim	<global>	present	<global>	both	94	251	-	(cat) -> EntityCategory	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+ParseEntityCategory	User	User	<global>	present	<global>	both	94	251	-	(cat) -> EntityCategory	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+PauseSound	User	User	<global>	present	<global>	user	6	12	-	(category, pause)	lua.scd:lua/ui/game/gamemain.lua	-
+PauseVoice	User	User	<global>	present	<global>	user	5	7	-	(category, pause)	lua.scd:lua/ui/campaign/operationbriefing.lua	-
+PlayLoop	Sim	Sim	<global>	missing	-	-	0	0	-	(manager, sound) -> SoundHandle	-	-
+PlaySound	User	User	<global>	present	<global>	user	108	173	-	(sound, prepareOnly) -> SoundHandle	mohodata.scd:lua/sim/defaultweapons.lua	-
+PlayTutorialVO	User	User	<global>	missing	-	-	0	0	-	(params)	-	-
+PlayVoice	User	User	<global>	present	<global>	user	8	25	-	(sound, duck) -> SoundHandle	lua.scd:lua/options/options.lua	-
+PointVector	User	Core	<global>	missing	-	-	0	0	-	(px, py, pz, vx, vy, vz) -> Vector,Vector	-	-
+PostDragger	User	User	<global>	present	<global>	user	7	13	-	(originFrame, keycode, dragger)	mohodata.scd:lua/maui/window.lua	-
+PrefetchSession	User	User	<global>	present	<global>	user	2	3	-	(mapname, mods, hipri)	lua.scd:lua/ui/dialogs/mapselect.lua	-
+RPCSound	User	Core	<global>	missing	-	-	5	4	lua_global	(sound)	lua.scd:lua/web/unit_bps_to_xml.lua	-
+Random	Sim	Sim	<global>	present	<global>	both	209	543	-	(min, max) -> number	lua.scd:lua/cybranprojectiles.lua	-
+Random	User	User	<global>	present	<global>	both	209	543	-	(min, max) -> number	lua.scd:lua/cybranprojectiles.lua	-
+Rect	User	Core	<global>	present	<global>	both	8	22	-	(x0, y0, x1, y1) -> Rectangle	lua.scd:lua/AI/aiutilities.lua	-
+RefreshSteamGames	-	-	<global>	missing	-	-	1	0	-	-	lua.scd:lua/ui/lobby/gameselect.lua	-
+RegisterBeamBlueprint	User	Core	<global>	present	<global>	both	0	0	-	(spec)	-	-
+RegisterEmitterBlueprint	User	Core	<global>	present	<global>	both	0	0	-	(spec)	-	-
+RegisterMeshBlueprint	User	Core	<global>	present	<global>	both	0	0	-	(spec)	-	-
+RegisterProjectileBlueprint	User	Core	<global>	present	<global>	both	0	0	-	(spec)	-	-
+RegisterPropBlueprint	User	Core	<global>	present	<global>	both	0	0	-	(spec)	-	-
+RegisterTrailEmitterBlueprint	User	Core	<global>	present	<global>	both	0	0	-	(spec)	-	-
+RegisterUnitBlueprint	User	Core	<global>	present	<global>	both	0	0	-	(spec)	-	-
+RemoveBuildRestriction	Sim	Sim	<global>	present	<global>	sim	2	6	-	(army, category)	units.scd:units/UAL0001/UAL0001_script.lua	-
+RemoveConsoleOutputReciever	User	User	<global>	present	<global>	both	2	2	-	(handler)	lua.scd:lua/ui/dialogs/console.lua	-
+RemoveEconomyEvent	Sim	Sim	<global>	present	<global>	sim	5	17	-	(unit, event)	lua.scd:lua/sim/Unit.lua	-
+RemoveFromSessionExtraSelectList	User	User	<global>	present	<global>	user	1	1	-	(unit)	lua.scd:lua/ui/game/construction.lua	-
+RemoveInputCapture	User	User	<global>	present	<global>	user	11	16	-	(control)	lua.scd:lua/ui/campaign/campaignmovies.lua	-
+RemoveProfileDirectories	User	User	<global>	present	<global>	user	1	1	-	(profile)	lua.scd:lua/ui/dialogs/profile.lua	-
+RemoveSpecialFile	User	User	<global>	present	<global>	user	2	2	-	(profilename, basename, type)	lua.scd:lua/ui/dialogs/replay.lua	-
+RenderOverlayEconomy	User	User	<global>	stubbed	<global>	user	2	3	-	(render)	lua.scd:lua/ui/game/gamemain.lua	-
+RenderOverlayIntel	User	User	<global>	stubbed	<global>	user	0	0	-	(render)	-	-
+RenderOverlayMilitary	User	User	<global>	stubbed	<global>	user	0	0	-	(render)	-	-
+RestartSession	User	User	<global>	present	<global>	user	3	3	-	()	lua.scd:lua/keymap/keyactions.lua	-
+ResumeThread	User	Core	<global>	present	<global>	both	0	5	-	(thread)	-	-
+SHGetFolderPath	Unsafe	Unsafe	<global>	present	<global>	both	0	0	-	(name, create) -> FileName	-	-
+SPEW	User	Core	<global>	present	<global>	both	7	125	-	(out, ...)	lua.scd:lua/system/BuffBlueprints.lua	-
+STR_GetTokens	User	Core	<global>	present	<global>	both	2	4	-	(string, delimiter) -> string[]	lua.scd:lua/AI/aiattackutilities.lua	-
+STR_Utf8Len	User	Core	<global>	present	<global>	both	14	20	-	(string) -> number	mohodata.scd:lua/maui/text.lua	-
+STR_Utf8SubString	User	Core	<global>	present	<global>	both	5	10	-	(string, start, count) -> string	mohodata.scd:lua/maui/text.lua	-
+STR_itox	User	Core	<global>	present	<global>	both	0	1	-	(int) -> string	-	-
+STR_xtoi	User	Core	<global>	present	<global>	both	1	2	-	(string) -> number	lua.scd:lua/keymap/keymapper.lua	-
+SaveOnlineAchievements	-	-	<global>	missing	-	-	0	0	-	-	-	-
+SavePreferences	User	User	<global>	present	<global>	user	6	13	lua_global	()	lua.scd:lua/options/optionsLogic.lua	-
+SecondsPerTick	User	Core	<global>	present	<global>	both	1	1	-	() -> number	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+SelectUnits	User	User	<global>	present	<global>	user	18	72	-	(units)	lua.scd:lua/ui/game/avatars.lua	-
+SelectedUnit	Sim	Sim	<global>	missing	-	-	0	0	-	() -> Unit	-	-
+SessionCanRestart	User	User	<global>	stubbed	<global>	user	0	0	-	() -> boolean	-	-
+SessionEndGame	User	User	<global>	present	<global>	user	1	3	-	()	lua.scd:lua/ui/dialogs/score.lua	-
+SessionGetCommandSourceNames	User	User	<global>	present	<global>	user	2	4	-	() -> string[]	lua.scd:lua/ui/game/tabs.lua	-
+SessionGetLocalCommandSource	User	User	<global>	present	<global>	user	2	3	-	() -> number	lua.scd:lua/ui/game/gamemain.lua	-
+SessionGetScenarioInfo	User	User	<global>	present	<global>	both	8	19	-	() -> UISessionScenarioInfo	lua.scd:lua/ui/game/diplomacy.lua	-
+SessionIsActive	User	User	<global>	present	<global>	both	6	16	-	() -> boolean	lua.scd:lua/ui/game/gamemain.lua	-
+SessionIsBeingRecorded	User	User	<global>	stubbed	<global>	user	0	0	-	() -> boolean	-	-
+SessionIsGameOver	User	User	<global>	present	<global>	user	2	4	-	() -> boolean	lua.scd:lua/ui/game/gamemain.lua	-
+SessionIsMultiplayer	User	User	<global>	present	<global>	both	6	9	-	() -> boolean	lua.scd:lua/ui/game/gamemain.lua	-
+SessionIsObservingAllowed	User	User	<global>	stubbed	<global>	user	1	1	-	() -> boolean	lua.scd:lua/ui/game/gameresult.lua	-
+SessionIsPaused	User	User	<global>	present	<global>	user	1	1	-	() -> boolean	lua.scd:lua/ui/game/missiontext.lua	-
+SessionIsReplay	User	User	<global>	present	<global>	both	15	53	-	() -> boolean	lua.scd:lua/ui/game/gamemain.lua	-
+SessionRequestPause	User	User	<global>	present	<global>	user	4	6	-	()	lua.scd:lua/ui/game/demo.lua	-
+SessionResume	User	User	<global>	present	<global>	user	3	4	-	()	lua.scd:lua/ui/game/missiontext.lua	-
+SessionSendChatMessage	User	User	<global>	present	<global>	user	7	30	-	(client, message)	lua.scd:lua/ui/game/chat.lua	-
+SetActiveBuildTemplate	User	User	<global>	present	<global>	user	1	8	-	(template)	lua.scd:lua/ui/game/construction.lua	-
+SetAlliance	Sim	Sim	<global>	present	<global>	sim	13	17	-	(army1, army2, alliance)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetAllianceOneWay	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army1, army2, alliance)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetAlliedVictory	Sim	Sim	<global>	missing	-	-	1	1	lua_global	(state)	lua.scd:lua/ui/game/diplomacy.lua	-
+SetArmyAIPersonality	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, personality)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetArmyColor	Sim	Sim	<global>	present	<global>	sim	24	48	-	(army, r, g, b)	lua.scd:lua/ScenarioFramework.lua	-
+SetArmyColorIndex	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, color)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetArmyEconomy	Sim	Sim	<global>	present	<global>	sim	2	5	-	(army, mass, energy)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetArmyFactionIndex	Sim	Sim	<global>	present	<global>	sim	2	4	-	(army, index)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetArmyOutOfGame	Sim	Sim	<global>	present	<global>	sim	1	5	-	(army)	lua.scd:lua/aibrain.lua	-
+SetArmyPlans	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, plans)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetArmyShowScore	Sim	Sim	<global>	missing	-	-	0	0	-	(army, show)	-	-
+SetArmyStart	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, x, z)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetArmyStatsSyncArmy	Sim	Sim	<global>	missing	-	-	0	0	-	(army)	-	-
+SetArmyUnitCap	Sim	Sim	<global>	present	<global>	sim	2	3	-	(army, unitCap)	lua.scd:lua/SimUtils.lua	-
+SetAutoMode	User	User	<global>	present	<global>	user	1	1	-	(units, mode)	lua.scd:lua/platoon.lua	-
+SetAutoSurfaceMode	User	User	<global>	present	<global>	user	1	1	-	(units, mode)	lua.scd:lua/ui/game/orders.lua	-
+SetCommandSource	-	-	<global>	stubbed	<global>	sim	0	5	-	(targetArmyIndex, sourceHumanIndex, enable)	-	-
+SetCurrentFactoryForQueueDisplay	User	User	<global>	present	<global>	user	1	5	-	(unit) -> UIBuildQueue	lua.scd:lua/ui/game/construction.lua	-
+SetCursor	User	User	<global>	present	<global>	user	1	1	-	(cursor)	lua.scd:lua/ui/uimain.lua	-
+SetFireState	User	User	<global>	present	<global>	user	1	1	-	(units, fireState)	lua.scd:lua/ui/game/orders.lua	-
+SetFocusArmy	User	User	<global>	present	<global>	both	4	6	-	(armyIndex)	lua.scd:lua/ui/game/replay.lua	-
+SetFrontEndData	User	User	<global>	present	<global>	user	5	6	-	(key, data)	lua.scd:lua/ui/campaign/campaignmanager.lua	-
+SetGameSpeed	User	User	<global>	present	<global>	user	2	5	-	(speed)	lua.scd:lua/ui/game/gamemain.lua	-
+SetIgnoreArmyUnitCap	Sim	Sim	<global>	present	<global>	sim	22	43	-	(army, ignore)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SetIgnorePlayableRect	Sim	Sim	<global>	present	<global>	sim	0	0	-	(army, ignore)	-	-
+SetInvertMidMouseButton	-	-	<global>	faf	<global>	user	0	0	-	(flag)	-	-
+SetMovieVolume	User	User	<global>	missing	-	-	0	0	-	(volume)	-	-
+SetNavigatorPersonalPosMaxDistance	-	-	<global>	faf	<global>	sim	0	0	-	(distance)	-	-
+SetOnlineAchievement	-	-	<global>	missing	-	-	0	0	-	-	-	-
+SetOverlayFilter	User	User	<global>	present	<global>	user	2	2	-	(overlay, categories, normalColor, selectColor, rolloverColor, inner1, inner2, outer1, outer2)	lua.scd:lua/ui/game/multifunction.lua	-
+SetOverlayFilters	User	User	<global>	present	<global>	user	3	3	-	(list)	lua.scd:lua/ui/game/multifunction.lua	-
+SetPaused	User	User	<global>	present	<global>	user	5	4	-	(units, pause)	lua.scd:lua/ui/game/construction.lua	-
+SetPlayableRect	Sim	Sim	<global>	present	<global>	sim	1	2	-	(minX, minZ, maxX, maxZ)	lua.scd:lua/ScenarioFramework.lua	-
+SetPreference	User	User	<global>	present	<global>	user	16	69	-	(key, obj)	lua.scd:lua/ui/dialogs/profile.lua	-
+SetTerrainType	Sim	Sim	<global>	missing	-	-	0	0	-	(x, z, type)	-	-
+SetTerrainTypeRect	Sim	Sim	<global>	missing	-	-	1	1	-	(rect, type)	lua.scd:lua/defaultunits.lua	-
+SetUIControlsAlpha	User	User	<global>	missing	-	-	1	1	-	(alpha)	mohodata.scd:lua/tests/MauiTest.lua	-
+SetVolume	User	User	<global>	present	<global>	user	17	30	-	(category, volume)	lua.scd:lua/options/options.lua	-
+ShouldCreateInitialArmyUnits	Sim	Sim	<global>	present	<global>	sim	2	4	-	() -> boolean	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
+SimCallback	User	User	<global>	present	<global>	user	27	106	-	(callback, addUnitSelection)	lua.scd:lua/ui/game/diplomacy.lua	-
+SimConExecute	Sim	Sim	<global>	missing	-	-	0	0	-	(command)	-	-
+Sound	User	Core	<global>	present	<global>	both	123	193	lua_global	(sound) -> SoundHandle	lua.scd:lua/ui/game/multifunction.lua	-
+SoundIsPrepared	User	User	<global>	present	<global>	user	2	2	-	(handle) -> boolean	mohodata.scd:lua/maui/movie.lua	-
+SpecFootprints	User	Core	<global>	present	<global>	both	0	0	-	(specs)	-	-
+SplitProp	Sim	Sim	<global>	present	<global>	sim	1	1	-	(original, blueprintId) -> Prop[]	lua.scd:lua/proptree.lua	-
+StartSound	User	User	<global>	present	<global>	user	2	2	-	(handle)	mohodata.scd:lua/maui/movie.lua	-
+StopAllSounds	User	User	<global>	present	<global>	user	1	2	-	()	lua.scd:lua/ui/dialogs/score.lua	-
+StopLoop	Sim	Sim	<global>	missing	-	-	0	0	-	(manager, handle)	-	-
+StopSound	User	User	<global>	present	<global>	user	14	23	-	(handle, immediate)	lua.scd:lua/ui/dialogs/score.lua	-
+SubmitXMLArmyStats	Sim	Sim	<global>	present	<global>	sim	1	1	-	()	lua.scd:lua/victory.lua	-
+SuspendCurrentThread	User	Core	<global>	present	<global>	both	2	6	-	()	mohodata.scd:lua/system/MultiEvent.lua	-
+SyncPlayableRect	User	User	<global>	present	<global>	user	2	3	lua_global,lua_method	(region)	lua.scd:lua/ScenarioFramework.lua	-
+TeamColorMode	User	User	<global>	stubbed	<global>	user	1	7	-	(mode)	lua.scd:lua/ui/game/multifunction.lua	-
+ToggleFireState	User	User	<global>	present	<global>	user	1	1	-	(units, fireState)	lua.scd:lua/ui/game/orders.lua	-
+ToggleScriptBit	User	User	<global>	present	<global>	user	1	6	-	(units, bit, state)	lua.scd:lua/ui/game/orders.lua	-
+Trace	User	Core	<global>	present	<global>	both	0	0	-	(enable)	-	-
+TryCopyPose	Sim	Sim	<global>	present	<global>	sim	0	4	-	(unitFrom, entityTo, copyWorldTransform)	lua.scd:lua/sim/Unit.lua	-
+UISelectAndZoomTo	User	User	<global>	present	<global>	user	5	5	-	(userunit, seconds)	lua.scd:lua/ui/game/avatars.lua	-
+UISelectionByCategory	User	User	<global>	present	<global>	user	0	19	-	(expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle)	-	-
+UIZoomTo	User	User	<global>	present	<global>	user	4	3	-	(units, seconds)	lua.scd:lua/ui/game/selection.lua	-
+UI_DrawCircle	-	-	<global>	faf	<global>	user	0	0	-	(pos, size, color, thickness)	-	-
+UI_DrawLine	-	-	<global>	faf	<global>	user	0	0	-	(position1, position2, color, thickness)	-	-
+UI_DrawRect	-	-	<global>	faf	<global>	user	0	0	-	(pos, size, color, thickness)	-	-
+UnProject	User	User	<global>	present	<global>	user	1	6	-	(view, point) -> Vector	lua.scd:lua/ui/controls/worldview.lua	-
+UpdateSteamGameData	-	-	<global>	missing	-	-	0	0	-	-	-	-
+VAdd	User	Core	<global>	present	<global>	both	0	1	-	(a, b) -> Vector	-	-
+VDiff	User	Core	<global>	present	<global>	both	1	4	-	(a, b) -> Vector	lua.scd:lua/sim/Buff.lua	-
+VDist2	User	Core	<global>	present	<global>	both	79	197	-	(x1, y1, x2, y2) -> number	lua.scd:lua/AI/aiutilities.lua	-
+VDist2Sq	User	Core	<global>	present	<global>	both	32	198	-	(x1, y1, x2, y2) -> number	lua.scd:lua/platoon.lua	-
+VDist3	User	Core	<global>	present	<global>	both	36	108	-	(a, b) -> number	lua.scd:lua/platoon.lua	-
+VDist3Sq	User	Core	<global>	present	<global>	both	0	2	-	(a, b) -> number	-	-
+VDot	User	Core	<global>	present	<global>	both	0	0	-	(a, b) -> number	-	-
+VMult	User	Core	<global>	present	<global>	both	0	2	-	(v, s) -> Vector	-	-
+VPerpDot	User	Core	<global>	present	<global>	both	0	0	-	(a, b) -> number	-	-
+ValidateIPAddress	User	User	<global>	missing	-	-	1	1	-	(ipaddr) -> string	lua.scd:lua/ui/lobby/gameselect.lua	-
+ValidateUnitsList	User	User	<global>	present	<global>	user	4	3	-	(units) -> UserUnit[]	lua.scd:lua/ui/game/selection.lua	-
+Vector	User	Core	<global>	present	<global>	both	76	253	-	(x, y, z) -> Vector	lua.scd:lua/EffectUtilities.lua	-
+Vector2	User	Core	<global>	present	<global>	both	1	6	-	(x, y) -> Vector2	lua.scd:lua/ui/controls/worldview.lua	-
+WARN	User	Core	<global>	present	<global>	both	107	470	-	(out, ...)	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+WaitFor	User	Core	<global>	present	<global>	both	154	250	lua_global,lua_method	(manipulator)	units.scd:units/URB3101/URB3101_script.lua	-
+Warp	Sim	Sim	<global>	present	<global>	sim	37	102	-	(object, location, orientation)	lua.scd:lua/EffectUtilities.lua	-
+WorldIsLoading	User	User	<global>	present	<global>	user	4	6	-	() -> boolean	lua.scd:lua/ui/uimain.lua	-
+WorldIsPlaying	User	User	<global>	present	<global>	user	2	4	-	() -> boolean	lua.scd:lua/ui/game/gamemain.lua	-
+_ALERT	-	-	<global>	faf	<global>	both	0	1	-	(out, ...)	-	-
+_c_CreateCursor	User	User	<global>	present	<global>	user	1	1	-	(cursor, spec)	mohodata.scd:lua/maui/cursor.lua	-
+_c_CreateDecal	User	User	<global>	present	<global>	user	1	1	-	(decal, spec)	mohodata.scd:lua/user/UserDecal.lua	-
+_c_CreateEntity	Sim	Sim	<global>	present	<global>	sim	1	1	-	(entity, spec)	mohodata.scd:lua/sim/Entity.lua	-
+_c_CreatePathDebugger	User	User	<global>	missing	-	-	1	1	-	(pathDebugger, spec)	lua.scd:lua/debug/PathDebugger.lua	-
+_c_CreateShield	Sim	Sim	<global>	present	<global>	sim	1	2	-	(shield, spec)	lua.scd:lua/shield.lua	-
+dofile	-	-	<global>	faf	<global>	both	8	6	-	-	mods.scd:mods/CampaignBranch/ExtractMPBlueprints.lua	-
+doscript	User	Core	<global>	present	<global>	both	9	31	-	(script, env)	lua.scd:lua/ui/maputil.lua	-
+exists	User	Core	<global>	present	<global>	both	3	14	-	(name)	mohodata.scd:lua/system/Localization.lua	-
+print	Sim	Sim	<global>	present	<global>	both	25	37	lua_method	-	mods.scd:mods/CampaignBranch/ExtractMPBlueprints.lua	-
+print	User	User	<global>	present	<global>	both	25	37	lua_method	-	mods.scd:mods/CampaignBranch/ExtractMPBlueprints.lua	-
+AttackerWeaponsBusy	-	-	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+CanAttackTarget	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	1	12	-	-	lua.scd:lua/AI/aiutilities.lua	-
+FindBestEnemy	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+ForceEngage	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+GetDesiredTarget	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+GetMaxWeaponRange	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+GetPrimaryWeapon	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+GetTargetWeapon	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+GetUnit	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	11	19	-	-	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+GetWeaponCount	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	18	49	-	-	lua.scd:lua/sim/Unit.lua	-
+HasSlavedTarget	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+IsTargetExempt	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+IsTooClose	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+IsWithinAttackRange	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+ResetReportingState	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+SetDesiredTarget	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	mohodata.scd:lua/sim/Attacker.lua	-
+Stop	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	82	241	lua_global,lua_method	-	lua.scd:lua/platoon.lua	-
+moho.CAiAttackerImpl_methods	Sim	Sim	CAiAttackerImpl	missing	no port table for this class	-	0	0	-	-	-	-
+AddArmyStat	-	-	CAiBrain	missing	-	-	0	3	-	-	-	-
+AssignThreatAtPosition	Sim	Sim	CAiBrain	present	aibrain_methods	both	7	10	-	(position, threat, decay, threatType)	lua.scd:lua/defaultunits.lua	-
+AssignUnitsToPlatoon	Sim	Sim	CAiBrain	present	aibrain_methods	both	41	97	-	(platoon, unit, squad, formation)	lua.scd:lua/AI/AIBehaviors.lua	-
+BuildPlatoon	Sim	Sim	CAiBrain	present	aibrain_methods	both	2	4	-	(template, factories, count)	lua.scd:lua/aibrain.lua	-
+BuildStructure	Sim	Sim	CAiBrain	present	aibrain_methods	both	11	19	-	(builder, blueprintID, buildLocation, buildRelative)	lua.scd:lua/ScenarioPlatoonAI.lua	-
+BuildUnit	Sim	Sim	CAiBrain	present	aibrain_methods	both	3	5	-	(builder, unitToBuild, count)	lua.scd:lua/AI/AIBehaviors.lua	-
+CanBuildPlatoon	Sim	Sim	CAiBrain	present	aibrain_methods	both	3	6	-	(template, factories) -> FactoryUnit[]	lua.scd:lua/aibrain.lua	-
+CanBuildStructureAt	Sim	Sim	CAiBrain	present	aibrain_methods	both	14	26	-	(blueprintID, location) -> boolean	lua.scd:lua/ScenarioPlatoonAI.lua	-
+CheckBlockingTerrain	Sim	Sim	CAiBrain	present	aibrain_methods	both	1	4	lua_global	(attackPosition, targetPosition, arcType)	lua.scd:lua/AI/aiattackutilities.lua	-
+CreateResourceBuildingNearest	Sim	Sim	CAiBrain	present	aibrain_methods	both	1	3	-	(blueprintID, posX, posY) -> Unit?	lua.scd:lua/aibrain.lua	-
+CreateUnitNearSpot	Sim	Sim	CAiBrain	present	aibrain_methods	both	3	3	-	(blueprintID, posX, posY) -> Unit?	mods.scd:mods/Chess/hook/lua/aibrain.lua	-
+DecideWhatToBuild	Sim	Sim	CAiBrain	present	aibrain_methods	both	6	14	-	(builder, buildingType, buildingTemplate)	lua.scd:lua/AI/aibuildstructures.lua	-
+DisbandPlatoon	Sim	Sim	CAiBrain	present	aibrain_methods	both	13	18	-	(platoon)	lua.scd:lua/AI/OpAI/BaseManagerPlatoonThreads.lua	-
+DisbandPlatoonUniquelyNamed	Sim	Sim	CAiBrain	missing	-	-	0	0	-	-	-	-
+FindClosestArmyWithBase	Sim	Sim	CAiBrain	missing	-	-	0	0	-	-	-	-
+FindPlaceToBuild	Sim	Sim	CAiBrain	present	aibrain_methods	both	6	13	-	(type, structureName, buildingTypes, relative, builder, optIgnoreAlliance, optOverridePosX, optOverridePosZ, optIgnoreThreatOver) -> Vector2	lua.scd:lua/AI/aibuildstructures.lua	-
+FindUnit	Sim	Sim	CAiBrain	present	aibrain_methods	both	8	10	lua_global	(category, needToBeIdle) -> Unit?	lua.scd:lua/AI/OpAI/BaseManagerPlatoonThreads.lua	-
+FindUnitToUpgrade	Sim	Sim	CAiBrain	missing	-	-	0	0	-	-	-	-
+FindUpgradeBP	Sim	Sim	CAiBrain	present	aibrain_methods	both	3	11	-	(unitName, upgradeList) -> UnitId	lua.scd:lua/platoon.lua	-
+GetArmyIndex	Sim	Sim	CAiBrain	present	aibrain_methods	both	135	521	lua_global	() -> integer	lua.scd:lua/aibrain.lua	-
+GetArmyStartPos	Sim	Sim	CAiBrain	present	aibrain_methods	both	26	160	-	() -> number,number	lua.scd:lua/AI/aiutilities.lua	-
+GetArmyStat	Sim	Sim	CAiBrain	present	aibrain_methods	both	39	89	-	(statName, defaultValue)	lua.scd:lua/aibrain.lua	-
+GetAttackVectors	Sim	Sim	CAiBrain	present	aibrain_methods	both	2	3	-	()	lua.scd:lua/aibrain.lua	-
+GetAvailableFactories	Sim	Sim	CAiBrain	present	aibrain_methods	both	4	8	-	(location, radius) -> FactoryUnit[]	lua.scd:lua/aibrain.lua	-
+GetBlueprintStat	Sim	Sim	CAiBrain	present	aibrain_methods	both	25	28	-	(statName, category) -> number	lua.scd:lua/aibrain.lua	-
+GetCurrentEnemy	Sim	Sim	CAiBrain	present	aibrain_methods	both	22	210	-	() -> number	lua.scd:lua/platoon.lua	-
+GetCurrentUnits	Sim	Sim	CAiBrain	present	aibrain_methods	both	27	71	-	(category) -> number	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+GetEconomyIncome	Sim	Sim	CAiBrain	present	aibrain_methods	both	7	14	-	(resource) -> number	lua.scd:lua/AI/aiutilities.lua	-
+GetEconomyRequested	Sim	Sim	CAiBrain	present	aibrain_methods	both	7	14	-	(resource) -> number	lua.scd:lua/AI/aiutilities.lua	-
+GetEconomyStored	Sim	Sim	CAiBrain	present	aibrain_methods	both	12	36	-	(resource) -> number	lua.scd:lua/AI/aiutilities.lua	-
+GetEconomyStoredRatio	Sim	Sim	CAiBrain	present	aibrain_methods	both	12	21	-	(resource) -> number	lua.scd:lua/defaultunits.lua	-
+GetEconomyTrend	Sim	Sim	CAiBrain	present	aibrain_methods	both	2	5	-	(resource) -> number	lua.scd:lua/AI/aiutilities.lua	-
+GetEconomyUsage	Sim	Sim	CAiBrain	present	aibrain_methods	both	2	4	-	(resource) -> number	lua.scd:lua/AI/aiutilities.lua	-
+GetFactionIndex	Sim	Sim	CAiBrain	present	aibrain_methods	both	49	79	-	() -> number	lua.scd:lua/aibrain.lua	-
+GetHighestThreatPosition	Sim	Sim	CAiBrain	present	aibrain_methods	both	10	19	-	(ring, restriction, threatType, armyIndex) -> Vector,number	lua.scd:lua/ScenarioPlatoonAI.lua	-
+GetListOfUnits	Sim	Sim	CAiBrain	present	aibrain_methods	both	28	109	lua_global,lua_method	(category, needToBeIdle, requireBuilt) -> Unit[]	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+GetMapWaterRatio	Sim	Sim	CAiBrain	present	aibrain_methods	both	2	4	-	() -> number	lua.scd:lua/AI/AIBaseTemplates/RushMainNaval.lua	-
+GetNoRushTicks	Sim	Sim	CAiBrain	present	aibrain_methods	both	3	5	-	() -> number	lua.scd:lua/editor/MiscBuildConditions.lua	-
+GetNumPlatoonsTemplateNamed	Sim	Sim	CAiBrain	missing	-	-	0	0	-	-	-	-
+GetNumPlatoonsWithAI	Sim	Sim	CAiBrain	missing	-	-	0	0	-	-	-	-
+GetNumUnitsAroundPoint	Sim	Sim	CAiBrain	present	aibrain_methods	both	22	166	-	(category, position, radius, alliance) -> number	lua.scd:lua/AI/AIBehaviors.lua	-
+GetPersonality	Sim	Sim	CAiBrain	present	aibrain_methods	both	8	15	-	() -> AIPersonality	lua.scd:lua/aibrain.lua	-
+GetPlatoonUniquelyNamed	Sim	Sim	CAiBrain	present	aibrain_methods	both	32	69	-	(name) -> Platoon	lua.scd:lua/aibrain.lua	-
+GetPlatoonsList	Sim	Sim	CAiBrain	present	aibrain_methods	both	6	11	-	() -> Platoon[]	lua.scd:lua/editor/PlatoonCountBuildConditions.lua	-
+GetThreatAtPosition	Sim	Sim	CAiBrain	present	aibrain_methods	both	42	219	lua_global	(position, radius, restriction, threatType, armyIndex) -> number	lua.scd:lua/platoon.lua	-
+GetThreatBetweenPositions	Sim	Sim	CAiBrain	present	aibrain_methods	both	1	6	-	(position, position2, restriction, threatType, armyIndex) -> number	lua.scd:lua/AI/aiattackutilities.lua	-
+GetThreatsAroundPosition	Sim	Sim	CAiBrain	present	aibrain_methods	both	8	31	-	(position, radius, restriction, threatType, armyIndex) -> BrainPositionThreat[]	lua.scd:lua/AI/aiattackutilities.lua	-
+GetUnitBlueprint	Sim	Sim	CAiBrain	present	aibrain_methods	both	18	31	-	(bpName) -> UnitBlueprint	lua.scd:lua/AI/aibuildstructures.lua	-
+GetUnitsAroundPoint	Sim	Sim	CAiBrain	present	aibrain_methods	both	35	157	lua_global,lua_method	(category, position, radius, alliance) -> Unit[]	lua.scd:lua/AI/AIBehaviors.lua	-
+GiveResource	Sim	Sim	CAiBrain	present	aibrain_methods	both	14	14	-	(type, amount)	lua.scd:lua/SimUtils.lua	-
+GiveStorage	Sim	Sim	CAiBrain	present	aibrain_methods	both	0	1	-	(type, amount)	-	-
+IsAnyEngineerBuilding	Sim	Sim	CAiBrain	present	aibrain_methods	both	0	0	-	(category) -> boolean	-	-
+IsOpponentAIRunning	Sim	Sim	CAiBrain	present	aibrain_methods	both	7	16	-	() -> boolean	lua.scd:lua/aibrain.lua	-
+MakePlatoon	Sim	Sim	CAiBrain	present	aibrain_methods	both	28	65	-	(name, aiPlan) -> Platoon	lua.scd:lua/AI/AIBehaviors.lua	-
+NumCurrentlyBuilding	Sim	Sim	CAiBrain	present	aibrain_methods	both	4	2	-	(entityCategoryOfBuildee, entityCategoryOfBuilder) -> number	lua.scd:lua/editor/UnitCountBuildConditions.lua	-
+PickBestAttackVector	Sim	Sim	CAiBrain	present	aibrain_methods	both	1	1	-	(platoon, squad, alliance, category, compareType) -> Vector	lua.scd:lua/ScenarioPlatoonAI.lua	-
+PlatoonExists	Sim	Sim	CAiBrain	present	aibrain_methods	both	109	362	-	(platoon) -> boolean	lua.scd:lua/platoon.lua	-
+RemoveArmyStatsTrigger	Sim	Sim	CAiBrain	present	aibrain_methods	both	0	0	-	(statName, triggerName)	-	-
+SetArmyStat	Sim	Sim	CAiBrain	present	aibrain_methods	both	2	8	-	(statName, value)	lua.scd:lua/aibrain.lua	-
+SetArmyStatsTrigger	Sim	Sim	CAiBrain	present	aibrain_methods	both	14	17	-	(statName, triggerName, compareType, value, category)	lua.scd:lua/aibrain.lua	-
+SetCurrentEnemy	Sim	Sim	CAiBrain	present	aibrain_methods	both	4	14	-	(armyIndex)	lua.scd:lua/aibrain.lua	-
+SetCurrentPlan	Sim	Sim	CAiBrain	present	aibrain_methods	both	2	4	lua_global,lua_method	()	lua.scd:lua/aibrain.lua	-
+SetGreaterOf	Sim	Sim	CAiBrain	missing	-	-	0	0	-	-	-	-
+SetResourceSharing	Sim	Sim	CAiBrain	present	aibrain_methods	both	5	10	lua_global	(bool)	lua.scd:lua/aibrain.lua	-
+SetUpAttackVectorsToArmy	Sim	Sim	CAiBrain	present	aibrain_methods	both	5	9	-	(category)	lua.scd:lua/aibrain.lua	-
+TakeResource	Sim	Sim	CAiBrain	present	aibrain_methods	both	5	5	-	(type, amount) -> number	lua.scd:lua/SimUtils.lua	-
+moho.aibrain_methods	Sim	Sim	CAiBrain	missing	-	-	0	0	-	-	-	-
+AbortMove	-	-	CAiNavigatorImpl	present	navigator_methods	both	1	1	-	()	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+AtGoal	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+BroadcastResumeTaskEvent	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+CanPathToGoal	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+FollowingLeader	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+GetCurrentTargetPos	Sim	Sim	CAiNavigatorImpl	present	navigator_methods	both	1	17	-	()	mohodata.scd:lua/sim/defaultweapons.lua	-
+GetGoalPos	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+GetStatus	Sim	Sim	CAiNavigatorImpl	missing	-	-	1	2	lua_global,lua_method	-	lua.scd:lua/sim/BrainConditionsMonitor.lua	-
+HasGoodPath	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+IgnoreFormation	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+IsIgnorningFormation	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	mohodata.scd:lua/sim/Navigator.lua	-
+SetDestUnit	Sim	Sim	CAiNavigatorImpl	present	navigator_methods	both	0	0	-	()	mohodata.scd:lua/sim/Navigator.lua	-
+SetGoal	Sim	Sim	CAiNavigatorImpl	present	navigator_methods	both	148	273	-	()	lua.scd:lua/seraphimunits.lua	-
+SetSpeedThroughGoal	Sim	Sim	CAiNavigatorImpl	present	navigator_methods	both	1	0	-	()	mohodata.scd:lua/sim/Navigator.lua	-
+moho.navigator_methods	Sim	Sim	CAiNavigatorImpl	missing	-	-	0	0	-	-	-	-
+AdjustDelay	-	-	CAiPersonality	present	aipersonality_methods	both	2	4	-	(a, b)	lua.scd:lua/aibrain.lua	-
+GetAirUnitsEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	1	2	-	()	lua.scd:lua/aibrain.lua	-
+GetArmySize	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetAttackFrequency	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetBotUnitsEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	1	2	-	()	lua.scd:lua/aibrain.lua	-
+GetChatFrequency	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetChatPersonality	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetCoordinatedAttacks	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetCounterForces	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetDefenseDriven	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetDifficulty	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	1	-	()	-	-
+GetDirectDamageEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetEconomyDriven	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetExpansionDriven	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetFactoryTycoon	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetFavouriteStructures	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetFavouriteUnits	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetFormationUse	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetInDirectDamageEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetIntelBuildingTycoon	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetIntelGathering	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetPersonalityName	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetPlatoonSize	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	10	18	-	() -> integer	lua.scd:lua/aibrain.lua	-
+GetQuittingTendency	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetRepeatAttackFrequency	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetSeaUnitsEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	1	2	-	()	lua.scd:lua/aibrain.lua	-
+GetSpecialtyForcesEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetSuperWeaponTendency	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetSupportUnitsEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetSurvivalEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetTankUnitsEmphasis	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	1	2	-	()	lua.scd:lua/aibrain.lua	-
+GetTargetSpread	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetTeamSupport	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetTechAdvancement	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+GetUpgradesDriven	Sim	Sim	CAiPersonality	present	aipersonality_methods	both	0	0	-	()	-	-
+moho.aipersonality_methods	Sim	Sim	CAiPersonality	missing	-	-	0	0	-	-	-	-
+GetHeadingPitch	-	-	CAimManipulator	present	aim_manipulator_methods	both	66	69	-	-	units.scd:units/XSL0301/XSL0301_script.lua	-
+OnTarget	Sim	Sim	CAimManipulator	present	aim_manipulator_methods	both	0	0	-	-	-	-
+SetAimHeadingOffset	Sim	Sim	CAimManipulator	present	aim_manipulator_methods	both	0	4	-	-	-	-
+SetEnabled	Sim	Sim	CAimManipulator	present	aim_manipulator_methods	both	21	53	lua_global,lua_method	-	mohodata.scd:lua/sim/weapon.lua	-
+SetFiringArc	Sim	Sim	CAimManipulator	present	aim_manipulator_methods	both	5	8	-	-	mohodata.scd:lua/sim/weapon.lua	-
+SetHeadingPitch	Sim	Sim	CAimManipulator	present	aim_manipulator_methods	both	66	68	-	-	units.scd:units/XSL0301/XSL0301_script.lua	-
+SetResetPoseTime	Sim	Sim	CAimManipulator	present	aim_manipulator_methods	both	6	6	-	-	lua.scd:lua/aeonweapons.lua	-
+base	Sim	Sim	CAimManipulator	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.AimManipulator	Sim	Sim	CAimManipulator	missing	-	-	0	0	-	-	-	-
+GetAnimationDuration	-	-	CAnimationManipulator	present	animation_manipulator_methods	both	2	2	-	-	units.scd:units/URL0402/URL0402_script.lua	-
+GetAnimationFraction	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	0	7	-	-	-	-
+GetAnimationTime	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	0	0	-	-	-	-
+GetRate	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	2	5	-	-	units.scd:units/URL0402/URL0402_script.lua	-
+PlayAnim	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	88	146	-	-	lua.scd:lua/cybranunits.lua	-
+SetAnimationFraction	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	3	27	-	-	lua.scd:lua/defaultunits.lua	-
+SetAnimationTime	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	0	1	-	-	-	-
+SetBoneEnabled	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	3	4	-	-	mohodata.scd:lua/sim/weapon.lua	-
+SetDirectionalAnim	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	1	1	-	-	units.scd:units/XRL0403/XRL0403_script.lua	-
+SetDisableOnSignal	Sim	Sim	CAnimationManipulator	missing	-	-	0	0	-	-	-	-
+SetOverwriteMode	Sim	Sim	CAnimationManipulator	missing	-	-	0	0	-	-	-	-
+SetRate	Sim	Sim	CAnimationManipulator	present	animation_manipulator_methods	both	149	293	-	-	lua.scd:lua/cybranunits.lua	-
+base	Sim	Sim	CAnimationManipulator	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.AnimationManipulator	Sim	Sim	CAnimationManipulator	missing	-	-	0	0	-	-	-	-
+SetPivot	-	-	CBoneEntityManipulator	missing	no port table for this class	-	0	0	-	-	-	-
+base	Sim	Sim	CBoneEntityManipulator	missing	no port table for this class	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.BoneEntityManipulator	Sim	Sim	CBoneEntityManipulator	missing	no port table for this class	-	0	0	-	-	-	-
+GetHeadingPitch	-	-	CBuilderArmManipulator	present	builder_arm_methods	both	66	69	-	-	units.scd:units/XSL0301/XSL0301_script.lua	-
+SetAimingArc	Sim	Sim	CBuilderArmManipulator	present	builder_arm_methods	both	6	11	-	-	lua.scd:lua/seraphimunits.lua	-
+SetHeadingPitch	Sim	Sim	CBuilderArmManipulator	present	builder_arm_methods	both	66	68	-	-	units.scd:units/XSL0301/XSL0301_script.lua	-
+base	Sim	Sim	CBuilderArmManipulator	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.BuilderArmManipulator	Sim	Sim	CBuilderArmManipulator	missing	-	-	0	0	-	-	-	-
+Disable	-	-	CCollisionManipulator	in_family	manipulator_methods	both	95	211	lua_global,lua_method	()	lua.scd:lua/ui/game/construction.lua	-
+Enable	Sim	Sim	CCollisionManipulator	in_family	manipulator_methods	both	62	135	lua_global,lua_method	()	lua.scd:lua/ui/game/construction.lua	-
+EnableTerrainCheck	Sim	Sim	CCollisionManipulator	present	collision_manipulator_methods	both	2	4	-	-	units.scd:units/UAA0310/UAA0310_script.lua	-
+WatchBone	Sim	Sim	CCollisionManipulator	present	collision_manipulator_methods	both	13	19	-	-	units.scd:units/UAA0310/UAA0310_script.lua	-
+base	Sim	Sim	CCollisionManipulator	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.CollisionManipulator	Sim	Sim	CCollisionManipulator	missing	-	-	0	0	-	-	-	-
+GetInstigator	-	-	CDamage	missing	no port table for this class	-	0	0	-	-	-	-
+GetTarget	Sim	Sim	CDamage	missing	no port table for this class	-	0	0	-	-	-	-
+SetInstigator	Sim	Sim	CDamage	missing	no port table for this class	-	0	0	-	-	-	-
+SetTarget	Sim	Sim	CDamage	missing	no port table for this class	-	0	0	-	-	-	-
+moho.CDamage	Sim	Sim	CDamage	missing	no port table for this class	-	0	0	-	-	-	-
+Destroy	-	-	CDecalHandle	present	decal_handle_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+moho.CDecalHandle	Sim	Sim	CDecalHandle	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	CDiscoveryService	present	ui_discovery_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+GetGameCount	User	User	CDiscoveryService	present	ui_discovery_methods	both	0	0	-	-	-	-
+Reset	User	User	CDiscoveryService	present	ui_discovery_methods	both	23	35	lua_global,lua_method	-	mohodata.scd:lua/maui/window.lua	-
+moho.discovery_service_methods	User	User	CDiscoveryService	missing	-	-	0	0	-	-	-	-
+moho.EconomyEvent	Sim	Sim	CEconomyEvent	missing	no port table for this class	-	0	0	-	-	-	-
+moho.FootPlantManipulator	Sim	Sim	CFootPlantManipulator	missing	no port table for this class	-	0	0	-	-	-	-
+BroadcastData	-	-	CLobby	present	ui_lobby_methods	both	15	46	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+ConnectToPeer	User	User	CLobby	present	ui_lobby_methods	both	2	4	lua_global	-	lua.scd:lua/ui/lobby/autolobby.lua	-
+DebugDump	User	User	CLobby	present	ui_lobby_methods	both	1	2	lua_global	-	lua.scd:lua/ui/lobby/lobby.lua	-
+Destroy	User	User	CLobby	present	ui_lobby_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+DisconnectFromPeer	User	User	CLobby	present	ui_lobby_methods	both	2	4	lua_global	-	lua.scd:lua/ui/lobby/autolobby.lua	-
+EjectPeer	User	User	CLobby	present	ui_lobby_methods	both	5	11	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+GetLocalPlayerID	User	User	CLobby	present	ui_lobby_methods	both	4	8	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+GetLocalPlayerName	User	User	CLobby	present	ui_lobby_methods	both	2	4	-	-	lua.scd:lua/ui/lobby/autolobby.lua	-
+GetLocalPort	User	User	CLobby	present	ui_lobby_methods	both	1	1	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+GetPeer	User	User	CLobby	present	ui_lobby_methods	both	7	15	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+GetPeers	User	User	CLobby	present	ui_lobby_methods	both	2	4	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+HostGame	User	User	CLobby	present	ui_lobby_methods	both	6	8	lua_global	-	lua.scd:lua/ui/lobby/autolobby.lua	-
+IsHost	User	User	CLobby	present	ui_lobby_methods	both	30	97	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+JoinGame	User	User	CLobby	present	ui_lobby_methods	both	6	8	lua_global	-	lua.scd:lua/ui/lobby/gameselect.lua	-
+JoinSteamGame	-	-	CLobby	missing	-	-	3	0	lua_global	-	lua.scd:lua/ui/lobby/gameselect.lua	-
+LaunchGame	User	User	CLobby	present	ui_lobby_methods	both	4	8	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+MakeValidGameName	User	User	CLobby	present	ui_lobby_methods	both	1	2	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+MakeValidPlayerName	User	User	CLobby	present	ui_lobby_methods	both	3	4	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+SendData	User	User	CLobby	present	ui_lobby_methods	both	20	44	lua_global	-	lua.scd:lua/ui/lobby/lobby.lua	-
+UpdateSteamLobby	-	-	CLobby	present	ui_lobby_methods	both	1	0	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+moho.lobby_methods	User	User	CLobby	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	CLuaWldUIProvider	present	ui_wlduiprovider_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+moho.WldUIProvider_methods	User	User	CLuaWldUIProvider	missing	-	-	0	0	-	-	-	-
+GetFrame	-	-	CMauiBitmap	present	ui_bitmap_methods	both	0	0	-	-	lua.scd:lua/ui/game/tabs.lua	-
+GetNumFrames	User	User	CMauiBitmap	present	ui_bitmap_methods	both	3	3	-	-	mohodata.scd:lua/maui/movie.lua	-
+InternalSetSolidColor	User	User	CMauiBitmap	present	ui_bitmap_methods	both	1	4	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+Loop	User	User	CMauiBitmap	present	ui_bitmap_methods	both	9	12	-	-	lua.scd:lua/ui/campaign/operationbriefing.lua	-
+Play	User	User	CMauiBitmap	present	ui_bitmap_methods	both	30	42	lua_global,lua_method	-	mohodata.scd:lua/maui/button.lua	-
+SetBackwardPattern	User	User	CMauiBitmap	present	ui_bitmap_methods	both	1	1	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+SetForwardPattern	User	User	CMauiBitmap	present	ui_bitmap_methods	both	1	1	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+SetFrame	User	User	CMauiBitmap	present	ui_bitmap_methods	both	2	2	-	-	mohodata.scd:lua/tests/MauiTest.lua	-
+SetFramePattern	User	User	CMauiBitmap	present	ui_bitmap_methods	both	1	1	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+SetFrameRate	User	User	CMauiBitmap	present	ui_bitmap_methods	both	2	2	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+SetLoopPingPongPattern	User	User	CMauiBitmap	present	ui_bitmap_methods	both	2	2	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+SetNewTexture	User	User	CMauiBitmap	present	ui_bitmap_methods	both	2	2	-	-	mohodata.scd:lua/maui/cursor.lua	-
+SetPingPongPattern	User	User	CMauiBitmap	present	ui_bitmap_methods	both	1	1	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+SetTiled	User	User	CMauiBitmap	present	ui_bitmap_methods	both	6	16	-	-	lua.scd:lua/ui/dialogs/keybindings.lua	-
+SetUV	User	User	CMauiBitmap	present	ui_bitmap_methods	both	4	4	-	-	mohodata.scd:lua/maui/statusbar.lua	-
+ShareTextures	User	User	CMauiBitmap	present	ui_bitmap_methods	both	0	0	-	-	mohodata.scd:lua/maui/bitmap.lua	-
+Stop	User	User	CMauiBitmap	present	ui_bitmap_methods	both	82	241	lua_global,lua_method	-	lua.scd:lua/platoon.lua	-
+UseAlphaHitTest	User	User	CMauiBitmap	present	ui_bitmap_methods	both	15	30	-	-	lua.scd:lua/ui/game/construction.lua	-
+base	User	User	CMauiBitmap	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.bitmap_methods	User	User	CMauiBitmap	missing	-	-	0	0	-	-	-	-
+SetNewTextures	-	-	CMauiBorder	present	ui_border_methods	both	68	81	lua_global,lua_method	-	lua.scd:lua/ui/game/layouts/construction_left.lua	-
+SetSolidColor	User	User	CMauiBorder	present	ui_border_methods	both	222	367	lua_global,lua_method	-	mohodata.scd:lua/tests/MauiTest.lua	-
+base	User	User	CMauiBorder	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.border_methods	User	User	CMauiBorder	missing	-	-	0	0	-	-	-	-
+AbandonKeyboardFocus	-	-	CMauiControl	present	ui_control_methods	both	7	10	-	-	lua.scd:lua/ui/dialogs/mapselect.lua	-
+AcquireKeyboardFocus	User	User	CMauiControl	present	ui_control_methods	both	8	11	-	-	lua.scd:lua/ui/dialogs/mapselect.lua	-
+ApplyFunction	User	User	CMauiControl	present	ui_control_methods	both	0	4	-	-	-	-
+ClearChildren	User	User	CMauiControl	present	ui_control_methods	both	0	1	-	-	mohodata.scd:lua/maui/control.lua	-
+Destroy	User	User	CMauiControl	present	ui_control_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+DisableHitTest	User	User	CMauiControl	present	ui_control_methods	both	332	519	lua_global,lua_method	-	lua.scd:lua/ui/game/chat.lua	-
+Dump	User	User	CMauiControl	present	ui_control_methods	both	0	0	-	-	mohodata.scd:lua/maui/control.lua	-
+EnableHitTest	User	User	CMauiControl	present	ui_control_methods	both	12	30	lua_global,lua_method	-	lua.scd:lua/ui/controls/worldview.lua	-
+GetAlpha	User	User	CMauiControl	present	ui_control_methods	both	41	43	-	-	lua.scd:lua/ui/game/announcement.lua	-
+GetCurrentFocusControl	User	User	CMauiControl	present	ui_control_methods	both	0	0	-	-	-	-
+GetName	User	User	CMauiControl	present	ui_control_methods	both	0	8	-	-	mohodata.scd:lua/maui/control.lua	-
+GetParent	User	User	CMauiControl	present	ui_control_methods	both	13	20	-	-	lua.scd:lua/ui/game/layouts/unitviewDetail_right.lua	-
+GetRenderPass	User	User	CMauiControl	present	ui_control_methods	both	0	0	-	-	mohodata.scd:lua/maui/control.lua	-
+GetRootFrame	User	User	CMauiControl	present	ui_control_methods	both	19	35	-	-	lua.scd:lua/ui/controls/worldview.lua	-
+Hide	User	User	CMauiControl	present	ui_control_methods	both	232	502	lua_global,lua_method	-	lua.scd:lua/ui/game/unitview.lua	-
+HitTest	User	User	CMauiControl	misplaced	ui_worldview_methods	both	2	3	-	-	lua.scd:lua/ui/game/worldview.lua	-
+IsHidden	User	User	CMauiControl	present	ui_control_methods	both	78	146	lua_global	-	lua.scd:lua/ui/controls/combo.lua	-
+IsHitTestDisabled	User	User	CMauiControl	present	ui_control_methods	both	1	1	-	-	mohodata.scd:lua/maui/control.lua	-
+NeedsFrameUpdate	User	User	CMauiControl	present	ui_control_methods	both	1	2	lua_global,lua_method	-	lua.scd:lua/ui/game/consoleecho.lua	-
+SetAlpha	User	User	CMauiControl	present	ui_control_methods	both	198	389	-	-	lua.scd:lua/ui/game/construction.lua	-
+SetHidden	User	User	CMauiControl	present	ui_control_methods	both	45	87	-	-	lua.scd:lua/ui/controls/combo.lua	-
+SetName	User	User	CMauiControl	present	ui_control_methods	both	21	26	-	-	lua.scd:lua/ui/controls/combo.lua	-
+SetNeedsFrameUpdate	User	User	CMauiControl	present	ui_control_methods	both	225	353	-	-	lua.scd:lua/ui/game/tabs.lua	-
+SetParent	User	User	CMauiControl	present	ui_control_methods	both	7	17	lua_global,lua_method	-	lua.scd:lua/terranunits.lua	-
+SetRenderPass	User	User	CMauiControl	present	ui_control_methods	both	24	26	-	-	lua.scd:lua/ui/game/layouts/minimap_mini.lua	-
+Show	User	User	CMauiControl	present	ui_control_methods	both	187	356	lua_global	-	lua.scd:lua/ui/game/unitview.lua	-
+moho.control_methods	User	User	CMauiControl	missing	-	-	0	0	-	-	-	-
+Hide	-	-	CMauiCursor	present	ui_cursor_methods	both	232	502	lua_global,lua_method	-	lua.scd:lua/ui/game/unitview.lua	-
+ResetToDefault	User	User	CMauiCursor	present	ui_cursor_methods	both	2	2	-	-	mohodata.scd:lua/maui/cursor.lua	-
+SetDefaultTexture	User	User	CMauiCursor	present	ui_cursor_methods	both	1	1	-	-	mohodata.scd:lua/maui/cursor.lua	-
+SetNewTexture	User	User	CMauiCursor	present	ui_cursor_methods	both	2	2	-	-	mohodata.scd:lua/maui/cursor.lua	-
+Show	User	User	CMauiCursor	present	ui_cursor_methods	both	187	356	lua_global	-	lua.scd:lua/ui/game/unitview.lua	-
+moho.cursor_methods	User	User	CMauiCursor	missing	-	-	0	0	-	-	-	-
+AbandonFocus	-	-	CMauiEdit	present	ui_edit_methods	both	12	19	-	-	lua.scd:lua/ui/dialogs/profile.lua	-
+AcquireFocus	User	User	CMauiEdit	present	ui_edit_methods	both	28	63	-	-	lua.scd:lua/ui/game/chat.lua	-
+ClearText	User	User	CMauiEdit	present	ui_edit_methods	both	2	4	-	-	lua.scd:lua/ui/lobby/lobby.lua	-
+DisableInput	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+EnableInput	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+GetBackgroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+GetCaretColor	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+GetCaretPosition	User	User	CMauiEdit	present	ui_edit_methods	both	1	2	-	-	mohodata.scd:lua/tests/MauiTest.lua	-
+GetFontHeight	User	User	CMauiEdit	present	ui_edit_methods	both	11	13	-	-	mohodata.scd:lua/tests/MauiTest.lua	-
+GetForegroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+GetHighlightBackgroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+GetHighlightForegroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+GetMaxChars	User	User	CMauiEdit	present	ui_edit_methods	both	6	10	-	-	lua.scd:lua/ui/controls/filepicker.lua	-
+GetStringAdvance	User	User	CMauiEdit	present	ui_edit_methods	both	29	51	-	-	lua.scd:lua/ui/game/unitviewDetail.lua	-
+GetText	User	User	CMauiEdit	present	ui_edit_methods	both	50	68	lua_global,lua_method	-	lua.scd:lua/ui/controls/filepicker.lua	-
+IsBackgroundVisible	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+IsCaretVisible	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+IsEnabled	User	User	CMauiEdit	present	ui_edit_methods	both	3	19	lua_global,lua_method	-	mohodata.scd:lua/sim/defaultweapons.lua	-
+SetCaretCycle	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetCaretPosition	User	User	CMauiEdit	present	ui_edit_methods	both	0	1	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetDropShadow	User	User	CMauiEdit	present	ui_edit_methods	both	50	145	lua_global,lua_method	-	lua.scd:lua/ui/game/economy.lua	-
+SetMaxChars	User	User	CMauiEdit	present	ui_edit_methods	both	6	13	-	-	lua.scd:lua/ui/dialogs/createunit.lua	-
+SetNewBackgroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	1	1	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetNewCaretColor	User	User	CMauiEdit	present	ui_edit_methods	both	1	1	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetNewFont	User	User	CMauiEdit	present	ui_edit_methods	both	3	4	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetNewForegroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	1	1	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetNewHighlightBackgroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	1	1	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetNewHighlightForegroundColor	User	User	CMauiEdit	present	ui_edit_methods	both	1	1	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetText	User	User	CMauiEdit	present	ui_edit_methods	both	315	641	lua_global,lua_method	-	mohodata.scd:lua/tests/MauiTest.lua	-
+ShowBackground	User	User	CMauiEdit	present	ui_edit_methods	both	12	14	-	-	lua.scd:lua/ui/lobby/gameselect.lua	-
+ShowCaret	User	User	CMauiEdit	present	ui_edit_methods	both	0	0	-	-	mohodata.scd:lua/maui/edit.lua	-
+base	User	User	CMauiEdit	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.edit_methods	User	User	CMauiEdit	missing	-	-	0	0	-	-	-	-
+GetTargetHead	-	-	CMauiFrame	present	ui_frame_methods	both	9	13	-	-	lua.scd:lua/ui/game/worldview.lua	-
+GetTopmostDepth	User	User	CMauiFrame	present	ui_frame_methods	both	44	76	-	-	lua.scd:lua/ui/dialogs/createunit.lua	-
+SetTargetHead	User	User	CMauiFrame	present	ui_frame_methods	both	0	0	-	-	-	-
+base	User	User	CMauiFrame	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.frame_methods	User	User	CMauiFrame	missing	-	-	0	0	-	-	-	-
+moho.group_methods	User	User	CMauiGroup	missing	-	-	0	0	-	-	-	-
+SetData	-	-	CMauiHistogram	present	ui_histogram_methods	both	0	0	-	-	mohodata.scd:lua/maui/histogram.lua	-
+SetXIncrement	User	User	CMauiHistogram	present	ui_histogram_methods	both	0	0	-	-	mohodata.scd:lua/maui/histogram.lua	-
+SetYIncrement	User	User	CMauiHistogram	present	ui_histogram_methods	both	0	0	-	-	mohodata.scd:lua/maui/histogram.lua	-
+base	User	User	CMauiHistogram	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.histogram_methods	User	User	CMauiHistogram	missing	-	-	0	0	-	-	-	-
+AddItem	-	-	CMauiItemList	present	ui_item_list_methods	both	39	140	-	-	lua.scd:lua/ui/dialogs/mapselect.lua	-
+DeleteAllItems	User	User	CMauiItemList	present	ui_item_list_methods	both	22	49	-	-	lua.scd:lua/ui/game/helptext.lua	-
+DeleteItem	User	User	CMauiItemList	present	ui_item_list_methods	both	1	1	-	-	lua.scd:lua/ui/dialogs/console.lua	-
+Empty	User	User	CMauiItemList	present	ui_item_list_methods	both	0	2	lua_global,lua_method	-	mohodata.scd:lua/maui/itemlist.lua	-
+GetItem	User	User	CMauiItemList	present	ui_item_list_methods	both	15	42	lua_global,lua_method	-	lua.scd:lua/ui/controls/combo.lua	-
+GetItemCount	User	User	CMauiItemList	present	ui_item_list_methods	both	4	10	-	-	lua.scd:lua/ui/dialogs/console.lua	-
+GetRowHeight	User	User	CMauiItemList	present	ui_item_list_methods	both	5	6	-	-	lua.scd:lua/ui/campaign/campaignmovies.lua	-
+GetSelection	User	User	CMauiItemList	present	ui_item_list_methods	both	3	41	-	-	lua.scd:lua/ui/dialogs/console.lua	-
+GetStringAdvance	User	User	CMauiItemList	present	ui_item_list_methods	both	29	51	-	-	lua.scd:lua/ui/game/unitviewDetail.lua	-
+ModifyItem	User	User	CMauiItemList	present	ui_item_list_methods	both	2	3	-	-	lua.scd:lua/ui/campaign/operationbriefing.lua	-
+NeedsScrollBar	User	User	CMauiItemList	present	ui_item_list_methods	both	1	1	-	-	lua.scd:lua/ui/dialogs/console.lua	-
+ScrollToBottom	User	User	CMauiItemList	present	ui_item_list_methods	both	10	15	lua_global,lua_method	-	lua.scd:lua/ui/campaign/operationbriefing.lua	-
+ScrollToTop	User	User	CMauiItemList	present	ui_item_list_methods	both	0	0	-	-	mohodata.scd:lua/maui/itemlist.lua	-
+SetNewColors	User	User	CMauiItemList	present	ui_item_list_methods	both	6	6	-	-	mohodata.scd:lua/maui/itemlist.lua	-
+SetNewFont	User	User	CMauiItemList	present	ui_item_list_methods	both	3	4	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetSelection	User	User	CMauiItemList	present	ui_item_list_methods	both	19	33	-	-	lua.scd:lua/ui/game/helptext.lua	-
+ShowItem	User	User	CMauiItemList	present	ui_item_list_methods	both	1	3	-	-	lua.scd:lua/ui/dialogs/mapselect.lua	-
+ShowMouseoverItem	User	User	CMauiItemList	present	ui_item_list_methods	both	5	15	-	-	lua.scd:lua/ui/campaign/operationbriefing.lua	-
+ShowSelection	User	User	CMauiItemList	present	ui_item_list_methods	both	1	3	-	-	lua.scd:lua/ui/controls/combo.lua	-
+base	User	User	CMauiItemList	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.item_list_methods	User	User	CMauiItemList	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	CMauiLuaDragger	present	ui_dragger_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+moho.dragger_methods	User	User	CMauiLuaDragger	missing	-	-	0	0	-	-	-	-
+SetMesh	-	-	CMauiMesh	missing	no port table for this class	-	49	96	-	-	lua.scd:lua/shield.lua	-
+SetOrientation	User	User	CMauiMesh	missing	no port table for this class	-	12	36	-	-	lua.scd:lua/EffectUtilities.lua	-
+base	User	User	CMauiMesh	missing	no port table for this class	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.mesh_methods	User	User	CMauiMesh	missing	no port table for this class	-	0	0	-	-	-	-
+GetFrameRate	-	-	CMauiMovie	present	ui_movie_methods	both	1	1	-	-	mohodata.scd:lua/maui/movie.lua	-
+GetNumFrames	User	User	CMauiMovie	present	ui_movie_methods	both	3	3	-	-	mohodata.scd:lua/maui/movie.lua	-
+InternalSet	User	User	CMauiMovie	present	ui_movie_methods	both	1	1	-	-	mohodata.scd:lua/maui/movie.lua	-
+IsLoaded	User	User	CMauiMovie	present	ui_movie_methods	both	1	2	-	-	mohodata.scd:lua/maui/movie.lua	-
+Loop	User	User	CMauiMovie	present	ui_movie_methods	both	9	12	-	-	lua.scd:lua/ui/campaign/operationbriefing.lua	-
+Play	User	User	CMauiMovie	present	ui_movie_methods	both	30	42	lua_global,lua_method	-	mohodata.scd:lua/maui/button.lua	-
+Stop	User	User	CMauiMovie	present	ui_movie_methods	both	82	241	lua_global,lua_method	-	lua.scd:lua/platoon.lua	-
+base	User	User	CMauiMovie	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.movie_methods	User	User	CMauiMovie	missing	-	-	0	0	-	-	-	-
+DoScrollLines	-	-	CMauiScrollbar	present	ui_scrollbar_methods	both	2	4	-	-	mohodata.scd:lua/maui/scrollbar.lua	-
+DoScrollPages	User	User	CMauiScrollbar	present	ui_scrollbar_methods	both	0	0	-	-	-	-
+SetNewTextures	User	User	CMauiScrollbar	present	ui_scrollbar_methods	both	68	81	lua_global,lua_method	-	lua.scd:lua/ui/game/layouts/construction_left.lua	-
+SetScrollable	User	User	CMauiScrollbar	present	ui_scrollbar_methods	both	6	8	-	-	lua.scd:lua/ui/uiutil.lua	-
+base	User	User	CMauiScrollbar	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.scrollbar_methods	User	User	CMauiScrollbar	missing	-	-	0	0	-	-	-	-
+GetStringAdvance	-	-	CMauiText	present	ui_text_methods	both	29	51	-	-	lua.scd:lua/ui/game/unitviewDetail.lua	-
+GetText	User	User	CMauiText	present	ui_text_methods	both	50	68	lua_global,lua_method	-	lua.scd:lua/ui/controls/filepicker.lua	-
+SetCenteredHorizontally	User	User	CMauiText	present	ui_text_methods	both	0	3	lua_global,lua_method	-	mohodata.scd:lua/maui/text.lua	-
+SetCenteredVertically	User	User	CMauiText	present	ui_text_methods	both	0	1	-	-	mohodata.scd:lua/maui/text.lua	-
+SetDropShadow	User	User	CMauiText	present	ui_text_methods	both	50	145	lua_global,lua_method	-	lua.scd:lua/ui/game/economy.lua	-
+SetNewClipToWidth	User	User	CMauiText	present	ui_text_methods	both	1	1	-	-	mohodata.scd:lua/maui/text.lua	-
+SetNewColor	User	User	CMauiText	present	ui_text_methods	both	2	2	-	-	mohodata.scd:lua/maui/text.lua	-
+SetNewFont	User	User	CMauiText	present	ui_text_methods	both	3	4	-	-	mohodata.scd:lua/maui/edit.lua	-
+SetText	User	User	CMauiText	present	ui_text_methods	both	315	641	lua_global,lua_method	-	mohodata.scd:lua/tests/MauiTest.lua	-
+base	User	User	CMauiText	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.text_methods	User	User	CMauiText	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	CPathDebugger	missing	no port table for this class	-	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+moho.PathDebugger_methods	User	User	CPathDebugger	missing	no port table for this class	-	0	0	-	-	-	-
+AggressiveMoveToLocation	-	-	CPlatoon	present	platoon_methods	both	28	104	-	(position, squad) -> PlatoonCommand	lua.scd:lua/ScenarioPlatoonAI.lua	-
+AttackTarget	Sim	Sim	CPlatoon	present	platoon_methods	both	5	44	-	(target, squad) -> PlatoonCommand	lua.scd:lua/platoon.lua	-
+CalculatePlatoonThreat	Sim	Sim	CPlatoon	present	platoon_methods	both	1	2	-	(threatType, category) -> number	lua.scd:lua/platoon.lua	-
+CalculatePlatoonThreatAroundPosition	Sim	Sim	CPlatoon	present	platoon_methods	both	1	2	-	(threatType, category, position, radius) -> number	lua.scd:lua/platoon.lua	-
+CanAttackTarget	Sim	Sim	CPlatoon	present	platoon_methods	both	1	12	-	(squad, target) -> boolean	lua.scd:lua/AI/aiutilities.lua	-
+CanConsiderFormingPlatoon	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+CanFormPlatoon	Sim	Sim	CPlatoon	present	platoon_methods	both	3	6	-	(template, multiplier, location, radius) -> boolean	lua.scd:lua/aibrain.lua	-
+Destroy	Sim	Sim	CPlatoon	misplaced	collision_beam_methods,decal_handle_methods,entity_methods,ieffect_methods,manipulator_methods,prop_methods,ui_control_methods,ui_discovery_methods,ui_dragger_methods,ui_lobby_methods,ui_wlduiprovider_methods,ui_world_mesh_methods,user_decal_methods	both	613	1151	lua_global,lua_method	()	lua.scd:lua/sim/Unit.lua	-
+DisbandOnIdle	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+FerryToLocation	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+FindClosestUnit	Sim	Sim	CPlatoon	present	platoon_methods	both	12	58	-	(squad, alliance, canAttack, category) -> Unit	lua.scd:lua/platoon.lua	-
+FindClosestUnitToBase	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+FindFurthestUnit	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+FindHighestValueUnit	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+FindPrioritizedUnit	Sim	Sim	CPlatoon	present	platoon_methods	both	4	13	-	(squad, alliance, canAttack, position, radius) -> Unit	lua.scd:lua/platoon.lua	-
+FormPlatoon	Sim	Sim	CPlatoon	present	platoon_methods	both	3	6	-	(template, multiplier, position, radius) -> Platoon	lua.scd:lua/aibrain.lua	-
+GetAIPlan	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+GetBrain	Sim	Sim	CPlatoon	present	platoon_methods	both	101	270	-	() -> AIBrain	lua.scd:lua/platoon.lua	-
+GetFactionIndex	Sim	Sim	CPlatoon	present	platoon_methods	both	49	79	-	() -> number	lua.scd:lua/aibrain.lua	-
+GetFerryBeacons	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+GetPersonality	Sim	Sim	CPlatoon	present	platoon_methods	both	8	15	-	()	lua.scd:lua/aibrain.lua	-
+GetPlatoonLifetimeStats	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+GetPlatoonPosition	Sim	Sim	CPlatoon	present	platoon_methods	both	56	268	-	() -> Vector?	lua.scd:lua/platoon.lua	-
+GetPlatoonUniqueName	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+GetPlatoonUnits	Sim	Sim	CPlatoon	present	platoon_methods	both	125	367	-	() -> Unit[]	lua.scd:lua/platoon.lua	-
+GetSquadPosition	Sim	Sim	CPlatoon	present	platoon_methods	both	1	1	-	(squad) -> Vector	lua.scd:lua/ScenarioPlatoonAI.lua	-
+GetSquadUnits	Sim	Sim	CPlatoon	present	platoon_methods	both	8	18	-	(squad) -> Unit[]	lua.scd:lua/AI/aiutilities.lua	-
+GuardTarget	Sim	Sim	CPlatoon	present	platoon_methods	both	0	0	-	(target, squad) -> PlatoonCommand	-	-
+IsAttacking	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+IsCommandsActive	Sim	Sim	CPlatoon	present	platoon_methods	both	12	37	-	(command) -> boolean	lua.scd:lua/ScenarioPlatoonAI.lua	-
+IsFerrying	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+IsMoving	Sim	Sim	CPlatoon	present	platoon_methods	both	1	7	-	(squad) -> boolean	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+IsOpponentAIRunning	Sim	Sim	CPlatoon	present	platoon_methods	both	7	16	-	() -> boolean	lua.scd:lua/aibrain.lua	-
+IsPatrolling	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+LoadUnits	Sim	Sim	CPlatoon	missing	-	-	1	0	-	-	lua.scd:lua/ScenarioPlatoonAI.lua	-
+MoveToLocation	Sim	Sim	CPlatoon	present	platoon_methods	both	46	141	-	(position, useTransports, squad) -> PlatoonCommand	lua.scd:lua/platoon.lua	-
+MoveToTarget	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+Patrol	Sim	Sim	CPlatoon	present	platoon_methods	both	16	30	-	(position, squad) -> PlatoonCommand	lua.scd:lua/ScenarioFramework.lua	-
+PlatoonCategoryCount	Sim	Sim	CPlatoon	present	platoon_methods	both	1	2	-	(category) -> number	lua.scd:lua/platoon.lua	-
+PlatoonCategoryCountAroundPosition	Sim	Sim	CPlatoon	present	platoon_methods	both	1	2	-	(category, position, radius) -> number	lua.scd:lua/platoon.lua	-
+SetPlatoonFormationOverride	Sim	Sim	CPlatoon	present	platoon_methods	both	9	43	-	(formation)	lua.scd:lua/platoon.lua	-
+SetPrioritizedTargetList	Sim	Sim	CPlatoon	present	platoon_methods	both	5	26	-	(squad, tblCategory)	lua.scd:lua/platoon.lua	-
+Stop	Sim	Sim	CPlatoon	present	platoon_methods	both	82	241	lua_global,lua_method	(squad)	lua.scd:lua/platoon.lua	-
+SwitchAIPlan	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+UniquelyNamePlatoon	Sim	Sim	CPlatoon	present	platoon_methods	both	5	6	-	(name)	lua.scd:lua/ScenarioPlatoonAI.lua	-
+UnloadAllAtLocation	Sim	Sim	CPlatoon	present	platoon_methods	both	3	3	-	(position) -> PlatoonCommand	lua.scd:lua/ScenarioPlatoonAI.lua	-
+UnloadUnitsAtLocation	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+UseFerryBeacon	Sim	Sim	CPlatoon	present	platoon_methods	both	1	1	-	(category, beacon) -> PlatoonCommand	lua.scd:lua/ScenarioPlatoonAI.lua	-
+UseTeleporter	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+moho.platoon_methods	Sim	Sim	CPlatoon	missing	-	-	0	0	-	-	-	-
+Reset	-	-	CPrefetchSet	missing	no port table for this class	-	23	35	lua_global,lua_method	-	mohodata.scd:lua/maui/window.lua	-
+Update	User	Core	CPrefetchSet	missing	no port table for this class	-	14	37	lua_global,lua_method	-	lua.scd:lua/ui/game/avatars.lua	-
+moho.CPrefetchSet	User	Core	CPrefetchSet	missing	no port table for this class	-	0	0	-	-	-	-
+ClearFollowBone	-	-	CRotateManipulator	missing	-	-	0	0	-	-	-	-
+ClearGoal	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	24	39	-	-	lua.scd:lua/seraphimunits.lua	-
+GetCurrentAngle	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	6	17	-	-	lua.scd:lua/seraphimunits.lua	-
+SetAccel	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	38	45	-	-	units.scd:units/URB3104/URB3104_script.lua	-
+SetCurrentAngle	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	12	36	-	-	lua.scd:lua/seraphimunits.lua	-
+SetFollowBone	Sim	Sim	CRotateManipulator	missing	-	-	0	0	-	-	-	-
+SetGoal	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	148	273	-	-	lua.scd:lua/seraphimunits.lua	-
+SetSpeed	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	151	261	-	-	units.scd:units/UEB0303/UEB0303_script.lua	-
+SetSpinDown	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	58	59	-	-	units.scd:units/UAB1303/UAB1303_script.lua	-
+SetTargetSpeed	Sim	Sim	CRotateManipulator	present	rotate_manipulator_methods	both	152	196	-	-	units.scd:units/URB3104/URB3104_script.lua	-
+base	Sim	Sim	CRotateManipulator	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.RotateManipulator	Sim	Sim	CRotateManipulator	missing	-	-	0	0	-	-	-	-
+SetMaxRate	-	-	CSlaveManipulator	missing	no port table for this class	-	0	0	-	-	-	-
+base	Sim	Sim	CSlaveManipulator	missing	no port table for this class	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.SlaveManipulator	Sim	Sim	CSlaveManipulator	missing	no port table for this class	-	0	0	-	-	-	-
+BeenDestroyed	-	-	CSlideManipulator	present	slide_manipulator_methods	both	124	243	-	-	lua.scd:lua/EffectUtilities.lua	-
+SetAcceleration	Sim	Sim	CSlideManipulator	present	slide_manipulator_methods	both	50	65	-	-	effects.scd:effects/Entities/SeraphimNukeEffectController01/SeraphimNukeEffectController01_script.lua	-
+SetDeceleration	Sim	Sim	CSlideManipulator	missing	-	-	0	0	-	-	-	-
+SetGoal	Sim	Sim	CSlideManipulator	present	slide_manipulator_methods	both	148	273	-	-	lua.scd:lua/seraphimunits.lua	-
+SetSpeed	Sim	Sim	CSlideManipulator	present	slide_manipulator_methods	both	151	261	-	-	units.scd:units/UEB0303/UEB0303_script.lua	-
+SetWorldUnits	Sim	Sim	CSlideManipulator	present	slide_manipulator_methods	both	3	7	-	-	lua.scd:lua/EffectUtilities.lua	-
+base	Sim	Sim	CSlideManipulator	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.SlideManipulator	Sim	Sim	CSlideManipulator	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	CSteamDiscoveryService	missing	no port table for this class	-	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+GetGameCount	-	-	CSteamDiscoveryService	missing	no port table for this class	-	0	0	-	-	-	-
+Reset	-	-	CSteamDiscoveryService	missing	no port table for this class	-	23	35	lua_global,lua_method	-	mohodata.scd:lua/maui/window.lua	-
+moho.StorageManipulator	Sim	Sim	CStorageManipulator	missing	no port table for this class	-	0	0	-	-	-	-
+SetThrustingParam	-	-	CThrustManipulator	present	thrust_manipulator_methods	both	5	7	-	-	units.scd:units/UEA0104/UEA0104_Script.lua	-
+base	Sim	Sim	CThrustManipulator	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.ThrustManipulator	Sim	Sim	CThrustManipulator	missing	-	-	0	0	-	-	-	-
+ClearTexture	-	-	CUIMapPreview	present	ui_map_preview_methods	both	1	5	-	()	lua.scd:lua/ui/lobby/lobby.lua	-
+SetTexture	User	User	CUIMapPreview	present	ui_map_preview_methods	both	627	1161	lua_global,lua_method	(textureName) -> boolean	lua.scd:lua/ui/game/layouts/construction_mini.lua	-
+SetTextureFromMap	User	User	CUIMapPreview	present	ui_map_preview_methods	both	5	9	-	(mapName) -> boolean	lua.scd:lua/ui/lobby/gameselect.lua	-
+base	User	User	CUIMapPreview	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.ui_map_preview_methods	User	User	CUIMapPreview	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	CUIWorldMesh	present	ui_world_mesh_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+GetInterpolatedAlignedBox	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	0	-	-	-	-
+GetInterpolatedOrientedBox	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	0	-	-	-	-
+GetInterpolatedPosition	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	0	-	-	-	-
+GetInterpolatedScroll	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	0	-	-	-	-
+GetInterpolatedSphere	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	0	-	-	-	-
+IsHidden	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	78	146	lua_global	-	lua.scd:lua/ui/controls/combo.lua	-
+SetAuxiliaryParameter	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	0	-	-	lua.scd:lua/ui/controls/worldmesh.lua	-
+SetColor	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	213	514	lua_global,lua_method	-	lua.scd:lua/ui/controls/filepicker.lua	-
+SetFractionCompleteParameter	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	6	-	-	lua.scd:lua/ui/controls/worldmesh.lua	-
+SetFractionHealthParameter	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	0	0	-	-	lua.scd:lua/ui/controls/worldmesh.lua	-
+SetHidden	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	45	87	-	-	lua.scd:lua/ui/controls/combo.lua	-
+SetLifetimeParameter	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	2	2	-	-	lua.scd:lua/ui/controls/worldmesh.lua	-
+SetMesh	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	49	96	-	-	lua.scd:lua/shield.lua	-
+SetScale	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	16	33	lua_global,lua_method	-	lua.scd:lua/EffectUtilities.lua	-
+SetStance	User	User	CUIWorldMesh	present	ui_world_mesh_methods	both	3	11	-	-	lua.scd:lua/ui/game/rallypoint.lua	-
+moho.world_mesh_methods	User	User	CUIWorldMesh	missing	-	-	0	0	-	-	-	-
+CameraReset	-	-	CUIWorldView	present	ui_worldview_methods	both	1	1	lua_global	-	lua.scd:lua/cinematics.lua	-
+EnableResourceRendering	User	User	CUIWorldView	present	ui_worldview_methods	both	5	8	-	-	lua.scd:lua/ui/game/gamemain.lua	-
+GetRightMouseButtonOrder	User	User	CUIWorldView	present	ui_worldview_methods	both	1	3	-	-	lua.scd:lua/ui/controls/worldview.lua	-
+GetScreenPos	User	User	CUIWorldView	present	ui_worldview_methods	both	0	0	-	-	-	-
+GetsGlobalCameraCommands	User	User	CUIWorldView	present	ui_worldview_methods	both	2	2	-	-	lua.scd:lua/ui/game/worldview.lua	-
+HasHighlightCommand	User	User	CUIWorldView	present	ui_worldview_methods	both	1	2	-	-	lua.scd:lua/ui/controls/worldview.lua	-
+IsCartographic	User	User	CUIWorldView	present	ui_worldview_methods	both	3	4	-	-	lua.scd:lua/ui/game/gamemain.lua	-
+IsInputLocked	User	User	CUIWorldView	present	ui_worldview_methods	both	3	3	lua_global	-	lua.scd:lua/ui/game/worldview.lua	-
+IsResourceRenderingEnabled	User	User	CUIWorldView	present	ui_worldview_methods	both	2	3	-	-	lua.scd:lua/ui/game/gamemain.lua	-
+LockInput	User	User	CUIWorldView	present	ui_worldview_methods	both	4	6	lua_global	-	lua.scd:lua/ScenarioFramework.lua	-
+Project	User	User	CUIWorldView	present	ui_worldview_methods	both	7	18	-	-	lua.scd:lua/ui/controls/worldview.lua	-
+SetCartographic	User	User	CUIWorldView	present	ui_worldview_methods	both	6	9	-	-	lua.scd:lua/ui/game/gamemain.lua	-
+SetHighlightEnabled	User	User	CUIWorldView	present	ui_worldview_methods	both	2	2	lua_global	-	lua.scd:lua/ui/game/worldview.lua	-
+ShowConvertToPatrolCursor	User	User	CUIWorldView	present	ui_worldview_methods	both	2	3	-	-	lua.scd:lua/ui/controls/worldview.lua	-
+UnlockInput	User	User	CUIWorldView	present	ui_worldview_methods	both	7	11	lua_global	-	lua.scd:lua/ScenarioFramework.lua	-
+ZoomScale	User	User	CUIWorldView	present	ui_worldview_methods	both	2	2	-	-	lua.scd:lua/ui/game/worldview.lua	-
+__init	User	User	CUIWorldView	present	ui_worldview_methods	both	14	62	lua_global,lua_method	-	lua.scd:lua/ui/controls/combo.lua	-
+base	User	User	CUIWorldView	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.UIWorldView	User	User	CUIWorldView	missing	-	-	0	0	-	-	-	-
+GetUnit	-	-	CUnitScriptTask	missing	no port table for this class	-	11	19	-	-	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+SetAIResult	Sim	Sim	CUnitScriptTask	missing	no port table for this class	-	5	30	-	-	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+moho.ScriptTask_Methods	Sim	Sim	CUnitScriptTask	missing	no port table for this class	-	0	0	-	-	-	-
+DisableEaseInOut	-	-	CameraImpl	missing	-	-	0	0	lua_global,lua_method	-	-	-
+EnableEaseInOut	User	User	CameraImpl	missing	-	-	0	0	lua_global,lua_method	-	-	-
+GetFocusPosition	User	User	CameraImpl	present	camera_methods	both	0	3	-	-	-	-
+GetMaxZoom	User	User	CameraImpl	present	camera_methods	both	4	7	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
+GetMinZoom	User	User	CameraImpl	present	camera_methods	both	4	5	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
+GetTargetZoom	User	User	CameraImpl	present	camera_methods	both	5	8	-	-	lua.scd:lua/ui/game/unittext.lua	-
+GetZoom	User	User	CameraImpl	present	camera_methods	both	0	6	-	-	-	-
+HoldRotation	User	User	CameraImpl	present	camera_methods	both	2	3	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
+MoveTo	User	User	CameraImpl	present	camera_methods	both	5	8	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
+MoveToRegion	User	User	CameraImpl	present	camera_methods	both	4	4	-	-	lua.scd:lua/ui/game/objectives2.lua	-
+NoseCam	User	User	CameraImpl	missing	-	-	3	4	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
+Reset	User	User	CameraImpl	present	camera_methods	both	23	35	lua_global,lua_method	-	mohodata.scd:lua/maui/window.lua	-
+RestoreSettings	User	User	CameraImpl	present	camera_methods	both	5	9	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
+RevertRotation	User	User	CameraImpl	present	camera_methods	both	4	10	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
+SaveSettings	User	User	CameraImpl	present	camera_methods	both	4	11	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
+SetAccMode	User	User	CameraImpl	missing	-	-	1	1	lua_global,lua_method	-	lua.scd:lua/usercamera.lua	-
+SetMaxZoomMult	User	User	CameraImpl	present	camera_methods	both	3	5	-	-	lua.scd:lua/ui/controls/worldview.lua	-
+SetTargetZoom	User	User	CameraImpl	present	camera_methods	both	2	2	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
+SetZoom	User	User	CameraImpl	present	camera_methods	both	2	4	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
+SnapTo	User	User	CameraImpl	present	camera_methods	both	2	4	-	-	lua.scd:lua/usercamera.lua	-
+Spin	User	User	CameraImpl	missing	-	-	7	9	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
+TargetEntities	User	User	CameraImpl	missing	-	-	0	0	-	-	-	-
+TrackEntities	User	User	CameraImpl	missing	-	-	2	2	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
+UseGameClock	User	User	CameraImpl	missing	-	-	1	5	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
+UseSystemClock	User	User	CameraImpl	missing	-	-	5	8	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
+Disable	-	-	CollisionBeamEntity	present	collision_beam_methods	both	95	211	lua_global,lua_method	-	lua.scd:lua/ui/game/construction.lua	-
+Enable	Sim	Sim	CollisionBeamEntity	present	collision_beam_methods	both	62	135	lua_global,lua_method	-	lua.scd:lua/ui/game/construction.lua	-
+GetLauncher	Sim	Sim	CollisionBeamEntity	present	collision_beam_methods	both	60	71	lua_global,lua_method	-	effects.scd:effects/Entities/InainoEffectController01/InainoEffectController01_script.lua	-
+IsEnabled	Sim	Sim	CollisionBeamEntity	present	collision_beam_methods	both	3	19	lua_global,lua_method	-	mohodata.scd:lua/sim/defaultweapons.lua	-
+SetBeamFx	Sim	Sim	CollisionBeamEntity	present	collision_beam_methods	both	1	2	-	-	mohodata.scd:lua/sim/CollisionBeam.lua	-
+__init	Sim	Sim	CollisionBeamEntity	present	collision_beam_methods	both	14	62	lua_global,lua_method	-	lua.scd:lua/ui/controls/combo.lua	-
+base	Sim	Sim	CollisionBeamEntity	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.CollisionBeamEntity	Sim	Sim	CollisionBeamEntity	missing	-	-	0	0	-	-	-	-
+AddLocalImpulse	-	-	Entity	missing	-	-	0	0	-	-	-	-
+AddManualScroller	Sim	Sim	Entity	stubbed	entity_methods	both	0	0	-	(scrollSpeed1, scrollSpeed2)	-	-
+AddPingPongScroller	Sim	Sim	Entity	present	entity_methods	both	1	2	-	(ping1, pingSpeed1, pong1, pongSpeed1, ping2, pingSpeed2, pong2, pongSpeed2)	lua.scd:lua/defaultunits.lua	-
+AddShooter	Sim	Sim	Entity	missing	-	-	0	0	-	-	-	-
+AddThreadScroller	Sim	Sim	Entity	present	entity_methods	both	1	2	-	(sideDist, scrollMult)	lua.scd:lua/sim/Unit.lua	-
+AddWorldImpulse	Sim	Sim	Entity	missing	-	-	0	0	-	-	-	-
+AdjustHealth	Sim	Sim	Entity	present	entity_methods	both	11	16	-	(instigator, delta)	lua.scd:lua/shield.lua	-
+AttachBoneTo	Sim	Sim	Entity	present	entity_methods	both	26	37	-	(selfbone, entity, bone)	lua.scd:lua/ScenarioFramework.lua	-
+AttachBoneToEntityBone	Sim	Sim	Entity	present	entity_methods	both	3	6	-	(selfBone, other, otherBone, flag)	lua.scd:lua/sim/Unit.lua	-
+AttachTo	Sim	Sim	Entity	present	entity_methods	both	8	13	-	(entity, bone)	lua.scd:lua/defaultantiprojectile.lua	-
+BeenDestroyed	Sim	Sim	Entity	present	entity_methods	both	124	243	-	() -> boolean	lua.scd:lua/EffectUtilities.lua	-
+CreateProjectile	Sim	Sim	Entity	present	entity_methods	both	102	147	-	(projectileBp, offX, offY, offZ, dirX, dirY, dirZ) -> Projectile	lua.scd:lua/EffectUtilities.lua	-
+CreateProjectileAtBone	Sim	Sim	Entity	present	entity_methods	both	3	11	-	(projectileBp, bone) -> Projectile	lua.scd:lua/sim/Unit.lua	-
+CreatePropAtBone	Sim	Sim	Entity	present	entity_methods	both	0	0	-	(bone, propid) -> Prop	-	-
+Destroy	Sim	Sim	Entity	present	entity_methods	both	613	1151	lua_global,lua_method	()	lua.scd:lua/sim/Unit.lua	-
+DetachAll	Sim	Sim	Entity	present	entity_methods	both	26	56	-	(bone, skipBallistic)	units.scd:units/UAA0310/UAA0310_script.lua	-
+DetachFrom	Sim	Sim	Entity	present	entity_methods	both	16	33	-	(skipBallistic)	lua.scd:lua/seraphimunits.lua	-
+DisableIntel	Sim	Sim	Entity	present	entity_methods	both	11	29	-	(type)	lua.scd:lua/defaultunits.lua	-
+EnableIntel	Sim	Sim	Entity	present	entity_methods	both	31	53	-	(type)	lua.scd:lua/defaultunits.lua	-
+FallDown	Sim	Sim	Entity	present	entity_methods	both	5	2	-	() -> moho.MotorFallDown	lua.scd:lua/proptree.lua	-
+GetAIBrain	Sim	Sim	Entity	present	entity_methods	both	91	225	lua_global,lua_method	() -> AIBrain	lua.scd:lua/sim/Unit.lua	-
+GetArmy	Sim	Sim	Entity	present	entity_methods	both	439	308	lua_global,lua_method	() -> Army	lua.scd:lua/EffectUtilities.lua	-
+GetBlueprint	Sim	Sim	Entity	present	entity_methods	both	757	1274	lua_global,lua_method	() -> EntityBlueprint	lua.scd:lua/sim/Unit.lua	-
+GetBoneCount	Sim	Sim	Entity	present	entity_methods	both	12	40	-	() -> number	lua.scd:lua/ScenarioFramework.lua	-
+GetBoneDirection	Sim	Sim	Entity	present	entity_methods	both	5	10	-	(bone) -> number,number,number	units.scd:units/URL0401/URL0401_Script.lua	-
+GetBoneName	Sim	Sim	Entity	present	entity_methods	both	17	29	-	(index) -> string	lua.scd:lua/ScenarioFramework.lua	-
+GetCollisionExtents	Sim	Sim	Entity	present	entity_methods	both	1	1	-	() -> CollisionExtents	lua.scd:lua/objectiveArrow.lua	-
+GetEntityId	Sim	Sim	Entity	present	entity_methods	both	62	100	-	() -> EntityId	lua.scd:lua/sim/Unit.lua	-
+GetFractionComplete	Sim	Sim	Entity	present	entity_methods	both	35	127	-	() -> number	lua.scd:lua/EffectUtilities.lua	-
+GetHeading	Sim	Sim	Entity	present	entity_methods	both	8	22	-	() -> number	lua.scd:lua/ScenarioFramework.lua	-
+GetHealth	Sim	Sim	Entity	present	entity_methods	both	33	89	-	() -> number	lua.scd:lua/shield.lua	-
+GetIntelRadius	Sim	Sim	Entity	present	entity_methods	both	3	3	-	(type) -> number	units.scd:units/XRB3301/XRB3301_script.lua	-
+GetMaxHealth	Sim	Sim	Entity	present	entity_methods	both	17	59	-	() -> number	lua.scd:lua/shield.lua	-
+GetOrientation	Sim	Sim	Entity	present	entity_methods	both	8	33	-	() -> Quaternion	lua.scd:lua/EffectUtilities.lua	-
+GetParent	Sim	Sim	Entity	present	entity_methods	both	13	20	-	() -> moho.entity_methods	lua.scd:lua/ui/game/layouts/unitviewDetail_right.lua	-
+GetPosition	Sim	Sim	Entity	present	entity_methods	both	377	1163	lua_global,lua_method	(bone) -> Vector	lua.scd:lua/platoon.lua	-
+GetPositionXYZ	Sim	Sim	Entity	present	entity_methods	both	0	22	-	(bone) -> number,number,number	-	-
+GetScale	Sim	Sim	Entity	missing	-	-	0	0	-	-	-	-
+InitIntel	Sim	Sim	Entity	present	entity_methods	both	12	23	-	(army, type, radius)	mohodata.scd:lua/sim/VizMarker.lua	-
+IsIntelEnabled	Sim	Sim	Entity	present	entity_methods	both	18	40	-	(type) -> boolean	units.scd:units/URL0001/URL0001_script.lua	-
+IsValidBone	Sim	Sim	Entity	present	entity_methods	both	10	21	-	(bone, allowNil) -> boolean	lua.scd:lua/sim/Unit.lua	-
+Kill	Sim	Sim	Entity	present	entity_methods	both	23	63	lua_global,lua_method	(instigator, damageType, excessDamageRatio)	lua.scd:lua/sim/Unit.lua	-
+PlaySound	Sim	Sim	Entity	present	entity_methods	both	59	97	-	(params)	mohodata.scd:lua/sim/defaultweapons.lua	-
+PushOver	Sim	Sim	Entity	missing	-	-	0	0	-	-	-	-
+ReachedMaxShooters	Sim	Sim	Entity	missing	-	-	0	0	-	-	-	-
+RemoveScroller	Sim	Sim	Entity	present	entity_methods	both	2	4	-	()	lua.scd:lua/sim/Unit.lua	-
+RemoveShooter	Sim	Sim	Entity	missing	-	-	0	0	-	-	-	-
+RequestRefreshUI	Sim	Sim	Entity	present	entity_methods	both	25	53	-	()	lua.scd:lua/defaultunits.lua	-
+SetAmbientSound	Sim	Sim	Entity	present	entity_methods	both	14	25	-	(paramTableDetail, paramTableRumble)	lua.scd:lua/sim/Prop.lua	-
+SetCollisionShape	Sim	Sim	Entity	present	entity_methods	both	67	102	-	(type, centerX, centerY, centerZ, sizeX, sizeY, sizeZ)	lua.scd:lua/aeonprojectiles.lua	-
+SetDrawScale	Sim	Sim	Entity	present	entity_methods	both	17	31	-	(size)	lua.scd:lua/defaultantiprojectile.lua	-
+SetHealth	Sim	Sim	Entity	present	entity_methods	both	11	25	-	(instigator, health)	lua.scd:lua/shield.lua	-
+SetIntelRadius	Sim	Sim	Entity	present	entity_methods	both	27	57	-	(type, radius)	units.scd:units/UEL0301/UEL0301_script.lua	-
+SetMaxHealth	Sim	Sim	Entity	present	entity_methods	both	7	13	-	(maxhealth)	lua.scd:lua/shield.lua	-
+SetMesh	Sim	Sim	Entity	present	entity_methods	both	49	96	-	(meshBp, keepActor)	lua.scd:lua/shield.lua	-
+SetOrientation	Sim	Sim	Entity	present	entity_methods	both	12	36	-	(orientation, immediately)	lua.scd:lua/EffectUtilities.lua	-
+SetParentOffset	Sim	Sim	Entity	present	entity_methods	both	9	14	-	(vector)	units.scd:units/UAS0401/UAS0401_script.lua	-
+SetPosition	Sim	Sim	Entity	present	entity_methods	both	3	14	lua_global	(vector, immediate)	lua.scd:lua/ui/game/simdialogue.lua	-
+SetScale	Sim	Sim	Entity	present	entity_methods	both	16	33	lua_global,lua_method	(sx, sy, sz)	lua.scd:lua/EffectUtilities.lua	-
+SetVizToAllies	Sim	Sim	Entity	present	entity_methods	both	14	25	-	(type)	lua.scd:lua/shield.lua	-
+SetVizToEnemies	Sim	Sim	Entity	present	entity_methods	both	15	27	-	(type)	lua.scd:lua/shield.lua	-
+SetVizToFocusPlayer	Sim	Sim	Entity	present	entity_methods	both	5	13	-	(type)	lua.scd:lua/shield.lua	-
+SetVizToNeutrals	Sim	Sim	Entity	present	entity_methods	both	16	30	-	(type)	lua.scd:lua/shield.lua	-
+ShakeCamera	Sim	Sim	Entity	present	entity_methods	both	25	57	-	(radius, max, min, duration)	lua.scd:lua/defaultexplosions.lua	-
+SinkAway	Sim	Sim	Entity	present	entity_methods	both	2	2	-	(dy)	lua.scd:lua/proptree.lua	-
+moho.entity_methods	Sim	Sim	Entity	missing	-	-	0	0	-	-	-	-
+__add	-	-	EntityCategory	missing	-	-	0	0	lua_global,lua_method	-	-	-
+__mul	User	Core	EntityCategory	missing	-	-	0	0	lua_global,lua_method	-	-	-
+__sub	User	Core	EntityCategory	missing	-	-	0	0	lua_global,lua_method	-	-	-
+moho.EntityCategory	User	Core	EntityCategory	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	IAniManipulator	present	manipulator_methods	both	613	1151	lua_global,lua_method	()	lua.scd:lua/sim/Unit.lua	-
+Disable	Sim	Sim	IAniManipulator	present	manipulator_methods	both	95	211	lua_global,lua_method	()	lua.scd:lua/ui/game/construction.lua	-
+Enable	Sim	Sim	IAniManipulator	present	manipulator_methods	both	62	135	lua_global,lua_method	()	lua.scd:lua/ui/game/construction.lua	-
+SetPrecedence	Sim	Sim	IAniManipulator	present	manipulator_methods	both	101	122	-	(precedence)	units.scd:units/UEL0001/UEL0001_script.lua	-
+moho.manipulator_methods	Sim	Sim	IAniManipulator	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	IEffect	present	ieffect_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+OffsetEmitter	Sim	Sim	IEffect	present	ieffect_methods	both	70	106	-	-	lua.scd:lua/defaultunits.lua	-
+ResizeEmitterCurve	Sim	Sim	IEffect	missing	-	-	0	0	-	-	-	-
+ScaleEmitter	Sim	Sim	IEffect	present	ieffect_methods	both	114	210	-	-	lua.scd:lua/defaultunits.lua	-
+SetBeamParam	Sim	Sim	IEffect	missing	-	-	0	5	-	-	-	-
+SetEmitterCurveParam	Sim	Sim	IEffect	present	ieffect_methods	both	16	27	-	-	lua.scd:lua/EffectUtilities.lua	-
+SetEmitterParam	Sim	Sim	IEffect	present	ieffect_methods	both	8	21	-	-	lua.scd:lua/defaultexplosions.lua	-
+moho.IEffect	Sim	Sim	IEffect	missing	-	-	0	0	-	-	-	-
+Whack	-	-	MotorFallDown	missing	no port table for this class	-	6	2	-	-	lua.scd:lua/proptree.lua	-
+moho.MotorFallDown	Sim	Sim	MotorFallDown	missing	no port table for this class	-	0	0	-	-	-	-
+ChangeDetonateAboveHeight	-	-	Projectile	present	projectile_methods	both	1	2	-	(height)	mohodata.scd:lua/sim/defaultweapons.lua	-
+ChangeDetonateBelowHeight	Sim	Sim	Projectile	present	projectile_methods	both	0	4	-	(height)	-	-
+ChangeMaxZigZag	Sim	Sim	Projectile	present	projectile_methods	both	5	10	-	(max)	projectiles.scd:projectiles/CAAMissileNanite01/CAAMissileNanite01_script.lua	-
+ChangeZigZagFrequency	Sim	Sim	Projectile	present	projectile_methods	both	5	10	-	(freq)	projectiles.scd:projectiles/CAAMissileNanite01/CAAMissileNanite01_script.lua	-
+CreateChildProjectile	Sim	Sim	Projectile	present	projectile_methods	both	30	35	-	(blueprint) -> Projectile	lua.scd:lua/cybranprojectiles.lua	-
+GetCurrentSpeed	Sim	Sim	Projectile	present	projectile_methods	both	2	3	-	() -> number	projectiles.scd:projectiles/TIFMissileNuke01/TIFMissileNuke01_script.lua	-
+GetCurrentTargetPosition	Sim	Sim	Projectile	present	projectile_methods	both	37	50	-	() -> Vector	lua.scd:lua/sim/Projectile.lua	-
+GetLauncher	Sim	Sim	Projectile	present	projectile_methods	both	60	71	lua_global,lua_method	() -> Entity	effects.scd:effects/Entities/InainoEffectController01/InainoEffectController01_script.lua	-
+GetTrackingTarget	Sim	Sim	Projectile	present	projectile_methods	both	6	9	-	() -> Entity	projectiles.scd:projectiles/TIFMissileNukeCDR/TIFMissileNukeCDR_Script.lua	-
+GetVelocity	Sim	Sim	Projectile	present	projectile_methods	both	23	38	-	() -> number,number,number	effects.scd:effects/Entities/SeraphimNukeEffectController01/SeraphimNukeEffectController01_script.lua	-
+SetAcceleration	Sim	Sim	Projectile	present	projectile_methods	both	50	65	-	(accel) -> T	effects.scd:effects/Entities/SeraphimNukeEffectController01/SeraphimNukeEffectController01_script.lua	-
+SetBallisticAcceleration	Sim	Sim	Projectile	present	projectile_methods	both	36	59	-	(accel) -> T	lua.scd:lua/defaultexplosions.lua	-
+SetCollideEntity	Sim	Sim	Projectile	present	projectile_methods	both	0	2	-	(collide) -> T	-	-
+SetCollideSurface	Sim	Sim	Projectile	present	projectile_methods	both	2	7	-	(collide) -> T	projectiles.scd:projectiles/SANHeavyCavitationTorpedo01/SANHeavyCavitationTorpedo01_script.lua	-
+SetCollision	Sim	Sim	Projectile	present	projectile_methods	both	57	75	-	(collide) -> Projectile,T	lua.scd:lua/defaultexplosions.lua	-
+SetDamage	Sim	Sim	Projectile	present	projectile_methods	both	1	1	-	(amount, radius)	projectiles.scd:projectiles/CIFMissileTacticalSplit01/CIFMissileTacticalSplit01_Script.lua	-
+SetDestroyOnWater	Sim	Sim	Projectile	present	projectile_methods	both	22	37	-	(flag)	projectiles.scd:projectiles/TDFGauss01/TDFGauss01_script.lua	-
+SetLifetime	Sim	Sim	Projectile	present	projectile_methods	both	16	26	-	(seconds) -> T	effects.scd:effects/Entities/SeraphimNukeEffectController01/SeraphimNukeEffectController01_script.lua	-
+SetLocalAngularVelocity	Sim	Sim	Projectile	present	projectile_methods	both	0	3	-	(x, y, z) -> T	-	-
+SetMaxSpeed	Sim	Sim	Projectile	present	projectile_methods	both	39	55	-	(speed) -> T	projectiles.scd:projectiles/AANDepthCharge01/AANDepthCharge01_script.lua	-
+SetNewTarget	Sim	Sim	Projectile	present	projectile_methods	both	3	5	-	(object)	lua.scd:lua/defaultantiprojectile.lua	-
+SetNewTargetGround	Sim	Sim	Projectile	present	projectile_methods	both	1	13	-	(location)	lua.scd:lua/sim/Projectile.lua	-
+SetScaleVelocity	Sim	Sim	Projectile	present	projectile_methods	both	33	64	-	(svx, svy, svz) -> T	projectiles.scd:projectiles/CIFEMPFluxWarhead02/CIFEMPFluxWarhead02_script.lua	-
+SetStayUpright	Sim	Sim	Projectile	present	projectile_methods	both	3	6	-	(upright)	projectiles.scd:projectiles/AANDepthCharge01/AANDepthCharge01_script.lua	-
+SetTurnRate	Sim	Sim	Projectile	present	projectile_methods	both	205	294	-	(degreesPerSecond) -> T	projectiles.scd:projectiles/AIFMissileSerpentine01/AIFMissileSerpentine01_script.lua	-
+SetVelocity	Sim	Sim	Projectile	present	projectile_methods	both	141	208	-	(velX, velY, velZ) -> T	lua.scd:lua/EffectUtilities.lua	-
+SetVelocityAlign	Sim	Sim	Projectile	present	projectile_methods	both	6	9	-	(align)	effects.scd:effects/Entities/InainoEffectController01/InainoEffectController01_script.lua	-
+SetVelocityRandomUpVector	Sim	Sim	Projectile	present	projectile_methods	both	0	0	-	()	-	-
+StayUnderwater	Sim	Sim	Projectile	present	projectile_methods	both	20	22	-	(stay) -> T	lua.scd:lua/terranprojectiles.lua	-
+TrackTarget	Sim	Sim	Projectile	present	projectile_methods	both	65	84	lua_global,lua_method	(track) -> T	lua.scd:lua/aeonprojectiles.lua	-
+base	Sim	Sim	Projectile	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.projectile_methods	Sim	Sim	Projectile	missing	-	-	0	0	-	-	-	-
+AddBoundedProp	-	-	Prop	present	prop_methods	both	1	3	-	()	lua.scd:lua/sim/Unit.lua	-
+base	Sim	Sim	Prop	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.prop_methods	Sim	Sim	Prop	missing	-	-	0	0	-	-	-	-
+GetBlueprint	-	-	ReconBlip	present	blip_methods	both	757	1274	lua_global,lua_method	() -> UnitBlueprint	lua.scd:lua/sim/Unit.lua	-
+GetSource	Sim	Sim	ReconBlip	present	blip_methods	both	2	10	-	() -> Unit	mohodata.scd:lua/system/Blueprints.lua	-
+IsKnownFake	Sim	Sim	ReconBlip	present	blip_methods	both	2	4	-	(army) -> boolean	lua.scd:lua/platoon.lua	-
+IsMaybeDead	Sim	Sim	ReconBlip	present	blip_methods	both	2	4	-	(army) -> boolean	lua.scd:lua/platoon.lua	-
+IsOnOmni	Sim	Sim	ReconBlip	present	blip_methods	both	0	1	-	(army) -> boolean	-	-
+IsOnRadar	Sim	Sim	ReconBlip	present	blip_methods	both	0	1	-	(army) -> boolean	-	-
+IsOnSonar	Sim	Sim	ReconBlip	present	blip_methods	both	0	1	-	(army) -> boolean	-	-
+IsSeenEver	Sim	Sim	ReconBlip	present	blip_methods	both	1	3	-	(army) -> boolean	lua.scd:lua/SimObjectives.lua	-
+IsSeenNow	Sim	Sim	ReconBlip	present	blip_methods	both	0	3	-	(army) -> boolean	-	-
+base	Sim	Sim	ReconBlip	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.blip_methods	Sim	Sim	ReconBlip	missing	-	-	0	0	-	-	-	-
+Destroy	-	-	ScriptedDecal	missing	no port table for this class	-	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+SetPosition	User	User	ScriptedDecal	missing	no port table for this class	-	3	14	lua_global	-	lua.scd:lua/ui/game/simdialogue.lua	-
+SetPositionByScreen	User	User	ScriptedDecal	missing	no port table for this class	-	0	1	-	-	mohodata.scd:lua/user/UserDecal.lua	-
+SetScale	User	User	ScriptedDecal	missing	no port table for this class	-	16	33	lua_global,lua_method	-	lua.scd:lua/EffectUtilities.lua	-
+SetTexture	User	User	ScriptedDecal	missing	no port table for this class	-	627	1161	lua_global,lua_method	-	lua.scd:lua/ui/game/layouts/construction_mini.lua	-
+moho.userDecal_methods	User	User	ScriptedDecal	missing	no port table for this class	-	0	0	-	-	-	-
+moho.shield_methods	Sim	Sim	Shield	missing	-	-	0	0	-	-	-	-
+AddBuildRestriction	-	-	Unit	present	unit_methods	both	16	32	-	(category)	units.scd:units/UEL0001/UEL0001_script.lua	-
+AddCommandCap	Sim	Sim	Unit	present	unit_methods	both	17	39	lua_global,lua_method	(capName)	units.scd:units/UEL0001/UEL0001_script.lua	-
+AddToggleCap	Sim	Sim	Unit	present	unit_methods	both	11	21	-	(capName)	units.scd:units/UAL0001/UAL0001_script.lua	-
+AddUnitToStorage	Sim	Sim	Unit	present	unit_methods	both	5	8	-	(unit)	units.scd:units/UAA0310/UAA0310_script.lua	-
+AlterArmor	Sim	Sim	Unit	present	unit_methods	both	0	0	-	(damageTypeName, multiplier)	-	-
+CalculateWorldPositionFromRelative	Sim	Sim	Unit	present	unit_methods	both	8	12	-	(vector) -> Vector	lua.scd:lua/seraphimunits.lua	-
+CanBuild	Sim	Sim	Unit	present	unit_methods	both	14	33	-	(blueprintID) -> boolean	lua.scd:lua/AI/OpAI/BaseManagerPlatoonThreads.lua	-
+CanPathTo	Sim	Sim	Unit	present	unit_methods	both	4	16	lua_global	(position) -> boolean,Vector	lua.scd:lua/AI/aiutilities.lua	-
+CanPathToRect	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+ClearFocusEntity	Sim	Sim	Unit	present	unit_methods	both	1	2	-	()	lua.scd:lua/sim/Unit.lua	-
+EnableManipulators	Sim	Sim	Unit	missing	-	-	0	1	-	-	-	-
+GetArmorMult	Sim	Sim	Unit	present	unit_methods	both	2	4	-	(damageTypeName) -> number	lua.scd:lua/shield.lua	-
+GetAttacker	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+GetBlip	Sim	Sim	Unit	present	unit_methods	both	7	32	-	(armyIndex) -> Blip?	lua.scd:lua/platoon.lua	-
+GetBuildRate	Sim	Sim	Unit	present	unit_methods	both	12	27	lua_global,lua_method	()	lua.scd:lua/sim/Unit.lua	-
+GetCargo	Sim	Sim	Unit	present	unit_methods	both	3	31	-	() -> Unit[]	lua.scd:lua/sim/Unit.lua	-
+GetCommandQueue	Sim	Sim	Unit	present	unit_methods	both	7	27	-	() -> UnitCommand[]	lua.scd:lua/AI/aiattackutilities.lua	-
+GetConsumptionPerSecondEnergy	Sim	Sim	Unit	present	unit_methods	both	2	6	-	() -> number	lua.scd:lua/sim/EngineerManager.lua	-
+GetConsumptionPerSecondMass	Sim	Sim	Unit	present	unit_methods	both	3	8	-	() -> number	lua.scd:lua/defaultunits.lua	-
+GetCurrentLayer	Sim	Sim	Unit	present	unit_methods	both	88	99	-	() -> Layer	lua.scd:lua/sim/Unit.lua	-
+GetCurrentMoveLocation	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+GetFireState	Sim	Sim	Unit	present	unit_methods	both	1	4	-	() -> FireState	lua.scd:lua/ui/game/orders.lua	-
+GetFocusUnit	Sim	Sim	Unit	present	unit_methods	both	5	23	-	() -> Unit	lua.scd:lua/cybranunits.lua	-
+GetFuelRatio	Sim	Sim	Unit	present	unit_methods	both	7	19	-	() -> number	lua.scd:lua/AI/AIBehaviors.lua	-
+GetFuelUseTime	Sim	Sim	Unit	present	unit_methods	both	2	2	-	() -> number	projectiles.scd:projectiles/SAABlazarAutoCannon02/SAABlazarAutoCannon02_script.lua	-
+GetGuardedUnit	Sim	Sim	Unit	present	unit_methods	both	13	37	-	() -> Unit	lua.scd:lua/AI/OpAI/BaseManagerPlatoonThreads.lua	-
+GetGuards	Sim	Sim	Unit	present	unit_methods	both	25	67	lua_global	() -> Unit[]	lua.scd:lua/AI/OpAI/BaseManagerPlatoonThreads.lua	-
+GetHealth	Sim	Sim	Unit	present	unit_methods	both	33	89	-	() -> number	lua.scd:lua/shield.lua	-
+GetNavigator	Sim	Sim	Unit	present	unit_methods	both	1	5	-	() -> Navigator	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+GetNukeSiloAmmoCount	Sim	Sim	Unit	present	unit_methods	both	5	27	-	() -> number	lua.scd:lua/SimUtils.lua	-
+GetNumBuildOrders	Sim	Sim	Unit	present	unit_methods	both	12	21	-	(category) -> integer	lua.scd:lua/aibrain.lua	-
+GetProductionPerSecondEnergy	Sim	Sim	Unit	present	unit_methods	both	0	0	-	() -> number	-	-
+GetProductionPerSecondMass	Sim	Sim	Unit	present	unit_methods	both	2	2	-	() -> number	lua.scd:lua/defaultunits.lua	-
+GetRallyPoint	Sim	Sim	Unit	present	unit_methods	both	1	5	-	() -> Vector	lua.scd:lua/defaultunits.lua	-
+GetResourceConsumed	Sim	Sim	Unit	present	unit_methods	both	14	11	-	() -> number	lua.scd:lua/defaultunits.lua	-
+GetScriptBit	Sim	Sim	Unit	present	unit_methods	both	0	0	-	(bit) -> boolean	lua.scd:lua/ui/game/orders.lua	-
+GetShieldRatio	Sim	Sim	Unit	present	unit_methods	both	0	3	-	() -> number	-	-
+GetStat	Sim	Sim	Unit	present	unit_methods	both	5	14	-	(statName, defaultVal) -> number	lua.scd:lua/sim/Unit.lua	-
+GetTacticalSiloAmmoCount	Sim	Sim	Unit	present	unit_methods	both	5	25	-	() -> number	lua.scd:lua/SimUtils.lua	-
+GetTargetEntity	Sim	Sim	Unit	present	unit_methods	both	0	2	-	() -> Entity	-	-
+GetTransportFerryBeacon	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+GetUnitId	Sim	Sim	Unit	present	unit_methods	both	59	75	-	() -> EntityId	lua.scd:lua/sim/Unit.lua	-
+GetVelocity	Sim	Sim	Unit	present	unit_methods	both	23	38	-	() -> number,number,number	effects.scd:effects/Entities/SeraphimNukeEffectController01/SeraphimNukeEffectController01_script.lua	-
+GetWeapon	Sim	Sim	Unit	present	unit_methods	both	21	70	-	(index) -> Weapon	lua.scd:lua/sim/Unit.lua	-
+GetWeaponCount	Sim	Sim	Unit	present	unit_methods	both	18	49	-	() -> number	lua.scd:lua/sim/Unit.lua	-
+GetWorkProgress	Sim	Sim	Unit	present	unit_methods	both	2	22	-	() -> number	lua.scd:lua/ui/game/construction.lua	-
+GiveNukeSiloAmmo	Sim	Sim	Unit	present	unit_methods	both	4	7	lua_global,lua_method	(amount, inBlocks)	lua.scd:lua/AI/OpAI/BaseManager.lua	-
+GiveTacticalSiloAmmo	Sim	Sim	Unit	present	unit_methods	both	4	7	lua_global,lua_method	(amount)	lua.scd:lua/AI/OpAI/BaseManager.lua	-
+HasMeleeSpaceAroundTarget	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+HasValidTeleportDest	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+HideBone	Sim	Sim	Unit	present	unit_methods	both	80	151	-	(bone, affectChildren)	lua.scd:lua/ScenarioFramework.lua	-
+IsBeingBuilt	Sim	Sim	Unit	present	unit_methods	both	13	33	-	() -> boolean	lua.scd:lua/defaultunits.lua	-
+IsCapturable	Sim	Sim	Unit	present	unit_methods	both	2	5	-	() -> boolean	lua.scd:lua/sim/Unit.lua	-
+IsIdleState	Sim	Sim	Unit	present	unit_methods	both	22	64	-	() -> boolean	lua.scd:lua/AI/AIBehaviors.lua	-
+IsMobile	Sim	Sim	Unit	present	unit_methods	both	1	1	-	() -> boolean	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+IsMoving	Sim	Sim	Unit	present	unit_methods	both	1	7	-	() -> boolean	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+IsOverchargePaused	Sim	Sim	Unit	present	unit_methods	both	27	24	-	() -> boolean	units.scd:units/UAL0001/UAL0001_script.lua	-
+IsPaused	Sim	Sim	Unit	present	unit_methods	both	2	7	-	() -> boolean	lua.scd:lua/defaultunits.lua	-
+IsStunned	Sim	Sim	Unit	present	unit_methods	both	0	2	-	() -> boolean	-	-
+IsUnitState	Sim	Sim	Unit	present	unit_methods	both	117	370	-	(stateName) -> boolean	lua.scd:lua/ScenarioPlatoonAI.lua	-
+IsValidTarget	Sim	Sim	Unit	present	unit_methods	both	0	0	-	() -> boolean	-	-
+KillManipulator	Sim	Sim	Unit	present	unit_methods	both	0	0	-	()	-	-
+KillManipulators	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+MeleeWarpAdjacentToTarget	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+PrintCommandQueue	Sim	Sim	Unit	missing	-	-	1	3	-	-	lua.scd:lua/platoon.lua	-
+RecoilImpulse	Sim	Sim	Unit	missing	-	-	1	1	-	-	mohodata.scd:lua/sim/defaultweapons.lua	-
+RemoveBuildRestriction	Sim	Sim	Unit	present	unit_methods	both	8	20	-	(category)	units.scd:units/UAL0001/UAL0001_script.lua	-
+RemoveCommandCap	Sim	Sim	Unit	present	unit_methods	both	19	47	lua_global,lua_method	(capName)	units.scd:units/UEL0001/UEL0001_script.lua	-
+RemoveNukeSiloAmmo	Sim	Sim	Unit	present	unit_methods	both	2	5	lua_global,lua_method	(amount)	mohodata.scd:lua/sim/defaultweapons.lua	-
+RemoveTacticalSiloAmmo	Sim	Sim	Unit	present	unit_methods	both	3	10	lua_global,lua_method	(amount)	units.scd:units/UEL0001/UEL0001_script.lua	-
+RemoveToggleCap	Sim	Sim	Unit	present	unit_methods	both	16	32	-	(capName)	units.scd:units/UEL0301/UEL0301_script.lua	-
+RestoreBuildRestrictions	Sim	Sim	Unit	present	unit_methods	both	11	21	-	()	units.scd:units/UAL0001/UAL0001_script.lua	-
+RestoreCommandCaps	Sim	Sim	Unit	present	unit_methods	both	0	0	-	()	-	-
+RestoreToggleCaps	Sim	Sim	Unit	present	unit_methods	both	0	0	-	()	-	-
+RevertCollisionShape	Sim	Sim	Unit	present	unit_methods	both	0	2	lua_global,lua_method	()	-	-
+RevertElevation	Sim	Sim	Unit	present	unit_methods	both	0	0	-	()	-	-
+RevertRegenRate	Sim	Sim	Unit	present	unit_methods	both	3	1	-	()	units.scd:units/UAL0301/UAL0301_script.lua	-
+ScaleGetBuiltEmitter	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+SetAccMult	Sim	Sim	Unit	present	unit_methods	both	3	7	-	(accelMult)	lua.scd:lua/defaultunits.lua	-
+SetAutoMode	Sim	Sim	Unit	present	unit_methods	both	3	14	-	(mode)	lua.scd:lua/platoon.lua	-
+SetBlockCommandQueue	Sim	Sim	Unit	present	unit_methods	both	15	52	-	(block)	lua.scd:lua/defaultunits.lua	-
+SetBreakOffDistanceMult	Sim	Sim	Unit	present	unit_methods	both	9	20	-	(mult)	units.scd:units/DEA0202/DEA0202_Script.lua	-
+SetBreakOffTriggerMult	Sim	Sim	Unit	present	unit_methods	both	9	20	-	(mult)	units.scd:units/DEA0202/DEA0202_Script.lua	-
+SetBuildRate	Sim	Sim	Unit	present	unit_methods	both	1	8	-	(rate)	lua.scd:lua/sim/Buff.lua	-
+SetBusy	Sim	Sim	Unit	present	unit_methods	both	69	134	-	(busy)	mohodata.scd:lua/sim/defaultweapons.lua	-
+SetCapturable	Sim	Sim	Unit	present	unit_methods	both	15	26	-	(capturable)	lua.scd:lua/sim/Unit.lua	-
+SetConsumptionActive	Sim	Sim	Unit	present	unit_methods	both	5	8	lua_global,lua_method	(active)	lua.scd:lua/terranunits.lua	-
+SetConsumptionPerSecondEnergy	Sim	Sim	Unit	present	unit_methods	both	5	10	-	(amount)	lua.scd:lua/terranunits.lua	-
+SetConsumptionPerSecondMass	Sim	Sim	Unit	present	unit_methods	both	9	18	-	(amount)	lua.scd:lua/defaultunits.lua	-
+SetCreator	Sim	Sim	Unit	present	unit_methods	both	4	12	-	(unit)	units.scd:units/UEL0001/UEL0001_script.lua	-
+SetCustomName	Sim	Sim	Unit	present	unit_methods	both	4	13	-	(name)	lua.scd:lua/platoon.lua	-
+SetDoNotTarget	Sim	Sim	Unit	present	unit_methods	both	5	6	-	(dontTarget)	lua.scd:lua/aeonweapons.lua	-
+SetElevation	Sim	Sim	Unit	present	unit_methods	both	0	5	-	(elevation)	-	-
+SetFireState	Sim	Sim	Unit	present	unit_methods	both	0	5	-	(fireState)	lua.scd:lua/ui/game/orders.lua	-
+SetFocusEntity	Sim	Sim	Unit	present	unit_methods	both	3	7	-	(focus)	lua.scd:lua/sim/Unit.lua	-
+SetFuelRatio	Sim	Sim	Unit	present	unit_methods	both	4	7	-	(ratio)	lua.scd:lua/sim/Unit.lua	-
+SetFuelUseTime	Sim	Sim	Unit	present	unit_methods	both	1	2	-	(time)	lua.scd:lua/sim/Unit.lua	-
+SetImmobile	Sim	Sim	Unit	present	unit_methods	both	15	38	-	(immobile)	units.scd:units/URS0201/URS0201_script.lua	-
+SetIsValidTarget	Sim	Sim	Unit	present	unit_methods	both	0	2	-	(valid)	-	-
+SetOverchargePaused	Sim	Sim	Unit	present	unit_methods	both	15	15	-	(paused)	units.scd:units/UAL0001/UAL0001_script.lua	-
+SetPaused	Sim	Sim	Unit	present	unit_methods	both	2	12	-	(paused)	lua.scd:lua/ui/game/construction.lua	-
+SetProductionActive	Sim	Sim	Unit	present	unit_methods	both	6	14	-	(active)	lua.scd:lua/defaultunits.lua	-
+SetProductionPerSecondEnergy	Sim	Sim	Unit	present	unit_methods	both	21	45	-	(amount)	units.scd:units/UAL0001/UAL0001_script.lua	-
+SetProductionPerSecondMass	Sim	Sim	Unit	present	unit_methods	both	28	54	-	(amount)	lua.scd:lua/defaultunits.lua	-
+SetReclaimable	Sim	Sim	Unit	present	unit_methods	both	6	9	-	(reclaimable)	lua.scd:lua/sim/Unit.lua	-
+SetRegenRate	Sim	Sim	Unit	present	unit_methods	both	6	6	-	(rate)	lua.scd:lua/sim/Buff.lua	-
+SetScriptBit	Sim	Sim	Unit	present	unit_methods	both	14	53	-	(bit, state)	lua.scd:lua/AI/AIBehaviors.lua	-
+SetShieldRatio	Sim	Sim	Unit	present	unit_methods	both	2	5	-	(ratio)	lua.scd:lua/shield.lua	-
+SetSpeedMult	Sim	Sim	Unit	present	unit_methods	both	19	54	lua_global,lua_method	(mult)	units.scd:units/DEA0202/DEA0202_Script.lua	-
+SetStat	Sim	Sim	Unit	present	unit_methods	both	1	4	-	(name, value)	lua.scd:lua/sim/Unit.lua	-
+SetStrategicUnderlay	Sim	Sim	Unit	missing	-	-	3	4	-	-	lua.scd:lua/SimObjectives.lua	-
+SetStunned	Sim	Sim	Unit	present	unit_methods	both	3	8	lua_global,lua_method	(time)	lua.scd:lua/sim/Unit.lua	-
+SetTurnMult	Sim	Sim	Unit	present	unit_methods	both	3	6	-	(mult)	lua.scd:lua/defaultunits.lua	-
+SetUnSelectable	Sim	Sim	Unit	present	unit_methods	both	14	25	-	(unselectable)	lua.scd:lua/ScenarioFramework.lua	-
+SetUnitState	Sim	Sim	Unit	present	unit_methods	both	4	9	-	(stateName, bool)	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+SetWorkProgress	Sim	Sim	Unit	present	unit_methods	both	12	25	-	(progress)	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
+ShowBone	Sim	Sim	Unit	present	unit_methods	both	40	69	-	(bone, affectChildren)	lua.scd:lua/sim/Unit.lua	-
+StopSiloBuild	Sim	Sim	Unit	present	unit_methods	both	2	6	-	()	units.scd:units/UEL0001/UEL0001_script.lua	-
+TestCommandCaps	Sim	Sim	Unit	present	unit_methods	both	1	9	lua_global,lua_method	(capName)	lua.scd:lua/platoon.lua	-
+TestToggleCaps	Sim	Sim	Unit	present	unit_methods	both	3	13	-	(capName) -> boolean	lua.scd:lua/platoon.lua	-
+ToggleFireState	Sim	Sim	Unit	present	unit_methods	both	0	0	-	()	lua.scd:lua/ui/game/orders.lua	-
+ToggleScriptBit	Sim	Sim	Unit	present	unit_methods	both	0	0	-	(bit)	lua.scd:lua/ui/game/orders.lua	-
+TransportDetachAllUnits	Sim	Sim	Unit	present	unit_methods	both	5	2	-	(destroySomeUnits)	units.scd:units/UEA0104/UEA0104_Script.lua	-
+TransportHasAvailableStorage	Sim	Sim	Unit	present	unit_methods	both	6	10	-	() -> boolean	lua.scd:lua/AI/AIBehaviors.lua	-
+TransportHasSpaceFor	Sim	Sim	Unit	present	unit_methods	both	1	4	-	(target) -> boolean	lua.scd:lua/AI/AIBehaviors.lua	-
+base	Sim	Sim	Unit	missing	-	-	0	0	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+moho.unit_methods	Sim	Sim	Unit	missing	-	-	0	0	-	-	-	-
+BeenDestroyed	-	-	UnitWeapon	present	weapon_methods	both	124	243	-	() -> boolean	lua.scd:lua/EffectUtilities.lua	-
+CanFire	Sim	Sim	UnitWeapon	present	weapon_methods	both	7	10	-	() -> boolean	mohodata.scd:lua/sim/defaultweapons.lua	-
+ChangeDamage	Sim	Sim	UnitWeapon	present	weapon_methods	both	1	2	-	(damage)	lua.scd:lua/sim/Buff.lua	-
+ChangeDamageRadius	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	(radius)	-	-
+ChangeDamageType	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	(typeName)	-	-
+ChangeFiringTolerance	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	2	-	(tolerance)	-	-
+ChangeMaxHeightDiff	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	(max)	-	-
+ChangeMaxRadius	Sim	Sim	UnitWeapon	present	weapon_methods	both	20	87	lua_global,lua_method	(maxRadius)	units.scd:units/URL0001/URL0001_script.lua	-
+ChangeMinRadius	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	(minRadius)	-	-
+ChangeProjectileBlueprint	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	4	-	(projBp)	-	-
+ChangeRateOfFire	Sim	Sim	UnitWeapon	present	weapon_methods	both	10	26	lua_global,lua_method	(value)	units.scd:units/UAL0001/UAL0001_script.lua	-
+CreateProjectile	Sim	Sim	UnitWeapon	present	weapon_methods	both	102	147	-	(muzzlebone) -> Projectile	lua.scd:lua/EffectUtilities.lua	-
+DoInstaHit	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	(bone, r, g, b, glow, width, texture, lifetime)	-	-
+FireWeapon	Sim	Sim	UnitWeapon	present	weapon_methods	both	1	4	-	() -> boolean	lua.scd:lua/seraphimunits.lua	-
+GetBlueprint	Sim	Sim	UnitWeapon	present	weapon_methods	both	757	1274	lua_global,lua_method	() -> WeaponBlueprint	lua.scd:lua/sim/Unit.lua	-
+GetCurrentTarget	Sim	Sim	UnitWeapon	present	weapon_methods	both	8	27	-	() -> Blip	units.scd:units/DEA0202/DEA0202_Script.lua	-
+GetCurrentTargetPos	Sim	Sim	UnitWeapon	present	weapon_methods	both	1	17	-	() -> Vector	mohodata.scd:lua/sim/defaultweapons.lua	-
+GetFireClockPct	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	() -> number	-	-
+GetFiringRandomness	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	() -> number	-	-
+GetProjectileBlueprint	Sim	Sim	UnitWeapon	present	weapon_methods	both	1	3	-	() -> ProjectileBlueprint	lua.scd:lua/sim/Unit.lua	-
+IsFireControl	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	(label) -> boolean	-	-
+PlaySound	Sim	Sim	UnitWeapon	present	weapon_methods	both	59	97	-	(params)	mohodata.scd:lua/sim/defaultweapons.lua	-
+ResetTarget	Sim	Sim	UnitWeapon	present	weapon_methods	both	3	21	-	()	lua.scd:lua/aeonweapons.lua	-
+SetEnabled	Sim	Sim	UnitWeapon	present	weapon_methods	both	21	53	lua_global,lua_method	(enabled)	mohodata.scd:lua/sim/weapon.lua	-
+SetFireControl	Sim	Sim	UnitWeapon	present	weapon_methods	both	1	4	-	(label)	mohodata.scd:lua/sim/weapon.lua	-
+SetFireTargetLayerCaps	Sim	Sim	UnitWeapon	present	weapon_methods	both	2	14	-	(mask)	mohodata.scd:lua/sim/weapon.lua	-
+SetFiringRandomness	Sim	Sim	UnitWeapon	present	weapon_methods	both	3	12	-	(randomness)	mohodata.scd:lua/sim/defaultweapons.lua	-
+SetTargetEntity	Sim	Sim	UnitWeapon	present	weapon_methods	both	1	3	-	(entity)	lua.scd:lua/seraphimunits.lua	-
+SetTargetGround	Sim	Sim	UnitWeapon	present	weapon_methods	both	1	5	-	(location)	lua.scd:lua/seraphimunits.lua	-
+SetTargetingPriorities	Sim	Sim	UnitWeapon	present	weapon_methods	both	3	7	-	(priorities)	mohodata.scd:lua/sim/weapon.lua	-
+TransferTarget	Sim	Sim	UnitWeapon	present	weapon_methods	both	0	0	-	(otherWeapon)	-	-
+WeaponHasTarget	Sim	Sim	UnitWeapon	present	weapon_methods	both	3	4	-	() -> boolean	mohodata.scd:lua/sim/defaultweapons.lua	-
+moho.weapon_methods	Sim	Sim	UnitWeapon	missing	-	-	0	0	-	-	-	-
+AddSelectionSet	-	-	UserUnit	present	user_unit_methods	user	1	3	lua_global	-	lua.scd:lua/ui/game/selection.lua	-
+CanAttackTarget	User	User	UserUnit	stubbed	user_unit_methods	user	1	12	-	-	lua.scd:lua/AI/aiutilities.lua	-
+GetArmy	User	User	UserUnit	present	user_unit_methods	user	439	308	lua_global,lua_method	-	lua.scd:lua/EffectUtilities.lua	-
+GetBlueprint	User	User	UserUnit	present	user_unit_methods	user	757	1274	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+GetBuildRate	User	User	UserUnit	present	user_unit_methods	user	12	27	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
+GetCommandQueue	User	User	UserUnit	present	user_unit_methods	user	7	27	-	-	lua.scd:lua/AI/aiattackutilities.lua	-
+GetCreator	User	User	UserUnit	present	user_unit_methods	user	1	1	-	-	lua.scd:lua/ui/game/orders.lua	-
+GetCustomName	User	User	UserUnit	present	user_unit_methods	user	0	2	-	-	-	-
+GetEconData	User	User	UserUnit	present	user_unit_methods	user	0	2	-	-	-	-
+GetEntityId	User	User	UserUnit	present	user_unit_methods	user	62	100	-	-	lua.scd:lua/sim/Unit.lua	-
+GetFocus	User	User	UserUnit	present	user_unit_methods	user	0	5	-	-	-	-
+GetFootPrintSize	User	User	UserUnit	present	user_unit_methods	user	6	7	lua_global,lua_method	-	lua.scd:lua/EffectUtilities.lua	-
+GetFuelRatio	User	User	UserUnit	present	user_unit_methods	user	7	19	-	-	lua.scd:lua/AI/AIBehaviors.lua	-
+GetGuardedEntity	User	User	UserUnit	present	user_unit_methods	user	0	1	-	-	-	-
+GetHealth	User	User	UserUnit	present	user_unit_methods	user	33	89	-	-	lua.scd:lua/shield.lua	-
+GetMaxHealth	User	User	UserUnit	present	user_unit_methods	user	17	59	-	-	lua.scd:lua/shield.lua	-
+GetMissileInfo	User	User	UserUnit	present	user_unit_methods	user	2	4	-	-	lua.scd:lua/ui/game/orders.lua	-
+GetPosition	User	User	UserUnit	present	user_unit_methods	user	377	1163	lua_global,lua_method	-	lua.scd:lua/platoon.lua	-
+GetSelectionSets	User	User	UserUnit	present	user_unit_methods	user	0	2	-	-	-	-
+GetShieldRatio	User	User	UserUnit	present	user_unit_methods	user	0	3	-	-	-	-
+GetStat	User	User	UserUnit	present	user_unit_methods	user	5	14	-	-	lua.scd:lua/sim/Unit.lua	-
+GetUnitId	User	User	UserUnit	present	user_unit_methods	user	59	75	-	-	lua.scd:lua/sim/Unit.lua	-
+GetWorkProgress	User	User	UserUnit	present	user_unit_methods	user	2	22	-	-	lua.scd:lua/ui/game/construction.lua	-
+HasSelectionSet	User	User	UserUnit	present	user_unit_methods	user	0	0	-	-	-	-
+HasUnloadCommandQueuedUp	User	User	UserUnit	present	user_unit_methods	user	0	0	-	-	-	-
+IsAutoMode	User	User	UserUnit	present	user_unit_methods	user	1	1	-	-	lua.scd:lua/ui/game/orders.lua	-
+IsAutoSurfaceMode	User	User	UserUnit	stubbed	user_unit_methods	user	0	0	-	-	-	-
+IsDead	User	User	UserUnit	present	user_unit_methods	user	397	466	lua_global,lua_method	-	lua.scd:lua/AI/AIBehaviors.lua	-
+IsIdle	User	User	UserUnit	present	user_unit_methods	user	3	6	-	-	lua.scd:lua/ui/game/avatars.lua	-
+IsInCategory	User	User	UserUnit	present	user_unit_methods	user	11	46	-	-	lua.scd:lua/ui/game/construction.lua	-
+IsOverchargePaused	User	User	UserUnit	present	user_unit_methods	user	27	24	-	-	units.scd:units/UAL0001/UAL0001_script.lua	-
+IsRepeatQueue	User	User	UserUnit	present	user_unit_methods	user	1	3	-	-	lua.scd:lua/ui/game/construction.lua	-
+IsStunned	User	User	UserUnit	present	user_unit_methods	user	0	2	-	-	-	-
+ProcessInfo	User	User	UserUnit	present	user_unit_methods	user	4	8	-	-	lua.scd:lua/ui/game/construction.lua	-
+RemoveSelectionSet	User	User	UserUnit	present	user_unit_methods	user	1	4	-	-	lua.scd:lua/ui/game/selection.lua	-
+SetCustomName	User	User	UserUnit	present	user_unit_methods	user	4	13	-	-	lua.scd:lua/platoon.lua	-
+GetCurrentTargetPositionXYZ	-	-	projectile_methods	faf	projectile_methods	both	0	0	-	() -> number,number,number	-	-
+GetMaxZigZag	-	-	projectile_methods	faf	projectile_methods	both	0	0	-	() -> number	-	-
+GetZigZagFrequency	-	-	projectile_methods	faf	projectile_methods	both	0	0	-	() -> number	-	-
+SetNewTargetGroundXYZ	-	-	projectile_methods	faf	projectile_methods	both	0	0	-	(x, y, z)	-	-
+BitmapHeight	-	-	ui_bitmap_methods	faf	ui_bitmap_methods	both	11	62	-	-	lua.scd:lua/ui/campaign/selectcampaign.lua	-
+BitmapWidth	-	-	ui_bitmap_methods	faf	ui_bitmap_methods	both	11	66	-	-	lua.scd:lua/ui/campaign/selectcampaign.lua	-
+SetColorMask	-	-	ui_bitmap_methods	faf	ui_bitmap_methods	both	0	0	-	-	-	-
+MovieHeight	-	-	ui_movie_methods	faf	ui_movie_methods	both	1	1	-	-	mohodata.scd:lua/maui/movie.lua	-
+MovieWidth	-	-	ui_movie_methods	faf	ui_movie_methods	both	1	1	-	-	mohodata.scd:lua/maui/movie.lua	-
+ProjectMultiple	-	-	ui_worldview_methods	faf	ui_worldview_methods	both	0	0	-	-	-	-
+SetCustomRender	-	-	ui_worldview_methods	faf	ui_worldview_methods	both	0	0	-	-	-	-
+ForceAltFootprint	-	-	unit_methods	faf	unit_methods	both	0	0	-	(state)	-	-
+OnMotionVertEventChange	-	-	weapon_methods	shadowed	weapon_methods	both	12	23	lua_global,lua_method	-	lua.scd:lua/defaultunits.lua	-

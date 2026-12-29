@@ -1,0 +1,691 @@
+# Every test that can skip, and what a computer has to lack for it (tools/skip_census.py): names
+# from the list in that file, with commas between them. `never`: it must not skip.
+# New names: python3 tools/skip_census.py --write-names
+# test-name	what it needs
+hud_layout_faf	install-faf,render
+command_graph_capture_faf	install-faf,render
+performance_overlay_capture_faf	install-faf,render
+performance_overlay_capture_vanilla	install-vanilla,render
+gpu_tests_checked	render
+aa_gate_faf	install-faf
+air_refueling_faf	install-faf
+patrol_staging_faf	install-faf
+aa_gate_vanilla	install-vanilla
+acu_path_gate_faf	install-faf
+acu_path_gate_vanilla	install-vanilla
+aim_gate_faf	install-faf
+acu_upgrade_gate_faf	install-faf
+acu_upgrade_gate_vanilla	install-vanilla
+aim_gate_vanilla	install-vanilla
+airbuild_gate_faf	install-faf
+airbuild_gate_vanilla	install-vanilla
+aircrash_gate_faf	install-faf
+aircrash_gate_vanilla	install-vanilla
+airmove_gate_faf	install-faf
+airmove_gate_vanilla	install-vanilla
+airwreck_gate_faf	install-faf
+airwreck_gate_vanilla	install-vanilla
+army_war_gate	engine,install-faf,map-009
+assist_gate_faf	install-faf
+artillery_gate_faf	install-faf
+artillery_gate_vanilla	install-vanilla
+beamdamage_gate_faf	install-faf
+beamdamage_gate_vanilla	install-vanilla
+beam_material_capture	install-faf
+factory_pose_faf	install-faf
+factory_pose_vanilla	install-vanilla
+beat_cadence_gate_faf	install-faf,render
+beat_cadence_gate_vanilla	install-vanilla,render
+beat_clock_gate_faf	install-faf
+beat_clock_gate_vanilla	install-vanilla
+binding_argtypes_scan	archives-both
+blip_interpolation_faf	install-faf,render
+bloom_sync_capture	install-faf,render
+default_picture_capture_faf	install-faf,render
+default_picture_capture_vanilla	install-vanilla,render
+options_capture_faf	install-faf,render
+options_capture_vanilla	install-vanilla,render
+interface_edges_faf	install-faf,render
+interface_edges_vanilla	install-vanilla,render
+view_pan_capture_faf	install-faf,render
+lost_device_ends_faf	install-faf,render
+view_pan_capture_vanilla	install-vanilla,render
+boundary_shape_check	corpus
+build_click_gate	engine,install-vanilla
+build_click_gate_faf	engine,install-faf
+build_restriction_gate_faf	install-faf
+build_restriction_gate_vanilla	install-vanilla
+buildaim_gate_faf	install-faf
+buildaim_gate_vanilla	install-vanilla
+buildbeam_gate_faf	install-faf
+buildbeam_gate_vanilla	install-vanilla
+buildbeam_commander_uef_faf	install-faf
+buildbeam_commander_uef_vanilla	install-vanilla
+buildbeam_commander_aeon_faf	install-faf
+buildbeam_commander_aeon_vanilla	install-vanilla
+buildbeam_commander_cybran_faf	install-faf
+buildbeam_commander_cybran_vanilla	install-vanilla
+buildbeam_commander_seraphim_faf	install-faf
+buildbeam_commander_seraphim_vanilla	install-vanilla
+buildbeam_aeon_faf	install-faf
+bomber_helper_capture	install-faf
+projectile_marker_capture	install-faf
+buildbeam_aeon_vanilla	install-vanilla
+buildbeam_cybran_faf	install-faf
+buildbeam_cybran_vanilla	install-vanilla
+buildbeam_seraphim_faf	install-faf
+buildbeam_seraphim_vanilla	install-vanilla
+buildbeam_structure_assist_faf	install-faf
+buildbeam_structure_assist_vanilla	install-vanilla
+buildsite_gate_faf	install-faf
+buildsite_gate_vanilla	install-vanilla
+camera_zenith_capture	install-vanilla,render
+cargovet_gate_faf	install-faf
+cargovet_gate_vanilla	install-vanilla
+carrierstorage_gate_faf	install-faf
+carrierstorage_gate_vanilla	install-vanilla
+compatibility_baseline	install-both
+construction_gate_faf	install-faf
+construction_gate_vanilla	install-vanilla
+contract_boots	engine,install-any
+createunit_crash_gate_faf	install-faf
+createunit_crash_gate_vanilla	install-vanilla
+deathstats_gate_faf	install-faf
+deathweapon_gate_faf	install-faf
+deathweapon_gate_vanilla	install-vanilla
+decal_material_capture	install-faf,render
+deshadow_gate_faf	install-faf
+deshadow_gate_vanilla	install-vanilla
+destroyvfx_gate_faf	install-faf
+destroyvfx_gate_vanilla	install-vanilla
+determinism_digest_pin	probe
+discovery_candidates_are_shown	engine,render
+divergence_pairing_gate	capstone,archives-both
+engine_globals_check	archives,faf-docs
+console_var_census	archives
+enhance_gate_faf	install-faf
+enhance_gate_vanilla	install-vanilla
+error_invariant_critical	engine,install-faf,faf-root
+error_invariant_naval_threads	engine,install-faf,faf-root
+error_invariant_threads	engine,install-faf,faf-root
+factory_rally_gate_faf	install-faf
+factory_rally_gate_vanilla	install-vanilla
+factory_requeue_gate_faf	install-faf
+factory_requeue_gate_vanilla	install-vanilla
+first_run_reaches_interactive_frame	engine,render
+flatten_gate_faf	install-faf
+flatten_gate_vanilla	install-vanilla
+footprint_gate_faf	install-faf
+footprint_gate_vanilla	install-vanilla
+fow_vision_capture	install-faf,render
+gameover_beat_gate_faf	install-faf
+gameover_beat_gate_vanilla	install-vanilla
+gameover_result_chain_faf	install-faf,render
+gameover_screen_faf	install-faf,render
+session_escape_faf	install-faf,render
+lobby_pictures_capture_faf	install-faf,render
+gridpresence_tolerance_gate_faf	install-faf
+vault_mounts_gate_faf	install-faf,install-downloads
+hudui_gate_faf	install-faf
+hudui_gate_vanilla	install-vanilla
+uipanels_gate_faf	install-faf
+uipanels_gate_vanilla	install-vanilla
+installed_bundle_gate	render
+intel_probe_gate_faf	install-faf
+kennel_gate	install-faf
+keymap_gate_faf	install-faf
+keymap_gate_vanilla	install-vanilla
+parser_real_files	archives
+keymap_shadow_audit	archives
+keymap_vocabulary_audit	archives
+linebuild_gate_faf	install-faf
+lead_gate_faf	install-faf
+lead_gate_vanilla	install-vanilla
+live_surface_gate	never
+lobby_ai_gate	engine,install-vanilla
+lobby_flow_gate_faf	install-faf
+lobby_launch_gate_faf	install-faf,render
+lobby_world_visible_faf	install-faf,render
+magazine_gate_faf	install-faf
+magazine_gate_vanilla	install-vanilla
+map_sweep	install-any
+mapbounds_gate_faf	install-faf
+mapbounds_gate_vanilla	install-vanilla
+mesh_material_capture	install-faf,render
+meshpath_gate_faf	install-faf
+meshpath_gate_vanilla	install-vanilla
+meshscale_gate_faf	install-faf
+meshscale_gate_vanilla	install-vanilla
+nway_skirmish	engine,install-vanilla,map-009,map-039
+live_units_gate_faf	engine,install-faf
+live_units_gate_vanilla	engine,install-vanilla
+orders_gate_faf	engine,install-faf
+orders_gate_vanilla	engine,install-vanilla
+overcharge_gate_faf	install-faf
+overcharge_gate_vanilla	install-vanilla
+path_gate_faf	install-faf
+path_gate_vanilla	install-vanilla
+pe_anchor_binding_table	capstone,archives-both,retail-table
+phantom_army_gate	engine,install-faf,map-009
+platoon_gate_faf	install-faf
+platoon_gate_vanilla	install-vanilla
+private_prefs_capture_faf	engine,install-faf,render
+private_prefs_capture_vanilla	engine,install-vanilla,render
+private_prefs_headless_faf	engine,install-faf
+private_prefs_headless_vanilla	engine,install-vanilla
+reload_select	engine,install-vanilla
+session_gate_faf	engine,install-faf
+session_gate_vanilla	engine,install-vanilla
+start_gate_faf	engine,install-faf
+start_gate_vanilla	engine,install-vanilla
+first_start_faf	install-faf,install-vanilla,render
+first_start_vanilla	install-vanilla,render
+shadow_pan_capture	install-faf,render
+shadow_system_capture	install-faf,render
+shadow_zoom_capture	install-faf,render
+shoreline_capture	install-faf,render
+silo_fire_gate_faf	install-faf
+silo_fire_gate_vanilla	install-vanilla
+silo_fire_terminal_gate_faf	install-faf
+silo_fire_terminal_gate_vanilla	install-vanilla
+smoke_gate_faf	install-faf
+smoke_gate_vanilla	install-vanilla
+stale_config_reopens_setup	engine,render
+state_placement_gate	never
+strategic_icon_capture	install-vanilla,render
+tarmac_gate_faf	install-faf
+tarmac_gate_vanilla	install-vanilla
+terrain_normal_capture	install-faf,render
+threat_gate_faf	install-faf
+threat_gate_vanilla	install-vanilla
+tmd_gate	engine,install-vanilla
+typeclass_gate_faf	install-faf
+typeclass_gate_vanilla	install-vanilla
+unit_reflection_capture	install-faf,render
+water_reflection_projection_capture	install-faf,render
+icon_far_zoom_capture	install-faf,render
+unitsound_gate_faf	install-faf
+unitsound_gate_vanilla	install-vanilla
+unordered_iteration_ast_crosscheck	libclang
+unordered_iteration_ast_fixtures	libclang
+vetfeed_gate_faf	install-faf
+vetfeed_gate_vanilla	install-vanilla
+vision_gate_faf	install-faf
+vision_gate_vanilla	install-vanilla
+water_surface_capture	install-faf,render
+dome_effects_capture_faf	install-faf,render
+dome_effects_capture_vanilla	install-vanilla,render
+shield_surface_capture	install-faf,render
+death_effect_capture	install-faf,render
+map_paint_capture	install-faf,render
+collider_gate_faf	install-faf
+collider_gate_vanilla	install-vanilla
+weaponclass_gate_faf	install-faf
+weaponclass_gate_vanilla	install-vanilla
+completes_once_gate_faf	install-faf
+completes_once_gate_vanilla	install-vanilla
+order_callbacks_gate_faf	install-faf
+order_callbacks_gate_vanilla	install-vanilla
+pause_gate_faf	install-faf
+pause_gate_vanilla	install-vanilla
+reclaim_ends_gate_faf	install-faf
+reclaim_ends_gate_vanilla	install-vanilla
+reclaim_own_income_gate_faf	install-faf
+reclaim_own_income_gate_vanilla	install-vanilla
+resting_bodies_gate_faf	install-faf
+resting_bodies_gate_vanilla	install-vanilla
+weak_tables_gate_faf	install-faf
+sim_seed_gate_faf	install-faf
+sim_seed_gate_vanilla	install-vanilla
+suspend_thread_gate_faf	install-faf
+suspend_thread_gate_vanilla	install-vanilla
+wait_ticks_gate_faf	install-faf
+wait_ticks_gate_vanilla	install-vanilla
+aim_frame_gate_faf	install-faf
+aim_frame_gate_vanilla	install-vanilla
+aim_walking_gate_faf	install-faf
+aim_walking_gate_vanilla	install-vanilla
+lead_missile_gate_faf	install-faf
+lead_missile_gate_vanilla	install-vanilla
+lead_target_gate_faf	install-faf
+lead_target_gate_vanilla	install-vanilla
+economy_events_gate_faf	install-faf
+economy_events_gate_vanilla	install-vanilla
+split_target_gate_faf	install-faf
+split_target_gate_vanilla	install-vanilla
+teleport_gate_faf	install-faf
+teleport_gate_vanilla	install-vanilla
+weapon_creation_gate_faf	install-faf
+weapon_creation_gate_vanilla	install-vanilla
+work_range_gate_faf	install-faf
+work_range_gate_vanilla	install-vanilla
+walk_to_site_gate_faf	install-faf
+walk_to_site_gate_vanilla	install-vanilla
+walk_to_work_gate_faf	install-faf
+walk_to_work_gate_vanilla	install-vanilla
+script_orders_gate_faf	install-faf
+script_orders_gate_vanilla	install-vanilla
+who_takes_orders_gate_faf	install-faf
+who_takes_orders_gate_vanilla	install-vanilla
+platoon_beat_gate_faf	install-faf
+platoon_beat_gate_vanilla	install-vanilla
+unfinished_orders_gate_faf	install-faf
+unfinished_orders_gate_vanilla	install-vanilla
+carried_factory_gate_faf	install-faf
+carried_factory_gate_vanilla	install-vanilla
+given_at_work_gate_faf	install-faf
+given_at_work_gate_vanilla	install-vanilla
+helpers_wait_gate_faf	install-faf
+helpers_wait_gate_vanilla	install-vanilla
+makes_its_share_gate_faf	install-faf
+makes_its_share_gate_vanilla	install-vanilla
+shortages_gate_faf	install-faf
+shortages_gate_vanilla	install-vanilla
+missile_price_gate_faf	install-faf
+missile_price_gate_vanilla	install-vanilla
+flight_events_gate_faf	install-faf
+flight_events_gate_vanilla	install-vanilla
+factory_help_ends_gate_faf	install-faf
+factory_help_ends_gate_vanilla	install-vanilla
+factory_help_gate_faf	install-faf
+factory_help_gate_vanilla	install-vanilla
+factory_orders_gate_faf	install-faf
+factory_orders_gate_vanilla	install-vanilla
+order_queue_gate_faf	install-faf
+order_queue_gate_vanilla	install-vanilla
+unfinished_factory_gate_faf	install-faf
+unfinished_factory_gate_vanilla	install-vanilla
+allied_targets_gate_faf	install-faf
+allied_targets_gate_vanilla	install-vanilla
+attack_order_gate_faf	install-faf
+attack_order_gate_vanilla	install-vanilla
+beam_effects_gate_faf	install-faf
+beam_effects_gate_vanilla	install-vanilla
+beam_friends_gate_faf	install-faf
+beam_friends_gate_vanilla	install-vanilla
+beam_geometry_gate_faf	install-faf
+beam_geometry_gate_vanilla	install-vanilla
+beam_interval_gate_faf	install-faf
+beam_interval_gate_vanilla	install-vanilla
+beam_lead_gate_faf	install-faf
+beam_lead_gate_vanilla	install-vanilla
+works_by_itself_gate_faf	install-faf
+works_by_itself_gate_vanilla	install-vanilla
+firing_range_gate_faf	install-faf
+firing_range_gate_vanilla	install-vanilla
+gives_up_gate_faf	install-faf
+gives_up_gate_vanilla	install-vanilla
+on_the_pad_gate_faf	install-faf
+on_the_pad_gate_vanilla	install-vanilla
+turret_switched_off_gate_faf	install-faf
+turret_switched_off_gate_vanilla	install-vanilla
+comes_ashore_gate_faf	install-faf
+comes_ashore_gate_vanilla	install-vanilla
+wet_layers_gate_faf	install-faf
+wet_layers_gate_vanilla	install-vanilla
+first_layer_gate_faf	install-faf
+first_layer_gate_vanilla	install-vanilla
+manual_fire_gate_faf	install-faf
+manual_fire_gate_vanilla	install-vanilla
+muzzle_bones_gate_faf	install-faf
+muzzle_bones_gate_vanilla	install-vanilla
+no_formation_gate_faf	install-faf
+no_formation_gate_vanilla	install-vanilla
+factory_leaves_gate_faf	install-faf
+factory_leaves_gate_vanilla	install-vanilla
+projectile_categories_gate_faf	install-faf
+ground_taken_gate_faf	install-faf
+projectile_categories_gate_vanilla	install-vanilla
+ground_taken_gate_vanilla	install-vanilla
+routes_gate_faf	install-faf
+routes_gate_vanilla	install-vanilla
+stop_and_go_gate_faf	install-faf
+stop_and_go_gate_vanilla	install-vanilla
+submarine_depth_gate_faf	install-faf
+submarine_depth_gate_vanilla	install-vanilla
+torpedoes_gate_faf	install-faf
+torpedoes_gate_vanilla	install-vanilla
+waders_gate_faf	install-faf
+waders_gate_vanilla	install-vanilla
+attack_ground_gate_faf	install-faf
+attack_ground_gate_vanilla	install-vanilla
+bombers_gate_faf	install-faf
+bombers_gate_vanilla	install-vanilla
+experimentals_gate_faf	install-faf
+experimentals_gate_vanilla	install-vanilla
+dummy_weapons_gate_faf	install-faf
+dummy_weapons_gate_vanilla	install-vanilla
+target_priorities_gate_faf	install-faf
+target_priorities_gate_vanilla	install-vanilla
+slaved_to_body_gate_faf	install-faf
+slaved_to_body_gate_vanilla	install-vanilla
+shot_lifetime_gate_faf	install-faf
+shot_lifetime_gate_vanilla	install-vanilla
+shot_range_gate_faf	install-faf
+shot_range_gate_vanilla	install-vanilla
+zigzag_gate_faf	install-faf
+zigzag_gate_vanilla	install-vanilla
+flares_gate_faf	install-faf
+flares_gate_vanilla	install-vanilla
+begins_and_dies_gate_faf	install-faf
+begins_and_dies_gate_vanilla	install-vanilla
+passing_targets_gate_faf	install-faf
+passing_targets_gate_vanilla	install-vanilla
+tracking_radius_gate_faf	install-faf
+tracking_radius_gate_vanilla	install-vanilla
+water_structures_gate_faf	install-faf
+water_structures_gate_vanilla	install-vanilla
+weapon_range_gate_faf	install-faf
+weapon_range_gate_vanilla	install-vanilla
+zero_damage_gate_faf	install-faf
+zero_damage_gate_vanilla	install-vanilla
+workreplacement_gate_faf	install-faf
+workreplacement_gate_vanilla	install-vanilla
+runtime_decal_gate_faf	install-faf,render
+runtime_decal_gate_vanilla	install-vanilla,render
+
+threatlevel_absence_scan	install-faf,install-vanilla
+buildperm_gate_faf	install-faf
+buildperm_gate_vanilla	install-vanilla
+
+combo_harness_faf	install-faf
+combo_harness_vanilla	install-vanilla
+dispatch_harness_faf	install-faf
+dispatch_harness_vanilla	install-vanilla
+uiutil_restart_harness_faf	install-faf
+uiutil_restart_harness_vanilla	install-vanilla
+gameui_harness_faf	install-faf
+gameui_harness_vanilla	install-vanilla
+dialog_skin_gate_faf	install-faf
+dialog_skin_gate_vanilla	install-vanilla
+draw_harness_faf	install-faf
+draw_harness_vanilla	install-vanilla
+stress_harness_faf	install-faf
+stress_harness_vanilla	install-vanilla
+# Only with FAF, see tests/check_faf_launch_gate.cmake.
+faf_launch_gate	install-faf
+
+
+# Unit tests with a SKIP() in them, by their names.
+the shipped music bed actually decodes	audio
+path round trips cover symlinks	symlink
+Folder mount: links are followed, and a broken one is not there	symlink
+a read-only config directory fails the write without a partial file	nonroot
+shape 6: chmod 000 fa-path -> fa_path_unreadable	nonroot
+naval_ai_census_gate_faf	install-faf
+quiet_log_faf	install-faf
+naval_gate_faf	install-faf
+naval_gate_vanilla	install-vanilla
+attack_precedence_faf	install-faf
+# These draw on a real graphics card, but show nothing (tests/gpu_probe.hpp).
+the sun highlight peaks where the sun mirrors into the eye	render
+Range rings are drawn as the outline of all of a group	render
+A wreck is crumpled along all three axes by the x of its place	render
+A wreck is dark by its noise picture, not without one	render
+The UEF build cube is as opaque as its picture is where it has its colour	render
+The map beyond the ground in play is black	render
+Squares are drawn over everything, and leave what glows as it is	render
+A frame shows the squares of what is ordered while a building is placed	render
+A projectile without a mesh and without an effect is not seen	render
+The minimap shows shots, and nothing of them beside it	render
+the building in hand is drawn with mesh.fx's UnitPlace	render
+A normal map leans along the authored basis, mirrored where that is	render
+In the picture for the water a unit is one half opaque, and cut off at the surface	render
+The UEF shield takes a negative root as Direct3D 9 does	render
+The mask of the shadows is blurred by sixteenths	render
+A mesh is shaded by the depths the light saw round its place	render
+The program of one family draws what the general one draws	render
+The mark of an order is its picture, unlit, and fades	render
+a mesh reflects the environment face a mirror would show	render
+a prop's opacity follows its FractionComplete, not a flag	render
+a prop's shadow is cut out by its texture alone	render
+each particle blend mode acts as its particle.fx technique	render
+a new scene's bytes replace the old ones under one key	render
+resizing a texture keeps the sampler it was made with	render
+Textures that another program's fault swept away on their way are sent again	render
+A click builds where the mouse is, not where the building was drawn last	render
+second_match_terrain_capture	install-faf,render
+AlignRotation and AlignToBone turn a quad along its direction	render
+one blur pass is frame.fx's seven taps times BlurScale	render
+light in the scene saturates, so what covers it can cover it	render
+a shader's negative colour takes no light from the scene	render
+only TTerrainXP has strata five to eight	render
+TTerrainGlow's second stratum glows through its alpha	render
+a personal Aeon shield reddens as it is hurt	render
+a Seraphim personal shield is a solid unit under a shell	render
+an Aeon site is solid at once and loses its overlay when done	render
+the CZAR's inside glows through the holes in its hull	render
+the Seraphim shield is drawn from SpecularName alone	render
+the ground glints where the sun mirrors into the eye	render
+a stratum shapes the ground before it colours it	render
+the glow map lights a cut-out as it lights a unit	render
+A shadow is cut out only where the depth technique clips	render
+The highlight ramps end at their edge instead of repeating	render
+Vanilla's view direction comes from the projected position	render
+RND: the map's distance fog covers what a mesh draws, not its glow	render
+# These read the game's own effects/*.fx.
+every technique row says what the game's own mesh.fx says	archives
+each composite technique of terrain.fx is drawn or listed	archives
+decal_fog_capture	install-faf,render
+match_end_capture_faf	install-faf,render
+match_end_capture_vanilla	install-vanilla,render
+storage_gate_faf	install-faf
+storage_gate_vanilla	install-vanilla
+immobile_gate_faf	install-faf
+immobile_gate_vanilla	install-vanilla
+play_back_gate_faf	install-faf
+play_back_gate_vanilla	install-vanilla
+first_rally_gate_faf	install-faf
+first_rally_gate_vanilla	install-vanilla
+clear_site_gate_faf	install-faf
+clear_site_gate_vanilla	install-vanilla
+new_ground_gate_faf	install-faf
+new_ground_gate_vanilla	install-vanilla
+formation_travel_gate_faf	install-faf
+formation_travel_gate_vanilla	install-vanilla
+guard_ends_gate_faf	install-faf
+guard_ends_gate_vanilla	install-vanilla
+guards_gate_faf	install-faf
+guards_gate_vanilla	install-vanilla
+missile_defence_gate_faf	install-faf
+missile_defence_gate_vanilla	install-vanilla
+turret_rest_gate_faf	install-faf
+turret_rest_gate_vanilla	install-vanilla
+activation_gate_faf	install-faf
+activation_gate_vanilla	install-vanilla
+threat_squares_gate_faf	install-faf
+threat_squares_gate_vanilla	install-vanilla
+transport_landing_gate_faf	install-faf
+transport_landing_gate_vanilla	install-vanilla
+transport_waits_gate_faf	install-faf
+transport_waits_gate_vanilla	install-vanilla
+transport_orders_gate_faf	install-faf
+transport_orders_gate_vanilla	install-vanilla
+aircraft_apart_gate_faf	install-faf
+aircraft_apart_gate_vanilla	install-vanilla
+fell_this_tick_gate_faf	install-faf
+fell_this_tick_gate_vanilla	install-vanilla
+cargo_fate_gate_faf	install-faf
+cargo_fate_gate_vanilla	install-vanilla
+kill_credit_gate_faf	install-faf
+kill_credit_gate_vanilla	install-vanilla
+patrol_refuel_gate_faf	install-faf
+patrol_refuel_gate_vanilla	install-vanilla
+pad_in_turns_gate_faf	install-faf
+pad_in_turns_gate_vanilla	install-vanilla
+pad_lost_gate_faf	install-faf
+pad_lost_gate_vanilla	install-vanilla
+no_pad_gate_faf	install-faf
+no_pad_gate_vanilla	install-vanilla
+neighbours_gate_faf	install-faf
+neighbours_gate_vanilla	install-vanilla
+blips_gate_faf	install-faf
+blips_gate_vanilla	install-vanilla
+detection_gate_faf	install-faf
+detection_gate_vanilla	install-vanilla
+place_to_build_gate_faf	install-faf
+place_to_build_gate_vanilla	install-vanilla
+weapon_needs_blip_gate_faf	install-faf
+weapon_needs_blip_gate_vanilla	install-vanilla
+damage_kept_gate_faf	install-faf
+damage_kept_gate_vanilla	install-vanilla
+team_defeat_gate_faf	install-faf
+team_defeat_gate_vanilla	install-vanilla
+site_rules_gate_faf	install-faf
+site_rules_gate_vanilla	install-vanilla
+threat_map_gate_faf	install-faf
+threat_map_gate_vanilla	install-vanilla
+defeat_demoralization_gate_faf	install-faf
+defeat_demoralization_gate_vanilla	install-vanilla
+defeat_domination_gate_faf	install-faf
+defeat_domination_gate_vanilla	install-vanilla
+defeat_eradication_gate_faf	install-faf
+defeat_eradication_gate_vanilla	install-vanilla
+defeat_sandbox_gate_faf	install-faf
+defeat_sandbox_gate_vanilla	install-vanilla
+defeat_decapitation_gate_faf	install-faf
+work_ends_gate_faf	install-faf
+work_ends_gate_vanilla	install-vanilla
+reclaim_units_gate_faf	install-faf
+reclaim_units_gate_vanilla	install-vanilla
+not_reclaimable_gate_faf	install-faf
+not_reclaimable_gate_vanilla	install-vanilla
+out_of_a_crowd_gate_faf	install-faf
+out_of_a_crowd_gate_vanilla	install-vanilla
+build_beams_gate_faf	install-faf
+build_beams_gate_vanilla	install-vanilla
+help_in_time_gate_faf	install-faf
+help_in_time_gate_vanilla	install-vanilla
+every_heap_gate_faf	install-faf
+every_heap_gate_vanilla	install-vanilla
+group_arrives_gate_faf	install-faf
+group_arrives_gate_vanilla	install-vanilla
+map_corner_gate_faf	install-faf
+map_corner_gate_vanilla	install-vanilla
+unit_states_gate_faf	install-faf
+unit_states_gate_vanilla	install-vanilla
+sacrifice_gate_faf	install-faf
+sacrifice_gate_vanilla	install-vanilla
+helping_gate_faf	install-faf
+helping_gate_vanilla	install-vanilla
+patrol_work_gate_faf	install-faf
+patrol_work_gate_vanilla	install-vanilla
+terrain_type_change_gate_faf	install-faf
+terrain_type_change_gate_vanilla	install-vanilla
+armor_gate_faf	install-faf
+armor_gate_vanilla	install-vanilla
+trees_gate_faf	install-faf
+trees_gate_vanilla	install-vanilla
+unit_flags_gate_faf	install-faf
+unit_flags_gate_vanilla	install-vanilla
+shield_switch_gate_faf	install-faf
+shield_switch_gate_vanilla	install-vanilla
+rotators_gate_faf	install-faf
+rotators_gate_vanilla	install-vanilla
+captured_gate_faf	install-faf
+captured_gate_vanilla	install-vanilla
+decay_gate_faf	install-faf
+decay_gate_vanilla	install-vanilla
+fire_check_gate_faf	install-faf
+fire_check_gate_vanilla	install-vanilla
+idle_chase_gate_faf	install-faf
+idle_chase_gate_vanilla	install-vanilla
+launch_order_gate_faf	install-faf
+launch_order_gate_vanilla	install-vanilla
+decoys_gate_faf	install-faf
+decoys_gate_vanilla	install-vanilla
+share_resources_gate_faf	install-faf
+share_resources_gate_vanilla	install-vanilla
+unit_cap_gate_faf	install-faf
+unit_cap_gate_vanilla	install-vanilla
+upgrade_hands_over_gate_faf	install-faf
+upgrade_hands_over_gate_vanilla	install-vanilla
+killing_gate_faf	install-faf
+killing_gate_vanilla	install-vanilla
+killed_aboard_gate_faf	install-faf
+killed_aboard_gate_vanilla	install-vanilla
+clicks_gate_faf	install-faf
+clicks_gate_vanilla	install-vanilla
+killed_unfinished_gate_faf	install-faf
+killed_unfinished_gate_vanilla	install-vanilla
+hit_vector_gate_faf	install-faf
+hit_vector_gate_vanilla	install-vanilla
+heals_aboard_gate_faf	install-faf
+heals_aboard_gate_vanilla	install-vanilla
+plane_down_gate_faf	install-faf
+plane_down_gate_vanilla	install-vanilla
+bounded_props_gate_faf	install-faf
+bounded_props_gate_vanilla	install-vanilla
+A battle's last explosion is drawn too	render
+A bitmap shows its PNG, its TGA, or the engine's stand-in	render
+An overlay buffer keeps its content when it grows	render
+A window draws all of its interface at its size, and leaves nothing behind	render
+A picture of the interface shows nothing of its opposite edge	render
+The outermost texels of an interface picture are not of the picture	render
+Every letter of a name is drawn, and as many as there are	render
+landed_aircraft_gate_faf	install-faf
+landed_aircraft_gate_vanilla	install-vanilla
+splash_props_gate_faf	install-faf
+splash_props_gate_vanilla	install-vanilla
+birthplace_gate_faf	install-faf
+birthplace_gate_vanilla	install-vanilla
+carrier_launch_gate_faf	install-faf
+carrier_launch_gate_vanilla	install-vanilla
+deployed_guns_gate_faf	install-faf
+deployed_guns_gate_vanilla	install-vanilla
+what_to_build_gate_faf	install-faf
+what_to_build_gate_vanilla	install-vanilla
+sliders_gate_faf	install-faf
+sliders_gate_vanilla	install-vanilla
+wreck_pose_gate_faf	install-faf
+wreck_pose_gate_vanilla	install-vanilla
+slopes_gate_faf	install-faf
+slopes_gate_vanilla	install-vanilla
+let_loose_gate_faf	install-faf
+let_loose_gate_vanilla	install-vanilla
+nuke_target_gate_faf	install-faf
+nuke_target_gate_vanilla	install-vanilla
+every_unit_gate_faf	install-faf
+every_unit_gate_vanilla	install-vanilla
+salem_and_beetle_gate_faf	install-faf
+salem_and_beetle_gate_vanilla	install-vanilla
+turns_on_the_spot_gate_faf	install-faf
+turns_on_the_spot_gate_vanilla	install-vanilla
+barrel_missiles_gate_faf	install-faf
+barrel_missiles_gate_vanilla	install-vanilla
+bomb_on_take_off_gate_faf	install-faf
+bomb_on_take_off_gate_vanilla	install-vanilla
+torpedo_drop_gate_faf	install-faf
+torpedo_drop_gate_vanilla	install-vanilla
+shell_speed_gate_faf	install-faf
+shell_speed_gate_vanilla	install-vanilla
+homing_turn_gate_faf	install-faf
+homing_turn_gate_vanilla	install-vanilla
+made_by_script_gate_faf	install-faf
+made_by_script_gate_vanilla	install-vanilla
+air_watch_gate_faf	install-faf
+air_watch_gate_vanilla	install-vanilla
+own_side_gate_faf	install-faf
+own_side_gate_vanilla	install-vanilla
+dome_place_gate_faf	install-faf
+hangs_on_bone_gate_faf	install-faf
+dome_place_gate_vanilla	install-vanilla
+hangs_on_bone_gate_vanilla	install-vanilla
+The card draws the points of the ground that the CPU names	render
+army_accounts_gate_faf	install-faf
+army_accounts_gate_vanilla	install-vanilla
+score_screen_faf	install-faf,render
+score_screen_vanilla	install-vanilla,render
+fabricators_gate_faf	install-faf
+fabricators_gate_vanilla	install-vanilla
+economy_trend_gate_faf	install-faf
+economy_trend_gate_vanilla	install-vanilla
+homing_crowd_gate_faf	install-faf
+homing_crowd_gate_vanilla	install-vanilla
+out_of_sight_gate_faf	install-faf
+out_of_sight_gate_vanilla	install-vanilla
+a mark is as clear as its picture, its mask and its own alpha say	render
+a mark is lit like the ground, and shines by its second picture's alpha	render
+the marks on water, those that glow and those that cover glow	render
+a mark's normal turns with the mark, and its red says how much it counts	render
+the normal of the strata is turned by the slope of the ground	render

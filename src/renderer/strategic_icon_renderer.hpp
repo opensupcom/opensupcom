@@ -2,104 +2,354 @@
 
 #include "renderer/vk_types.hpp"
 #include "renderer/ui_renderer.hpp" // UIInstance, UIDrawGroup
+#include "renderer/ui_viewport.hpp"
 #include "core/types.hpp"
 
 #include <array>
-#include <unordered_set>
+#include <functional>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
+
+struct lua_State;
+
+namespace osc::blueprints {
+class BlueprintStore;
+}
 
 namespace osc::sim {
 class SimState;
-class Unit;
 } // namespace osc::sim
 
+namespace osc::vfs {
+class VirtualFileSystem;
+} // namespace osc::vfs
+
+namespace osc::map {
+class VisibilityGrid;
+} // namespace osc::map
+
 namespace osc::renderer {
+
+class RenderTransformInterpolator;
 
 class Camera;
 class TextureCache;
 
-/// Icon types derived from unit categories.
-enum class StrategicIconType : u8 {
-    Land = 0,
-    Air,
-    Naval,
-    Engineer,
-    Commander,
+/// Our own shapes, for an icon whose file cannot be read, and for units without a name for one:
+/// one for those that move and one for buildings.
+enum class ProceduralIconShape : u8 {
+    Mobile,
     Structure,
     Generic,
+};
+
+struct StrategicIconUV {
+    f32 u0 = 0.0f;
+    f32 v0 = 0.0f;
+    f32 u1 = 1.0f;
+    f32 v1 = 1.0f;
+};
+
+enum class StrategicIconState : u8 {
+    Rest = 0,
+    Over,
+    Selected,
+    SelectedOver,
     COUNT
 };
 
-/// Renders strategic zoom icons: when camera is zoomed out past a threshold,
-/// units are replaced with 2D category icons in army colors.
+/// What a contact nobody has looked at is shown as (exe 0x008627c0; GenericIcons in
+/// strategicIcons.lua).
+enum class UnknownKind : u8 { Structure = 0, Land, Naval, Air, COUNT };
+
+struct StrategicIconImage {
+    std::string texture_path;
+    u32 cell_index = 0;
+    u16 width = 0;
+    u16 height = 0;
+    bool texture_exists = false;
+};
+
+/// What a unit's blueprint says about its icon.
+struct BlueprintStrategicIcon {
+    std::string requested_name;
+    /// The one at rest. For new code there is `states`.
+    std::string texture_path;
+    f32 fade_in_zoom = 0.0f;
+    u32 cell_index = 0;
+    bool declared_name = false;
+    bool texture_exists = false;
+    std::array<StrategicIconImage,
+               static_cast<size_t>(StrategicIconState::COUNT)> states{};
+    /// May the icon stand for the mesh? Not if its file is missing. For a unit without a name
+    /// for one it may.
+    bool handoff_safe = false;
+};
+
+struct StrategicIconAtlasStats {
+    u32 unit_blueprints = 0;
+    u32 declared_blueprints = 0;
+    u32 no_name_blueprints = 0;
+    u32 missing_texture_blueprints = 0;
+    u32 decode_fallback_cells = 0;
+    u32 distinct_declared_names = 0;
+    u32 distinct_texture_paths = 0;
+    u32 distinct_resolved_textures = 0;
+    u32 distinct_missing_textures = 0;
+    u32 atlas_cells = 0;
+    u32 resource_textures_resolved = 0;
+    std::array<u32, static_cast<size_t>(StrategicIconState::COUNT)>
+        state_texture_counts{};
+    std::array<u32, static_cast<size_t>(StrategicIconState::COUNT)>
+        state_distinct_extent_counts{};
+
+    /// How many texels of all icons take the team's colour, are black, or white. For tests.
+    u32 texels_keyed = 0;
+    u32 texels_unkeyed_dark = 0;
+    u32 texels_unkeyed_light = 0;
+};
+
+/// The icons of units, and whether a unit is shown as its icon or as its mesh, which the unit
+/// renderer asks here.
 class StrategicIconRenderer {
 public:
     void init(VkDevice device, VmaAllocator allocator);
 
-    /// Build the procedural icon atlas texture (called once after TextureCache ready).
-    void build_atlas(TextureCache& tex_cache);
+    /// Reads the blueprints. Without Vulkan, for tests.
+    void build_catalog(const blueprints::BlueprintStore& store, lua_State* L,
+                       vfs::VirtualFileSystem* vfs);
 
-    /// Update icon quads from sim state. Returns true if strategic zoom is active.
+    /// One picture with all icons that the loaded units have. A missing one is counted, and its
+    /// unit keeps its mesh. `point_sampler`: retail's PointSampler (primbatcher.fx);
+    /// VK_NULL_HANDLE for the cache's own.
+    void build_atlas(TextureCache& tex_cache,
+                     const blueprints::BlueprintStore& store,
+                     lua_State* L, vfs::VirtualFileSystem* vfs,
+                     VkSampler point_sampler = VK_NULL_HANDLE);
+
+    /// The same without Vulkan, only the pixels, for tests.
+    std::vector<u8> build_atlas_pixels(const blueprints::BlueprintStore& store,
+                                       lua_State* L,
+                                       vfs::VirtualFileSystem* vfs);
+
+    /// Whether a texel of an icon is the plate that takes the team's colour: its colour is
+    /// nearer to mid-grey than one half of the colour range, as a distance in three dimensions.
+    /// Black and white are farther away and stay. shaders::strategic_icon_frag applies the same
+    /// rule on the GPU; this copy lets a test measure the split without one.
+    static bool texel_takes_team_colour(u8 r, u8 g, u8 b);
+
+    /// Once a frame. True if any unit is shown as an icon. `vis`: the fog hides the same units
+    /// as with meshes.
     bool update(const sim::SimState& sim, const Camera& camera,
                 const std::array<f32, 16>& vp_matrix,
-                const std::unordered_set<u32>* selected_ids,
+                const std::set<u32>* selected_ids,
                 TextureCache& tex_cache,
-                u32 viewport_w, u32 viewport_h);
+                u32 viewport_w, u32 viewport_h,
+                const map::VisibilityGrid* vis = nullptr,
+                i32 player_army = 0,
+                const RenderTransformInterpolator* render_transforms = nullptr,
+                f32 mouse_x = std::numeric_limits<f32>::quiet_NaN(),
+                f32 mouse_y = std::numeric_limits<f32>::quiet_NaN(),
+                /// `ui_StrategicIconScale`. Given and not asked for here, because only
+                /// presentation_switches.cpp reads the console's variables.
+                f32 icon_scale = 1.0f);
 
-    /// Issue draw calls. Caller must have the UI pipeline bound.
-    void render(VkCommandBuffer cmd, VkPipelineLayout layout,
-                u32 viewport_w, u32 viewport_h);
+    /// The same for one more view of the same frame, after update(): a cartographic WorldView
+    /// with a camera of its own. The mouse is in the view's coordinates, NaN when it is
+    /// elsewhere. Returns the number render() and render_resources() take; update()'s own view
+    /// is 0.
+    u32 add_view(const sim::SimState& sim, const Camera& camera,
+                 const std::array<f32, 16>& vp_matrix,
+                 const std::set<u32>* selected_ids, u32 viewport_w,
+                 u32 viewport_h, const map::VisibilityGrid* vis,
+                 i32 player_army,
+                 const RenderTransformInterpolator* render_transforms,
+                 f32 mouse_x, f32 mouse_y, f32 icon_scale);
+
+    /// With the program for icons.
+    void render(VkCommandBuffer cmd, VkPipeline icon_pipeline,
+                VkPipelineLayout layout,
+                const UIViewport& view, u32 view_index = 0);
+
+    /// The marks of deposits (primbatcher.fx, TResourceIcon): the colour, and then the alpha,
+    /// by which they glow, so in the scene and before the glow. A null `glow_pipeline` leaves
+    /// the second one out.
+    void render_resources(VkCommandBuffer cmd, VkPipeline base_pipeline,
+                          VkPipeline glow_pipeline,
+                          VkPipelineLayout layout, const UIViewport& view,
+                          f32 time, u32 view_index = 0);
+
+    /// Where each icon of the last update() is, in the interface's pixels, in the order in
+    /// which they are drawn. For tests.
+    const std::vector<std::array<f32, 4>>& icon_rects() const {
+        return icon_rects_;
+    }
+
+    /// Every icon of the frame, in draw order: whose it is, in which view, and the cell of the
+    /// atlas and the colour it is drawn with.
+    struct DrawnIcon {
+        u32 view = 0;
+        u32 entity_id = 0;
+        u32 cell = 0;
+        std::array<f32, 3> color{};
+    };
+    const std::vector<DrawnIcon>& drawn_icons() const { return drawn_icons_; }
+    u32 unknown_cell(UnknownKind kind, StrategicIconState state) const;
+    const std::array<f32, 3>& unknown_color() const { return unknown_color_; }
+
+    /// Forget the atlas descriptor before the texture cache frees its image at the end of a
+    /// scene. build_atlas() makes the next one.
+    void release_atlas();
 
     void destroy(VkDevice device, VmaAllocator allocator);
 
     void set_frame_index(u32 fi) { fi_ = fi; }
 
     u32 quad_count() const { return quad_count_; }
+    u32 icon_quad_count(u32 view = 0) const {
+        return view < views_.size() ? views_[view].icons : 0;
+    }
+    u32 resource_quad_count(u32 view = 0) const {
+        return view < views_.size() ? views_[view].resources : 0;
+    }
     bool is_strategic_zoom() const { return strategic_zoom_active_; }
     VkDescriptorSet atlas_descriptor() const { return atlas_ds_; }
 
-    /// Camera distance threshold for switching to strategic icons.
-    static constexpr f32 ZOOM_THRESHOLD = 250.0f;
-    static constexpr u32 MAX_ICON_QUADS = 4096;
-    static constexpr u32 FRAMES_IN_FLIGHT = 2;
+    const StrategicIconAtlasStats& atlas_stats() const { return atlas_stats_; }
+    const std::map<f32, u32>& fade_zoom_counts() const {
+        return fade_zoom_counts_;
+    }
+    const BlueprintStrategicIcon* blueprint_icon(std::string_view id) const;
+    StrategicIconUV icon_uv(
+        std::string_view blueprint_id,
+        StrategicIconState state = StrategicIconState::Rest) const;
+    std::array<u16, 2> icon_extent(
+        std::string_view blueprint_id,
+        StrategicIconState state = StrategicIconState::Rest) const;
+    u32 atlas_width() const { return atlas_w_; }
+    u32 atlas_height() const { return atlas_h_; }
 
-    /// Classify a unit into an icon type based on its categories.
-    static StrategicIconType classify_unit(const sim::Unit& unit);
+    /// From min(IconFadeInZoom, maxZoom * 0.89) on it is an icon (Moho 0x104209a1).
+    static bool fade_threshold_reached(f32 lod_metric, f32 fade_in_zoom,
+                                       f32 camera_max_zoom);
 
-    /// Atlas layout constants (public for reuse by SelectionInfoRenderer).
+    /// Above UI_ResourceLODCutoff, 75, and not at it.
+    static bool resource_threshold_reached(f32 lod_metric);
+
+    /// The rule alone, for tests.
+    bool catalog_wants_icon(std::string_view blueprint_id,
+                            f32 lod_metric,
+                            f32 camera_max_zoom) const;
+
+    /// For tests only: icons may stand for meshes although there is no picture of them, because
+    /// without a graphics card there is none. In the game units would then be invisible.
+    void arm_handoff_without_atlas() { icon_handoff_enabled_ = true; }
+
+    /// The one function for both renderers, or a unit could be drawn by neither.
+    bool should_draw_icon(std::string_view blueprint_id,
+                          f32 lod_metric, f32 camera_max_zoom) const;
+
+    /// ui_NisRenderIcons: without icons the meshes stay. `ui_AlwaysRenderStrategicIcons`: an
+    /// icon over the mesh too, however near. The parallel view of a minimap always does it (exe
+    /// 0x00861d38, 0x007d7390).
+    void set_always_icons(bool on) { always_icons_ = on; }
+    void set_unit_icons_enabled(bool enabled) {
+        unit_icons_enabled_ = enabled;
+    }
+
+    static std::string resolve_texture_path(
+        std::string_view icon_name,
+        StrategicIconState state = StrategicIconState::Rest);
+
+    // 0 without a value in the blueprint. Most have 130.
+    static constexpr f32 DEFAULT_UNIT_FADE_IN_ZOOM = 0.0f;
+    static constexpr f32 MAX_SUPPORTED_ZOOM = 2000.0f;
+    static constexpr f32 MAP_SCALE_HANDOFF = 0.89f;
+    static constexpr f32 RESOURCE_LOD_CUTOFF = 75.0f;
     static constexpr u32 ICON_CELL_SIZE = 32;
-    static constexpr u32 ATLAS_COLS = static_cast<u32>(StrategicIconType::COUNT);
-    static constexpr u32 ATLAS_W = ATLAS_COLS * ICON_CELL_SIZE; // 7 * 32 = 224
-    static constexpr u32 ATLAS_H = ICON_CELL_SIZE;              // single row
+    static constexpr u32 ATLAS_COLS = 16;
 
 private:
-    /// Project world position to screen pixel coordinates.
+    struct AtlasCell {
+        std::string texture_path;
+        ProceduralIconShape procedural_shape = ProceduralIconShape::Generic;
+        u16 width = 0;
+        u16 height = 0;
+    };
+
     static bool world_to_screen(f32 wx, f32 wy, f32 wz,
                                 const std::array<f32, 16>& vp,
                                 f32 screen_w, f32 screen_h,
                                 f32& out_x, f32& out_y);
 
+    /// Append one view's quads and remember which they are.
+    void collect_view(const sim::SimState& sim, const Camera& camera,
+                      const std::array<f32, 16>& vp_matrix,
+                      const std::set<u32>* selected_ids, u32 viewport_w,
+                      u32 viewport_h, const map::VisibilityGrid* vis,
+                      i32 player_army,
+                      const RenderTransformInterpolator* render_transforms,
+                      f32 mouse_x, f32 mouse_y, f32 icon_scale);
     void emit_quad(f32 x, f32 y, f32 w, f32 h,
                    f32 u0, f32 v0, f32 u1, f32 v1,
                    f32 r, f32 g, f32 b, f32 a);
 
-    /// Generate a single icon shape into pixel buffer.
-    static void draw_icon_shape(u8* pixels, u32 atlas_w,
+    static void draw_icon_shape(u8* pixels, u32 atlas_w, u32 atlas_h,
                                 u32 cell_x, u32 cell_y, u32 cell_size,
-                                StrategicIconType type);
+                                ProceduralIconShape shape);
 
-    AllocatedBuffer instance_buf_[FRAMES_IN_FLIGHT] = {};
-    void* instance_mapped_[FRAMES_IN_FLIGHT] = {};
+    static std::string normalize_blueprint_id(std::string_view id);
+    StrategicIconUV cell_uv(u32 cell) const;
+    std::array<u16, 2> cell_extent(u32 cell) const;
+
+    GrowingBuffer instances_;
     u32 fi_ = 0;
 
     std::vector<UIInstance> quads_;
+    std::vector<std::array<f32, 4>> icon_rects_;
+    std::vector<DrawnIcon> drawn_icons_;
     u32 quad_count_ = 0;
+    struct View {
+        u32 first_icon = 0, icons = 0;
+        u32 first_resource = 0, resources = 0;
+    };
+    std::vector<View> views_;
 
     VkDescriptorSet atlas_ds_ = VK_NULL_HANDLE;
-    VkDescriptorSet white_ds_ = VK_NULL_HANDLE;
-    u32 ring_count_ = 0;  // selection rings emitted first (use white_ds_)
     bool strategic_zoom_active_ = false;
+    bool always_icons_ = false;
+    bool icon_handoff_enabled_ = false;
+    bool unit_icons_enabled_ = true;
 
+    /// Found by a string_view: every unit asks several times in every frame.
+    struct IdHash {
+        using is_transparent = void;
+        size_t operator()(std::string_view id) const {
+            return std::hash<std::string_view>{}(id);
+        }
+    };
+    std::unordered_map<std::string, BlueprintStrategicIcon, IdHash, std::equal_to<>>
+        blueprint_icons_;
+    std::vector<AtlasCell> atlas_cells_;
+    StrategicIconAtlasStats atlas_stats_{};
+    std::map<f32, u32> fade_zoom_counts_;
+    u32 atlas_w_ = ICON_CELL_SIZE;
+    u32 atlas_h_ = ICON_CELL_SIZE;
+    std::array<u32, static_cast<size_t>(StrategicIconState::COUNT)>
+        land_fallback_cells_{};
+    std::array<u32, static_cast<size_t>(StrategicIconState::COUNT)>
+        structure_fallback_cells_{};
+    /// At rest and under the mouse; there is no picture of a selected one.
+    std::array<std::array<u32, 2>, static_cast<size_t>(UnknownKind::COUNT)> unknown_cells_{};
+    std::array<f32, 3> unknown_color_{}; // GameColors.UnidentifiedColor
+    std::array<u32, 2> resource_cells_ = {
+        std::numeric_limits<u32>::max(), std::numeric_limits<u32>::max()};
+    std::array<bool, 2> resource_cells_ready_{};
 };
 
 } // namespace osc::renderer

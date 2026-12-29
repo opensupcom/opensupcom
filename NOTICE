@@ -1,0 +1,52 @@
+OpenSupcom
+https://opensupcom.org
+
+OpenSupcom is a fork of an engine by Brandon Wiemerslage,
+https://github.com/bwiemz/supcom-engine, from its commit
+b91732dde04207f43dc08e10f73df98aba24e895 of July 2026. That engine is published under the
+MIT licence:
+
+Copyright (c) 2026 Brandon Wiemerslage
+
+That licence is in LICENSES/MIT-upstream.txt, unchanged.
+
+Everything added or changed since then, except what is listed further down, is
+
+Copyright (c) 2026 Magnus Lundstedt and contributors
+
+and the whole, as it is here, is licensed under the GNU General Public License as
+published by the Free Software Foundation, version 3 or (at your option) any later
+version. It is distributed in the hope that it will be useful, but without any warranty;
+without even the implied warranty of merchantability or fitness for a particular purpose.
+See LICENSE for the text. SPDX: GPL-3.0-or-later
+
+The part by Brandon Wiemerslage can still be used under its MIT licence, from the
+original version.
+
+Not covered by this licence, and under their own:
+
+  third_party/                    libraries in source form. Our changes to them are under
+                                  the licence of the library that they change
+  src/bootstrap/assets/ChakraPetch-Regular.ttf
+                                  the font Chakra Petch, SIL Open Font License 1.1
+                                  (OFL-ChakraPetch.txt beside it)
+  the pictures of the setup screen that are listed in
+  src/bootstrap/assets/PROVENANCE-visual-package.txt
+                                  CC0 1.0, no rights reserved:
+                                  https://creativecommons.org/publicdomain/zero/1.0/legalcode
+  LICENSES/                       the licence texts themselves
+  the libraries that vcpkg fetches when you build
+
+THIRD_PARTY_NOTICES.md lists them all. Everything else in src/bootstrap/assets, the logo,
+the music and the bitmap font among it, is the project's own and under its licence.
+
+This project contains no files of Supreme Commander, Supreme Commander: Forged Alliance
+or Forged Alliance Forever, and gives no right to them. It uses the names of their
+functions, units and files and numbers that were read from them, because it has to fit
+them, and here and there a comment or a test quotes a line or a few of a script and says
+which one. "Supreme Commander" and "Forged Alliance" are trademarks of their owners.
+OpenSupcom is not affiliated with, endorsed by or supported by Square Enix, Gas Powered
+Games, THQ Nordic or Forged Alliance Forever.
+
+How it was made, with AI assistants and by reading the original program, is written down
+in docs/how-it-was-made.md.

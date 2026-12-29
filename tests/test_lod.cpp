@@ -7,7 +7,7 @@
 using namespace osc;
 using namespace osc::renderer;
 
-// Helper: build a LODEntry with only index_count set (GPU buffers left null).
+// Only with a number of indices.
 static LODEntry make_entry(u32 index_count, f32 cutoff) {
     LODEntry e;
     e.mesh.index_count = index_count;
@@ -35,13 +35,12 @@ TEST_CASE("LOD: single LOD always returned", "[lod]") {
 
 TEST_CASE("LOD: multiple LODs sorted by cutoff", "[lod]") {
     LODSet set;
-    // Insert out of order: low, high, medium
+    // Out of order.
     set.lods.push_back(make_entry(100, 600.0f));  // low detail
     set.lods.push_back(make_entry(1000, 100.0f)); // high detail
     set.lods.push_back(make_entry(500, 300.0f));   // medium detail
 
-    // Sort by cutoff ascending (highest detail = smallest cutoff first).
-    // cutoff 0 means "no limit" and should sort last.
+    // The finest first. A limit of 0 means none, and comes last.
     std::sort(set.lods.begin(), set.lods.end(), [](const LODEntry& a, const LODEntry& b) {
         if (a.cutoff == 0.0f) return false;
         if (b.cutoff == 0.0f) return true;

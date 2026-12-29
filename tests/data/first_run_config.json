@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "content": {
+    "faPath": "/osc-test/fa-from-json",
+    "fafPath": "/osc-test/faf-from-json",
+    "profile": "faf"
+  },
+  "display": {
+    "mode": "borderless",
+    "width": 2560,
+    "height": 1440
+  },
+  "aFieldFromANewerBinary": {
+    "note": "unknown fields must survive a load/save round trip"
+  }
+}

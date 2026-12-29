@@ -1,0 +1,74 @@
+# Builds the engine and runs the tests that need no files of the game.
+#
+# It is started by hand: Actions > build > Run workflow, or `gh workflow run build.yml`.
+# The first run builds the libraries and takes long; later ones take them from the cache.
+name: build
+
+on:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Also on macOS (a minute there is billed as ten)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.macos && '["ubuntu-24.04","macos-15"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/.vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
+      PRESET: ${{ startsWith(matrix.os, 'macos') && 'macos' || 'linux' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The names are glfw3's own list for Linux, as in audit-coverage.yml.
+      - name: Toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config xorg-dev \
+                libxinerama-dev libxcursor-dev libglu1-mesa-dev
+
+      - name: Toolchain (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja pkg-config
+
+      # At the manifest's own baseline (vcpkg.json).
+      - name: vcpkg
+        run: |
+          mkdir -p .vcpkg-cache
+          git clone --filter=blob:none https://github.com/microsoft/vcpkg.git .vcpkg
+          git -C .vcpkg checkout 78b7c910015e9c9d61c47d054cab5d41934e4e28
+          .vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+      - name: vcpkg cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-build-${{ matrix.os }}-${{ hashFiles('vcpkg.json') }}
+
+      - name: Configure
+        run: cmake --preset "$PRESET" -G Ninja
+
+      - name: Build
+        run: cmake --build --preset "$PRESET"
+
+      # The other tests ctest knows start the game.
+      - name: Test
+        env:
+          OSC_MUTE_AUDIO: "1"
+        run: |
+          ./build-rel/tests/osc_first_run_tests --reporter compact
+          ./build-rel/tests/osc_tests --order lex --reporter compact
+          python3 tools/audit_command_line.py
+          python3 tools/check_refs.py
+          python3 tools/include_boundary.py check

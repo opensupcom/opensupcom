@@ -44,6 +44,7 @@ typedef enum {
 
 const TObject *luaT_gettm (Table *events, TMS event, TString *ename);
 const TObject *luaT_gettmbyobj (lua_State *L, const TObject *o, TMS event);
+Table **luaT_shared (lua_State *L, const TObject *o);
 void luaT_init (lua_State *L);
 
 extern const char *const luaT_typenames[];

@@ -7,10 +7,6 @@
 
 namespace osc::map {
 
-// ---------------------------------------------------------------------------
-// Build
-// ---------------------------------------------------------------------------
-
 void TerrainQuadtree::build(const f32* heights, u32 width, u32 height,
                              f32 cell_size) {
     heights_   = heights;
@@ -19,14 +15,14 @@ void TerrainQuadtree::build(const f32* heights, u32 width, u32 height,
     cell_size_ = cell_size;
 
     nodes_.clear();
-    if (width == 0 || height == 0 || !heights) return;
+    if (width < 2 || height < 2 || !heights) return;
 
-    // ~4/3 * (cells / leaf_area) nodes; generous 2x for non-square maps
+    // Room for all of them, also for maps that are not square.
     nodes_.reserve(static_cast<size_t>((width / 4 + 1) * (height / 4 + 1) * 2));
 
     nodes_.push_back(Node{});
     build_recursive(0, heights, width, height, cell_size,
-                    0, 0, width, height);
+                    0, 0, width - 1, height - 1);
 }
 
 void TerrainQuadtree::build_recursive(i32 node_idx,
@@ -40,7 +36,6 @@ void TerrainQuadtree::build_recursive(i32 node_idx,
     nodes_[node_idx].x1 = static_cast<f32>(cx1) * cell_size;
     nodes_[node_idx].z1 = static_cast<f32>(cz1) * cell_size;
 
-    // Compute min/max heights across all samples in the region.
     f32 min_h =  std::numeric_limits<f32>::max();
     f32 max_h = -std::numeric_limits<f32>::max();
 
@@ -61,7 +56,6 @@ void TerrainQuadtree::build_recursive(i32 node_idx,
     u32 w = cx1 - cx0;
     u32 h = cz1 - cz0;
     if (w <= 4 && h <= 4) {
-        // Leaf node.
         return;
     }
 
@@ -82,8 +76,7 @@ void TerrainQuadtree::build_recursive(i32 node_idx,
 
         i32 child_idx = static_cast<i32>(nodes_.size());
         nodes_.push_back(Node{});
-        // Access parent by index — not by reference — since push_back may
-        // have reallocated the vector.
+        // By its number, because push_back may move the parent.
         nodes_[node_idx].children[c] = child_idx;
 
         build_recursive(child_idx, heights, hmap_w, hmap_h, cell_size,
@@ -92,9 +85,43 @@ void TerrainQuadtree::build_recursive(i32 node_idx,
     }
 }
 
-// ---------------------------------------------------------------------------
-// Ray-AABB slab test
-// ---------------------------------------------------------------------------
+void TerrainQuadtree::update(const GridRect& changed) {
+    if (!nodes_.empty()) update_node(0, changed);
+}
+
+void TerrainQuadtree::update_node(i32 idx, const GridRect& changed) {
+    Node& node = nodes_[idx];
+    const u32 x0 = static_cast<u32>(node.x0 / cell_size_);
+    const u32 z0 = static_cast<u32>(node.z0 / cell_size_);
+    const u32 x1 = static_cast<u32>(node.x1 / cell_size_);
+    const u32 z1 = static_cast<u32>(node.z1 / cell_size_);
+    if (changed.x0 > x1 || changed.x1 < x0 || changed.z0 > z1 ||
+        changed.z1 < z0)
+        return;
+    f32 min_h = std::numeric_limits<f32>::max();
+    f32 max_h = -std::numeric_limits<f32>::max();
+    bool leaf = true;
+    for (const i32 child : node.children) {
+        if (child < 0) continue;
+        leaf = false;
+        update_node(child, changed);
+        min_h = std::min(min_h, nodes_[child].min_h);
+        max_h = std::max(max_h, nodes_[child].max_h);
+    }
+    if (leaf) {
+        for (u32 z = z0; z <= z1; ++z) {
+            for (u32 x = x0; x <= x1; ++x) {
+                const f32 h = heights_[z * hmap_w_ + x];
+                min_h = std::min(min_h, h);
+                max_h = std::max(max_h, h);
+            }
+        }
+    }
+    node.min_h = min_h;
+    node.max_h = max_h;
+}
+
+// -- A ray and a box --
 
 bool TerrainQuadtree::ray_aabb(f32 ox, f32 oy, f32 oz,
                                 f32 dx, f32 dy, f32 dz,
@@ -128,9 +155,7 @@ bool TerrainQuadtree::ray_aabb(f32 ox, f32 oy, f32 oz,
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Bilinear height at world position (px, pz) within one cell
-// ---------------------------------------------------------------------------
+// -- The height within one cell --
 static f32 bilinear_height(f32 px, f32 pz,
                             f32 wx0, f32 wz0, f32 wx1, f32 wz1,
                             f32 h00, f32 h10, f32 h01, f32 h11) {
@@ -141,10 +166,6 @@ static f32 bilinear_height(f32 px, f32 pz,
     return h00*(1-u)*(1-v) + h10*u*(1-v) + h01*(1-u)*v + h11*u*v;
 }
 
-// ---------------------------------------------------------------------------
-// Raycast public entry
-// ---------------------------------------------------------------------------
-
 bool TerrainQuadtree::raycast(f32 ox, f32 oy, f32 oz,
                                f32 dx, f32 dy, f32 dz,
                                f32& hx, f32& hy, f32& hz) const {
@@ -154,9 +175,129 @@ bool TerrainQuadtree::raycast(f32 ox, f32 oy, f32 oz,
     return raycast_node(0, ox, oy, oz, dx, dy, dz, best_t, hx, hy, hz);
 }
 
-// ---------------------------------------------------------------------------
-// Raycast node (recursive)
-// ---------------------------------------------------------------------------
+// -- What the camera sees of the ground --
+
+bool TerrainQuadtree::aabb_intersects_convex(
+    f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1,
+    const ConvexPlanes& planes) {
+    for (const auto& plane : planes) {
+        // If the corner furthest inwards is outside, all of the box is.
+        const f32 px = plane[0] >= 0.0f ? x1 : x0;
+        const f32 py = plane[1] >= 0.0f ? y1 : y0;
+        const f32 pz = plane[2] >= 0.0f ? z1 : z0;
+        if (plane[0] * px + plane[1] * py +
+                plane[2] * pz + plane[3] < 0.0f)
+            return false;
+    }
+    return true;
+}
+
+bool TerrainQuadtree::aabb_inside_convex(
+    f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1,
+    const ConvexPlanes& planes) {
+    for (const auto& plane : planes)
+        if (plane[0] * (plane[0] >= 0.0f ? x0 : x1) +
+                plane[1] * (plane[1] >= 0.0f ? y0 : y1) +
+                plane[2] * (plane[2] >= 0.0f ? z0 : z1) + plane[3] < 0.0f)
+            return false;
+    return true;
+}
+
+namespace {
+void unite(TerrainQuadtree::ConvexBounds& bounds, u32 cells,
+           f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
+    if (bounds.accepted_cells == 0) {
+        bounds = {x0, y0, z0, x1, y1, z1, 0};
+    } else {
+        bounds.min_x = std::min(bounds.min_x, x0);
+        bounds.min_y = std::min(bounds.min_y, y0);
+        bounds.min_z = std::min(bounds.min_z, z0);
+        bounds.max_x = std::max(bounds.max_x, x1);
+        bounds.max_y = std::max(bounds.max_y, y1);
+        bounds.max_z = std::max(bounds.max_z, z1);
+    }
+    bounds.accepted_cells += cells;
+}
+} // namespace
+
+bool TerrainQuadtree::union_cell_if_intersecting(
+    u32 cx, u32 cz, const ConvexPlanes& planes,
+    ConvexBounds& bounds) const {
+    const f32 x0 = static_cast<f32>(cx) * cell_size_;
+    const f32 x1 = static_cast<f32>(cx + 1) * cell_size_;
+    const f32 z0 = static_cast<f32>(cz) * cell_size_;
+    const f32 z1 = static_cast<f32>(cz + 1) * cell_size_;
+    const f32 h00 = heights_[cz * hmap_w_ + cx];
+    const f32 h10 = heights_[cz * hmap_w_ + cx + 1];
+    const f32 h01 = heights_[(cz + 1) * hmap_w_ + cx];
+    const f32 h11 = heights_[(cz + 1) * hmap_w_ + cx + 1];
+    const f32 y0 = std::min({h00, h10, h01, h11});
+    const f32 y1 = std::max({h00, h10, h01, h11});
+    if (!aabb_intersects_convex(x0, y0, z0, x1, y1, z1, planes))
+        return false;
+
+    unite(bounds, 1, x0, y0, z0, x1, y1, z1);
+    return true;
+}
+
+bool TerrainQuadtree::convex_intersection_node(
+    i32 idx, const ConvexPlanes& planes, ConvexBounds& bounds) const {
+    const Node& node = nodes_[idx];
+    if (!aabb_intersects_convex(node.x0, node.min_h, node.z0,
+                                node.x1, node.max_h, node.z1, planes))
+        return false;
+    // Every cell of a block that is wholly inside is in it, and their union is the
+    // block. With the whole map in view this is the difference between a million
+    // cells looked at for each frame and those along the edges of the view.
+    if (aabb_inside_convex(node.x0, node.min_h, node.z0,
+                           node.x1, node.max_h, node.z1, planes)) {
+        const u32 cells = (static_cast<u32>(node.x1 / cell_size_) -
+                           static_cast<u32>(node.x0 / cell_size_)) *
+                          (static_cast<u32>(node.z1 / cell_size_) -
+                           static_cast<u32>(node.z0 / cell_size_));
+        unite(bounds, cells, node.x0, node.min_h, node.z0,
+              node.x1, node.max_h, node.z1);
+        return true;
+    }
+
+    bool is_leaf = true;
+    for (i32 child : node.children) {
+        if (child >= 0) {
+            is_leaf = false;
+            break;
+        }
+    }
+    if (is_leaf) {
+        const u32 cx0 = static_cast<u32>(node.x0 / cell_size_);
+        const u32 cz0 = static_cast<u32>(node.z0 / cell_size_);
+        const u32 cx1 = std::min(
+            static_cast<u32>(node.x1 / cell_size_), hmap_w_ - 1);
+        const u32 cz1 = std::min(
+            static_cast<u32>(node.z1 / cell_size_), hmap_h_ - 1);
+        bool hit = false;
+        for (u32 cz = cz0; cz < cz1; ++cz) {
+            for (u32 cx = cx0; cx < cx1; ++cx)
+                hit |= union_cell_if_intersecting(cx, cz, planes, bounds);
+        }
+        return hit;
+    }
+
+    bool hit = false;
+    for (i32 child : node.children) {
+        if (child >= 0)
+            hit |= convex_intersection_node(child, planes, bounds);
+    }
+    return hit;
+}
+
+bool TerrainQuadtree::convex_intersection(
+    const ConvexPlanes& planes, ConvexBounds& bounds) const {
+    bounds = {};
+    if (nodes_.empty()) return false;
+    return convex_intersection_node(0, planes, bounds);
+}
+
+// -- A ray, node by node --
 
 bool TerrainQuadtree::raycast_node(i32 idx,
                                     f32 ox, f32 oy, f32 oz,
@@ -165,7 +306,6 @@ bool TerrainQuadtree::raycast_node(i32 idx,
                                     f32& hx, f32& hy, f32& hz) const {
     const Node& node = nodes_[idx];
 
-    // Test ray against node AABB.
     f32 t_enter, t_exit;
     if (!ray_aabb(ox, oy, oz, dx, dy, dz,
                   node.x0, node.min_h, node.z0,
@@ -175,28 +315,24 @@ bool TerrainQuadtree::raycast_node(i32 idx,
     }
     if (t_exit < 0.0f || t_enter >= best_t) return false;
 
-    // Check leaf.
     bool is_leaf = true;
     for (int c = 0; c < 4; ++c) {
         if (node.children[c] >= 0) { is_leaf = false; break; }
     }
 
     if (is_leaf) {
-        // Iterate every cell in this leaf region and find the closest
-        // intersection using step-marching along the ray.
+        // Every cell of the leaf, and the nearest that is hit.
         u32 cx0 = static_cast<u32>(std::max(0.0f, node.x0 / cell_size_));
         u32 cz0 = static_cast<u32>(std::max(0.0f, node.z0 / cell_size_));
-        // cx1/cz1 are the last valid cell indices (not sample indices).
-        u32 cx1 = (hmap_w_ >= 2)
-                  ? std::min(static_cast<u32>(node.x1 / cell_size_), hmap_w_ - 2)
-                  : 0;
-        u32 cz1 = (hmap_h_ >= 2)
-                  ? std::min(static_cast<u32>(node.z1 / cell_size_), hmap_h_ - 2)
-                  : 0;
+        // cx1 and cz1 are not included.
+        u32 cx1 = std::min(static_cast<u32>(node.x1 / cell_size_),
+                           hmap_w_ - 1);
+        u32 cz1 = std::min(static_cast<u32>(node.z1 / cell_size_),
+                           hmap_h_ - 1);
 
         bool hit = false;
-        for (u32 cz = cz0; cz <= cz1; ++cz) {
-            for (u32 cx = cx0; cx <= cx1; ++cx) {
+        for (u32 cz = cz0; cz < cz1; ++cz) {
+            for (u32 cx = cx0; cx < cx1; ++cx) {
                 f32 wx0 = static_cast<f32>(cx)     * cell_size_;
                 f32 wx1 = static_cast<f32>(cx + 1) * cell_size_;
                 f32 wz0 = static_cast<f32>(cz)     * cell_size_;
@@ -210,7 +346,6 @@ bool TerrainQuadtree::raycast_node(i32 idx,
                 f32 cell_min = std::min({h00, h10, h01, h11});
                 f32 cell_max = std::max({h00, h10, h01, h11});
 
-                // Per-cell AABB test.
                 f32 te, tx;
                 if (!ray_aabb(ox, oy, oz, dx, dy, dz,
                               wx0, cell_min, wz0,
@@ -218,15 +353,12 @@ bool TerrainQuadtree::raycast_node(i32 idx,
                               te, tx)) continue;
                 if (tx < 0.0f || te >= best_t) continue;
 
-                // Step-march from te to tx sampling bilinear height.
-                // We use small enough steps to catch the crossing.
+                // In small steps, to see where it goes below the ground.
                 const f32 step = cell_size_ * 0.1f;
                 f32 t_lo = std::max(te, 0.0f);
                 f32 t_hi = std::min(tx, best_t);
 
-                // Evaluate height above/below terrain at t_lo.
-                // Sample one step *before* t_lo to seed prev_diff so
-                // that a touch at t_lo (diff == 0) is detected.
+                // From one step before, so that touching it at once counts.
                 f32 t_prev = t_lo - step;
                 f32 prev_py  = oy + dy * t_prev;
                 f32 prev_px  = ox + dx * t_prev;
@@ -236,8 +368,7 @@ bool TerrainQuadtree::raycast_node(i32 idx,
                                                    h00, h10, h01, h11);
                 f32 prev_diff = prev_py - prev_terrain;
 
-                // If prev point is already underground, ray comes from below;
-                // no top-down intersection for this cell.
+                // From below: nothing is hit in this cell.
                 if (prev_diff < 0.0f) continue;
 
                 bool cell_hit = false;
@@ -254,7 +385,7 @@ bool TerrainQuadtree::raycast_node(i32 idx,
                     f32 diff = py - terrain_h;
 
                     if (prev_diff >= 0.0f && diff <= 0.0f) {
-                        // Binary-search for precise crossing within [t_prev, tt].
+                        // Then exactly, by halving.
                         f32 ta = t_prev, tb = tt;
                         for (int iter = 0; iter < 8; ++iter) {
                             f32 tm = (ta + tb) * 0.5f;
@@ -291,7 +422,6 @@ bool TerrainQuadtree::raycast_node(i32 idx,
         return hit;
     }
 
-    // Interior node: visit children closest-first.
     struct ChildHit { i32 idx; f32 t_enter; };
     std::array<ChildHit, 4> hits;
     int n_hits = 0;

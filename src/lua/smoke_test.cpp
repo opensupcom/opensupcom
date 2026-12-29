@@ -41,7 +41,7 @@ std::vector<SmokeReportEntry> SmokeTestHarness::generate_report() const {
         result.push_back({key.category, key.name, data.first_location,
                           key.phase, data.count});
     }
-    // Sort by count descending (highest-impact first)
+    // The most frequent first.
     std::sort(result.begin(), result.end(),
               [](const auto& a, const auto& b) { return a.count > b.count; });
     return result;
@@ -66,7 +66,6 @@ static void format_report(std::ostream& out,
         << total << " total occurrences) ===\n";
 
     if (!group_by_phase) {
-        // Flat list sorted by count (generate_report already sorts descending)
         for (auto& e : report) {
             out << "  [" << category_name(e.category) << "] " << e.name
                 << " x" << e.count << "  (first: " << e.first_location << ")\n";
@@ -74,7 +73,7 @@ static void format_report(std::ostream& out,
         return;
     }
 
-    // Collect unique phases in order of first appearance
+    // In the order of their first appearance.
     std::vector<std::string> phases;
     std::unordered_set<std::string> seen;
     for (auto& e : report) {
@@ -97,7 +96,6 @@ void SmokeTestHarness::print_report(bool group_by_phase) const {
     auto report = generate_report();
     std::ostringstream oss;
     format_report(oss, report, total_count(), group_by_phase);
-    // Print line by line through spdlog
     std::string line;
     std::istringstream iss(oss.str());
     while (std::getline(iss, line)) {
@@ -118,25 +116,18 @@ void SmokeTestHarness::write_report_to_file(const std::string& path,
 
 } // namespace osc::lua
 
-// Panic handler — fires only when there is NO active lua_pcall protecting the call.
-// After this handler returns, Lua calls exit(EXIT_FAILURE).
-// Do NOT access the Lua registry here — state may be corrupted.
+// For an error outside of a protected call. Lua ends the process after this; the registry must
+// not be touched.
 static int smoke_panic(lua_State* L) {
     const char* msg = lua_tostring(L, -1);
     spdlog::error("SMOKE PANIC (unrecoverable): {}", msg ? msg : "(no message)");
-    // All recoverable errors are caught by do_string_logged/do_buffer_logged via pcall.
+    // The others are caught.
     return 0;
 }
 
-// C callback for method __index interceptor — lives outside the namespace
-// because it is a plain C function registered with lua_pushcclosure.
-// Upvalue layout:
-//   upvalue 1 = original __index (the metatable itself)
-//   upvalue 2 = type_name string
-//   upvalue 3 = harness lightuserdata
+// __index of a metatable. Upvalue 1 is the old __index, 2 the name of the type. It stays when
+// the harness has gone, so it asks which one is active.
 static int smoke_method_index(lua_State* L) {
-    // Stack: object (1), key (2)
-    // First try the original metatable via rawget
     lua_pushvalue(L, 2);                    // push key
     lua_rawget(L, lua_upvalueindex(1));     // rawget from original metatable
     if (!lua_isnil(L, -1)) {
@@ -150,9 +141,7 @@ static int smoke_method_index(lua_State* L) {
         return 1;
     }
 
-    // Log the missing method
-    auto* harness = static_cast<osc::lua::SmokeTestHarness*>(
-        lua_touserdata(L, lua_upvalueindex(3)));
+    auto* harness = osc::lua::SmokeTestHarness::active_instance();
     const char* type_name = lua_tostring(L, lua_upvalueindex(2));
 
     if (harness && type_name) {
@@ -165,27 +154,21 @@ static int smoke_method_index(lua_State* L) {
         harness->record(osc::lua::SmokeCategory::MissingMethod, full_name, location);
     }
 
-    // Return a no-op function so the call doesn't error
+    // A function that does nothing, so that the call goes on.
     lua_pushcfunction(L, [](lua_State*) -> int { return 0; });
     return 1;
 }
 
-// C callback for globals __index metamethod — lives outside the namespace
-// because it is a plain C function registered with lua_pushcfunction.
+// __index of the globals.
 static int smoke_global_index(lua_State* L) {
-    // Stack on entry: globals_table (index 1), key (index 2)
-    // __index is only called when the key is NOT found via raw lookup in the
-    // globals table, so we know the access is missing — log it and return nil.
+    // Only called for a name that is not there.
     const char* key = lua_tostring(L, 2);
     if (!key) {
         lua_pushnil(L);
         return 1;
     }
 
-    lua_pushstring(L, "__osc_smoke_harness");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* harness = static_cast<osc::lua::SmokeTestHarness*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
+    auto* harness = osc::lua::SmokeTestHarness::active_instance();
 
     if (harness) {
         lua_Debug ar;
@@ -204,25 +187,20 @@ static int smoke_global_index(lua_State* L) {
 namespace osc::lua {
 
 void SmokeTestHarness::install_global_interceptor(lua_State* L) {
-    // Store the harness pointer in the registry so the C callback can reach it.
-    lua_pushstring(L, "__osc_smoke_harness");
-    lua_pushlightuserdata(L, this);
-    lua_rawset(L, LUA_REGISTRYINDEX);
+    activate();
 
-    // Build metatable: { __index = smoke_global_index }
     lua_newtable(L);
     lua_pushstring(L, "__index");
     lua_pushcfunction(L, smoke_global_index);
     lua_rawset(L, -3);
 
-    // Attach the metatable to the globals table.
-    // lua_setmetatable pops the table from the stack.
+    // Takes it off the stack.
     lua_setmetatable(L, LUA_GLOBALSINDEX);
 }
 
 void SmokeTestHarness::install_method_interceptor(
     lua_State* L, const char* registry_key, const char* type_name) {
-    // Get the cached metatable from the registry
+    activate();
     lua_pushstring(L, registry_key);
     lua_rawget(L, LUA_REGISTRYINDEX);
     if (!lua_istable(L, -1)) {
@@ -231,19 +209,16 @@ void SmokeTestHarness::install_method_interceptor(
     }
     int mt = lua_gettop(L);
 
-    // Get the old __index value (may be mt itself for self-referencing pattern,
-    // or a separate methods table like __osc_thread_mt uses)
+    // The metatable itself, or a table of methods.
     lua_pushstring(L, "__index");
     lua_rawget(L, mt);
     int old_index = lua_gettop(L);
 
-    // Replace __index with our interceptor closure.
-    // The closure captures: (1) old __index table, (2) type_name, (3) harness ptr
+    // Upvalues: the old __index and the name of the type.
     lua_pushstring(L, "__index");
     lua_pushvalue(L, old_index);                   // upvalue 1: old __index
     lua_pushstring(L, type_name);                  // upvalue 2: type name
-    lua_pushlightuserdata(L, this);                // upvalue 3: harness
-    lua_pushcclosure(L, smoke_method_index, 3);
+    lua_pushcclosure(L, smoke_method_index, 2);
     lua_rawset(L, mt);  // mt.__index = closure
 
     lua_pop(L, 2); // pop old_index + mt
@@ -269,15 +244,13 @@ void SmokeTestHarness::install_all_method_interceptors(lua_State* L) {
         {"__osc_storage_mt",   "Storage"},
         {"__osc_thrust_mt",    "Thrust"},
         {"__osc_vector_mt",    "Vector"},
-        {"__osc_thread_mt",    "Thread"},
     };
     for (auto& e : entries) {
         install_method_interceptor(L, e.key, e.name);
     }
 
-    // Also intercept unit_methods and entity_methods via the moho table.
-    // These use a different pattern: moho.unit_methods is the __index target.
-    // We install a meta-metatable on those tables with an __index closure.
+    // unit_methods and entity_methods are targets of __index themselves, so they get a
+    // metatable of their own.
     lua_pushstring(L, "moho");
     lua_rawget(L, LUA_GLOBALSINDEX);
     if (lua_istable(L, -1)) {
@@ -292,14 +265,12 @@ void SmokeTestHarness::install_all_method_interceptors(lua_State* L) {
             lua_pushstring(L, me.field);
             lua_rawget(L, moho_idx);
             if (lua_istable(L, -1)) {
-                // This table IS the __index target. We set a metatable on IT
-                // with an __index handler for missing keys.
+                // For names that it does not have.
                 lua_newtable(L); // meta-metatable for the methods table
                 lua_pushstring(L, "__index");
                 lua_newtable(L);                      // upvalue 1 (unused dummy)
                 lua_pushstring(L, me.name);           // upvalue 2
-                lua_pushlightuserdata(L, this);        // upvalue 3
-                lua_pushcclosure(L, smoke_method_index, 3);
+                lua_pushcclosure(L, smoke_method_index, 2);
                 lua_rawset(L, -3); // meta_mt.__index = closure
                 lua_setmetatable(L, -2); // set meta-metatable on moho.X_methods
             }
@@ -310,16 +281,11 @@ void SmokeTestHarness::install_all_method_interceptors(lua_State* L) {
 }
 
 void SmokeTestHarness::install_panic_handler(lua_State* L) {
-    // Store harness in registry (may already be set by install_global_interceptor)
-    lua_pushstring(L, "__osc_smoke_harness");
-    lua_pushlightuserdata(L, this);
-    lua_rawset(L, LUA_REGISTRYINDEX);
-
+    activate();
     lua_atpanic(L, smoke_panic);
 }
 
 bool SmokeTestHarness::do_string_logged(lua_State* L, const char* code) {
-    // Lua 5.0 has no luaL_loadstring — use luaL_loadbuffer with strlen.
     int status = luaL_loadbuffer(L, code, strlen(code), "=(string)");
     if (status != 0) {
         const char* err = lua_tostring(L, -1);

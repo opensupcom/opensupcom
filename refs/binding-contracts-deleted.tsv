@@ -1,0 +1,54 @@
+# Methods that we took out because the game's own class defines them; not all of them have a row. On a
+# real object the script has to answer, or the removal was wrong. `required-on-instance`: if nobody answers, the
+# run fails instead of skipping the row. Only the classes that a `receiver` reaches are checked; a
+# version of FAF with a new class on the same table needs a row more.
+#
+# Kept by hand. Needs a match that has begun:
+#     ./build-rel/opensupcom --contract-test --contract-file refs/binding-contracts-deleted.tsv \
+#         --init <init file> --fa-path <game> --map /maps/SCMP_009/SCMP_009_scenario.lua --ticks 60
+name	direction	vm	lifetime	receiver	args	returns	error_args	side_effect	evidence
+moho.aibrain_methods.EvaluatePlan	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.ExecutePlan	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.ForkThread	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.GetEconomyOverTime	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.GetStartVector3f	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.IsDefeated	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.OnDefeat	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.OnDraw	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.OnVictory	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.PBMAddBuildLocation	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.PBMRemoveBuildLocation	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.SetConstantEvaluate	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.aibrain_methods.SetRepeatExecution	lua-owned	sim	game	instance:ArmyBrains[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.control_methods.IsDisabled	lua-owned	user	game	instance:GetFrame(0)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.platoon_methods.ForkThread	lua-owned	sim	game	instance:ArmyBrains[1]:GetPlatoonUniquelyNamed('ArmyPool')	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.platoon_methods.GetNumCategoryUnits	lua-owned	sim	game	instance:ArmyBrains[1]:GetPlatoonUniquelyNamed('ArmyPool')	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.platoon_methods.GetPlan	lua-owned	sim	game	instance:ArmyBrains[1]:GetPlatoonUniquelyNamed('ArmyPool')	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.platoon_methods.GetPlatoonThreat	lua-owned	sim	game	instance:ArmyBrains[1]:GetPlatoonUniquelyNamed('ArmyPool')	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.platoon_methods.SetAIPlan	lua-owned	sim	game	instance:ArmyBrains[1]:GetPlatoonUniquelyNamed('ArmyPool')	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.platoon_methods.TurnOffPoolAI	lua-owned	sim	game	instance:ArmyBrains[1]:GetPlatoonUniquelyNamed('ArmyPool')	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.prop_methods.SetMaxReclaimValues	lua-owned	sim	game	instance:GetReclaimablesInRect(Rect(0,0,GetMapSize()))[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.prop_methods.SetPropCollision	lua-owned	sim	game	instance:GetReclaimablesInRect(Rect(0,0,GetMapSize()))[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.AddOnUnitBuiltCallback	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.CreateEnhancement	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.DisableShield	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.EnableShield	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.GetUnitBeingBuilt	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.HasEnhancement	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.IsDead	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.PlayUnitAmbientSound	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.PlayUnitSound	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.SetDeathWeaponEnabled	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.SetEnergyMaintenanceConsumptionOverride	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.SetMaintenanceConsumptionActive	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.SetMaintenanceConsumptionInactive	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.ShieldIsOn	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.unit_methods.StopUnitAmbientSound	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.AimManipulatorSetEnabled	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.GetAimManipulator	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.OnLostTarget	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.OnMotionHorzEventChange	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.SetOnTransport	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.SetValidTargetsForCurrentLayer	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.SetWeaponEnabled	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv
+moho.weapon_methods.SetWeaponPriorities	lua-owned	sim	game	instance:ArmyBrains[1]:GetListOfUnits(categories.ALLUNITS,false)[1]:GetWeapon(1)	-	required-on-instance	-	reads-state	taken out, see refs/deleted-bindings.tsv

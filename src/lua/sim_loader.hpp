@@ -20,14 +20,15 @@ namespace osc::lua {
 
 class SimLoader {
 public:
-    /// Boot the simulation Lua environment:
-    /// 1. Register moho bindings + sim global bindings
-    /// 2. Load simInit.lua (which internally loads globalInit.lua)
+    /// Registers the bindings and loads simInit.lua.
     Result<void> boot_sim(LuaState& state,
                           const vfs::VirtualFileSystem& vfs,
                           sim::SimState& sim);
 
-    /// Run N simulation ticks.
+    /// Loads the scripts' classes of the engine's objects. After SetupSession, which makes the
+    /// `ArmyBrains` table: FAF's simutils.lua keeps the one it finds when it is loaded.
+    static void load_classes(LuaState& state);
+
     void run_ticks(sim::SimState& sim, u32 count);
 };
 

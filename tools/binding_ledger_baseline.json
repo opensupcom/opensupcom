@@ -1,0 +1,566 @@
+{
+  "_schema_version": 1,
+  "_description": "The limits of tools/binding_ledger.py: how many functions may be missing, misplaced, stubbed, shadowed or invented, over all and for each state and class. None may grow. Regenerate deliberately: python3 tools/binding_ledger.py --update-baseline",
+  "statuses": [
+    "missing",
+    "misplaced",
+    "stubbed",
+    "shadowed",
+    "invented"
+  ],
+  "global": {
+    "missing": 249,
+    "misplaced": 2,
+    "stubbed": 14,
+    "shadowed": 1,
+    "invented": 0
+  },
+  "by_state_class": {
+    "-|<global>": {
+      "missing": 6,
+      "misplaced": 0,
+      "stubbed": 1,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CAiAttackerImpl": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CAiBrain": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CBoneEntityManipulator": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CDamage": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CLobby": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CMauiMesh": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CPathDebugger": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CPrefetchSet": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CRotateManipulator": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CSlaveManipulator": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CSteamDiscoveryService": {
+      "missing": 3,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CUnitScriptTask": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|CameraImpl": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|Entity": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|EntityCategory": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|MotorFallDown": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|ScriptedDecal": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "-|weapon_methods": {
+      "missing": 0,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 1,
+      "invented": 0
+    },
+    "Sim|<global>": {
+      "missing": 20,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CAiAttackerImpl": {
+      "missing": 17,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CAiBrain": {
+      "missing": 7,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CAiNavigatorImpl": {
+      "missing": 10,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CAiPersonality": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CAimManipulator": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CAnimationManipulator": {
+      "missing": 4,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CBoneEntityManipulator": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CBuilderArmManipulator": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CCollisionManipulator": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CDamage": {
+      "missing": 4,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CDecalHandle": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CEconomyEvent": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CFootPlantManipulator": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CPlatoon": {
+      "missing": 19,
+      "misplaced": 1,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CRotateManipulator": {
+      "missing": 3,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CSlaveManipulator": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CSlideManipulator": {
+      "missing": 3,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CStorageManipulator": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CThrustManipulator": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CUnitScriptTask": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|CollisionBeamEntity": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|Entity": {
+      "missing": 7,
+      "misplaced": 0,
+      "stubbed": 1,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|IAniManipulator": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|IEffect": {
+      "missing": 3,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|MotorFallDown": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|Projectile": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|Prop": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|ReconBlip": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|Shield": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|Unit": {
+      "missing": 15,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "Sim|UnitWeapon": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|<global>": {
+      "missing": 29,
+      "misplaced": 0,
+      "stubbed": 10,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CDiscoveryService": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CLobby": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CLuaWldUIProvider": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiBitmap": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiBorder": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiControl": {
+      "missing": 1,
+      "misplaced": 1,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiCursor": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiEdit": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiFrame": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiGroup": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiHistogram": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiItemList": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiLuaDragger": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiMesh": {
+      "missing": 3,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiMovie": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiScrollbar": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CMauiText": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CPathDebugger": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CPrefetchSet": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CUIMapPreview": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CUIWorldMesh": {
+      "missing": 1,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CUIWorldView": {
+      "missing": 2,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|CameraImpl": {
+      "missing": 8,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|EntityCategory": {
+      "missing": 3,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|ScriptedDecal": {
+      "missing": 5,
+      "misplaced": 0,
+      "stubbed": 0,
+      "shadowed": 0,
+      "invented": 0
+    },
+    "User|UserUnit": {
+      "missing": 0,
+      "misplaced": 0,
+      "stubbed": 2,
+      "shadowed": 0,
+      "invented": 0
+    }
+  }
+}

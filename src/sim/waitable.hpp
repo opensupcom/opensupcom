@@ -2,22 +2,38 @@
 
 #include "core/types.hpp"
 
+#include <string>
+#include <unordered_set>
+
 namespace osc::sim {
 
-/// Base class for objects that can be waited on via WaitFor().
-/// Both Manipulator and EconomyEvent inherit from this.
 class Waitable {
 public:
-    virtual ~Waitable() = default;
+    /// Every waitable that is alive. WaitFor() gets an address out of a Lua table that may be
+    /// older than the object, so it looks here first. Never iterated.
+    static std::unordered_set<const Waitable*>& live() {
+        static std::unordered_set<const Waitable*> s;
+        return s;
+    }
+    static bool is_live(const Waitable* w) {
+        return w != nullptr && live().count(w) > 0;
+    }
 
-    /// Whether the waitable has reached its goal / is done.
+    Waitable() { live().insert(this); }
+    virtual ~Waitable() { live().erase(this); }
+
+    Waitable(const Waitable&) = delete;
+    Waitable& operator=(const Waitable&) = delete;
+
     virtual bool is_done() const = 0;
 
-    /// Whether the waitable has been destroyed/cancelled.
     virtual bool is_cancelled() const = 0;
 
-    // WaitFor support: store coroutine registry ref waiting on this object.
-    // LUA_NOREF = -2 means no one is waiting.
+    /// For the log: a thread that waits for something that never happens says nothing by
+    /// itself.
+    virtual std::string describe() const { return "waitable"; }
+
+    // The waiting coroutine in the registry, -2 for none.
     int waiting_thread_ref() const { return waiting_thread_ref_; }
     void set_waiting_thread_ref(int ref) { waiting_thread_ref_ = ref; }
 

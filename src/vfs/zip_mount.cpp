@@ -1,6 +1,7 @@
 #include "vfs/zip_mount.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <spdlog/spdlog.h>
 #include <minizip/unzip.h>
 
@@ -8,17 +9,40 @@ namespace osc::vfs {
 
 std::string ZipMount::normalize_key(std::string_view path) {
     std::string result(path);
-    // Forward slashes
     std::replace(result.begin(), result.end(), '\\', '/');
-    // Lowercase
     std::transform(result.begin(), result.end(), result.begin(),
                    [](unsigned char c) { return std::tolower(c); });
-    // Strip leading slash
     if (!result.empty() && result[0] == '/') {
         result.erase(0, 1);
     }
     return result;
 }
+
+namespace {
+
+/// Why an entry cannot be what its directory record says, or nullptr. The
+/// record's sizes are the archive author's word, and the size of the read
+/// buffer is taken from them.
+const char* impossible(const unz_file_info64& info, u64 archive_size) {
+    if (info.compressed_size > archive_size)
+        return "is larger than the archive";
+    // unzReadCurrentFile() returns the size it read as an int.
+    if (info.uncompressed_size > static_cast<u64>(std::numeric_limits<int>::max()))
+        return "is over 2 GB";
+    switch (info.compression_method) {
+    case 0: // stored
+        return info.uncompressed_size > info.compressed_size
+                   ? "claims more bytes than are stored" : nullptr;
+    case Z_DEFLATED:
+        // Deflate's best code is 2 bits for 258 bytes: 1032 to 1.
+        return info.uncompressed_size > info.compressed_size * 1032
+                   ? "claims more bytes than deflate can produce" : nullptr;
+    default:
+        return "uses an unsupported compression method";
+    }
+}
+
+} // namespace
 
 ZipMount::ZipMount(const std::filesystem::path& archive_path)
     : archive_path_(archive_path) {
@@ -28,25 +52,53 @@ ZipMount::ZipMount(const std::filesystem::path& archive_path)
         return;
     }
 
-    // Read central directory
+    std::error_code ec;
+    const u64 archive_size = std::filesystem::file_size(archive_path, ec);
+    // A name's length is a u16 in the format, so this takes any of them and
+    // the terminator minizip adds only when there is room for it.
+    std::vector<char> filename(size_t{1} << 16);
+
+    unz_global_info64 global{};
+    unzGetGlobalInfo64(static_cast<unzFile>(zip_handle_), &global);
+    u64 walked = 0;
+
     int ret = unzGoToFirstFile(static_cast<unzFile>(zip_handle_));
     while (ret == UNZ_OK) {
-        unz_file_info file_info;
-        char filename[512];
-        unzGetCurrentFileInfo(static_cast<unzFile>(zip_handle_), &file_info,
-                              filename, sizeof(filename), nullptr, 0, nullptr, 0);
+        unz_file_info64 file_info{};
+        if (unzGetCurrentFileInfo64(static_cast<unzFile>(zip_handle_),
+                                    &file_info, filename.data(),
+                                    static_cast<uLong>(filename.size()),
+                                    nullptr, 0, nullptr, 0) != UNZ_OK)
+            break;
+        walked++;
 
-        std::string name(filename);
-        // Skip directories (entries ending with /)
-        if (!name.empty() && name.back() != '/') {
+        const std::string name(filename.data());
+        const bool is_file = !name.empty() && name.back() != '/';
+        const char* problem = is_file ? impossible(file_info, archive_size) : nullptr;
+        if (problem) {
+            spdlog::warn("File '{}' in '{}' refused: it {} ({} bytes from {})",
+                         name, archive_path.string(), problem,
+                         file_info.uncompressed_size, file_info.compressed_size);
+        } else if (is_file) { // entries ending with / are directories
             ZipEntryInfo entry;
             entry.original_name = name;
             entry.uncompressed_size = file_info.uncompressed_size;
+            // Noted, so that it need not be searched for again.
+            unz_file_pos pos{};
+            if (unzGetFilePos(static_cast<unzFile>(zip_handle_), &pos) == UNZ_OK) {
+                entry.pos_in_zip_directory = pos.pos_in_zip_directory;
+                entry.num_of_file = pos.num_of_file;
+            }
             entries_[normalize_key(name)] = std::move(entry);
         }
 
         ret = unzGoToNextFile(static_cast<unzFile>(zip_handle_));
     }
+
+    if (walked < global.number_entry)
+        spdlog::warn("ZIP archive '{}' has a damaged directory: {} of its {} "
+                     "entries can be read",
+                     archive_path.string(), walked, global.number_entry);
 
     spdlog::debug("ZIP mount {}: {} files indexed",
                   archive_path.filename().string(), entries_.size());
@@ -68,14 +120,21 @@ std::optional<std::vector<char>> ZipMount::read_file(
         return std::nullopt;
     }
 
-    // Lock for the entire locate→open→read→close sequence (zip_handle_ is stateful)
+    // From finding it to closing it, for the handle can only do one at a time.
     std::lock_guard<std::mutex> lock(zip_mutex_);
 
-    // Locate file in the ZIP by its original name
-    if (unzLocateFile(static_cast<unzFile>(zip_handle_),
-                      it->second.original_name.c_str(), 2) != UNZ_OK) {
-        return std::nullopt;
-    }
+    // Straight to where it is, or by its name if that is not known. By name would search the
+    // whole archive each time.
+    if (it->second.original_name.empty()) return std::nullopt;
+    unz_file_pos pos{};
+    pos.pos_in_zip_directory = it->second.pos_in_zip_directory;
+    pos.num_of_file = it->second.num_of_file;
+    const bool located =
+        (pos.pos_in_zip_directory != 0 &&
+         unzGoToFilePos(static_cast<unzFile>(zip_handle_), &pos) == UNZ_OK) ||
+        unzLocateFile(static_cast<unzFile>(zip_handle_),
+                      it->second.original_name.c_str(), 2) == UNZ_OK;
+    if (!located) return std::nullopt;
 
     if (unzOpenCurrentFile(static_cast<unzFile>(zip_handle_)) != UNZ_OK) {
         return std::nullopt;
@@ -89,6 +148,9 @@ std::optional<std::vector<char>> ZipMount::read_file(
 
     if (bytes_read < 0 ||
         static_cast<u64>(bytes_read) != it->second.uncompressed_size) {
+        if (damaged_.insert(key).second)
+            spdlog::warn("File '{}' in '{}' refused: its data is damaged",
+                         it->second.original_name, archive_path_.string());
         return std::nullopt;
     }
 
@@ -108,7 +170,6 @@ std::vector<std::string> ZipMount::find_files(
         dir_key += '/';
     }
 
-    // Convert pattern to suffix match
     std::string pat(pattern);
     std::transform(pat.begin(), pat.end(), pat.begin(),
                    [](unsigned char c) { return std::tolower(c); });
@@ -118,12 +179,10 @@ std::vector<std::string> ZipMount::find_files(
     }
 
     for (const auto& [key, entry] : entries_) {
-        // Check directory prefix
         if (!dir_key.empty() && key.compare(0, dir_key.size(), dir_key) != 0) {
             continue;
         }
 
-        // Check pattern suffix
         bool match = false;
         if (suffix.empty()) {
             match = true;
@@ -137,6 +196,8 @@ std::vector<std::string> ZipMount::find_files(
         }
     }
 
+    // Sorted, because scripts go by the order: the later file wins.
+    std::sort(results.begin(), results.end());
     return results;
 }
 

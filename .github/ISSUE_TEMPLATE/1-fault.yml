@@ -1,0 +1,48 @@
+name: Something goes wrong
+description: A crash, a unit that does the wrong thing, something that looks or sounds wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read what you send here.
+        **If a map, another file or a message from the network crashes the game, please do not write it here.** [SECURITY.md](https://github.com/opensupcom/opensupcom/security/policy) says how to tell us in private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: |
+        And how the original game behaves, if you know.
+        If it is about something you see, add a picture of the game's window, not of the screen: on a Mac press `Cmd+Shift+4`, then Space, and click the window.
+    validations:
+      required: true
+  - type: textarea
+    id: match
+    attributes:
+      label: Which match?
+      description: The name of the map, your faction, the computer players, options you changed in the lobby, and about when in the game it was. Please do not attach files of the game.
+  - type: dropdown
+    id: files
+    attributes:
+      label: Which game files?
+      options:
+        - Forged Alliance (vanilla)
+        - Forged Alliance Forever (FAF)
+        - Both, or it happens before a match
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: |
+        On a Mac: in Finder, *Go > Go to Folder*, `~/Library/Logs/OpenSupcom`, and take `opensupcom.log`; if you have started the game again since, `opensupcom.1.log`.
+        **Paste its first ten lines and the part that matters. If you do not know which part that is, look through all of it and drag it in here.** Your home folder, the user name in paths like `/Users/name` and network addresses like `192.0.2.20` are replaced. It can still have the names of players, maps and mods, other folders, names of computers and other kinds of network addresses in it.
+        If the game closed by itself, please add the newest file that begins with `opensupcom` in `~/Library/Logs/DiagnosticReports`. macOS writes it. It has the model of your Mac, a number that stands for this Mac, and names of programs and folders in it, so look through it as well.
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked at the [known issues](https://github.com/opensupcom/opensupcom/blob/main/docs/known-issues.md).
+        - label: I looked through the log and the pictures, and they show nothing that I want to keep to myself.

@@ -1,5 +1,6 @@
 # Lua 5.0.3 — patched with LuaPlus extensions for Supreme Commander compatibility
-# Patches: != operator, continue statement, direct table iteration (for k,v in tbl do)
+# Patches: != operator, continue statement, direct table iteration (for k,v in tbl do),
+#          # line comments (retail FA lua uses them, e.g. /lua/system/repr.lua)
 
 add_library(lua50 STATIC
     lapi.c
@@ -42,4 +43,13 @@ if(MSVC)
     target_compile_options(lua50 PRIVATE /W0)
 else()
     target_compile_options(lua50 PRIVATE -w)
+endif()
+
+# Stock Lua 5.0 takes the address of a member of a NULL object (lfunc.c), copies
+# an uninitialised pointer it overwrites two lines later (lstate.c), and casts a
+# double to int before checking that it fits (ltable.c). UBSan reports all of
+# them in every run (#356). AddressSanitizer stays on for this library.
+if(OSC_ENABLE_ASAN AND NOT MSVC)
+    target_compile_options(lua50 PRIVATE
+        -fno-sanitize=null,alignment,float-cast-overflow)
 endif()

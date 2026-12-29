@@ -1,8 +1,9 @@
-// No Rush option tests: units are confined near their army start for the
-// no-rush period, via both the scheduler (goal clamp) and a per-tick pin.
+// The option No Rush: units stay near their start for that long. Orders are refused, and
+// whoever is outside is held.
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "lua/session_manager.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/command_scheduler.hpp"
 #include "sim/manipulator.hpp"
@@ -35,6 +36,7 @@ osc::u32 spawn_mover(SimState& sim, int army, const Vector3& pos, osc::f32 speed
     auto u = std::make_unique<Unit>();
     u->set_army(army);
     u->set_max_speed(speed);
+    u->set_motion_type("RULEUMT_Land");
     u->set_position(pos);
     return sim.entity_registry().register_entity(std::move(u));
 }
@@ -74,29 +76,31 @@ TEST_CASE("No Rush pins a straying unit at the boundary", "[norush]") {
 
     osc::u32 id = spawn_mover(sim, 0, {0.0f, 0.0f, 0.0f}, 10.0f);
     auto* u = static_cast<Unit*>(sim.entity_registry().find(id));
-    // Direct order (as an AI would issue) toward a far target.
+    // As from an AI.
     u->push_command(move_to(1000.0f, 0.0f), true);
 
     for (int i = 0; i < 40; ++i) sim.tick();
     CHECK(dist_xz(u->position(), origin) <= 50.5f);
 }
 
-TEST_CASE("No Rush clamps a scheduled move goal to the zone", "[norush]") {
+TEST_CASE("No Rush refuses an order beyond the zone", "[norush]") {
     LuaGuard g;
     SimState sim(g.L, nullptr);
     sim.add_army("ARMY_1", "ARMY_1");
     sim.get_army(0)->set_start_position({0.0f, 0.0f, 0.0f});
     sim.set_no_rush(100.0f, 50.0f);
 
-    osc::u32 id = spawn_mover(sim, 0, {0.0f, 0.0f, 0.0f}, 10.0f);
+    // It is not shortened to the edge of the circle: the unit keeps the order it
+    // has (exe 0x006f6789, 0x006f68c4).
+    osc::u32 id = spawn_mover(sim, 0, {0.0f, 0.0f, 0.0f}, 1.0f);
+    sim.schedule_command(0, {id}, move_to(40.0f, 0.0f), true);
+    sim.tick();
     sim.schedule_command(0, {id}, move_to(500.0f, 0.0f), true);
-    sim.tick(); // dispatch clamps the goal
+    sim.tick();
 
     auto* u = static_cast<Unit*>(sim.entity_registry().find(id));
-    REQUIRE_FALSE(u->command_queue().empty());
-    // Goal clamped onto the radius circle (x ~= 50).
-    CHECK(u->command_queue().front().target_pos.x <= 50.1f);
-    CHECK(u->command_queue().front().target_pos.x >= 49.9f);
+    REQUIRE(u->command_queue().size() == 1);
+    CHECK(u->command_queue().front().target_pos.x == 40.0f);
 }
 
 TEST_CASE("Units confined during No Rush are freed once it expires", "[norush]") {
@@ -141,7 +145,8 @@ TEST_CASE("Civilian units are exempt from No Rush", "[norush]") {
     const Vector3 origin{0.0f, 0.0f, 0.0f};
     LuaGuard g;
     SimState sim(g.L, nullptr);
-    sim.add_army("CIVILIAN", "CIVILIAN"); // civilian army 0
+    // Who is a civilian is said by the map (exe 0x00705368), and not by the name.
+    sim.add_army("CIVILIAN", "civilian", /*civilian=*/true); // civilian army 0
     sim.get_army(0)->set_start_position({0.0f, 0.0f, 0.0f});
     sim.set_no_rush(100.0f, 50.0f);
 
@@ -151,4 +156,43 @@ TEST_CASE("Civilian units are exempt from No Rush", "[norush]") {
 
     for (int i = 0; i < 60; ++i) sim.tick();
     CHECK(dist_xz(u->position(), origin) > 50.5f); // wildlife roams freely
+}
+
+TEST_CASE("The map says how wide No Rush is and round what", "[norush]") {
+    LuaGuard g;
+    SimState sim(g.L, nullptr);
+    for (const char* name : {"ARMY_1", "ARMY_2", "ARMY_3"}) sim.add_army(name, name);
+    for (osc::i32 i = 0; i < 3; ++i)
+        sim.get_army(i)->set_start_position({100.0f * static_cast<osc::f32>(i), 0, 50});
+    const osc::f32 by_itself = sim.no_rush_radius();
+    lua_newtable(g.L);
+    const auto set = [&](const char* name, double value) {
+        lua_pushstring(g.L, name);
+        lua_pushnumber(g.L, value);
+        lua_rawset(g.L, -3);
+    };
+    set("norushradius", 65);
+    set("norushoffsetX_ARMY_1", 15);
+    set("norushoffsetY_ARMY_1", -5);
+    set("norushoffsetX_ARMY_2", 15); // and no Y: it counts for nothing (EXE 0x706078)
+    lua_setglobal(g.L, "ScenarioInfo");
+    osc::lua::read_no_rush_ground(g.L, sim);
+
+    CHECK(sim.no_rush_radius() == 65);
+    CHECK(by_itself != 65);
+    CHECK_FALSE(sim.no_rush_active()); // that is the lobby's option
+    const auto centre = [&](osc::i32 i) { return sim.get_army(i)->no_rush_centre(); };
+    CHECK(centre(0).x == 15);
+    CHECK(centre(0).z == 45);
+    CHECK(centre(1).x == 100);
+    CHECK(centre(2).x == 200);
+
+    // The unit is held by that, not by its start.
+    sim.set_no_rush(100.0f);
+    const osc::u32 id = spawn_mover(sim, 0, {15.0f, 0.0f, 45.0f}, 10.0f);
+    auto* u = static_cast<Unit*>(sim.entity_registry().find(id));
+    u->push_command(move_to(1000.0f, 45.0f), true);
+    for (int i = 0; i < 100; ++i) sim.tick();
+    CHECK(dist_xz(u->position(), centre(0)) <= 65.5f);
+    CHECK(u->position().x > 65.5f);
 }

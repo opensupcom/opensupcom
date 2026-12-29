@@ -1,6 +1,5 @@
-// Tests for SimState::route_command — the seam that keeps single-player orders
-// direct while sending a networked client's local human orders to the lockstep
-// sink. This is the decision the Issue* bindings and player-input path rely on.
+// SimState::route_command: by itself an order goes to the unit, and in a network match a
+// player's goes to the others first.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -28,9 +27,10 @@ struct LuaGuard {
     ~LuaGuard() { lua_close(L); }
 };
 
-osc::u32 spawn_unit(SimState& sim) {
+osc::u32 spawn_unit(SimState& sim, osc::i32 army = 0) {
     auto u = std::make_unique<Unit>();
-    u->set_army(0);
+    u->set_army(army);
+    u->set_motion_type("RULEUMT_Land");
     return sim.entity_registry().register_entity(std::move(u));
 }
 
@@ -55,7 +55,7 @@ TEST_CASE("route_command applies directly in single-player", "[routing]") {
     REQUIRE_FALSE(sim.multiplayer());
     sim.route_command({id}, move_to(100.0f, 0.0f), true);
 
-    // No sink installed: the order lands on the unit immediately.
+    // Without a network it is there at once.
     CHECK(unit_of(sim, id)->command_queue().size() == 1);
     CHECK(unit_of(sim, id)->command_queue().front().type == CommandType::Move);
 }
@@ -80,8 +80,7 @@ TEST_CASE("route_command sends local human orders to the sink in multiplayer",
 
     REQUIRE(sim.multiplayer());
 
-    // With human input active, the order is handed to the network sink and NOT
-    // applied to the local unit directly (the session schedules it instead).
+    // A player's is handed on, and comes back at its tick.
     sim.set_human_input_active(true);
     sim.route_command({id}, move_to(250.0f, 0.0f), true);
 
@@ -105,8 +104,7 @@ TEST_CASE("route_command keeps AI/sim orders direct even in multiplayer",
         });
     REQUIRE(sim.multiplayer());
 
-    // Human input NOT active → this is a deterministic AI/sim order. It must
-    // apply directly on every client and never be broadcast.
+    // The AI's is not: every program works it out by itself.
     sim.set_human_input_active(false);
     sim.route_command({id}, move_to(300.0f, 0.0f), true);
 
@@ -128,7 +126,7 @@ TEST_CASE("route_command Stop clears the queue directly in single-player",
     stop.type = CommandType::Stop;
     sim.route_command({id}, stop, true);
 
-    // Stop clears the queue outright (not a queued Stop order).
+    // A stop clears the list.
     CHECK(unit_of(sim, id)->command_queue().empty());
 }
 
@@ -151,7 +149,7 @@ TEST_CASE("route_command Stop goes to the sink for a networked human", "[routing
     stop.type = CommandType::Stop;
     sim.route_command({id}, stop, true);
 
-    // Broadcast to peers; not cleared locally (the session schedules it).
+    // It is handed on as well.
     CHECK(sink_calls == 1);
     CHECK(captured_type == CommandType::Stop);
     CHECK(unit_of(sim, id)->command_queue().size() == 1);
@@ -172,4 +170,107 @@ TEST_CASE("clear_local_command_sink returns to single-player behavior",
     CHECK_FALSE(sim.multiplayer());
     sim.route_command({id}, move_to(400.0f, 0.0f), true);
     CHECK(unit_of(sim, id)->command_queue().size() == 1); // direct again
+}
+
+// -- Units of others --
+// They can be selected, so the order asks whose they are. Only a player's order does.
+
+TEST_CASE("route_command refuses a human order to an enemy unit", "[routing]") {
+    LuaGuard g;
+    SimState sim(g.L, nullptr); // focus_army defaults to 0
+    auto enemy = spawn_unit(sim, 1);
+
+    sim.set_human_input_active(true);
+    sim.route_command({enemy}, move_to(100.0f, 0.0f), true);
+    sim.set_human_input_active(false);
+
+    CHECK(unit_of(sim, enemy)->command_queue().empty());
+}
+
+TEST_CASE("route_command filters a mixed selection down to owned units",
+          "[routing]") {
+    LuaGuard g;
+    SimState sim(g.L, nullptr);
+    auto own = spawn_unit(sim, 0);
+    auto enemy = spawn_unit(sim, 1);
+
+    sim.set_human_input_active(true);
+    sim.route_command({own, enemy}, move_to(100.0f, 0.0f), true);
+    sim.set_human_input_active(false);
+
+    CHECK(unit_of(sim, own)->command_queue().size() == 1);
+    CHECK(unit_of(sim, enemy)->command_queue().empty());
+}
+
+TEST_CASE("route_command does not ownership-filter AI/sim orders", "[routing]") {
+    LuaGuard g;
+    SimState sim(g.L, nullptr);
+    auto id = spawn_unit(sim, 1); // not the focus army
+
+    // The AI commands its own units, whoever is watched.
+    sim.route_command({id}, move_to(100.0f, 0.0f), true);
+
+    CHECK(unit_of(sim, id)->command_queue().size() == 1);
+}
+
+TEST_CASE("route_command refuses ALL units for an observer's human input",
+          "[routing]") {
+    LuaGuard g;
+    SimState sim(g.L, nullptr);
+    sim.set_focus_army(-1); // observer: may select anyone, command nobody
+    auto id = spawn_unit(sim, 0);
+
+    sim.set_human_input_active(true);
+    sim.route_command({id}, move_to(100.0f, 0.0f), true);
+    sim.set_human_input_active(false);
+
+    CHECK(unit_of(sim, id)->command_queue().empty());
+}
+
+TEST_CASE("route_command drops enemy ids before the multiplayer sink",
+          "[routing]") {
+    LuaGuard g;
+    SimState sim(g.L, nullptr);
+    auto own = spawn_unit(sim, 0);
+    auto enemy = spawn_unit(sim, 1);
+
+    std::vector<osc::u32> captured_ids;
+    int sink_calls = 0;
+    sim.set_local_command_sink(
+        [&](const std::vector<osc::u32>& ids, const UnitCommand&, bool) {
+            captured_ids = ids;
+            ++sink_calls;
+        });
+    sim.set_human_input_active(true);
+    sim.route_command({own, enemy}, move_to(100.0f, 0.0f), true);
+
+    // The enemy's is not handed on.
+    CHECK(sink_calls == 1);
+    CHECK(captured_ids == std::vector<osc::u32>{own});
+    CHECK(unit_of(sim, own)->command_queue().empty());  // MP: scheduled later
+    CHECK(unit_of(sim, enemy)->command_queue().empty());
+}
+
+TEST_CASE("Nobody changes the order of another army", "[routing]") {
+    LuaGuard g;
+    SimState sim(g.L, nullptr);
+    auto own = spawn_unit(sim, 0);
+    auto enemy = spawn_unit(sim, 1);
+    sim.route_command({enemy}, move_to(100.0f, 0.0f), true);
+    const auto number = static_cast<osc::u32>(unit_of(sim, enemy)->command_queue().front().made);
+    CHECK(sim.find_order(number, 1).units == std::vector<osc::u32>{enemy});
+    CHECK(sim.find_order(number, 0).order == nullptr);
+
+    for (auto type : {CommandType::SetTarget, CommandType::Withdraw})
+        for (const auto& ids : {std::vector<osc::u32>{enemy}, std::vector<osc::u32>{own}}) {
+            auto change = move_to(300.0f, 0.0f);
+            change.type = type;
+            change.command_id = number;
+            sim.set_human_input_active(true);
+            sim.route_command(ids, change, false);
+            sim.set_human_input_active(false);
+            const auto& q = unit_of(sim, enemy)->command_queue();
+            REQUIRE(q.size() == 1);
+            CHECK(q.front().target_pos.x == 100.0f);
+        }
 }

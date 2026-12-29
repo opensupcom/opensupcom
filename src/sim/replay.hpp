@@ -3,16 +3,16 @@
 #include "core/types.hpp"
 #include "sim/command_scheduler.hpp"
 
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace osc::sim {
 
-/// A recorded match: the ordered stream of scheduled commands plus enough
-/// header to re-drive a fresh, deterministic simulation. Because the engine is
-/// lockstep-deterministic, re-feeding this command stream reproduces the match
-/// exactly (verified against `SimState::compute_sync_checksum`).
+/// The orders of a match and what is needed to start it. Fed to a new simulation they give the
+/// same match.
 struct Replay {
-    static constexpr u32 kVersion = 1;
+    static constexpr u32 kVersion = 2; // formation name/heading in command payload
 
     u32 version = kVersion;
     u32 final_tick = 0;               // last tick the recording covers
@@ -20,12 +20,12 @@ struct Replay {
     std::string victory_condition;    // game-mode context (informational)
     std::vector<ScheduledCommand> commands; // in submission order
 
-    /// Serialize to a self-describing little-endian byte buffer.
     std::vector<u8> serialize() const;
 
-    /// Parse a buffer produced by serialize(). Returns false on bad magic /
-    /// version / truncation (out is left in a valid-but-empty state).
-    static bool deserialize(const std::vector<u8>& bytes, Replay& out);
+    /// False for a wrong magic or version, a cut-off file or an unknown order, with one line in
+    /// the log. `name` is the path of the file; `out` is then empty.
+    static bool deserialize(const std::vector<u8>& bytes, Replay& out,
+                            std::string_view name = "(memory)");
 };
 
 } // namespace osc::sim

@@ -24,7 +24,7 @@ void Localization::load_from_vfs(lua_State* L, vfs::VirtualFileSystem* vfs) {
     const char* buf = data.data();
     size_t len = data.size();
 
-    // Skip UTF-8 BOM if present (Lua 5.0 doesn't handle BOMs)
+    // The UTF-8 mark at the beginning, which Lua 5.0 cannot read.
     if (len >= 3 && static_cast<u8>(buf[0]) == 0xEF &&
         static_cast<u8>(buf[1]) == 0xBB && static_cast<u8>(buf[2]) == 0xBF) {
         buf += 3;
@@ -67,14 +67,14 @@ const std::string& Localization::lookup(const std::string& key) const {
     auto it = strings_.find(key);
     if (it != strings_.end()) return it->second;
 
-    // Try stripping <LOC ...> wrapper
+    // <LOC key>
     if (key.size() > 6 && key.substr(0, 5) == "<LOC " && key.back() == '>') {
         auto inner = key.substr(5, key.size() - 6);
         auto it2 = strings_.find(inner);
         if (it2 != strings_.end()) return it2->second;
     }
 
-    // FA convention: return key itself if not found
+    // As in the game.
     fallback_ = key;
     return fallback_;
 }

@@ -1,0 +1,464 @@
+# Contracts made by tools/generate_contracts.py from refs/live-surface.tsv (which functions there are,
+# and whose), refs/faf_engine_api.tsv (parameters and types) and LUADOC (the Lua state). Do not edit;
+# make it again with:
+#
+#     python3 tools/generate_contracts.py --write
+#
+# If a function has no parameters and a type that we can check, it is called and the type is
+# compared. All others are `presence-only`: the function is there and it is ours, and the row says
+# nothing about what it does. Rows with arguments are written by hand in refs/binding-contracts.tsv,
+# which also explains the columns.
+#
+name	direction	vm	lifetime	receiver	args	returns	error_args	side_effect	evidence
+AITarget	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+AddBuildRestriction	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, category) -> -; arguments cannot be synthesized here
+AddConsoleOutputReciever	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (func) -> -; arguments cannot be synthesized here
+ArmyGetHandicap	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> -; arguments cannot be synthesized here
+ArmyInitializePrebuiltUnits	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> -; arguments cannot be synthesized here
+ArmyIsCivilian	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> boolean; arguments cannot be synthesized here
+ArmyIsOutOfGame	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> boolean; arguments cannot be synthesized here
+AttachBeamEntityToEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (entityA, boneA, entityB, boneB, army, texture) -> moho.IEffect; arguments cannot be synthesized here
+AttachBeamToEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (emitter, entity, bone, army) -> moho.IEffect; arguments cannot be synthesized here
+AudioSetLanguage	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (language) -> -; arguments cannot be synthesized here
+Basename	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (fullPath, stripExtension) -> FileName; arguments cannot be synthesized here
+BeginLoggingStats	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (filename) -> -; arguments cannot be synthesized here
+BlueprintLoaderUpdateProgress	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+ChangeUnitArmy	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unit, army, allowCommanders) -> Unit|nil; arguments cannot be synthesized here
+CheatsEnabled	lua->c	sim	game	global		boolean	-	reads-state	FAF stub: () -> boolean
+CreateAimController	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (weapon, label, yawBone, pitchBone, muzzleBone) -> moho.AimManipulator; arguments cannot be synthesized here
+CreateAnimator	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, alignWithSpeed) -> moho.AnimationManipulator; arguments cannot be synthesized here
+CreateAttachedBeam	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, army, length, thickness, blueprint) -> moho.IEffect; arguments cannot be synthesized here
+CreateAttachedEmitter	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, army, blueprint) -> moho.IEffect; arguments cannot be synthesized here
+CreateBeamEmitter	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (blueprint, army) -> moho.IEffect; arguments cannot be synthesized here
+CreateBeamEmitterOnEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, tobone, army, blueprint) -> moho.IEffect; arguments cannot be synthesized here
+CreateBeamEntityToEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, other, otherBone, army, blueprint) -> moho.CollisionBeamEntity; arguments cannot be synthesized here
+CreateBuilderArmController	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unit, turretBone, barrelBone, aimBone) -> moho.BuilderArmManipulator; arguments cannot be synthesized here
+CreateCollisionDetector	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unit) -> moho.CollisionManipulator; arguments cannot be synthesized here
+CreateDecal	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (position, heading, textureName1, textureName2, type, sizeX, sizeZ, lodParam, duration, army, fidelity) -> moho.CDecalHandle; arguments cannot be synthesized here
+CreateEconomyEvent	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unit, totalEnergy, totalMass, timeInSeconds, callback) -> EconomyEvent; arguments cannot be synthesized here
+CreateEmitterAtBone	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, army, blueprint) -> moho.IEffect; arguments cannot be synthesized here
+CreateEmitterAtEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, army, blueprint) -> moho.IEffect; arguments cannot be synthesized here
+CreateEmitterOnEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, army, blueprint) -> moho.IEffect; arguments cannot be synthesized here
+CreateFootPlantController	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unit, footBone, kneeBone, hipBone, straightLegs, maxFootFall) -> moho.FootPlantManipulator; arguments cannot be synthesized here
+CreateInitialArmyUnit	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, unitId) -> Unit; arguments cannot be synthesized here
+CreateLightParticle	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, army, size, lifetime, texture, rampName) -> moho.IEffect; arguments cannot be synthesized here
+CreateLightParticleIntel	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, army, size, lifetime, texture, rampName) -> moho.IEffect; arguments cannot be synthesized here
+CreatePrefetchSet	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns moho.CPrefetchSet, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+CreateProp	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (location, blueprintId) -> Prop; arguments cannot be synthesized here
+CreateResourceDeposit	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (type, x, y, z, size) -> -; arguments cannot be synthesized here
+CreateRotator	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, axis, goal, speed, accel, goalspeed) -> moho.RotateManipulator; arguments cannot be synthesized here
+CreateSlaver	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, destBone, srcBone) -> moho.SlaveManipulator; arguments cannot be synthesized here
+CreateSlider	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, goalX, goalY, goalZ, speed, worldSpace) -> moho.SlideManipulator; arguments cannot be synthesized here
+CreateSplat	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (position, heading, texture, sizeX, sizeZ, lodParam, duration, army, fidelity) -> -; arguments cannot be synthesized here
+CreateSplatOnBone	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, offset, bone, texture, sizeX, sizeZ, lodParam, duration, army) -> -; arguments cannot be synthesized here
+CreateStorageManip	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, resource, minX, minY, minZ, maxX, maxY, maxZ) -> moho.StorageManipulator; arguments cannot be synthesized here
+CreateThrustController	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unit, label, thrustBone) -> moho.ThrustManipulator; arguments cannot be synthesized here
+CreateTrail	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, bone, army, trailBlueprint) -> moho.IEffect; arguments cannot be synthesized here
+CreateUnit	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (blueprintId, army, x, y, z, qx, qy, qz, qw, layer) -> Unit; arguments cannot be synthesized here
+CreateUnit2	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (blueprintId, army, layer, x, z, heading) -> Unit; arguments cannot be synthesized here
+CreateUnitHPR	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (blueprint, army, x, y, z, heading, pitch, roll) -> Unit; arguments cannot be synthesized here
+CurrentThread	lua->c	sim	game	global	-	presence-only	-	destructive	REFUSED: returns the running thread; meaningless outside one
+Damage	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (instigator, location, target, amount, damageType) -> -; arguments cannot be synthesized here
+DamageArea	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (instigator, location, radius, damage, damageType, damageFriendly, damageSelf) -> -; arguments cannot be synthesized here
+DamageRing	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (instigator, location, minRadius, maxRadius, damage, damageType, damageFriendly, damageSelf) -> -; arguments cannot be synthesized here
+DebugGetSelection	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns Unit[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+Dirname	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (fullPath) -> string; arguments cannot be synthesized here
+DiskFindFiles	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (directory, pattern) -> FileName[]; arguments cannot be synthesized here
+DiskGetFileInfo	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (filename) -> table; arguments cannot be synthesized here
+DiskToLocal	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (SysOrLocalPath) -> FileName; arguments cannot be synthesized here
+DrawCircle	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (center, diameter, color) -> -; arguments cannot be synthesized here
+DrawLine	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (pointA, pointB, color) -> -; arguments cannot be synthesized here
+DrawLinePop	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (start, finish, color) -> -; arguments cannot be synthesized here
+EconomyEventIsDone	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (event) -> boolean; arguments cannot be synthesized here
+EndGame	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+EndLoggingStats	lua->c	sim	game	global	-	presence-only	-	destructive	REFUSED: closes a log the engine may still be writing
+EntityCategoryContains	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (category, unit) -> boolean; arguments cannot be synthesized here
+EntityCategoryCount	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (category, tblUnits) -> number; arguments cannot be synthesized here
+EntityCategoryEmpty	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (category) -> boolean; arguments cannot be synthesized here
+EntityCategoryFilterDown	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (category, units) -> Unit[]; arguments cannot be synthesized here
+EntityCategoryFilterOut	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (category, units) -> UserUnit[]; arguments cannot be synthesized here
+EntityCategoryGetUnitList	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (category) -> UnitId[]; arguments cannot be synthesized here
+EnumColorNames	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns EnumColor[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+EulerToQuaternion	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (roll, pitch, yaw) -> Quaternion; arguments cannot be synthesized here
+FileCollapsePath	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (fullPath) -> FileName; arguments cannot be synthesized here
+FlattenMapRect	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x, z, sizeX, sizeZ, elevation) -> -; arguments cannot be synthesized here
+FlushIntelInRect	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (minX, minZ, maxX, maxZ) -> -; arguments cannot be synthesized here
+ForkThread	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (callback, ...) -> thread; arguments cannot be synthesized here
+GenerateArmyStart	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (armyName) -> -; arguments cannot be synthesized here
+GetArmyBrain	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> AIBrain; arguments cannot be synthesized here
+GetArmyUnitCap	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> number; arguments cannot be synthesized here
+GetArmyUnitCostTotal	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> number; arguments cannot be synthesized here
+GetCueBank	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (sound) -> string,string; arguments cannot be synthesized here
+GetCurrentCommandSource	lua->c	sim	game	global		number	-	reads-state	FAF stub: () -> integer
+GetEntityById	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (id) -> Entity; arguments cannot be synthesized here
+GetFocusArmy	lua->c	sim	game	global		number	-	reads-state	FAF stub: () -> integer
+GetMapSize	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns number,number, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetReclaimablesInRect	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (rectangle) -> ReclaimObject[]; arguments cannot be synthesized here
+GetSurfaceHeight	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x, z) -> number; arguments cannot be synthesized here
+GetSystemTimeSecondsOnlyForProfileUse	lua->c	sim	game	global		number	-	reads-state	FAF stub: () -> number
+GetTerrainHeight	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x, z) -> number; arguments cannot be synthesized here
+GetTerrainType	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x, z) -> TerrainType; arguments cannot be synthesized here
+GetTerrainTypeOffset	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x, z) -> number; arguments cannot be synthesized here
+GetUnitBlueprintByName	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (bpName) -> UnitBlueprint; arguments cannot be synthesized here
+GetUnitsInRect	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (rectangle) -> Unit[]; arguments cannot be synthesized here
+GetVersion	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns VERSION, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GpgNetSend	lua->c	sim	game	global	-	presence-only	-	destructive	REFUSED: sends to an external process
+HasLocalizedVO	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (language) -> -; arguments cannot be synthesized here
+InitializeArmyAI	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> -; arguments cannot be synthesized here
+IsAlly	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army1, army2) -> boolean; arguments cannot be synthesized here
+IsBlip	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object) -> boolean; arguments cannot be synthesized here
+IsCollisionBeam	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object) -> boolean; arguments cannot be synthesized here
+IsCommandDone	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (cmd) -> boolean; arguments cannot be synthesized here
+IsDestroyed	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (entity) -> boolean; arguments cannot be synthesized here
+IsEnemy	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army1, army2) -> boolean; arguments cannot be synthesized here
+IsEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object) -> boolean; arguments cannot be synthesized here
+IsGameOver	lua->c	sim	game	global		boolean	-	reads-state	FAF stub: () -> boolean
+IsNeutral	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army1, army2) -> boolean; arguments cannot be synthesized here
+IsProjectile	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object) -> boolean; arguments cannot be synthesized here
+IsProp	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object) -> boolean; arguments cannot be synthesized here
+IsUnit	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object) -> boolean; arguments cannot be synthesized here
+IssueAggressiveMove	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueAttack	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueBuildFactory	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, blueprintID, count) -> SimCommand; arguments cannot be synthesized here
+IssueBuildMobile	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position, blueprintID, table) -> -; arguments cannot be synthesized here
+IssueCapture	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueClearCommands	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units) -> SimCommand; arguments cannot be synthesized here
+IssueClearFactoryCommands	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (factories) -> SimCommand; arguments cannot be synthesized here
+IssueDive	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units) -> SimCommand; arguments cannot be synthesized here
+IssueFactoryAssist	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueFactoryRallyPoint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueFerry	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueFormAggressiveMove	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position, formation, degrees) -> -; arguments cannot be synthesized here
+IssueFormAttack	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target, formation, degrees) -> -; arguments cannot be synthesized here
+IssueFormMove	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position, formation, degrees) -> -; arguments cannot be synthesized here
+IssueFormPatrol	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position, formation, degrees) -> -; arguments cannot be synthesized here
+IssueGuard	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueKillSelf	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units) -> SimCommand; arguments cannot be synthesized here
+IssueMove	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueMoveOffFactory	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueNuke	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueOverCharge	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssuePatrol	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueReclaim	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueRepair	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueSacrifice	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (tblUnits, target) -> SimCommand; arguments cannot be synthesized here
+IssueScript	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (tblUnits, order) -> ScriptTask; arguments cannot be synthesized here
+IssueSiloBuildNuke	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units) -> SimCommand; arguments cannot be synthesized here
+IssueSiloBuildTactical	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units) -> SimCommand; arguments cannot be synthesized here
+IssueStop	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units) -> -; arguments cannot be synthesized here
+IssueTactical	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, target) -> SimCommand; arguments cannot be synthesized here
+IssueTeleport	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueTransportLoad	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, transport) -> SimCommand; arguments cannot be synthesized here
+IssueTransportUnload	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, position) -> SimCommand; arguments cannot be synthesized here
+IssueTransportUnloadSpecific	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, category, position) -> SimCommand; arguments cannot be synthesized here
+IssueUpgrade	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (units, blueprintID) -> SimCommand; arguments cannot be synthesized here
+KillThread	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (thread) -> -; arguments cannot be synthesized here
+LOG	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (out, ...) -> -; arguments cannot be synthesized here
+ListArmies	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns string[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+MATH_IRound	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (number) -> integer; arguments cannot be synthesized here
+MATH_Lerp	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (s, a, b) -> number; arguments cannot be synthesized here
+MetaImpact	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (instigator, location, maxRadius, amount, affectsCategory, damageFriendly) -> -; arguments cannot be synthesized here
+NotifyUpgrade	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (from, to) -> -; arguments cannot be synthesized here
+OkayToMessWithArmy	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> boolean; arguments cannot be synthesized here
+OrientFromDir	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (vector) -> Quaternion; arguments cannot be synthesized here
+ParseEntityCategory	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (cat) -> EntityCategory; arguments cannot be synthesized here
+Random	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (min, max) -> number; arguments cannot be synthesized here
+Rect	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x0, y0, x1, y1) -> Rectangle; arguments cannot be synthesized here
+RegisterBeamBlueprint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterEmitterBlueprint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterMeshBlueprint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterProjectileBlueprint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterPropBlueprint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterTrailEmitterBlueprint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterUnitBlueprint	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RemoveBuildRestriction	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, category) -> -; arguments cannot be synthesized here
+RemoveConsoleOutputReciever	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (handler) -> -; arguments cannot be synthesized here
+RemoveEconomyEvent	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unit, event) -> -; arguments cannot be synthesized here
+ResumeThread	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (thread) -> -; arguments cannot be synthesized here
+SHGetFolderPath	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (name, create) -> FileName; arguments cannot be synthesized here
+SPEW	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (out, ...) -> -; arguments cannot be synthesized here
+STR_GetTokens	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (string, delimiter) -> string[]; arguments cannot be synthesized here
+STR_Utf8Len	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (string) -> number; arguments cannot be synthesized here
+STR_Utf8SubString	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (string, start, count) -> string; arguments cannot be synthesized here
+STR_itox	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (int) -> string; arguments cannot be synthesized here
+STR_xtoi	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (string) -> number; arguments cannot be synthesized here
+SecondsPerTick	lua->c	sim	game	global		number	-	reads-state	FAF stub: () -> number
+SessionGetScenarioInfo	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns UISessionScenarioInfo, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+SessionIsActive	lua->c	sim	game	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsMultiplayer	lua->c	sim	game	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsReplay	lua->c	sim	game	global		boolean	-	reads-state	FAF stub: () -> boolean
+SetAlliance	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army1, army2, alliance) -> -; arguments cannot be synthesized here
+SetAllianceOneWay	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army1, army2, alliance) -> -; arguments cannot be synthesized here
+SetArmyAIPersonality	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, personality) -> -; arguments cannot be synthesized here
+SetArmyColor	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, r, g, b) -> -; arguments cannot be synthesized here
+SetArmyColorIndex	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, color) -> -; arguments cannot be synthesized here
+SetArmyEconomy	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, mass, energy) -> -; arguments cannot be synthesized here
+SetArmyFactionIndex	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, index) -> -; arguments cannot be synthesized here
+SetArmyOutOfGame	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army) -> -; arguments cannot be synthesized here
+SetArmyPlans	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, plans) -> -; arguments cannot be synthesized here
+SetArmyStart	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, x, z) -> -; arguments cannot be synthesized here
+SetArmyUnitCap	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, unitCap) -> -; arguments cannot be synthesized here
+SetFocusArmy	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (armyIndex) -> -; arguments cannot be synthesized here
+SetIgnoreArmyUnitCap	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, ignore) -> -; arguments cannot be synthesized here
+SetIgnorePlayableRect	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (army, ignore) -> -; arguments cannot be synthesized here
+SetPlayableRect	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (minX, minZ, maxX, maxZ) -> -; arguments cannot be synthesized here
+ShouldCreateInitialArmyUnits	lua->c	sim	game	global		boolean	-	reads-state	FAF stub: () -> boolean
+Sound	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (sound) -> SoundHandle; arguments cannot be synthesized here
+SpecFootprints	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (specs) -> -; arguments cannot be synthesized here
+SplitProp	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (original, blueprintId) -> Prop[]; arguments cannot be synthesized here
+SubmitXMLArmyStats	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+SuspendCurrentThread	lua->c	sim	game	global	-	presence-only	-	destructive	REFUSED: yields; FAF: 'suspends the current thread indefinitely'. The runner is not a coroutine
+Trace	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (enable) -> -; arguments cannot be synthesized here
+TryCopyPose	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (unitFrom, entityTo, copyWorldTransform) -> -; arguments cannot be synthesized here
+VAdd	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> Vector; arguments cannot be synthesized here
+VDiff	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> Vector; arguments cannot be synthesized here
+VDist2	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x1, y1, x2, y2) -> number; arguments cannot be synthesized here
+VDist2Sq	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x1, y1, x2, y2) -> number; arguments cannot be synthesized here
+VDist3	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+VDist3Sq	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+VDot	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+VMult	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (v, s) -> Vector; arguments cannot be synthesized here
+VPerpDot	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+Vector	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x, y, z) -> Vector; arguments cannot be synthesized here
+Vector2	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (x, y) -> Vector2; arguments cannot be synthesized here
+WARN	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (out, ...) -> -; arguments cannot be synthesized here
+WaitFor	lua->c	sim	game	global	-	presence-only	-	destructive	REFUSED: yields
+Warp	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (object, location, orientation) -> -; arguments cannot be synthesized here
+_c_CreateEntity	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (entity, spec) -> -; arguments cannot be synthesized here
+_c_CreateShield	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (shield, spec) -> -; arguments cannot be synthesized here
+doscript	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (script, env) -> -; arguments cannot be synthesized here
+exists	lua->c	sim	game	global	-	presence-only	-	reads-state	FAF stub: (name) -> -; arguments cannot be synthesized here
+print	lua->c	sim	game	global	-	presence-only	-	reads-state	LUADOC documents it; FAF's stubs do not, so no shape is claimed
+AITarget	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+AddCommandFeedbackBlip	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (meshInfo, duration) -> -; arguments cannot be synthesized here
+AddConsoleOutputReciever	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (func) -> -; arguments cannot be synthesized here
+AddInputCapture	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (control) -> -; arguments cannot be synthesized here
+AddSelectUnits	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (selection) -> -; arguments cannot be synthesized here
+AddToSessionExtraSelectList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (unit) -> -; arguments cannot be synthesized here
+AnyInputCapture	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+AudioSetLanguage	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (language) -> -; arguments cannot be synthesized here
+Basename	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (fullPath, stripExtension) -> FileName; arguments cannot be synthesized here
+BeginLoggingStats	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (filename) -> -; arguments cannot be synthesized here
+BlueprintLoaderUpdateProgress	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+ClearBuildTemplates	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+ClearCurrentFactoryForQueueDisplay	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+ClearFrame	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: destroys every UI control
+ClearSessionExtraSelectList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+ConExecute	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (command) -> -; arguments cannot be synthesized here
+ConExecuteSave	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (command) -> -; arguments cannot be synthesized here
+ConTextMatches	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (text) -> string[]; arguments cannot be synthesized here
+CreatePrefetchSet	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns moho.CPrefetchSet, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+CurrentThread	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: returns the running thread; meaningless outside one
+CurrentTime	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+DebugFacilitiesEnabled	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+DecreaseBuildCountInQueue	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (queueIndex, count) -> -; arguments cannot be synthesized here
+Dirname	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (fullPath) -> string; arguments cannot be synthesized here
+DisableWorldSounds	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+DiskFindFiles	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (directory, pattern) -> FileName[]; arguments cannot be synthesized here
+DiskGetFileInfo	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (filename) -> table; arguments cannot be synthesized here
+DiskToLocal	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (SysOrLocalPath) -> FileName; arguments cannot be synthesized here
+EnableWorldSounds	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+EndLoggingStats	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: closes a log the engine may still be writing
+EntityCategoryContains	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category, unit) -> boolean; arguments cannot be synthesized here
+EntityCategoryEmpty	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category) -> boolean; arguments cannot be synthesized here
+EntityCategoryFilterDown	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category, units) -> Unit[]; arguments cannot be synthesized here
+EntityCategoryFilterOut	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category, units) -> UserUnit[]; arguments cannot be synthesized here
+EntityCategoryGetUnitList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category) -> UnitId[]; arguments cannot be synthesized here
+EnumColorNames	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns EnumColor[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+ExitApplication	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: quits the process
+ExitGame	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: ends the session
+FileCollapsePath	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (fullPath) -> FileName; arguments cannot be synthesized here
+FlushEvents	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+ForkThread	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (callback, ...) -> thread; arguments cannot be synthesized here
+FormatTime	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (seconds) -> string; arguments cannot be synthesized here
+GameTick	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GameTime	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GenerateBuildTemplateFromSelection	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetActiveBuildTemplate	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns UIBuildTemplate, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetAntiAliasingOptions	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns number[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetArmiesTable	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns ArmiesTable, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetArmyAvatars	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns UserUnit[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetArmyScore	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (armyIndex) -> number; arguments cannot be synthesized here
+GetAssistingUnitsList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> UserUnit[]; arguments cannot be synthesized here
+GetAttachedUnitsList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> UserUnit[]; arguments cannot be synthesized here
+GetCamera	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (name) -> Camera; arguments cannot be synthesized here
+GetCommandLineArg	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (option, maxArgs) -> (string; arguments cannot be synthesized here
+GetCueBank	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (sound) -> string,string; arguments cannot be synthesized here
+GetCurrentUIState	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns 'splash', whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetEconomyTotals	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns EconomyTotals, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetFireState	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> FireState; arguments cannot be synthesized here
+GetFocusArmy	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> integer
+GetFrontEndData	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (key) -> any; arguments cannot be synthesized here
+GetGameSpeed	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GetGameTime	lua->c	user	any	global		string	-	reads-state	FAF stub: () -> string
+GetGameTimeSeconds	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GetIdleEngineers	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns UserUnit[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetIdleFactories	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns UserUnit[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetInputCapture	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetIsAutoMode	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> boolean; arguments cannot be synthesized here
+GetIsAutoSurfaceMode	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> boolean; arguments cannot be synthesized here
+GetIsPaused	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> boolean; arguments cannot be synthesized here
+GetIsSubmerged	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> SubmergeStatus; arguments cannot be synthesized here
+GetMouseScreenPos	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns Vector2, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetMouseWorldPos	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns Vector, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetNumRootFrames	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GetOptions	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (key) -> any; arguments cannot be synthesized here
+GetPreference	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (string, default) -> any; arguments cannot be synthesized here
+GetRolloverInfo	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns RolloverInfo, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetScriptBit	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (unit, bit) -> boolean; arguments cannot be synthesized here
+GetSelectedUnits	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns UserUnit[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetSessionClients	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns Client[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetSimRate	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GetSimTicksPerSecond	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GetSystemTimeSeconds	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+GetTextureDimensions	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (filename,  border) -> number,number; arguments cannot be synthesized here
+GetUnitById	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (id) -> UserUnit; arguments cannot be synthesized here
+GetUnitCommandData	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (unitSet) -> string[],CommandCap[],EntityCategory; arguments cannot be synthesized here
+GetUnitCommandFromCommandCap	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (rule) -> string; arguments cannot be synthesized here
+GetValidAttackingUnits	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns UserUnit[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetVersion	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns VERSION, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+GetVolume	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category) -> number; arguments cannot be synthesized here
+GpgNetSend	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: sends to an external process
+HasCommandLineArg	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (option) -> boolean; arguments cannot be synthesized here
+HasLocalizedVO	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (language) -> -; arguments cannot be synthesized here
+IN_AddKeyMapTable	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (keyMapTable) -> -; arguments cannot be synthesized here
+IN_ClearKeyMap	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+IN_RemoveKeyMapTable	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (keyMapTable) -> -; arguments cannot be synthesized here
+IncreaseBuildCountInQueue	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (queueIndex, count) -> -; arguments cannot be synthesized here
+InternalCreateBitmap	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (bitmap, parent) -> -; arguments cannot be synthesized here
+InternalCreateBorder	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (border, parent) -> -; arguments cannot be synthesized here
+InternalCreateDiscoveryService	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (serviceClass) -> UILobbyDiscoveryService; arguments cannot be synthesized here
+InternalCreateDragger	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (dragger) -> -; arguments cannot be synthesized here
+InternalCreateEdit	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (edit, parent) -> -; arguments cannot be synthesized here
+InternalCreateFrame	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (frame) -> -; arguments cannot be synthesized here
+InternalCreateGroup	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (group, parent) -> -; arguments cannot be synthesized here
+InternalCreateHistogram	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (histogram, parent) -> -; arguments cannot be synthesized here
+InternalCreateItemList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (itemList, parent) -> -; arguments cannot be synthesized here
+InternalCreateLobby	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (lobbyComClass, protocol, localPort, maxConnections, playerName, playerUID, natTraversalProvider) -> T; arguments cannot be synthesized here
+InternalCreateMapPreview	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (mapPreview, parent) -> -; arguments cannot be synthesized here
+InternalCreateMovie	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (movie, parent) -> -; arguments cannot be synthesized here
+InternalCreateScrollbar	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (scrollBar, parent, axis) -> -; arguments cannot be synthesized here
+InternalCreateText	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (text, parent) -> -; arguments cannot be synthesized here
+InternalCreateWldUIProvider	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (wldUIProvider) -> -; arguments cannot be synthesized here
+InternalCreateWorldMesh	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (worldMesh) -> -; arguments cannot be synthesized here
+IsAlly	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (army1, army2) -> boolean; arguments cannot be synthesized here
+IsDestroyed	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (entity) -> boolean; arguments cannot be synthesized here
+IsEnemy	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (army1, army2) -> boolean; arguments cannot be synthesized here
+IsKeyDown	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (keyCode) -> boolean; arguments cannot be synthesized here
+IsNeutral	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (army1, army2) -> boolean; arguments cannot be synthesized here
+IsObserver	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+IssueBlueprintCommand	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (command, blueprintid, count, clear) -> -; arguments cannot be synthesized here
+IssueBuildMobile	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, position, blueprintID, table) -> -; arguments cannot be synthesized here
+IssueCommand	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (command, luaParams, clear) -> -; arguments cannot be synthesized here
+IssueDockCommand	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (clear) -> -; arguments cannot be synthesized here
+IssueUnitCommand	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (unitList, command, luaParams, clear) -> -; arguments cannot be synthesized here
+KillThread	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (thread) -> -; arguments cannot be synthesized here
+LOG	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (out, ...) -> -; arguments cannot be synthesized here
+LaunchReplaySession	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (filename) -> boolean; arguments cannot be synthesized here
+LaunchSinglePlayerSession	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: starts a game
+MATH_IRound	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (number) -> integer; arguments cannot be synthesized here
+MATH_Lerp	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (s, a, b) -> number; arguments cannot be synthesized here
+MapBorderAdd	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (blueprintId) -> -; arguments cannot be synthesized here
+MapBorderClear	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+OpenURL	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (url) -> -; arguments cannot be synthesized here
+ParseEntityCategory	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (cat) -> EntityCategory; arguments cannot be synthesized here
+PauseSound	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category, pause) -> -; arguments cannot be synthesized here
+PauseVoice	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category, pause) -> -; arguments cannot be synthesized here
+PlaySound	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (sound, prepareOnly) -> SoundHandle; arguments cannot be synthesized here
+PlayVoice	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (sound, duck) -> SoundHandle; arguments cannot be synthesized here
+PostDragger	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (originFrame, keycode, dragger) -> -; arguments cannot be synthesized here
+PrefetchSession	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (mapname, mods, hipri) -> -; arguments cannot be synthesized here
+Random	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (min, max) -> number; arguments cannot be synthesized here
+Rect	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (x0, y0, x1, y1) -> Rectangle; arguments cannot be synthesized here
+RegisterBeamBlueprint	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterEmitterBlueprint	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterMeshBlueprint	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterProjectileBlueprint	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterPropBlueprint	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterTrailEmitterBlueprint	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RegisterUnitBlueprint	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (spec) -> -; arguments cannot be synthesized here
+RemoveConsoleOutputReciever	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (handler) -> -; arguments cannot be synthesized here
+RemoveFromSessionExtraSelectList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (unit) -> -; arguments cannot be synthesized here
+RemoveInputCapture	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (control) -> -; arguments cannot be synthesized here
+RemoveProfileDirectories	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (profile) -> -; arguments cannot be synthesized here
+RenderOverlayEconomy	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (render) -> -; arguments cannot be synthesized here
+RenderOverlayIntel	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (render) -> -; arguments cannot be synthesized here
+RenderOverlayMilitary	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (render) -> -; arguments cannot be synthesized here
+RestartSession	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: tears the session down and rebuilds it
+ResumeThread	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (thread) -> -; arguments cannot be synthesized here
+SHGetFolderPath	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (name, create) -> FileName; arguments cannot be synthesized here
+SPEW	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (out, ...) -> -; arguments cannot be synthesized here
+STR_GetTokens	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (string, delimiter) -> string[]; arguments cannot be synthesized here
+STR_Utf8Len	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (string) -> number; arguments cannot be synthesized here
+STR_Utf8SubString	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (string, start, count) -> string; arguments cannot be synthesized here
+STR_itox	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (int) -> string; arguments cannot be synthesized here
+STR_xtoi	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (string) -> number; arguments cannot be synthesized here
+SavePreferences	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: writes to the user's prefs file
+SecondsPerTick	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+SelectUnits	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> -; arguments cannot be synthesized here
+SessionCanRestart	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionEndGame	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: ends the session
+SessionGetCommandSourceNames	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns string[], whose representation is not pinned; see the named protocols in binding-contracts.tsv
+SessionGetLocalCommandSource	lua->c	user	any	global		number	-	reads-state	FAF stub: () -> number
+SessionGetScenarioInfo	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns UISessionScenarioInfo, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+SessionIsActive	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsBeingRecorded	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsGameOver	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsMultiplayer	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsObservingAllowed	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsPaused	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionIsReplay	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+SessionRequestPause	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+SessionResume	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub returns -, whose representation is not pinned; see the named protocols in binding-contracts.tsv
+SessionSendChatMessage	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (client, message) -> -; arguments cannot be synthesized here
+SetActiveBuildTemplate	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (template) -> -; arguments cannot be synthesized here
+SetAutoMode	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, mode) -> -; arguments cannot be synthesized here
+SetAutoSurfaceMode	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, mode) -> -; arguments cannot be synthesized here
+SetCurrentFactoryForQueueDisplay	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (unit) -> UIBuildQueue; arguments cannot be synthesized here
+SetCursor	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (cursor) -> -; arguments cannot be synthesized here
+SetFireState	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, fireState) -> -; arguments cannot be synthesized here
+SetFocusArmy	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (armyIndex) -> -; arguments cannot be synthesized here
+SetFrontEndData	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (key, data) -> -; arguments cannot be synthesized here
+SetGameSpeed	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (speed) -> -; arguments cannot be synthesized here
+SetOverlayFilter	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (overlay, categories, normalColor, selectColor, rolloverColor, inner1, inner2, outer1, outer2) -> -; arguments cannot be synthesized here
+SetOverlayFilters	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (list) -> -; arguments cannot be synthesized here
+SetPaused	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, pause) -> -; arguments cannot be synthesized here
+SetPreference	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (key, obj) -> -; arguments cannot be synthesized here
+SetVolume	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (category, volume) -> -; arguments cannot be synthesized here
+SimCallback	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (callback, addUnitSelection) -> -; arguments cannot be synthesized here
+Sound	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (sound) -> SoundHandle; arguments cannot be synthesized here
+SoundIsPrepared	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (handle) -> boolean; arguments cannot be synthesized here
+SpecFootprints	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (specs) -> -; arguments cannot be synthesized here
+StartSound	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (handle) -> -; arguments cannot be synthesized here
+StopSound	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (handle, immediate) -> -; arguments cannot be synthesized here
+SuspendCurrentThread	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: yields; FAF: 'suspends the current thread indefinitely'. The runner is not a coroutine
+SyncPlayableRect	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (region) -> -; arguments cannot be synthesized here
+TeamColorMode	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (mode) -> -; arguments cannot be synthesized here
+ToggleFireState	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, fireState) -> -; arguments cannot be synthesized here
+ToggleScriptBit	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, bit, state) -> -; arguments cannot be synthesized here
+Trace	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (enable) -> -; arguments cannot be synthesized here
+UISelectAndZoomTo	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (userunit, seconds) -> -; arguments cannot be synthesized here
+UISelectionByCategory	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle) -> -; arguments cannot be synthesized here
+UIZoomTo	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units, seconds) -> -; arguments cannot be synthesized here
+UnProject	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (view, point) -> Vector; arguments cannot be synthesized here
+VAdd	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> Vector; arguments cannot be synthesized here
+VDiff	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> Vector; arguments cannot be synthesized here
+VDist2	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (x1, y1, x2, y2) -> number; arguments cannot be synthesized here
+VDist2Sq	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (x1, y1, x2, y2) -> number; arguments cannot be synthesized here
+VDist3	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+VDist3Sq	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+VDot	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+VMult	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (v, s) -> Vector; arguments cannot be synthesized here
+VPerpDot	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (a, b) -> number; arguments cannot be synthesized here
+ValidateUnitsList	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (units) -> UserUnit[]; arguments cannot be synthesized here
+Vector	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (x, y, z) -> Vector; arguments cannot be synthesized here
+Vector2	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (x, y) -> Vector2; arguments cannot be synthesized here
+WARN	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (out, ...) -> -; arguments cannot be synthesized here
+WaitFor	lua->c	user	any	global	-	presence-only	-	destructive	REFUSED: yields
+WorldIsLoading	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+WorldIsPlaying	lua->c	user	any	global		boolean	-	reads-state	FAF stub: () -> boolean
+_c_CreateCursor	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (cursor, spec) -> -; arguments cannot be synthesized here
+_c_CreateDecal	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (decal, spec) -> -; arguments cannot be synthesized here
+doscript	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (script, env) -> -; arguments cannot be synthesized here
+exists	lua->c	user	any	global	-	presence-only	-	reads-state	FAF stub: (name) -> -; arguments cannot be synthesized here
+print	lua->c	user	any	global	-	presence-only	-	reads-state	LUADOC documents it; FAF's stubs do not, so no shape is claimed

@@ -516,8 +516,32 @@ static void constructor (LexState *ls, expdesc *t) {
           expdesc dummy;
           next(ls);
           expr(ls, &dummy);
+          /* Evaluate the hint into a temp register and free it. Without
+             this, a hint that emits register-writing code (e.g. `&1&1`,
+             which now parses as a bitwise-AND expression) keeps the
+             placeholder target register 0 and clobbers the new table. */
+          luaK_exp2nextreg(ls->fs, &dummy);
+          ls->fs->freereg--;
         }
-        continue;  /* skip comma/semicolon requirement */
+        if (ls->t.token == ',' || ls->t.token == ';' || ls->t.token == '}')
+          break;  /* separator or end: normal loop flow handles it */
+        /* SupCom extension: hints may be followed directly by fields without
+           a separator, e.g. {&1&1 n=0} — parse the following field here
+           (a plain `continue' would test for ','/';' and exit the loop) */
+        if (ls->t.token == TK_NAME) {
+          lookahead(ls);
+          if (ls->lookahead.token != '=')
+            listfield(ls, &cc);
+          else
+            recfield(ls, &cc);
+        }
+        else if (ls->t.token == '[') {
+          recfield(ls, &cc);
+        }
+        else {
+          listfield(ls, &cc);
+        }
+        break;
       }
       default: {  /* constructor_part -> listfield */
         listfield(ls, &cc);
@@ -774,7 +798,11 @@ static BinOpr getbinopr (int op) {
     case '-': return OPR_SUB;
     case '*': return OPR_MULT;
     case '/': return OPR_DIV;
-    case '^': return OPR_POW;
+    case '^': return OPR_XOR;  /* GPG dialect: ^ is xor, NOT pow (use math.pow) */
+    case '&': return OPR_BAND;
+    case '|': return OPR_BOR;
+    case TK_BSHL: return OPR_BSHL;
+    case TK_BSHR: return OPR_BSHR;
     case TK_CONCAT: return OPR_CONCAT;
     case TK_NE: return OPR_NE;
     case TK_EQ: return OPR_EQ;
@@ -794,7 +822,10 @@ static const struct {
   lu_byte right; /* right priority */
 } priority[] = {  /* ORDER OPR */
    {6, 6}, {6, 6}, {7, 7}, {7, 7},  /* arithmetic */
-   {10, 9}, {5, 4},                 /* power and concat (right associative) */
+   {10, 9},                         /* power (unreachable: ^ is xor in GPG) */
+   {8, 8}, {8, 8}, {8, 8}, {8, 8},  /* GPG bitwise (band/bor/shl/shr) */
+   {10, 9},                         /* GPG xor (right associative, like lua-lang) */
+   {5, 4},                          /* concat (right associative) */
    {3, 3}, {3, 3},                  /* equality */
    {3, 3}, {3, 3}, {3, 3}, {3, 3},  /* order */
    {2, 2}, {1, 1}                   /* logical (and/or) */

@@ -1,0 +1,17 @@
+# live stubs — state<TAB>kind<TAB>name<TAB>answers
+# answers: noop returns nothing, zero returns 0, nil returns nil, and so on.
+# Of the globals and the tables of `moho`, one that is not here is no stub. The units of the
+# interface have a table of their own (ui_user_unit.cpp), which is not in this list.
+sim	global	BlueprintLoaderUpdateProgress	noop
+sim	global	GpgNetSend	noop
+sim	global	SetCommandSource	noop
+sim	moho:entity_methods	AddManualScroller	noop
+user	global	ClearFrame	noop
+user	global	RenderOverlayEconomy	noop
+user	global	RenderOverlayIntel	noop
+user	global	RenderOverlayMilitary	noop
+user	global	SessionCanRestart	false
+user	global	SessionIsBeingRecorded	false
+user	global	SessionIsObservingAllowed	false
+user	global	TeamColorMode	noop
+user	moho:entity_methods	AddManualScroller	noop

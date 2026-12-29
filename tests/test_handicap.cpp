@@ -1,4 +1,4 @@
-// Handicap tests: a lobby handicap reduces an army's resource income.
+// A handicap from the lobby takes something off an army's income.
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -22,18 +22,21 @@ using osc::sim::Unit;
 
 namespace {
 
+constexpr double beat = SimState::SECONDS_PER_TICK;
+
 struct LuaGuard {
     lua_State* L = lua_open();
     ~LuaGuard() { lua_close(L); }
 };
 
-// A producer contributing fixed mass/energy income.
+// A producer contributing fixed mass/energy income, with room for it.
 osc::u32 spawn_producer(SimState& sim, int army, double m, double e) {
     auto u = std::make_unique<Unit>();
     u->set_army(army);
     u->economy().production_active = true;
     u->economy().production_mass = m;
     u->economy().production_energy = e;
+    u->economy().storage_mass = u->economy().storage_energy = 1000.0;
     return sim.entity_registry().register_entity(std::move(u));
 }
 
@@ -60,9 +63,10 @@ TEST_CASE("No handicap leaves income unchanged", "[handicap]") {
     sim.tick();
     CHECK_THAT(sim.get_army(0)->get_economy_income("MASS"), WithinAbs(100.0, 1e-6));
     CHECK_THAT(sim.get_army(0)->get_economy_income("ENERGY"), WithinAbs(200.0, 1e-6));
+    CHECK_THAT(sim.get_army(0)->get_economy_stored("MASS"), WithinAbs(100.0 * beat, 1e-6));
 }
 
-TEST_CASE("Handicap scales an army's income down", "[handicap]") {
+TEST_CASE("Handicap takes its part of what comes in, and income is said whole", "[handicap]") {
     LuaGuard g;
     SimState sim(g.L, nullptr);
     sim.set_victory_condition("sandbox");
@@ -71,8 +75,11 @@ TEST_CASE("Handicap scales an army's income down", "[handicap]") {
     spawn_producer(sim, 0, 100.0, 200.0);
 
     sim.tick();
-    CHECK_THAT(sim.get_army(0)->get_economy_income("MASS"), WithinAbs(75.0, 1e-6));
-    CHECK_THAT(sim.get_army(0)->get_economy_income("ENERGY"), WithinAbs(150.0, 1e-6));
+    const auto& brain = *sim.get_army(0);
+    CHECK_THAT(brain.get_economy_stored("MASS"), WithinAbs(75.0 * beat, 1e-6));
+    CHECK_THAT(brain.get_economy_stored("ENERGY"), WithinAbs(150.0 * beat, 1e-6));
+    CHECK_THAT(brain.get_economy_income("MASS"), WithinAbs(100.0, 1e-6));
+    CHECK_THAT(brain.get_economy_trend("ENERGY"), WithinAbs(200.0, 1e-6));
 }
 
 TEST_CASE("Handicap only affects the handicapped army", "[handicap]") {
@@ -86,6 +93,6 @@ TEST_CASE("Handicap only affects the handicapped army", "[handicap]") {
     spawn_producer(sim, 1, 100.0, 0.0);
 
     sim.tick();
-    CHECK_THAT(sim.get_army(0)->get_economy_income("MASS"), WithinAbs(50.0, 1e-6));
-    CHECK_THAT(sim.get_army(1)->get_economy_income("MASS"), WithinAbs(100.0, 1e-6));
+    CHECK_THAT(sim.get_army(0)->get_economy_stored("MASS"), WithinAbs(50.0 * beat, 1e-6));
+    CHECK_THAT(sim.get_army(1)->get_economy_stored("MASS"), WithinAbs(100.0 * beat, 1e-6));
 }

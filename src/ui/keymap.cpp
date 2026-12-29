@@ -1,7 +1,16 @@
 #include "ui/keymap.hpp"
 
+#include "ui/console_command.hpp"
+#include "ui/lua_call.hpp"
+
 #include <GLFW/glfw3.h>
 #include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <set>
 
 extern "C" {
 #include <lua.h>
@@ -10,120 +19,423 @@ extern "C" {
 
 namespace osc::ui {
 
+// -- Key codes: from GLFW's to Windows' --
+// As numbers and not by GLFW's names. Digits, letters and space are the same in both.
+int glfw_key_to_vk(int key) {
+    struct Pair { int glfw; int vk; };
+    static const Pair kMap[] = {
+        // Punctuation
+        {39,  0xDE}, {44,  0xBC}, {45,  0xBD}, {46,  0xBE}, {47,  0xBF},
+        {59,  0xBA}, {61,  0xBB}, {91,  0xDB}, {92,  0xDC}, {93,  0xDD},
+        {96,  0xC0},
+        // The extra key next to the left Shift (`<>|` on a Swedish keyboard), VK_OEM_102. FAF
+        // calls it Chevron; vanilla has no name for it.
+        {161, 0xE2}, {162, 0xE2},
+        {256, 0x1B}, {257, 0x0D}, {258, 0x09}, {259, 0x08}, {260, 0x2D},
+        {261, 0x2E}, {262, 0x27}, {263, 0x25}, {264, 0x28}, {265, 0x26},
+        {266, 0x21}, {267, 0x22}, {268, 0x24}, {269, 0x23},
+        {280, 0x14}, {281, 0x91}, {282, 0x90}, {283, 0x2C}, {284, 0x13},
+        {290, 0x70}, {291, 0x71}, {292, 0x72}, {293, 0x73}, {294, 0x74},
+        {295, 0x75}, {296, 0x76}, {297, 0x77}, {298, 0x78}, {299, 0x79},
+        {300, 0x7A}, {301, 0x7B},
+        // Keypad
+        {320, 0x60}, {321, 0x61}, {322, 0x62}, {323, 0x63}, {324, 0x64},
+        {325, 0x65}, {326, 0x66}, {327, 0x67}, {328, 0x68}, {329, 0x69},
+        {330, 0x6E}, {331, 0x6F}, {332, 0x6A}, {333, 0x6D}, {334, 0x6B},
+        {335, 0x0D}, // keypad Enter is Enter
+        // Left and right are the same.
+        {340, 0x10}, {341, 0x11}, {342, 0x12}, {343, 0x5B},
+        {344, 0x10}, {345, 0x11}, {346, 0x12}, {347, 0x5C},
+        {348, 0x5D},
+    };
+    for (const auto& p : kMap) {
+        if (p.glfw == key) return p.vk;
+    }
+    return key; // digits, letters, space, and anything we have no mapping for
+}
+
+int glfw_button_to_vk(int button) {
+    switch (button) {
+    case 0:  return 0x01;
+    case 1:  return 0x02;
+    case 2:  return 0x04;
+    default: return button;
+    }
+}
+
+int vk_to_key_code(int vk) {
+    // EXE 0x9a8eb0; a key it does not know keeps its VK (0x9ab1d3).
+    if (vk >= 0x60 && vk <= 0x69) return 326 + (vk - 0x60); // keypad 0..9
+    if (vk >= 0x70 && vk <= 0x87) return 342 + (vk - 0x70); // F1..F24
+    if (vk >= 0x21 && vk <= 0x2B) return 312 + (vk - 0x21); // PageUp..Execute
+    switch (vk) {
+    case 0x03: return 303; // Cancel
+    case 0x0C: return 305; // Clear
+    case 0x10: return 306; // Shift
+    case 0x11: return 308; // Ctrl
+    case 0x12: return 309; // Alt
+    case 0x13: return 310; // Pause
+    case 0x14: return 311; // CapsLock
+    case 0x2D: return 324; // Insert
+    case 0x2E: return 127; // Delete
+    case 0x2F: return 325; // Help
+    case 0x6A: return 391; // keypad *
+    case 0x6B: return 392; // keypad +
+    case 0x6D: return 394; // keypad -
+    case 0x6E: return 395; // keypad .
+    case 0x6F: return 396; // keypad /
+    case 0x90: return 366; // NumLock
+    case 0x91: return 367; // ScrollLock
+    case 0xBA: return ';';
+    case 0xBB: return '+';
+    case 0xBC: return ',';
+    case 0xBD: return '-';
+    case 0xBE: return '.';
+    case 0xBF: return '/';
+    case 0xC0: return '~';
+    case 0xDB: return '[';
+    case 0xDC: return '\\';
+    case 0xDD: return ']';
+    case 0xDE: return '\'';
+    default:   return vk;
+    }
+}
+
+int glfw_button_to_key_code(int button) {
+    switch (button) {
+    case 0:  return 1;
+    case 1:  return 3;
+    case 2:  return 2;
+    default: return button;
+    }
+}
+
+// -- The names of keys, from the game's own file --
+
+std::size_t KeyMapRegistry::load_key_names(lua_State* L) {
+    key_names_.clear();
+
+    // By import(), so FAF's copy counts where there is one.
+    lua_pushstring(L, "import");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        spdlog::error("KeyMapRegistry: no `import` in this Lua state — cannot "
+                      "load /lua/keymap/keyNames.lua, so NO hotkey can resolve");
+        return 0;
+    }
+    lua_pushstring(L, "/lua/keymap/keyNames.lua");
+    if (lua_pcall(L, 1, 1, 0) != 0) {
+        spdlog::error("KeyMapRegistry: unable to open default key names file: {}",
+                      lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
+        lua_pop(L, 1);
+        return 0;
+    }
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        spdlog::error("KeyMapRegistry: /lua/keymap/keyNames.lua did not return "
+                      "a module table");
+        return 0;
+    }
+    lua_pushstring(L, "keyNames");
+    lua_rawget(L, -2);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 2);
+        spdlog::error("KeyMapRegistry: /lua/keymap/keyNames.lua has no global "
+                      "`keyNames` table");
+        return 0;
+    }
+
+    int rejected = 0;
+    const int t = lua_gettop(L);
+    lua_pushnil(L);
+    while (lua_next(L, t) != 0) {
+        // The key is a hexadecimal number as text, such as '1B'.
+        if (lua_type(L, -2) == LUA_TSTRING && lua_type(L, -1) == LUA_TSTRING) {
+            const char* hex = lua_tostring(L, -2);
+            char* end = nullptr;
+            long code = std::strtol(hex, &end, 16);
+            // Anything else is refused, as in retail.
+            if (end && *end == '\0' && code >= 0x00 && code <= 0xFF) {
+                key_names_[static_cast<int>(code)] = lua_tostring(L, -1);
+            } else {
+                ++rejected;
+                spdlog::warn("KeyMapRegistry: found incorrect key code in key "
+                             "names: {}", hex);
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 2); // keyNames table, module table
+
+    spdlog::info("KeyMapRegistry: loaded {} key names from "
+                 "/lua/keymap/keyNames.lua ({} rejected)",
+                 key_names_.size(), rejected);
+    return key_names_.size();
+}
+
+void KeyMapRegistry::refresh_layout_names(
+        const char* (*lookup)(int glfw_key, int scancode)) {
+    layout_vk_.clear();
+    if (!lookup) return;  // no layout to consult — physical is the answer
+
+    // Only letters and digits; see the header for punctuation.
+    auto consider = [&](int glfw_key) {
+        const char* s = lookup(glfw_key, 0);
+        if (!s || !s[0] || s[1] != '\0') return;   // not a single ASCII char
+        unsigned char c = static_cast<unsigned char>(s[0]);
+        if (c >= 'a' && c <= 'z') c = static_cast<unsigned char>(c - 'a' + 'A');
+        const bool letter = (c >= 'A' && c <= 'Z');
+        const bool digit  = (c >= '0' && c <= '9');
+        if (!letter && !digit) return;
+        if (static_cast<int>(c) != glfw_key_to_vk(glfw_key))
+            layout_vk_[glfw_key] = static_cast<int>(c);
+    };
+    for (int k = GLFW_KEY_A; k <= GLFW_KEY_Z; ++k) consider(k);
+    for (int k = GLFW_KEY_0; k <= GLFW_KEY_9; ++k) consider(k);
+
+    if (!layout_vk_.empty()) {
+        spdlog::info("KeyMapRegistry: active keyboard layout re-maps {} "
+                     "letter/digit keys away from the US positions",
+                     layout_vk_.size());
+    }
+}
+
+int KeyMapRegistry::virtual_key(int glfw_key) const {
+    const auto ov = layout_vk_.find(glfw_key);
+    return ov != layout_vk_.end() ? ov->second : glfw_key_to_vk(glfw_key);
+}
+
+std::string KeyMapRegistry::key_name(int glfw_key, int mods) const {
+    // Shift and the like alone have no name.
+    if (glfw_key == GLFW_KEY_LEFT_SHIFT || glfw_key == GLFW_KEY_RIGHT_SHIFT ||
+        glfw_key == GLFW_KEY_LEFT_CONTROL || glfw_key == GLFW_KEY_RIGHT_CONTROL ||
+        glfw_key == GLFW_KEY_LEFT_ALT || glfw_key == GLFW_KEY_RIGHT_ALT ||
+        glfw_key == GLFW_KEY_LEFT_SUPER || glfw_key == GLFW_KEY_RIGHT_SUPER) {
+        return {};
+    }
+
+    if (mods & GLFW_MOD_SUPER) return {};
+
+    auto it = key_names_.find(virtual_key(glfw_key));
+    if (it == key_names_.end()) return {};
+
+    // In retail's order: Ctrl-Shift-Alt-<key>.
+    std::string name;
+    if (mods & GLFW_MOD_CONTROL) name += "Ctrl-";
+    if (mods & GLFW_MOD_SHIFT)   name += "Shift-";
+    if (mods & GLFW_MOD_ALT)     name += "Alt-";
+    name += it->second;
+    return name;
+}
+
+std::vector<std::string> KeyMapRegistry::describe_key_names() const {
+    std::vector<std::string> out;
+    for (int k = 0; k <= GLFW_KEY_LAST; ++k) {
+        std::string n = key_name(k, 0);
+        if (n.empty()) continue;
+        int vk = glfw_key_to_vk(k);
+        auto ov = layout_vk_.find(k);
+        const bool remapped = ov != layout_vk_.end();
+        if (remapped) vk = ov->second;
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), "GLFW %3d -> VK 0x%02X -> '%s'%s",
+                      k, vk, n.c_str(), remapped ? "  (layout)" : "");
+        out.emplace_back(buf);
+    }
+    return out;
+}
+
 void KeyMapRegistry::add(lua_State* L, int table_idx) {
-    // Normalize negative index
     if (table_idx < 0) table_idx = lua_gettop(L) + table_idx + 1;
+    if (!lua_istable(L, table_idx)) {
+        spdlog::warn("IN_AddKeyMapTable takes a table");
+        return;
+    }
 
     KeyMapTable kmt;
     kmt.table_ptr = lua_topointer(L, table_idx);
 
-    // Store a registry ref to the original table
     lua_pushvalue(L, table_idx);
     kmt.table_ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
-    // Iterate the Lua table: keys are key name strings, values are either
-    // functions directly or tables with an "action" function field.
+    // The values are {action = '<console command>', keyRepeat = <bool>, ...} of keyactions.lua.
+    // The engine reads these two.
+    int dropped = 0;
     lua_pushnil(L);
     while (lua_next(L, table_idx) != 0) {
-        // key at -2, value at -1
         if (lua_type(L, -2) == LUA_TSTRING) {
-            const char* key_str = lua_tostring(L, -2);
-            std::string key_name(key_str);
-
             KeyBinding binding;
-            binding.key_name = key_name;
+            binding.key_name = lua_tostring(L, -2);
 
             if (lua_isfunction(L, -1)) {
-                // Value is a function directly
+                // Ours: a function instead of a table, for tests and mods.
                 lua_pushvalue(L, -1);
                 binding.action_ref = luaL_ref(L, LUA_REGISTRYINDEX);
-                binding.action_name = key_name;
+                binding.action_name = binding.key_name;
             } else if (lua_istable(L, -1)) {
-                // Value is a table with an "action" field
                 lua_pushstring(L, "action");
                 lua_rawget(L, -2);
                 if (lua_isfunction(L, -1)) {
                     binding.action_ref = luaL_ref(L, LUA_REGISTRYINDEX);
-                    binding.action_name = key_name;
+                    binding.action_name = binding.key_name;
                 } else {
-                    // Try string action name for debug info
                     if (lua_type(L, -1) == LUA_TSTRING) {
-                        binding.action_name = lua_tostring(L, -1);
+                        binding.action_command = lua_tostring(L, -1);
                     }
                     lua_pop(L, 1);
                 }
+                lua_pushstring(L, "keyRepeat");
+                lua_rawget(L, -2);
+                binding.key_repeat = lua_toboolean(L, -1) != 0;
+                lua_pop(L, 1);
             }
 
-            if (binding.action_ref >= 0) {
+            if (binding.action_ref >= 0 || !binding.action_command.empty()) {
                 kmt.bindings.push_back(std::move(binding));
+            } else {
+                ++dropped;
             }
         }
 
         lua_pop(L, 1); // pop value, keep key for lua_next
     }
 
-    spdlog::debug("KeyMapRegistry: added table with {} bindings", kmt.bindings.size());
+    spdlog::debug("KeyMapRegistry: added table with {} bindings ({} dropped)",
+                  kmt.bindings.size(), dropped);
     tables_.push_back(std::move(kmt));
 }
 
-void KeyMapRegistry::remove_by_ref(lua_State* L, int table_idx) {
-    // Normalize negative index
+void KeyMapRegistry::remove_by_keys(lua_State* L, int table_idx) {
     if (table_idx < 0) table_idx = lua_gettop(L) + table_idx + 1;
+    if (!lua_istable(L, table_idx)) return;
 
-    const void* ptr = lua_topointer(L, table_idx);
+    // By the keys, because the scripts pass another table than the one they have added.
+    const int keys_idx = table_idx;
+    std::vector<std::string> keys;
+    lua_pushnil(L);
+    while (lua_next(L, keys_idx) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING) keys.emplace_back(lua_tostring(L, -2));
+        lua_pop(L, 1);
+    }
 
-    for (auto it = tables_.begin(); it != tables_.end(); ++it) {
-        if (it->table_ptr == ptr) {
-            // Unref all action bindings
-            for (auto& b : it->bindings) {
-                if (b.action_ref >= 0) {
-                    luaL_unref(L, LUA_REGISTRYINDEX, b.action_ref);
-                }
+    std::size_t removed = 0;
+    for (auto t = tables_.begin(); t != tables_.end();) {
+        for (auto b = t->bindings.begin(); b != t->bindings.end();) {
+            if (std::find(keys.begin(), keys.end(), b->key_name) != keys.end()) {
+                if (b->action_ref >= 0)
+                    luaL_unref(L, LUA_REGISTRYINDEX, b->action_ref);
+                b = t->bindings.erase(b);
+                ++removed;
+            } else {
+                ++b;
             }
-            // Unref the table itself
-            if (it->table_ref >= 0) {
-                luaL_unref(L, LUA_REGISTRYINDEX, it->table_ref);
-            }
-            spdlog::debug("KeyMapRegistry: removed table with {} bindings",
-                          it->bindings.size());
-            tables_.erase(it);
-            return;
+        }
+        if (t->bindings.empty()) {
+            if (t->table_ref >= 0) luaL_unref(L, LUA_REGISTRYINDEX, t->table_ref);
+            t = tables_.erase(t);
+        } else {
+            ++t;
         }
     }
 
-    spdlog::warn("KeyMapRegistry: remove_by_ref called but table not found");
+    spdlog::debug("KeyMapRegistry: IN_RemoveKeyMapTable removed {} bindings "
+                  "over {} keys", removed, keys.size());
+}
+
+const KeyBinding* KeyMapRegistry::find(const std::string& key_name) const {
+    // The last one that was added comes first.
+    for (int i = static_cast<int>(tables_.size()) - 1; i >= 0; --i) {
+        for (const auto& b : tables_[i].bindings) {
+            if (b.key_name == key_name) return &b;
+        }
+    }
+    return nullptr;
 }
 
 int KeyMapRegistry::find_action(const std::string& key_name) const {
-    // Search last-to-first (later-added tables take priority)
-    for (int i = static_cast<int>(tables_.size()) - 1; i >= 0; --i) {
-        for (const auto& b : tables_[i].bindings) {
-            if (b.key_name == key_name) {
-                return b.action_ref;
-            }
-        }
-    }
-    return LUA_NOREF;
+    const KeyBinding* b = find(key_name);
+    return b ? b->action_ref : LUA_NOREF;
 }
 
-bool KeyMapRegistry::dispatch(lua_State* L, const std::string& key_name) {
-    int ref = find_action(key_name);
-    if (ref < 0) return false;
+std::size_t KeyMapRegistry::binding_count() const {
+    std::size_t n = 0;
+    for (const auto& t : tables_) n += t.bindings.size();
+    return n;
+}
 
-    lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+std::size_t KeyMapRegistry::install_default_key_map(lua_State* L) {
+    lua_pushstring(L, "import");
+    lua_rawget(L, LUA_GLOBALSINDEX);
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 1);
-        return false;
+        spdlog::error("key map: no `import` to read "
+                      "/lua/keymap/keymapper.lua with");
+        return 0;
     }
-
-    if (lua_pcall(L, 0, 0, 0) != 0) {
-        spdlog::warn("KeyMapRegistry: dispatch error for '{}': {}",
-                     key_name, lua_tostring(L, -1));
+    lua_pushstring(L, "/lua/keymap/keymapper.lua");
+    if (lua_pcall(L, 1, 1, 0) != 0) {
+        spdlog::error("key map: /lua/keymap/keymapper.lua raised: {}",
+                      lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
         lua_pop(L, 1);
-        // Key was consumed (binding existed) even though handler errored
+        return 0;
+    }
+    lua_pushstring(L, "GetKeyMappings");
+    lua_rawget(L, -2);
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 2);
+        spdlog::error("key map: keymapper.lua has no GetKeyMappings");
+        return 0;
+    }
+    // Without arguments, as in retail, so the keys for cheats are left out.
+    if (lua_pcall(L, 0, 1, 0) != 0) {
+        spdlog::error("key map: GetKeyMappings raised: {}",
+                      lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
+        lua_pop(L, 2);
+        return 0;
+    }
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 2);
+        spdlog::error("key map: GetKeyMappings gave no table");
+        return 0;
     }
 
-    return true;
+    const std::size_t before = binding_count();
+    add(L, lua_gettop(L));
+    const std::size_t installed = binding_count() - before;
+    lua_pop(L, 2); // the key map, the module
+
+    spdlog::info("KeyMapRegistry: installed {} default key bindings from "
+                 "keymapper.GetKeyMappings()", installed);
+    return installed;
+}
+
+bool KeyMapRegistry::dispatch(lua_State* L, const std::string& key_name,
+                              bool is_repeat) {
+    const KeyBinding* b = find(key_name);
+    if (!b) return false;
+
+    // Only those that ask for it repeat: zoom_in and zoom_out.
+    if (is_repeat && !b->key_repeat) return false;
+
+    if (b->action_ref >= 0) {
+        lua_rawgeti(L, LUA_REGISTRYINDEX, b->action_ref);
+        if (!lua_isfunction(L, -1)) {
+            lua_pop(L, 1);
+            return false;
+        }
+        // The key is used up because there is a binding, whether or not it works.
+        call_lua(L, 0, 0, "KeyMap action", key_name.c_str());
+        return true;
+    }
+
+    if (!b->action_command.empty()) {
+        // A console command. The key is used up even if there is no such command.
+        console_execute(L, b->action_command);
+        return true;
+    }
+
+    return false;
 }
 
 void KeyMapRegistry::clear(lua_State* L) {
@@ -139,94 +451,6 @@ void KeyMapRegistry::clear(lua_State* L) {
     }
     tables_.clear();
     spdlog::debug("KeyMapRegistry: cleared all tables");
-}
-
-std::string KeyMapRegistry::glfw_to_key_name(int glfw_key, int mods) {
-    // Skip bare modifier key presses — no actionable key name
-    if (glfw_key == GLFW_KEY_LEFT_SHIFT || glfw_key == GLFW_KEY_RIGHT_SHIFT ||
-        glfw_key == GLFW_KEY_LEFT_CONTROL || glfw_key == GLFW_KEY_RIGHT_CONTROL ||
-        glfw_key == GLFW_KEY_LEFT_ALT || glfw_key == GLFW_KEY_RIGHT_ALT ||
-        glfw_key == GLFW_KEY_LEFT_SUPER || glfw_key == GLFW_KEY_RIGHT_SUPER) {
-        return {};
-    }
-
-    std::string name;
-
-    // Modifier prefixes
-    if (mods & GLFW_MOD_CONTROL) name += "Ctrl-";
-    if (mods & GLFW_MOD_SHIFT)   name += "Shift-";
-    if (mods & GLFW_MOD_ALT)     name += "Alt-";
-
-    // Map GLFW key codes to FA-style key name strings
-    // Letters A-Z
-    if (glfw_key >= GLFW_KEY_A && glfw_key <= GLFW_KEY_Z) {
-        name += static_cast<char>('A' + (glfw_key - GLFW_KEY_A));
-    }
-    // Digits 0-9
-    else if (glfw_key >= GLFW_KEY_0 && glfw_key <= GLFW_KEY_9) {
-        name += static_cast<char>('0' + (glfw_key - GLFW_KEY_0));
-    }
-    // Function keys F1-F12
-    else if (glfw_key >= GLFW_KEY_F1 && glfw_key <= GLFW_KEY_F12) {
-        name += "F" + std::to_string(glfw_key - GLFW_KEY_F1 + 1);
-    }
-    // Named keys
-    else {
-        switch (glfw_key) {
-        case GLFW_KEY_ESCAPE:       name += "Escape"; break;
-        case GLFW_KEY_SPACE:        name += "Space"; break;
-        case GLFW_KEY_ENTER:        name += "Enter"; break;
-        case GLFW_KEY_TAB:          name += "Tab"; break;
-        case GLFW_KEY_DELETE:       name += "Delete"; break;
-        case GLFW_KEY_BACKSPACE:    name += "Backspace"; break;
-        case GLFW_KEY_INSERT:       name += "Insert"; break;
-        case GLFW_KEY_HOME:         name += "Home"; break;
-        case GLFW_KEY_END:          name += "End"; break;
-        case GLFW_KEY_PAGE_UP:      name += "PageUp"; break;
-        case GLFW_KEY_PAGE_DOWN:    name += "PageDown"; break;
-        case GLFW_KEY_UP:           name += "Up"; break;
-        case GLFW_KEY_DOWN:         name += "Down"; break;
-        case GLFW_KEY_LEFT:         name += "Left"; break;
-        case GLFW_KEY_RIGHT:        name += "Right"; break;
-        case GLFW_KEY_PAUSE:        name += "Pause"; break;
-        case GLFW_KEY_PRINT_SCREEN: name += "PrintScreen"; break;
-        case GLFW_KEY_NUM_LOCK:     name += "NumLock"; break;
-        case GLFW_KEY_CAPS_LOCK:    name += "CapsLock"; break;
-        case GLFW_KEY_SCROLL_LOCK:  name += "ScrollLock"; break;
-        case GLFW_KEY_KP_0:         name += "Numpad0"; break;
-        case GLFW_KEY_KP_1:         name += "Numpad1"; break;
-        case GLFW_KEY_KP_2:         name += "Numpad2"; break;
-        case GLFW_KEY_KP_3:         name += "Numpad3"; break;
-        case GLFW_KEY_KP_4:         name += "Numpad4"; break;
-        case GLFW_KEY_KP_5:         name += "Numpad5"; break;
-        case GLFW_KEY_KP_6:         name += "Numpad6"; break;
-        case GLFW_KEY_KP_7:         name += "Numpad7"; break;
-        case GLFW_KEY_KP_8:         name += "Numpad8"; break;
-        case GLFW_KEY_KP_9:         name += "Numpad9"; break;
-        case GLFW_KEY_KP_ADD:       name += "NumpadPlus"; break;
-        case GLFW_KEY_KP_SUBTRACT:  name += "NumpadMinus"; break;
-        case GLFW_KEY_KP_MULTIPLY:  name += "NumpadStar"; break;
-        case GLFW_KEY_KP_DIVIDE:    name += "NumpadSlash"; break;
-        case GLFW_KEY_KP_DECIMAL:   name += "NumpadDot"; break;
-        case GLFW_KEY_KP_ENTER:     name += "NumpadEnter"; break;
-        case GLFW_KEY_MINUS:        name += "Minus"; break;
-        case GLFW_KEY_EQUAL:        name += "Equals"; break;
-        case GLFW_KEY_LEFT_BRACKET: name += "LBracket"; break;
-        case GLFW_KEY_RIGHT_BRACKET:name += "RBracket"; break;
-        case GLFW_KEY_SEMICOLON:    name += "Semicolon"; break;
-        case GLFW_KEY_APOSTROPHE:   name += "Apostrophe"; break;
-        case GLFW_KEY_COMMA:        name += "Comma"; break;
-        case GLFW_KEY_PERIOD:       name += "Period"; break;
-        case GLFW_KEY_SLASH:        name += "Slash"; break;
-        case GLFW_KEY_BACKSLASH:    name += "Backslash"; break;
-        case GLFW_KEY_GRAVE_ACCENT: name += "Grave"; break;
-        default:
-            name += "Key" + std::to_string(glfw_key);
-            break;
-        }
-    }
-
-    return name;
 }
 
 } // namespace osc::ui

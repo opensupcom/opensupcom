@@ -2,10 +2,8 @@ add_library(osc_video STATIC
     video_decoder.cpp
 )
 
-target_include_directories(osc_video PUBLIC
-    ${PROJECT_SOURCE_DIR}/src
-    ${PROJECT_SOURCE_DIR}/third_party
-)
+target_include_directories(osc_video PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_include_directories(osc_video SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party)
 
 target_link_libraries(osc_video PUBLIC osc_core)
 

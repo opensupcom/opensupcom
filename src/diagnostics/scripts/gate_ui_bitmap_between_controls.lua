@@ -1,0 +1,28 @@
+-- The same when its edges are those of other controls, as in the shipped layout.
+local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+local frame = GetFrame(0)
+local left = Bitmap(frame)
+left:SetTexture('/textures/ui/uef/game/construct-panel/construct-panel_bmp_l.dds')
+left.Left:Set(100)
+left.Top:Set(0)
+local right = Bitmap(frame)
+right:SetTexture('/textures/ui/uef/game/construct-panel/construct-panel_bmp_r.dds')
+right.Left:Set(900)
+right.Top:Set(0)
+local mid = Bitmap(frame)
+mid:SetTexture('/textures/ui/uef/game/construct-panel/construct-panel_bmp_m3.dds')
+mid.Left:Set(left.Right)
+mid.Right:Set(right.Left)
+mid.Top:Set(0)
+LayoutHelpers.ResetWidth(mid)
+local l, r, w = mid.Left(), mid.Right(), mid.Width()
+left:Destroy() right:Destroy() mid:Destroy()
+-- left begins at 100 and is as wide as its picture; right sits at 900
+local edge = 100 + GetTextureDimensions(
+    '/textures/ui/uef/game/construct-panel/construct-panel_bmp_l.dds')
+assert(l == edge, 'chained Left should follow left.Right=' .. tostring(edge)
+       .. ', got ' .. tostring(l))
+assert(r == 900, 'chained Right should follow right.Left=900, got ' .. tostring(r))
+assert(w == 900 - edge, 'chained width should be 900-' .. tostring(edge)
+       .. ', got ' .. tostring(w))

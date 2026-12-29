@@ -13,27 +13,27 @@ struct FileInfo {
     bool is_folder = false;
 };
 
-/// Abstract base class for a mount source (directory or archive).
+/// A folder or an archive.
 class MountPoint {
 public:
     virtual ~MountPoint() = default;
 
-    /// Read a file's entire contents. Returns nullopt if not found.
     virtual std::optional<std::vector<char>> read_file(
         std::string_view relative_path) const = 0;
 
-    /// Check if a file exists at the given path (relative to mount root).
     virtual bool file_exists(std::string_view relative_path) const = 0;
 
-    /// Find all files matching a glob pattern under a directory.
-    /// Pattern supports '*' wildcard (e.g., "*.bp", "*_unit.bp").
+    /// '*' stands for anything ("*.bp").
     virtual std::vector<std::string> find_files(
         std::string_view directory,
         std::string_view pattern) const = 0;
 
-    /// Get file info or nullopt if not found.
     virtual std::optional<FileInfo> get_file_info(
         std::string_view relative_path) const = 0;
+
+    /// A name for the log of loads: the same file can be in several archives, and this says
+    /// which one it came from.
+    virtual std::string provider_id() const = 0;
 };
 
 } // namespace osc::vfs

@@ -456,9 +456,8 @@ static void markroot (GCState *st, lua_State *L) {
   int i;
   markobject(st, defaultmeta(L));
   markobject(st, registry(L));
-  /* LuaPlus: mark per-type metatables */
-  for (i = 0; i <= NUM_TAGS; i++) {
-    if (g->mt[i]) markvalue(st, g->mt[i]);
+  for (i = 0; i < (int)(sizeof(g->shared)/sizeof(g->shared[0])); i++) {
+    if (g->shared[i]) markvalue(st, g->shared[i]);
   }
   traversestack(st, g->mainthread);
   if (L != g->mainthread)  /* another thread is running? */

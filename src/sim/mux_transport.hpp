@@ -8,11 +8,8 @@
 
 namespace osc::sim {
 
-// Multiplexes two logical channels (lobby + lockstep) over one INetTransport
-// using a 1-byte tag. `pump()` drains the underlying transport once and sorts
-// each message into the matching channel's inbox; each channel's `receive()`
-// returns only its own messages. This keeps a lobby message from ever being
-// parsed as a lockstep frame (or vice versa) across the lobby→game handoff.
+// Lobby and lockstep over one transport, told apart by a byte in front of each message, so that
+// neither ever reads the other's.
 class MuxTransport {
 public:
     static constexpr u8 TAG_LOBBY = 0x4C; // 'L'
@@ -25,7 +22,7 @@ public:
     INetTransport& game_channel() { return game_; }
     INetTransport* inner() { return inner_.get(); }
 
-    // Drain the underlying transport once, routing messages by tag.
+    // Drains the transport and sorts the messages.
     void pump() {
         for (auto& msg : inner_->receive()) {
             if (msg.empty()) continue;

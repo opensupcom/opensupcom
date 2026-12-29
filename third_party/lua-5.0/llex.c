@@ -33,7 +33,7 @@ static const char *const token2string [] = {
     "in", "local", "nil", "not", "or", "repeat",
     "return", "then", "true", "until", "while", "*name",
     "..", "...", "==", ">=", "<=", "~=",
-    "*number", "*string", "<eof>"
+    "*number", "*string", "<<", ">>", "<eof>"
 };
 
 
@@ -361,13 +361,15 @@ int luaX_lex (LexState *LS, SemInfo *seminfo) {
       }
       case '<': {
         next(LS);
-        if (LS->current != '=') return '<';
-        else { next(LS); return TK_LE; }
+        if (LS->current == '=') { next(LS); return TK_LE; }
+        else if (LS->current == '<') { next(LS); return TK_BSHL; }
+        else return '<';
       }
       case '>': {
         next(LS);
-        if (LS->current != '=') return '>';
-        else { next(LS); return TK_GE; }
+        if (LS->current == '=') { next(LS); return TK_GE; }
+        else if (LS->current == '>') { next(LS); return TK_BSHR; }
+        else return '>';
       }
       case '~': {
         next(LS);
@@ -379,6 +381,13 @@ int luaX_lex (LexState *LS, SemInfo *seminfo) {
         next(LS);
         if (LS->current != '=') return '!';
         else { next(LS); return TK_NE; }
+      }
+      case '#': {
+        /* SupCom extension: # starts a short comment (runs to end of line) */
+        next(LS);
+        while (LS->current != '\n' && LS->current != EOZ)
+          next(LS);
+        continue;
       }
       case '"':
       case '\'': {

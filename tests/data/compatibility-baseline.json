@@ -1,0 +1,13 @@
+{
+ "note": "The names our programs offer to the scripts, sealed by tools/compatibility_baseline.py capture. Nothing here depends on the game data.",
+ "binding_surface": {
+  "total_rows": 1931,
+  "per_state": {
+   "sim/global": 270,
+   "sim/moho": 682,
+   "user/global": 297,
+   "user/moho": 682
+  },
+  "digest": "d98ca1cd32bd4e14"
+ }
+}

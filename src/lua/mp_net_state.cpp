@@ -18,13 +18,13 @@ void MpNetState::reset() {
     local_source = 0;
     all_sources = {0, 1};
     seed = 0xC0FFEE1234567890ull;
-    // Destroy consumers of the transport (they hold references into the mux)
-    // before the mux that owns it.
+    // First what uses the transport, then the transport.
     lobby.reset();
     session.reset();
     mux.reset();
     host_tcp = nullptr;
     transport_ready = false;
+    launched = false;
 }
 
 MpNetState& mp_net_state() {
@@ -47,6 +47,7 @@ bool mp_begin_host(osc::u16 port) {
     s.lobby = std::make_unique<LanLobby>(LanLobby::Role::Host,
                                          s.mux->lobby_channel());
     s.transport_ready = true;
+    s.launched = false;
     spdlog::info("[mp] HostGame: TCP host listening on port {}", s.port);
     return true;
 }
@@ -55,7 +56,8 @@ bool mp_begin_join(const std::string& address, osc::u16 port) {
     auto& s = mp_net_state();
     auto t = osc::sim::TcpTransport::join(address, port);
     if (!t || !t->ok()) {
-        spdlog::error("[mp] JoinGame: TCP connect to {}:{} failed", address, port);
+        // Whose computer it is stays out of the log: players send that to strangers.
+        spdlog::error("[mp] JoinGame: TCP connect to the given address failed, port {}", port);
         return false;
     }
     s.role = MpNetState::Role::Join;
@@ -66,7 +68,8 @@ bool mp_begin_join(const std::string& address, osc::u16 port) {
     s.lobby = std::make_unique<LanLobby>(LanLobby::Role::Client,
                                          s.mux->lobby_channel());
     s.transport_ready = true;
-    spdlog::info("[mp] JoinGame: TCP connected to {}:{}", address, port);
+    s.launched = false;
+    spdlog::info("[mp] JoinGame: TCP connected, port {}", port);
     return true;
 }
 
@@ -89,18 +92,18 @@ bool mp_attach_session(osc::sim::SimState& sim) {
     s.session = std::make_unique<osc::sim::LockstepSession>(
         sim, s.mux->game_channel(), s.local_source, s.all_sources);
     auto* session = s.session.get();
-    // Route local human orders through the session (broadcast + schedule).
     sim.set_local_command_sink(
         [session](const std::vector<osc::u32>& ids,
                   const osc::sim::UnitCommand& cmd, bool clear) {
             session->submit_local(ids, cmd, clear);
         });
-    // Every client seeds its sim from the host's shared seed so RNG matches.
-    sim.set_seed(s.seed);
+    // The sim got the host's shared seed in start_session, before any script ran.
     spdlog::info("[mp] LockstepSession attached (local source {}, seed {:#018x})",
                  s.local_source, s.seed);
     return true;
 }
+
+void mp_end_match() { mp_net_state().session.reset(); }
 
 void mp_teardown() {
     auto& s = mp_net_state();
@@ -109,6 +112,7 @@ void mp_teardown() {
     s.mux.reset();       // owns the transport
     s.host_tcp = nullptr;
     s.transport_ready = false;
+    s.launched = false;
     s.role = MpNetState::Role::None;
 }
 

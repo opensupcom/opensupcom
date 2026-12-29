@@ -10,19 +10,14 @@ class INetTransport;
 
 namespace osc::lua {
 
-// The minimal per-game configuration a host must convey to a client so both
-// build an identical sim: which scenario to load and the shared RNG seed. Slots
-// are constructed identically on both sides for the 1v1 case, so they are not
-// (yet) part of the wire config — extend this when real slot customization lands.
+// What the host tells a guest so that both play the same: the map and the seed.
 struct LanSessionConfig {
     std::string scenario;
     osc::u64 seed = 0;
 };
 
-// Host-authoritative LAN lobby handshake over one INetTransport channel (the
-// lobby channel of a MuxTransport). The host advertises a config; the client
-// applies it and replies READY; the host fires a LAUNCH barrier. Both sides then
-// launch the same session with the same config + seed.
+// The host offers the settings, the guest answers READY, and the host sends LAUNCH. Then both
+// start the same match.
 class LanLobby {
 public:
     enum class Role { Host, Client };
@@ -30,22 +25,20 @@ public:
 
     LanLobby(Role role, osc::sim::INetTransport& channel);
 
-    // Host: set the config to advertise (sent on subsequent poll() calls until a
-    // client READY arrives). No effect for a client.
+    // Sent with every poll() until a guest is ready. Does nothing for a guest.
     void set_host_config(const LanSessionConfig& cfg);
 
-    // Host: send the launch signal. Only fires once state()==Ready.
+    // Only when a guest is ready.
     void request_launch();
 
-    // Process inbound lobby messages and advance the state machine. The host
-    // keeps advertising CONFIG while Idle so a late-connecting client still gets
-    // it.
+    // Reads the messages. The host repeats its offer while nobody has answered.
     void poll();
 
     Role role() const { return role_; }
     State state() const { return state_; }
     bool launch_ready() const { return state_ == State::LaunchReady; }
     const LanSessionConfig& config() const { return config_; }
+    bool has_config() const { return have_config_; }
 
 private:
     void send_config();

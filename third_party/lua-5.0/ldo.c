@@ -39,6 +39,19 @@
 */
 
 
+/*
+** OpenSupcom: setjmp on macOS and the BSDs asks the kernel for the signal mask, for
+** every thread resumed and every protected call. These do not; nothing in Lua changes
+** the mask.
+*/
+#ifdef _WIN32
+#define osc_setjmp(b)		setjmp(b)
+#define osc_longjmp(b, v)	longjmp(b, v)
+#else
+#define osc_setjmp(b)		_setjmp(b)
+#define osc_longjmp(b, v)	_longjmp(b, v)
+#endif
+
 /* chain list of long jump buffers */
 struct lua_longjmp {
   struct lua_longjmp *previous;
@@ -70,7 +83,7 @@ static void seterrorobj (lua_State *L, int errcode, StkId oldtop) {
 void luaD_throw (lua_State *L, int errcode) {
   if (L->errorJmp) {
     L->errorJmp->status = errcode;
-    longjmp(L->errorJmp->b, 1);
+    osc_longjmp(L->errorJmp->b, 1);
   }
   else {
     G(L)->panic(L);
@@ -84,7 +97,7 @@ int luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
   lj.status = 0;
   lj.previous = L->errorJmp;  /* chain new error handler */
   L->errorJmp = &lj;
-  if (setjmp(lj.b) == 0)
+  if (osc_setjmp(lj.b) == 0)
     (*f)(L, ud);
   L->errorJmp = lj.previous;  /* restore old error handler */
   return lj.status;
@@ -445,7 +458,17 @@ static void f_parser (lua_State *L, void *ud) {
   Closure *cl;
   luaC_checkGC(L);
   p = cast(struct SParser *, ud);
-  tf = p->bin ? luaU_undump(L, p->z, &p->buff) : luaY_parser(L, p->z, &p->buff);
+  /* OpenSupcom: source text only. Lua 5.0 does not check the bytecode of a
+  ** precompiled chunk, so a crafted one can corrupt memory, and scripts come
+  ** from downloaded maps and mods. Every load path ends here. */
+  if (p->bin) {
+    const char *name = zname(p->z);
+    if (*name == '=' || *name == '@') name++;
+    else if (*name == LUA_SIGNATURE[0]) name = "binary string";
+    luaO_pushfstring(L, "%s: precompiled chunks are not accepted", name);
+    luaD_throw(L, LUA_ERRSYNTAX);
+  }
+  tf = luaY_parser(L, p->z, &p->buff);
   cl = luaF_newLclosure(L, 0, gt(L));
   cl->l.p = tf;
   setclvalue(L->top, cl);

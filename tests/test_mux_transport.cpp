@@ -1,4 +1,4 @@
-// Tests for MuxTransport — two logical channels over one transport.
+// Two channels over one connection.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -31,7 +31,7 @@ TEST_CASE("MuxTransport routes messages to the correct channel", "[mux]") {
     REQUIRE(gam.size() == 1);
     CHECK(gam[0] == std::vector<u8>{9, 9});
 
-    // Inboxes are drained by receive().
+    // receive() empties it.
     CHECK(b.lobby_channel().receive().empty());
     CHECK(b.game_channel().receive().empty());
 }

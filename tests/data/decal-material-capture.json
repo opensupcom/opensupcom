@@ -1,0 +1,26 @@
+{
+  "note": "Three fixed shipped maps exercise the type-4 water-albedo, type-6 glow and type-8 glow-mask techniques. X1MP_009 also pins the type-1 DecalSpecTexture denominator. Counts are over static SCMAP decal records that produced geometry, not all decal types or all mounted maps.",
+  "frame": 60,
+  "black_fraction_max": 0.02,
+  "fixtures": [
+    {
+      "name": "water-albedo",
+      "map": "/maps/SCMP_002/SCMP_002_scenario.lua",
+      "camera": {"x": 256, "z": 256, "distance": 180, "yaw": 0, "pitch": 0.9, "fov": 0.785},
+      "expected": {"type1": 55, "type4": 135, "type6": 0, "type8": 0, "rendered": 190, "spec_resolved": 0, "spec_total": 0, "spec_missing": 0}
+    },
+    {
+      "name": "glow-and-specular",
+      "map": "/maps/X1MP_009/X1MP_009_scenario.lua",
+      "camera": {"x": 542, "z": 205, "distance": 32, "yaw": 0, "pitch": 0.9, "fov": 0.785},
+      "expected": {"type1": 1616, "type4": 0, "type6": 20, "type8": 0, "rendered": 1636, "spec_resolved": 900, "spec_total": 900, "spec_missing": 0},
+      "expected_submitted": {"type6": 13}
+    },
+    {
+      "name": "glow-mask",
+      "map": "/maps/SCMP_023/scmp_023_scenario.lua",
+      "camera": {"x": 256, "z": 256, "distance": 180, "yaw": 0, "pitch": 0.9, "fov": 0.785},
+      "expected": {"type1": 319, "type4": 0, "type6": 0, "type8": 176, "rendered": 495, "spec_resolved": 0, "spec_total": 4, "spec_missing": 4}
+    }
+  ]
+}

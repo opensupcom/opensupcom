@@ -1,0 +1,30 @@
+{
+  "map": "/maps/SCMP_009/SCMP_009_scenario.lua",
+  "unit": "uel0201",
+  "kill_frame": 60,
+  "frames": [30, 85, 90, 95],
+  "pre_frame": 30,
+  "burst_frames": [85, 90, 95],
+  "camera": {
+    "x": 512,
+    "z": 512,
+    "distance": 30,
+    "yaw": 0,
+    "pitch": 0.9,
+    "fov": 0.785
+  },
+  "death_region": {
+    "x0": 0.44,
+    "y0": 0.44,
+    "x1": 0.56,
+    "y1": 0.56,
+    "sample_step": 2,
+    "brighter_margin": 30
+  },
+  "min_samples": 10000,
+  "max_pre_mean_delta": 0.5,
+  "min_emitter_delta": 4,
+  "min_peak_lights": 1,
+  "min_peak_mean_luminance_delta": 3.0,
+  "min_brighter_fraction": 0.1
+}

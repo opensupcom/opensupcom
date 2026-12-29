@@ -1,0 +1,199 @@
+# Functions of ours that the original does not have by that name, or not on that class. A person gave
+# each a letter and a reason when the list was made, before anything was taken out:
+#
+#   A  ours on purpose, such as the match in the local network
+#   B  the original has it, but its lists leave it out; a script of the game calls it
+#   C  the game's scripts define it themselves, or the original has it under another name
+#   D  not in the original, and none of the original game's scripts calls it
+#
+# Most have gone since. For those the letter and the reason are history, and refs/deleted-bindings.tsv
+# has what was found when they went. For the few that are left the reason says why they stay.
+# `lua_calls` counts how often the scripts of the original game say the name; FAF's are not counted.
+#
+# The column `status` is worked out by tools/invented_triage_status.py --write:
+#
+#   removed:<hash>  taken out, see refs/deleted-bindings.tsv
+#   live-c          a script that asks for the name gets ours
+#   live-lua        it is there, but the script's own
+#   absent          neither taken out nor there, so somebody has to look
+name	table	bucket	lua_calls	evidence	status
+AddOnSelectionChangedCallback	<global>	A	0	our own selection-event plumbing; justified internal infrastructure.	removed:2a7600c92
+LanHost	<global>	A	0	for the match in the local network, which is ours and not finished; the original goes by GpgNetSend	live-c
+LanJoin	<global>	A	0	for the match in the local network, see LanHost	live-c
+LanNetStatus	<global>	A	0	for the match in the local network, see LanHost	live-c
+_ALERT	<global>	A	0	a function of Lua 5.0 itself, which the original has too	live-c
+dofile	<global>	B	8	the original has it: it takes the place of Lua's own and reads from the archives; its list leaves it out	live-c
+OnDefeat	aibrain_methods	B	2	the engine calls it, and the game defines it, lua.scd:lua/aibrain.lua:782	removed:bbba63d
+OnDraw	aibrain_methods	B	1	the engine calls it, and the game defines it, lua.scd:lua/aibrain.lua:801	removed:bbba63d
+OnVictory	aibrain_methods	B	1	the engine calls it, and the game defines it, lua.scd:lua/aibrain.lua:797	removed:bbba63d
+BitmapHeight	ui_bitmap_methods	B	11	a method of the original's CMauiBitmap that its lists leave out; mohodata.scd:lua/maui/bitmap.lua:69/70 calls it	live-c
+BitmapWidth	ui_bitmap_methods	B	11	a method of the original's CMauiBitmap that its lists leave out; mohodata.scd:lua/maui/bitmap.lua:69/70 calls it	live-c
+MovieHeight	ui_movie_methods	B	1	a method of the original's CMauiMovie that its lists leave out; mohodata.scd:lua/maui/movie.lua:22/23 calls it	live-c
+MovieWidth	ui_movie_methods	B	1	a method of the original's CMauiMovie that its lists leave out; mohodata.scd:lua/maui/movie.lua:22/23 calls it	live-c
+OnLostTarget	weapon_methods	B	11	the engine calls it, and the game defines it, lua.scd:lua/aeonweapons.lua:113	removed:bbba63d
+OnMotionHorzEventChange	weapon_methods	B	8	the engine calls it, and the game defines it, lua.scd:lua/defaultunits.lua:1288	removed:bbba63d
+OnMotionVertEventChange	weapon_methods	B	12	the engine calls it, and the game defines it, lua.scd:lua/defaultunits.lua:1427	live-c
+ClearCommands	<global>	C	0	the original has it under another name: IssueClearCommands	removed:2a7600c92
+EscapeHandler	<global>	C	1	the game defines it in Lua, lua.scd:lua/ui/uimain.lua:119; ours would hide that one	removed:2a7600c92
+GetOrderBitmapNames	<global>	C	5	the game has it inside a file of its own, lua.scd:lua/ui/game/orders.lua:166, and needs no other	removed:c78d3fa
+GetSystemTimeSecondsOnlyUseForProfileUseRealClock	<global>	C	0	the original has it under another name: GetSystemTimeSecondsOnlyForProfileUse	removed:eaaa09f
+GetUnitCommandDataOfUnit	<global>	C	0	the original has it under another name: GetUnitCommandData	removed:2a7600c92
+HasCommandLineArg2	<global>	C	0	the original has it under another name: HasCommandLineArg	removed:2a7600c92
+HideGameUI	<global>	C	6	the game defines it in Lua, lua.scd:lua/ui/game/gamemain.lua:455; ours would hide that one	removed:2a7600c92
+IsNISMode	<global>	C	5	the game defines it in Lua, lua.scd:lua/ui/game/gamemain.lua:626; ours would hide that one	removed:2a7600c92
+IssueBuildAllMobile	<global>	C	0	the original has it under another name: IssueBuildMobile	removed:6d0c28dc5
+IssueOvercharge	<global>	C	0	the original has it under another name: IssueOverCharge	removed:6d0c28dc5
+IssueToUnitClearCommands	<global>	C	0	the original has it under another name: IssueClearCommands / IssueUnitCommand	removed:6d0c28dc5
+IssueToUnitMove	<global>	C	0	the original has it under another name: IssueUnitCommand	removed:6d0c28dc5
+IssueToUnitMoveOffFactory	<global>	C	0	the original has it under another name: IssueUnitCommand	removed:6d0c28dc5
+IssueToUnitStop	<global>	C	0	the original has it under another name: IssueUnitCommand	removed:6d0c28dc5
+LOC	<global>	C	224	the game defines it in Lua, mohodata.scd:lua/system/Localization.lua:91, and that ran after ours was registered, so ours was never reached	removed:35eb85b
+LOCF	<global>	C	79	the game defines it in Lua, mohodata.scd:lua/system/Localization.lua:123, and that ran after ours was registered, so ours was never reached	removed:35eb85b
+MapPreview	<global>	C	4	the game defines it in Lua, lua.scd:lua/ui/controls/mappreview.lua:5; ours would hide that one	removed:2a7600c92
+RegisterChatFunc	<global>	C	1	the game defines it in Lua, lua.scd:lua/ui/game/gamemain.lua:654; ours would hide that one	removed:2a7600c92
+RequestPause	<global>	C	0	the original has it under another name: SessionRequestPause	removed:6d0c28dc5
+ResetSyncTable	<global>	C	2	the game defines it in Lua, mohodata.scd:lua/SimSync.lua:9; ours would hide that one	removed:6d0c28dc5
+SendSystemMessage	<global>	C	9	the game has it inside a file of its own, lua.scd:lua/ui/lobby/lobby.lua:685, and needs no other	removed:2a7600c92
+SetEscapeHandler	<global>	C	1	the game defines it in Lua, lua.scd:lua/ui/uimain.lua:114; ours would hide that one	removed:2a7600c92
+StartCursorText	<global>	C	1	the game defines it in Lua, lua.scd:lua/ui/uimain.lua:203; ours would hide that one	removed:2a7600c92
+StartFrontEndUI	<global>	C	1	the game defines it in Lua, lua.scd:lua/ui/uimain.lua:46; ours would hide that one	removed:2a7600c92
+StartGameUI	<global>	C	1	the game defines it in Lua, lua.scd:lua/ui/uimain.lua:83; ours would hide that one	removed:2a7600c92
+Vector3	<global>	C	0	the original has it under another name: Vector	removed:6d0c28dc5
+WaitSeconds	<global>	C	799	the game defines it in Lua, for a match in mohodata.scd:lua/simInit.lua:37 and for the interface in mohodata.scd:lua/userInit.lua:15; ours in the interface hid that one	removed:b7277be
+WaitTicks	<global>	C	88	the game has it for a match only, mohodata.scd:lua/simInit.lua:35; in the interface it is ours alone, and the game uses WaitFrames there	removed:2a7600c92
+EvaluatePlan	aibrain_methods	C	2	the game defines it in Lua, lua.scd:lua/AI/aiarchetype-managerloader.lua:41; ours would hide that one	removed:bbba63d
+ExecutePlan	aibrain_methods	C	3	the game defines it in Lua, lua.scd:lua/AI/aiarchetype-managerloader.lua:48; ours would hide that one	removed:bbba63d
+GetEconomyOverTime	aibrain_methods	C	3	the game defines it in Lua, lua.scd:lua/aibrain.lua:1429; ours would hide that one	removed:bbba63d
+GetStartVector3f	aibrain_methods	C	3	the game defines it in Lua, lua.scd:lua/aibrain.lua:1363; ours would hide that one	removed:bbba63d
+IsDefeated	aibrain_methods	C	19	the game defines it in Lua, lua.scd:lua/aibrain.lua:805; ours would hide that one	removed:bbba63d
+PBMAddBuildLocation	aibrain_methods	C	3	the game defines it in Lua, lua.scd:lua/aibrain.lua:2252; ours would hide that one	removed:bbba63d
+PBMRemoveBuildLocation	aibrain_methods	C	1	the game defines it in Lua, lua.scd:lua/aibrain.lua:2368; ours would hide that one	removed:bbba63d
+SetConstantEvaluate	aibrain_methods	C	1	the game defines it in Lua, lua.scd:lua/aibrain.lua:821; ours would hide that one	removed:bbba63d
+SetRepeatExecution	aibrain_methods	C	1	the game defines it in Lua, lua.scd:lua/aibrain.lua:899; ours would hide that one	removed:bbba63d
+GetGoal	navigator_methods	C	0	the original has it under another name: GetGoalPos (CAiNavigatorImpl)	removed:44ac2ddb0
+GetNumCategoryUnits	platoon_methods	C	5	the game defines it in Lua, lua.scd:lua/platoon.lua:255; ours would hide that one	removed:51d7389da
+GetPlan	platoon_methods	C	3	the game defines it in Lua, lua.scd:lua/platoon.lua:157; ours would hide that one	removed:43d7771ac
+GetPlatoonThreat	platoon_methods	C	6	the game defines it in Lua, lua.scd:lua/platoon.lua:226; ours would hide that one	removed:51d7389da
+SetAIPlan	platoon_methods	C	4	the game defines it in Lua, lua.scd:lua/platoon.lua:148; ours would hide that one	removed:51d7389da
+GetCurrentTargetPositionXYZ	projectile_methods	C	0	FAF's program has it, and FAF's Projectile.lua takes it; the original has GetCurrentTargetPosition	live-c
+SetTurnRateByDist	projectile_methods	C	31	the game defines it in Lua, projectiles.scd:projectiles/AIFMissileSerpentine01/AIFMissileSerpentine01_script.lua:24; ours would hide that one	removed:44ac2ddb0
+SetMaxReclaimValues	prop_methods	C	1	the game defines it in Lua, lua.scd:lua/sim/Prop.lua:123; ours would hide that one	removed:44ac2ddb0
+SetPropCollision	prop_methods	C	1	the game defines it in Lua, lua.scd:lua/sim/Prop.lua:130; ours would hide that one	removed:44ac2ddb0
+IsOn	shield_methods	C	1	the game defines it in Lua, lua.scd:lua/shield.lua:249; ours would hide that one	removed:44ac2ddb0
+SetSize	shield_methods	C	2	the game defines it in Lua, lua.scd:lua/shield.lua:71; ours would hide that one	removed:44ac2ddb0
+TurnOff	shield_methods	C	2	the game defines it in Lua, lua.scd:lua/shield.lua:245; ours would hide that one	removed:44ac2ddb0
+TurnOn	shield_methods	C	2	the game defines it in Lua, lua.scd:lua/shield.lua:241; ours would hide that one	removed:44ac2ddb0
+IsDisabled	ui_control_methods	C	37	the game defines it in Lua, mohodata.scd:lua/maui/control.lua:67; ours would hide that one	removed:bbba63d
+AddItems	ui_item_list_methods	C	10	the game defines it in Lua, lua.scd:lua/ui/controls/combo.lua:306; ours would hide that one	removed:39cc9a65d
+ClearItems	ui_item_list_methods	C	7	the game defines it in Lua, lua.scd:lua/ui/controls/combo.lua:325; ours would hide that one	removed:39cc9a65d
+SetTitleText	ui_item_list_methods	C	2	the game defines it in Lua, lua.scd:lua/ui/controls/combo.lua:351; ours would hide that one	removed:39cc9a65d
+CreateGameInterface	ui_wlduiprovider_methods	C	0	the game defines it in Lua, lua.scd:lua/ui/game/wlduiprovider.lua:34; ours would hide that one	removed:39cc9a65d
+DestroyGameInterface	ui_wlduiprovider_methods	C	0	the game defines it in Lua, lua.scd:lua/ui/game/wlduiprovider.lua:37; ours would hide that one	removed:39cc9a65d
+GetPrefetchTextures	ui_wlduiprovider_methods	C	0	the game defines it in Lua, lua.scd:lua/ui/game/wlduiprovider.lua:40; ours would hide that one	removed:39cc9a65d
+StartLoadingDialog	ui_wlduiprovider_methods	C	0	the game defines it in Lua, lua.scd:lua/ui/game/wlduiprovider.lua:16; ours would hide that one	removed:39cc9a65d
+StopLoadingDialog	ui_wlduiprovider_methods	C	0	the game defines it in Lua, lua.scd:lua/ui/game/wlduiprovider.lua:22; ours would hide that one	removed:39cc9a65d
+UpdateLoadingDialog	ui_wlduiprovider_methods	C	0	the game defines it in Lua, lua.scd:lua/ui/game/wlduiprovider.lua:19; ours would hide that one	removed:39cc9a65d
+Register	ui_worldview_methods	C	5	the game defines it in Lua, lua.scd:lua/ui/controls/worldview.lua:580; ours would hide that one	removed:39cc9a65d
+AddOnUnitBuiltCallback	unit_methods	C	1	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:2876; ours would hide that one	removed:ef179867e
+CreateEnhancement	unit_methods	C	19	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:2032; ours would hide that one	removed:ef179867e
+DisableShield	unit_methods	C	7	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:3366; ours would hide that one	removed:ef179867e
+EnableShield	unit_methods	C	8	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:3359; ours would hide that one	removed:ef179867e
+GetAutoMode	unit_methods	C	0	the original has it under another name: IsAutoMode (UserUnit)	removed:ef179867e
+GetUnitBeingBuilt	unit_methods	C	57	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:1712; ours would hide that one	removed:ef179867e
+HasEnhancement	unit_methods	C	9	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:2083; ours would hide that one	removed:ef179867e
+PlayCommanderWarpInEffect	unit_methods	C	1	the game defines it in Lua, units.scd:units/UAL0001/UAL0001_script.lua:203; ours would hide that one	removed:ef179867e
+PlayFxRollOffEnd	unit_methods	C	1	the game defines it in Lua, lua.scd:lua/defaultunits.lua:613; ours would hide that one	removed:ef179867e
+PlayUnitAmbientSound	unit_methods	C	36	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:2778; ours would hide that one	removed:ef179867e
+PlayUnitSound	unit_methods	C	96	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:2767; ours would hide that one	removed:ef179867e
+SetCanBeKilled	unit_methods	C	14	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:948 and lua.scd:lua/sim/Prop.lua:65; ours did the same again	removed:c5baaf9
+SetCanTakeDamage	unit_methods	C	15	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:779 and lua.scd:lua/sim/Prop.lua:59; ours did the same again	removed:c5baaf9
+SetDeathWeaponEnabled	unit_methods	C	2	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:1493; ours would hide that one	removed:ef179867e
+SetEnergyMaintenanceConsumptionOverride	unit_methods	C	15	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:762; ours would hide that one	removed:f7a496d5
+SetMaintenanceConsumptionActive	unit_methods	C	45	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:640; ours would hide that one	removed:7498672f
+SetMaintenanceConsumptionInactive	unit_methods	C	35	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:645; ours would hide that one	removed:7498672f
+SetupBuildBones	unit_methods	C	12	the game defines it in Lua, lua.scd:lua/seraphimunits.lua:257; ours would hide that one	removed:ef179867e
+ShieldIsOn	unit_methods	C	2	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:3381; ours would hide that one	removed:ef179867e
+StopUnitAmbientSound	unit_methods	C	35	the game defines it in Lua, lua.scd:lua/sim/Unit.lua:2794; ours would hide that one	removed:ef179867e
+GetCreator	unit_methods	C	1	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+GetEconData	unit_methods	C	0	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+GetFocus	unit_methods	C	0	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+GetMissileInfo	unit_methods	C	2	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+IsAutoMode	unit_methods	C	1	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+IsDead	unit_methods	C	397	the original has it on UserUnit, the interface's unit, and not on this class; in the simulation the game defines it, lua.scd:lua/sim/Unit.lua:225	removed:13e62d5a9
+IsIdle	unit_methods	C	3	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+IsInCategory	unit_methods	C	11	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+IsRepeatQueue	unit_methods	C	1	the original has it on UserUnit, the interface's unit, and not on this class	removed:13e62d5a9
+AimManipulatorSetEnabled	weapon_methods	C	6	the game defines it in Lua, mohodata.scd:lua/sim/weapon.lua:152; ours would hide that one	removed:bbba63d
+GetAimManipulator	weapon_methods	C	1	the game defines it in Lua, mohodata.scd:lua/sim/weapon.lua:158; ours would hide that one	removed:bbba63d
+SetOnTransport	weapon_methods	C	4	the game defines it in Lua, mohodata.scd:lua/sim/weapon.lua:472; ours would hide that one	removed:bbba63d
+SetValidTargetsForCurrentLayer	weapon_methods	C	2	the game defines it in Lua, mohodata.scd:lua/sim/weapon.lua:347; ours would hide that one	removed:bbba63d
+SetWeaponEnabled	weapon_methods	C	30	the game defines it in Lua, mohodata.scd:lua/sim/weapon.lua:498; ours would hide that one	removed:bbba63d
+SetWeaponPriorities	weapon_methods	C	3	the game defines it in Lua, mohodata.scd:lua/sim/weapon.lua:364; ours would hide that one	removed:bbba63d
+BeginLogging	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:6d0c28dc5
+CreatePropInSimCallback	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:6d0c28dc5
+CreateVisibleAreaAtPoint	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+EndLogging	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:6d0c28dc5
+GetBlueprintIconPath	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetChatHistory	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:c0d7854
+GetFrustumTick	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:6d0c28dc5
+GetHighlightCommand	<global>	D	0	FAF's program has it, and FAF's scripts call it	live-c
+GetKeyBindings	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+GetPlayableRect	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetProcessAffinityMask	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetResolution	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:2a7600c92
+GetSessionExtraSelectList	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+InternalCreateArmy	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+IssueEnhancement	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+PeekCurrentFactoryForQueueDisplay	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+ResumeSim	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+ReturnToLobby	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:3ba6fc0e
+SetCommandSource	<global>	D	0	FAF's program has it, and FAF's scripts call it; ours does nothing yet	live-c
+SetKeyBinding	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+SetProcessAffinityMask	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+SetProcessPriority	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+SetResolution	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:2a7600c92
+SuspendSim	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:6d0c28dc5
+GetAllianceToArmy	aibrain_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetArmySkinName	aibrain_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+GetBrainStatus	aibrain_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+OnUnitStopBeingBuilt	aibrain_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+RemoveEnergyDependingEntity	aibrain_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+SetBlendTime	animation_manipulator_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+SetFractionComplete	entity_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+GetCurrentTargetSpeed	navigator_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetMaxZigZag	projectile_methods	D	0	FAF's program has it, and FAF's Projectile.lua takes it	live-c
+GetZigZagFrequency	projectile_methods	D	0	FAF's program has it, and FAF's Projectile.lua takes it	live-c
+GetOmni	shield_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetType	shield_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+SetColorMask	ui_bitmap_methods	D	0	FAF's program has it, and a mod may call it	live-c
+AddGame	ui_discovery_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:39cc9a65d
+GetGame	ui_discovery_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:39cc9a65d
+ClearBuildGhost	ui_worldview_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+ProjectMultiple	ui_worldview_methods	D	0	FAF's program has it, and a mod may call it	live-c
+SetBuildGhost	ui_worldview_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+SetCustomRender	ui_worldview_methods	D	0	FAF's program has it, and FAF's scripts call it	live-c
+AddOnGivenCallback	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:ef179867e
+AddXP	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:ef179867e
+CanPathToCell	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+DisableCloak	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:5e666a1
+DisableSonarStealth	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:5e666a1
+DisableStealth	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:5e666a1
+EnableCloak	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:5e666a1
+EnableSonarStealth	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:5e666a1
+EnableStealth	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:5e666a1
+GetAutoOvercharge	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+GetDeathWeaponEnabled	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetVeterancyLevel	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetXPValue	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+IsUnitCloaked	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:5e666a1
+OccupyGround	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:ef179867e
+RemoveSpecifiedEnhancement	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+ResetSpeedAndAccel	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+SetAutoOvercharge	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:ef179867e
+SetBuildingUnit	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+SetRepeatQueue	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+SetRotation	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:ef179867e
+SetVeterancyLevel	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+UpdateStat	unit_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
+GetMaxRadius	weapon_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
+GetMinRadius	weapon_methods	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802

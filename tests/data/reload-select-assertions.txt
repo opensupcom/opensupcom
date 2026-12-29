@@ -1,0 +1,60 @@
+# What `--reload-select-test` has to reach, a line for each [PASS] in its order, with N for every
+# number (tests/check_reload_select.cmake). It stops at the first failure, so a line that is
+# missing here would hide all that follow. To write it anew:
+#
+#   ./build-rel/opensupcom --init "$OSC_VANILLA_INIT" --fa-path "$OSC_FA_PATH" \
+#       --reload-select-test --log-level info \
+#     | grep -oE '.PASS. .*' | cut -c8- | sed -E 's/[0-9]+/N/g'
+#
+# All its parts share one match, and an AI plays in it. A new part needs a place far from ARMY_2 and
+# from the other parts, on dry ground (the water is at 17.50), or better looks for one that is free
+# when it begins.
+unit bp resolvable via UI state (Display.MeshBlueprint)
+natural reveal: fade + InitialAnimations + gamemain's own HideGameUI('off')
+load hand-over: OnFirstUpdate's fork completed and worldview.UnlockInput() dropped the modal worldBlock (N real-time-paced frames)
+loading movie torn down after reveal
+ACU selected after WorldView click post-reload
+deselect→reselect: OnSelectionChanged chain completes (orders + construction, no missing global)
+GetUnitCommandData: N order(s), N toggle(s) for the ACU
+CN: unitview UpdateWindow N.Nms per frame
+CN: layout cache holds — N uncached read(s) on the second walk
+orders panel: visible with a unit selected (N unit(s), visible interactive cells)
+orders panel: 'Orders Grid' exists (control #N)
+GN: the armed order drives the cursor ('/textures/ui/common/game/cursors/attack-N.dds') and ending the mode restores it ('/textures/ui/common/game/cursors/selectable.dds')
+GN: OnUpdateCursor N.Nms per frame
+selection: GetArmyAvatars is the focus army's N avatar(s); SelectUnits admits a visible enemy unit, not one in the fog, and its army/blueprint/health are readable
+orders: IssueCommand to a selected enemy is refused at route_command (own-unit control obeyed)
+blueprint Footprint: every unit blueprint has numeric Footprint.SizeX/SizeZ
+blueprint lookup (sim state, front-end boot): all N unit blueprints resolve to their own table with a numeric Footprint.SizeX/SizeZ
+blueprint lookup (ui state, front-end boot): all N unit blueprints resolve to their own table with a numeric Footprint.SizeX/SizeZ
+blueprint lookup (front-end boot): unit:GetFootPrintSize() returned a number for all N live units
+blueprint lookup (front-end boot): N store lookups all returned the blueprint asked for; N GetBlueprint fallbacks to the store; N ID collisions
+blueprint schema: every unit blueprint resolves all N retail-synthesized fields that shipped Lua reads unguarded
+spawn height: all N ground units stand on the surface
+construction TECHN filter non-empty (build tabs enable for the ACU)
+ACU buildable routing: all N buildables enter placement (structures + NEEDMOBILEBUILD experimentals); none mis-route to IssueBlueprintCommand
+command-mode read: build 'uebN' visible to the C++ world-click consumer (module-local GetCommandMode resolved)
+build ghost published for 'uebN' (renderer draws the cursor-tracked placement preview)
+command-mode cleared via EndCommandMode + ghost retracted (module-local resolution)
+command-mode lifetime is Lua's: OnCommandIssued + OnCommandModeBeat end the mode one beat after an order (no click needed)
+mouse ButtonPress carries Modifiers.Left (construction.lua build OnClick fires)
+selection-hold churn gate: N creations over N s held selection (live census N -> N)
+Sync channel: sim write → user observe → PreviousSync rotate → sim template reset
+UnitData: OnSync merged sim Sync.UnitData into the user global (orders.lua's read path)
+BN: a retail self.Sync write reaches the user UnitData global through SyncMeta
+BN: Sync.ReleaseIds drops the entry on unit death
+build bots: SpawnBuildBots → BuildEffectsBag:Destroy() removes every bot
+BN: build bots close on the target (N.N -> N.N)
+VDistN survives a nil vector (read_vecN guard)
+BN: factory TN->TN upgrade applies (urbN=N urbN=N)
+BN: a base ACU offers TN and not TN (enhancement-granted tiers are gated)
+BN: the TN Engineering Suite completes and retail Lua applies its stats (N hp, build rate N)
+BN: combat resolves — a hostile pair acquires, fires, and the projectile takes health off the target
+BN: auto-acquire is TWO-WAY — each army's weapon chose the other army's unit by id
+BN: the exchange is TWO-WAY — both units took damage from the other army
+BN: factory output is issued to the rally point
+SimCallback: nested tables cross the UI→sim queue intact, and callbacks run in issue order
+BN: orders.lua's Stop button reaches the sim (IssueCommand → UnitCommand → route_command)
+SpawnPing: UI ping → SimCallback → SimPing.SpawnPing → Sync.Ping, position intact
+BN: restart restores the frame and cursor (N controls, was N before — see the DIAG for what is still missing)
+BN: active cursor set after restart (__osc_active_cursor has _c_object)

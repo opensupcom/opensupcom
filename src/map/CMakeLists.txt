@@ -1,6 +1,9 @@
 add_library(osc_map STATIC
+    cluster_map.cpp
+    decal_geometry.cpp
     heightmap.cpp
     pathfinding_grid.cpp
+    path_search.cpp
     pathfinder.cpp
     scmap_parser.cpp
     terrain.cpp

@@ -16,7 +16,7 @@ std::vector<u8> generate_terrain_preview(
     u32 grid_w = map_width + 1;
     u32 grid_h = map_height + 1;
 
-    // Find height range for normalization
+    // The lowest and the highest.
     f32 min_h = 1e9f, max_h = -1e9f;
     for (u32 gz = 0; gz < grid_h; gz += 4) {
         for (u32 gx = 0; gx < grid_w; gx += 4) {
@@ -29,7 +29,7 @@ std::vector<u8> generate_terrain_preview(
 
     for (u32 ty = 0; ty < output_size; ty++) {
         for (u32 tx = 0; tx < output_size; tx++) {
-            // Map pixel to grid position
+            // Where this pixel is on the map.
             f32 gx_f = (static_cast<f32>(tx) + 0.5f) / output_size * (grid_w - 1);
             f32 gz_f = (static_cast<f32>(ty) + 0.5f) / output_size * (grid_h - 1);
             u32 gx = std::min(static_cast<u32>(gx_f), grid_w - 1);

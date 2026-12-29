@@ -2,6 +2,7 @@
 
 #include "renderer/vk_types.hpp"
 #include "renderer/ui_renderer.hpp" // UIInstance
+#include "renderer/ui_viewport.hpp"
 #include "core/types.hpp"
 
 #include <string>
@@ -12,20 +13,19 @@ namespace osc::renderer {
 class FontCache;
 class TextureCache;
 
-/// Renders a real-time performance profiling overlay in the top-right corner.
-/// Shows per-zone timings (bars + text) and a frame time sparkline graph.
-/// Uses the UI pipeline (UIInstance quads) with draw groups for texture switching.
+/// The profiler's panel in the upper right corner: a bar and a time for each part, and a graph
+/// of the last frames. Drawn as the interface is.
 class ProfileOverlay {
 public:
     void init(VkDevice device, VmaAllocator allocator);
 
-    /// Update overlay quads from profiler stats.
+    /// Once a frame.
     void update(FontCache& font_cache, TextureCache& tex_cache,
                 u32 viewport_w, u32 viewport_h);
 
-    /// Issue draw calls. Caller must have the UI pipeline bound.
+    /// The interface's pipeline has to be bound.
     void render(VkCommandBuffer cmd, VkPipelineLayout layout,
-                u32 viewport_w, u32 viewport_h);
+                const UIViewport& view);
 
     void destroy(VkDevice device, VmaAllocator allocator);
 

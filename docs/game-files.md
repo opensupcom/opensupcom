@@ -1,0 +1,41 @@
+# The files of the game
+
+OpenSupcom needs an installed copy of Supreme Commander: Forged Alliance, which is sold for Windows only. The right folder has a
+folder `gamedata` in it. The game's folder is only read.
+
+## From Windows
+
+Install the game on Windows, also in a virtual machine, and copy its folder to the Mac.
+
+## With SteamCMD, without Windows
+
+If you own the game on Steam, Valve's [SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD) can download the Windows
+files. We have not tried this ourselves yet. The first line needs [Homebrew](https://brew.sh). It asks for your password and the
+Steam Guard code itself: do not write a password into the command.
+
+```bash
+brew install --cask steamcmd
+steamcmd +@sSteamCmdForcePlatformType windows \
+  +force_install_dir ~/ForgedAlliance \
+  +login YOUR_STEAM_NAME \
+  +app_update 9420 validate +quit
+```
+
+It has worked if there is a folder `~/ForgedAlliance/gamedata`. Choose `~/ForgedAlliance` at the first start.
+
+## Forged Alliance Forever
+
+To play with FAF's units, maps and computer players, OpenSupcom also needs the data folder of the FAF client, with
+`bin/init_faf.lua` and `gamedata` in it: `~/.faforever` on macOS and Linux, `C:\ProgramData\FAForever` on Windows. The files come
+when you host or join a game with the client for the first time.
+
+**Treat this folder like a program:** use the one from your own FAF client, on this Mac or on another computer of yours, not a
+copy from a stranger. `bin/init_faf.lua` and what it loads have full access to your files and programs, as in the original. The scripts of a match have no such access; [SECURITY.md](../SECURITY.md)
+says more.
+
+In this folder OpenSupcom writes one line, `fa_path` in `fa_path.lua`, which tells FAF's scripts where the game is. So the folder
+must not be write-protected.
+
+## Choosing other folders later
+
+Quit the game, delete `config.json` in `~/Library/Application Support/OpenSupcom`, and start again.

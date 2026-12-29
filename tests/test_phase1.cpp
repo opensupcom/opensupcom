@@ -4,7 +4,7 @@
 #include "core/localization.hpp"
 #include <filesystem>
 
-// ─── SimCallbackQueue ────────────────────────────────────────────────────────
+// -- Callbacks from the interface to the simulation --
 
 TEST_CASE("SimCallbackQueue push and drain", "[phase1][simcallback]") {
     osc::sim::SimCallbackQueue queue;
@@ -12,9 +12,9 @@ TEST_CASE("SimCallbackQueue push and drain", "[phase1][simcallback]") {
 
     osc::sim::SimCallbackEntry entry;
     entry.func_name = "TestCallback";
-    entry.args["key1"] = std::string("value1");
-    entry.args["key2"] = osc::f64(42.0);
-    entry.args["key3"] = true;
+    entry.args.set("key1", "value1");
+    entry.args.set("key2", osc::f64(42.0));
+    entry.args.set("key3", true);
     entry.unit_ids = {1, 2, 3};
 
     queue.push(entry);
@@ -24,9 +24,9 @@ TEST_CASE("SimCallbackQueue push and drain", "[phase1][simcallback]") {
     REQUIRE(queue.empty());
     REQUIRE(drained.size() == 1);
     REQUIRE(drained[0].func_name == "TestCallback");
-    REQUIRE(std::get<std::string>(drained[0].args.at("key1")) == "value1");
-    REQUIRE(std::get<osc::f64>(drained[0].args.at("key2")) == 42.0);
-    REQUIRE(std::get<bool>(drained[0].args.at("key3")) == true);
+    REQUIRE(*drained[0].args.find("key1")->as_string() == "value1");
+    REQUIRE(*drained[0].args.find("key2")->as_number() == 42.0);
+    REQUIRE(*drained[0].args.find("key3")->as_bool() == true);
     REQUIRE(drained[0].unit_ids.size() == 3);
     REQUIRE(drained[0].unit_ids[0] == 1);
 }
@@ -48,7 +48,6 @@ TEST_CASE("SimCallbackQueue drain clears queue", "[phase1][simcallback]") {
     REQUIRE(batch[1].func_name == "Second");
     REQUIRE(queue.empty());
 
-    // Second drain returns empty
     auto empty = queue.drain();
     REQUIRE(empty.empty());
 }
@@ -58,17 +57,18 @@ TEST_CASE("SimCallbackQueue empty entry", "[phase1][simcallback]") {
 
     osc::sim::SimCallbackEntry entry;
     entry.func_name = "NoArgs";
-    // args and unit_ids left empty
+    // without args and units
     queue.push(entry);
 
     auto drained = queue.drain();
     REQUIRE(drained.size() == 1);
     REQUIRE(drained[0].func_name == "NoArgs");
-    REQUIRE(drained[0].args.empty());
+    // nil and no empty table, because the script gets exactly what was passed.
+    REQUIRE(drained[0].args.is_nil());
     REQUIRE(drained[0].unit_ids.empty());
 }
 
-// ─── Preferences (phase1-tagged) ─────────────────────────────────────────────
+// -- Preferences --
 
 TEST_CASE("Preferences typed get/set roundtrip", "[phase1][preferences]") {
     osc::core::Preferences prefs;
@@ -119,8 +119,6 @@ TEST_CASE("Preferences save and load persistence", "[phase1][preferences]") {
     fs::remove(tmp);
 }
 
-// ─── Localization (phase1-tagged) ────────────────────────────────────────────
-
 TEST_CASE("Localization basic lookup", "[phase1][localization]") {
     osc::core::Localization loc;
     loc.add("unit_factory", "Land Factory");
@@ -128,7 +126,7 @@ TEST_CASE("Localization basic lookup", "[phase1][localization]") {
 
     REQUIRE(loc.lookup("unit_factory") == "Land Factory");
     REQUIRE(loc.lookup("unit_engineer") == "Engineer");
-    // Missing key returns the key itself (FA convention)
+    // The name itself, as in the game.
     REQUIRE(loc.lookup("missing_key") == "missing_key");
 }
 
@@ -137,7 +135,7 @@ TEST_CASE("Localization LOC wrapper format", "[phase1][localization]") {
     loc.add("<LOC build_key>", "Build Unit");
 
     REQUIRE(loc.lookup("<LOC build_key>") == "Build Unit");
-    // Unrecognised <LOC …> key returns itself
+    // This one, too.
     REQUIRE(loc.lookup("<LOC unknown>") == "<LOC unknown>");
 }
 

@@ -8,8 +8,7 @@ struct plm_t;
 
 namespace osc::video {
 
-/// Wraps pl_mpeg for MPEG-1 video decoding.
-/// Owns a copy of the input data (SFD demuxed or raw MPEG-1).
+/// Plays MPEG-1 films by pl_mpeg. Has a copy of the file.
 class VideoDecoder {
 public:
     VideoDecoder() = default;
@@ -18,14 +17,16 @@ public:
     VideoDecoder(const VideoDecoder&) = delete;
     VideoDecoder& operator=(const VideoDecoder&) = delete;
 
-    /// Open from raw MPEG-1 data. Takes ownership of a copy.
+    /// Plain MPEG-1.
     bool open(const u8* data, size_t size);
 
-    /// Open from VFS file data. Attempts SFD demux first, then raw MPEG-1.
+    /// An SFD file, or plain MPEG-1.
     bool open_file(const u8* file_data, size_t file_size);
 
-    /// Decode next frame. Returns false if no more frames (unless looping).
+    /// False when there are no more, unless it repeats.
     bool decode_next_frame();
+    /// Whether it has run out of frames.
+    bool ended() const { return ended_; }
 
     const u8* rgba_data() const { return rgba_buf_.data(); }
     u32 width() const { return width_; }
@@ -33,11 +34,25 @@ public:
     f64 framerate() const { return framerate_; }
     bool is_open() const { return plm_ != nullptr; }
 
+    /// There is a picture. Before that it is black, and nobody should draw it.
+    bool first_frame_ready() const { return first_frame_ready_; }
+
+    /// In seconds, 0 if not known.
+    f64 duration() const;
+    i32 total_frames() const;
+    i32 frames_decoded() const { return frames_decoded_; }
+
+    /// Goes on by `dt` seconds. True if there is a new picture.
+    bool advance(f64 dt);
+
     void set_loop(bool loop);
     void rewind();
     void close();
 
 private:
+    /// See the definition.
+    void prime_first_frame();
+
     plm_t* plm_ = nullptr;
     std::vector<u8> mpeg_data_;
     std::vector<u8> rgba_buf_;
@@ -45,10 +60,13 @@ private:
     u32 height_ = 0;
     f64 framerate_ = 0;
     bool loop_ = false;
+    bool ended_ = false;
+    f64 time_accum_ = 0.0;
+    i32 frames_decoded_ = 0;
+    bool first_frame_ready_ = false;
 };
 
-/// Attempt to demux SFD (CRI Sofdec) container into raw MPEG-1.
-/// Returns empty vector if not an SFD file or demux fails.
+/// The MPEG-1 out of a CRI Sofdec file. Empty if it is none.
 std::vector<u8> demux_sfd(const u8* data, size_t size);
 
 } // namespace osc::video

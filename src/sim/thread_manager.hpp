@@ -1,7 +1,9 @@
 #pragma once
 
 #include "core/types.hpp"
+#include "sim/combat_tally.hpp"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -13,61 +15,167 @@ namespace osc::sim {
 struct ThreadEntry {
     lua_State* coroutine = nullptr;
     int lua_ref = -2;       // LUA_NOREF — no registry ref yet
+    /// Unused since ForkThread returns the coroutine itself.
+    int wrapper_ref = -2;
     i32 wait_until_tick = 0; // Tick at which to resume (0 = resume next tick)
+    /// Asleep until ResumeThread or, when `parked`, until the waitable it
+    /// handed to WaitFor completes. wait_until_tick is INT32_MAX meanwhile.
+    bool suspended = false;
+    bool parked = false;
     bool dead = false;
     std::string source;     // Debug: where this thread was forked from
+    CombatTally::Origin origin; ///< whose weapon's doing it is (OSC_COMBAT_TALLY)
+    /// How often it has run. Alive does not mean running.
+    u32 resumes = 0;
+    /// Never used twice, unlike lua_ref: that number goes to another thread as soon as this one
+    /// is gone, while scripts may still hold the old one.
+    u32 id = 0;
+    /// The manager that a thread of the engineer manager was started with, -2 for others. The
+    /// unit may point at another one by now.
+    int captured_ref = -2;
+    /// And the unit.
+    int captured_unit_ref = -2;
+};
+
+struct ThreadSyncSnapshot {
+    lua_State* coroutine = nullptr; // inspection only; never hashed as a pointer
+    u32 id = 0;
+    i32 wait_until_tick = 0;
+    bool dead = false;
+    u32 resumes = 0;
+    std::string source;
 };
 
 class ThreadManager {
 public:
-    // 0 = disabled. The original GPG engine had no per-resume instruction
-    // budget.  FA's AI builder setup (ExecutePlan → SetupMainBase → AddBuilder
-    // → deepcopy) executes tens of millions of instructions during
-    // initialization.  A non-zero budget kills those threads before they finish.
+    /// Called for each new coroutine, for the profiler. A pointer, because src/sim must not
+    /// depend on src/lua.
+    static inline void (*fork_observer)(lua_State*, lua_State*) = nullptr;
+
     static constexpr i32 DEFAULT_INSTRUCTION_BUDGET = 0;
 
     explicit ThreadManager(lua_State* L);
 
-    /// ForkThread: creates a coroutine from the function at stack position 1.
-    /// Expects stack: [1]=function, [2..n]=args.
-    /// Returns a wrapper table with Destroy() support (like CThread).
+    /// Expects the function and its arguments on the stack, and returns the coroutine.
     int fork_thread(lua_State* L);
 
-    /// Kill a thread by its registry ref.
-    void kill_thread(int ref);
+    void kill_thread(int handle);
+    /// Kill every thread forked since `next_thread_id()` was `first_id`.
+    void kill_forked_since(u32 first_id);
 
-    /// Store a pointer to this ThreadManager in the Lua registry
-    /// so thread wrapper Destroy() can find it.
+    /// What `thread:Destroy()` and `KillThread(thread)` do.
+    void kill_thread_by_coroutine(lua_State* co);
+
+    /// SuspendCurrentThread: put the running thread to sleep. False when `co`
+    /// is not a thread this manager is running. The caller must yield.
+    bool suspend_current(lua_State* co);
+
+    /// ResumeThread: end whatever wait `co` is in; it runs again in the current
+    /// pass if the pass has not reached it yet, otherwise in the next one.
+    /// False when `co` is not a live thread of this manager.
+    bool resume_thread(lua_State* co);
+
+    /// So that a thread's Destroy() finds it.
     void register_in_registry(lua_State* L);
 
     /// Resume all eligible threads for the given tick.
     void resume_all(u32 current_tick);
 
+    /// What was forked since `next_thread_id()` was `first` has its turn in this beat still
+    /// (run_in_this_beat). For a fork in the scripts' own turn that is so anyway.
+    void still_in_this_beat(u32 first);
+
+    void run_in_this_beat(u32 current_tick);
+
     /// Number of active (non-dead) threads.
     size_t active_count() const;
 
-    /// Wake a thread that is waiting on a manipulator (WaitFor).
-    /// Sets the thread's wait_until_tick to current_tick so it resumes next tick.
-    void wake_thread(int lua_ref, u32 current_tick);
+    /// How many threads ran on the last tick. More may exist.
+    size_t resumed_last_tick() const { return resumed_last_tick_; }
+    u32 total_forked() const { return next_thread_id_ - 1; }
+    u32 next_thread_id() const { return next_thread_id_; }
 
-    /// Set the maximum number of Lua VM instructions per coroutine resume.
-    /// Set to 0 to disable the instruction limit.
+    /// Microseconds in lua_resume since the start.
+    u64 lua_resume_us_total() const { return lua_resume_us_total_; }
+
+    /// Where the living threads were forked, the most common first, each as "count source".
+    std::vector<std::string> live_thread_sources(size_t top_n) const;
+    std::vector<std::string> thread_resume_sources(size_t top_n) const;
+    /// Lua references.
+    std::vector<int> captured_manager_refs() const;
+    /// The manager and the engineer of each waiting thread.
+    std::vector<std::pair<int, int>> captured_manager_unit_pairs() const;
+
+    /// By ascending id. The pointers are for looking and never hashed.
+    std::vector<ThreadSyncSnapshot> sync_snapshot() const;
+
+    /// Threads that have died of an error since the last reset.
+    size_t error_count() const { return error_count_; }
+
+    /// Forks refused because their owner was gone.
+    size_t forks_orphaned() const { return forks_orphaned_; }
+
+    void reset_error_count() { error_count_ = 0; }
+
+    /// The first error of a thread ends the process, instead of only the thread. Also set by
+    /// OSC_STRICT_THREADS.
+    void set_strict_threads(bool b) { strict_threads_ = b; }
+    bool strict_threads() const { return strict_threads_; }
+
+    /// Wake a thread that is parked on a waitable (WaitFor).
+    void wake_thread(int handle);
+
+    /// 0 is no limit, as in retail. The AI's setup needs tens of millions.
     void set_instruction_budget(i32 budget) { instruction_budget_ = budget; }
 
+    /// Names a coroutine that runs longer than this in one turn, without ending it. Also set by
+    /// OSC_RUNAWAY_WATCHDOG; 0 is off.
+    void set_runaway_watchdog(i32 instructions) { runaway_watchdog_ = instructions; }
+    i32 runaway_watchdog() const { return runaway_watchdog_; }
+
+    /// Which lines of the engineer manager have forked, and who called them.
+    const std::map<std::string, u64>& engineer_fork_sites() const {
+        return engineer_fork_sites_;
+    }
+
 private:
+    std::map<std::string, u64> engineer_fork_sites_;
     lua_State* L_;
+    u32 next_thread_id_ = 1;  // never reused — see ThreadEntry::id
+    size_t resumed_last_tick_ = 0;
+    u64 lua_resume_us_total_ = 0;
     std::vector<ThreadEntry> threads_;
     std::vector<ThreadEntry> pending_threads_; // buffered during resume_all
     bool resuming_ = false; // true while inside resume_all loop
+    ThreadEntry* running_ = nullptr; // the entry inside lua_resume
+    u32 this_beat_first_ = 0, this_beat_end_ = 0; // ids, see still_in_this_beat
     i32 instruction_budget_ = DEFAULT_INSTRUCTION_BUDGET;
+    size_t error_count_ = 0; // forked-thread Lua errors since last reset
+    size_t forks_orphaned_ = 0;
+    bool strict_threads_ = false; // OSC_STRICT_THREADS: first error is fatal
+    i32 runaway_watchdog_ = 0;    // OSC_RUNAWAY_WATCHDOG: report non-yielding threads
+
+    /// Resume `t` once and decode what it yielded: a tick count, or one of the
+    /// negative codes in the .cpp. Adds the time spent to `lua_us_total`.
+    i32 execute_thread(ThreadEntry& t, u64& lua_us_total);
+
+    /// The turn of `t` in this tick: run it until it waits or ends.
+    void take_turn(ThreadEntry& t, u32 current_tick, u64& lua_us_total);
+
+    /// Clear a sleeping entry's wait and move it behind every other thread,
+    /// which is where retail relinks it (SupremeCommander.exe 0x004d1840).
+    void rouse(size_t index);
 
     void cleanup_dead_threads();
 
-    /// Create and cache the shared metatable for thread wrapper tables.
-    static void create_thread_metatable(lua_State* L);
+    /// Give every value of the THREAD type its Destroy, using the thread at
+    /// `thread_idx` to reach the table they share. Idempotent.
+    static void create_thread_metatable(lua_State* L, int thread_idx);
 
-    /// Hook callback fired when a coroutine exceeds its instruction budget.
     static void instruction_hook(lua_State* L, lua_Debug* ar);
+
+    /// Logs the stack and switches itself off.
+    static void runaway_hook(lua_State* L, lua_Debug* ar);
 };
 
 } // namespace osc::sim
