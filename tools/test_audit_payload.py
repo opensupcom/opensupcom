@@ -44,6 +44,7 @@ def check(name, change, missing=(), unexpected=(), forbidden=()):
 
 
 check("a complete app", {})
+check("a signed app", {audit.SIGNATURE: "x"})
 check("without a library's licence", {ZLIB: None}, missing=[ZLIB])
 check("without the licence of the first author", {THEIRS: None}, missing=[THEIRS])
 check("an empty licence", {ZLIB: ""}, missing=[ZLIB + " (empty)"])
@@ -52,6 +53,9 @@ check("notices that name nothing",
       {"Contents/Resources/NOTICE": "", "Contents/Resources/THIRD_PARTY_NOTICES.md": ""},
       missing=["Contents/Resources/THIRD_PARTY_NOTICES.md with the licences it names"],
       unexpected=[THEIRS, ZLIB])
+check("a manifest from an earlier build among the libraries",
+      {"Contents/Frameworks/MoltenVK_icd.json": "x"},
+      unexpected=["Contents/Frameworks/MoltenVK_icd.json"])
 check("a font nobody listed", {"Contents/Resources/bootstrap/a.ttf": "x"},
       forbidden=["Contents/Resources/bootstrap/a.ttf"])
 

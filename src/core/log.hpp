@@ -64,6 +64,9 @@ public:
 /// The commit of this program: 40 digits, and "-dirty" after them if files were changed.
 const char* build_stamp();
 
+/// The version of this program, "0.1.1". CMakeLists.txt says which.
+const char* version();
+
 int l_LOG(lua_State* L);
 int l_print(lua_State* L);
 int l_WARN(lua_State* L);

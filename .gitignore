@@ -1,6 +1,7 @@
-# Builds, and what build.sh fetches
+# Builds, what build.sh fetches, and what packaging/release_macos.sh makes
 /build*/
 /.deps/
+/release/
 compile_commands.json
 
 # Your own paths, see .opensupcom.env.example

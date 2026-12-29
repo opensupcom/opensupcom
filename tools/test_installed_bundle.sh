@@ -39,7 +39,7 @@ APP_DST="${WORK}/OpenSupcom.app"
 
 # The app has its own Vulkan driver.
 for _need in \
-    "Contents/Frameworks/MoltenVK_icd.json" \
+    "Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" \
     "Contents/Frameworks/libMoltenVK.dylib"
 do
     if [ ! -f "${APP_SRC}/${_need}" ]; then
@@ -57,6 +57,15 @@ cp -R "${APP_SRC}" "${APP_DST}"
 # that the app cannot use them.
 rm -rf "${APP_DST}/Contents/MacOS/assets" \
        "${APP_DST}/Contents/MacOS/bootstrap"
+
+# The program also knows the folder of vcpkg's libraries on this computer, and would take a Vulkan
+# loader from there that the app has not got. No other computer has that folder. A released app
+# does not name it, and stays as it was signed.
+EXEC_DST="${APP_DST}/Contents/MacOS/opensupcom"
+otool -l "${EXEC_DST}" | sed -n 's/^ *path \(\/.*\) (offset [0-9]*)$/\1/p' |
+    while read -r folder; do
+        install_name_tool -delete_rpath "${folder}" "${EXEC_DST}" || exit 1
+    done || exit 1
 
 # The build's own files go aside for the time of the test, and are put back also by the next run
 # if this one was killed.
@@ -91,7 +100,6 @@ trap 'restore; cleanup' EXIT
 # Without any OSC_* variable and without a window that can be seen. Twelve pictures are enough.
 set +e
 # The program within the copy, or it would find the files of the first one.
-EXEC_DST="${APP_DST}/Contents/MacOS/opensupcom"
 OUTPUT="$(
     cd "${WORK}/cwd" && \
     env -i \
@@ -119,8 +127,9 @@ set -e
 restore
 printf '%s\n' "${OUTPUT}"
 
-# Without a graphics card it cannot be said, so it skips.
-if printf '%s' "${OUTPUT}" | grep -qE 'windowing_extensions_not_present|Failed to create Vulkan instance|setup needs a window and none opened'; then
+# Without a desktop or a graphics card it cannot be said, so it skips. Vulkan itself has to work,
+# because the app brings the loader and the driver.
+if printf '%s' "${OUTPUT}" | grep -qE 'Failed to initialize GLFW|Failed to create GLFW window|No suitable Vulkan GPU found'; then
     echo "installed-bundle: no usable window on this host -- skipping"
     exit 77
 fi

@@ -217,6 +217,9 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     // From OpenSupcom.app GLFW would make the app's Resources the working folder, and a
     // relative path on the command line, read after this, would lead nowhere.
     glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
+    // The Vulkan loader that the program is linked with, for GLFW here and for vk-bootstrap
+    // below. By themselves they look for one by a name that the one in OpenSupcom.app has not.
+    glfwInitVulkanLoader(vkGetInstanceProcAddr);
     if (!glfwInit()) {
         spdlog::error("Failed to initialize GLFW");
         return false;
@@ -255,7 +258,7 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     // something to draw with. It appears with the first picture, and not at all if Vulkan
     // fails.
 
-    vkb::InstanceBuilder inst_builder;
+    vkb::InstanceBuilder inst_builder(vkGetInstanceProcAddr);
     inst_builder
         .set_app_name("OpenSupcom")
         .require_api_version(1, 0, 0);

@@ -159,8 +159,14 @@ if [ ! -f "${VK_ICD_FILENAMES:-}" ]; then
     fi
 fi
 
+# CMakeLists.txt makes it for macOS 26 and later. On an older system, where nobody has tried it,
+# it is made for that one, or macOS would refuse to open the app.
+options=(-DVCPKG_INSTALL_OPTIONS=--clean-after-build)
+macos=$(sw_vers -productVersion)
+[ "${macos%%.*}" -ge 26 ] || options+=("-DCMAKE_OSX_DEPLOYMENT_TARGET=${macos%%.*}.0")
+
 say "Preparing the build. The first time all libraries are built, which takes some minutes."
-step cmake --preset macos -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+step cmake --preset macos "${options[@]}"
 say "Building, $jobs files at a time"
 step cmake --build --preset macos -j "$jobs"
 

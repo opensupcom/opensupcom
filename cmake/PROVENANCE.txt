@@ -42,13 +42,14 @@ Contents/Resources: LICENSE, NOTICE, THIRD_PARTY_NOTICES.md, LICENSES/, PROVENAN
 Contents/Frameworks/: the Vulkan loader and MoltenVK
 ----------------------------------------------------
   libvulkan.<version>.dylib   The Vulkan loader of the Khronos Group, built by vcpkg.
-                              Apache License 2.0, LICENSE-Vulkan-Loader.txt beside it.
+                              Apache License 2.0, Resources/LICENSE-Vulkan-Loader.txt.
   libMoltenVK.dylib           MoltenVK of the Khronos Group and The Brenwill Workshop, as
                               the copy has it that the build was pointed at
                               (VK_ICD_FILENAMES or OSC_MOLTENVK_ICD). Apache License 2.0,
-                              LICENSE-MoltenVK.txt beside it. THIRD_PARTY_NOTICES.md
+                              Resources/LICENSE-MoltenVK.txt. THIRD_PARTY_NOTICES.md
                               names the libraries inside it.
-  MoltenVK_icd.json           The file by which the loader finds MoltenVK: that of
+  Resources/vulkan/icd.d/MoltenVK_icd.json
+                              The file by which the loader finds MoltenVK: that of
                               MoltenVK, with the path changed.
   Without them the app does not start from Finder. A build that finds no MoltenVK says
   so and leaves this folder out.

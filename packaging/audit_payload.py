@@ -33,17 +33,21 @@ PACKAGING_ALLOWLIST = {
     # The same for its pictures.
     "Contents/Resources/bootstrap/assets/PROVENANCE-visual-package.txt",
     # The Vulkan loader and MoltenVK, without which the app does not start, and their licences.
-    # The loader has its version in its name, so classify() goes by the beginning.
-    "Contents/Frameworks/MoltenVK_icd.json",
+    # The loader has its version in its name, so classify() goes by the beginning. Only
+    # libraries may be in Frameworks, or the app cannot be signed.
     "Contents/Frameworks/libMoltenVK.dylib",
-    "Contents/Frameworks/LICENSE-MoltenVK.txt",
-    "Contents/Frameworks/LICENSE-Vulkan-Loader.txt",
+    "Contents/Resources/vulkan/icd.d/MoltenVK_icd.json",
+    "Contents/Resources/LICENSE-MoltenVK.txt",
+    "Contents/Resources/LICENSE-Vulkan-Loader.txt",
     # The licence of the font, which has to go with it. The program does not load it, so it is
     # not in the manifest.
     "Contents/Resources/bootstrap/assets/OFL-ChakraPetch.txt",
 }
 
 # The logo is not here, because the manifest names it.
+
+# Only an app that was signed has it: the checksums of all other files.
+SIGNATURE = "Contents/_CodeSignature/CodeResources"
 
 # Formats that only the game has: maps, blueprints, textures, sounds, compiled Lua. Never
 # allowed, not even if the manifest names one.
@@ -197,7 +201,7 @@ def classify(bundle_root: Path) -> AuditResult:
             result.packaging_allowlisted.append(rel_str)
             continue
 
-        if rel_str in licences:
+        if rel_str in licences or rel_str == SIGNATURE:
             result.packaging_allowlisted.append(rel_str)
             continue
 

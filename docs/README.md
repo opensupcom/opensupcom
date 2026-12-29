@@ -12,6 +12,7 @@ These documents are for people who build, test or change the engine. The
   and what counts as proof.
 - [Building on macOS](building/macos.md): CMake, vcpkg, MoltenVK, and local game
   data configuration.
+- [Making a release for macOS](building/releasing.md): from a tag to the signed `.dmg`, for maintainers.
 - [Trying it on Windows](building/windows.md): where to begin. It has not been built
   there yet.
 - [Verification gates](testing/gates.md): how to run the tests and the audits, with

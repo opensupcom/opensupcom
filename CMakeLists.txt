@@ -1,6 +1,15 @@
 # 3.26 has `cmake -E copy_directory_if_different`, which stages the setup screen's files.
 cmake_minimum_required(VERSION 3.26)
-project(OpenSupcom VERSION 0.1.0 LANGUAGES C CXX)
+
+# macOS: for 26 and later, whatever system builds it, so that what we try is what others get.
+# FORCE, because CMake keeps an empty value from before. The libraries: cmake/triplets.
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 26.0 CACHE STRING "The oldest macOS that this is for" FORCE)
+endif()
+
+# The version stands here and nowhere else: osc::log::version(), Info.plist and the release
+# take it from here.
+project(OpenSupcom VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +40,9 @@ else()
     add_compile_options(-ffp-contract=off)
     # A printf with a value too few reads whatever lies in memory.
     add_compile_options(-Werror=format)
+    # A message names its place in the code from this folder on, and the program does not say
+    # on whose computer, in which folder it was built.
+    add_compile_options("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=")
 endif()
 
 # AddressSanitizer and UBSan, for tests/run_asan_smoke.sh. Slow. It goes on after an error

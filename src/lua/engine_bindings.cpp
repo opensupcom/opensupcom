@@ -609,7 +609,7 @@ static int l_EntityCategoryGetUnitList(lua_State* L) {
 
 /// GetVersion(): a number such as "1.6.6", as retail has it (exe 0x004daa20).
 static int l_GetVersion(lua_State* L) {
-    lua_pushstring(L, "0.1.0");
+    lua_pushstring(L, osc::log::version());
     return 1;
 }
 

@@ -81,7 +81,7 @@ TEST_CASE("An aircraft whose hull touches first is down as well", "[air-flight][
 }
 
 TEST_CASE("Air attachment release seeds the native destination without issuing a command", "[air-flight]") {
-    std::ifstream file(std::filesystem::path(__FILE__).parent_path()/"data/air-detach-native.json");
+    std::ifstream file(std::filesystem::path(OSC_TEST_SOURCE_DIR)/"data/air-detach-native.json");
     REQUIRE(file.good());
     const auto fixture=Json::parse(file);
     REQUIRE(fixture.size()==2);
@@ -104,7 +104,7 @@ TEST_CASE("Air attachment release seeds the native destination without issuing a
 }
 
 TEST_CASE("Ordinary navigator consumes native air control and ignores legacy acceleration", "[air-flight]") {
-    std::ifstream file(std::filesystem::path(__FILE__).parent_path()/"data/air-flight-native.json");
+    std::ifstream file(std::filesystem::path(OSC_TEST_SOURCE_DIR)/"data/air-flight-native.json");
     REQUIRE(file.good());
     const auto fixture=Json::parse(file);
     REQUIRE(fixture.at("profiles").size()==2);
@@ -153,7 +153,7 @@ TEST_CASE("Ordinary navigator consumes native air control and ignores legacy acc
 }
 
 TEST_CASE("Air terrain lookahead agrees with native maximum tiers", "[air-flight]") {
-    std::ifstream file(std::filesystem::path(__FILE__).parent_path()/"data/air-terrain-native.json");
+    std::ifstream file(std::filesystem::path(OSC_TEST_SOURCE_DIR)/"data/air-terrain-native.json");
     REQUIRE(file.good());
     const auto fixture=Json::parse(file);
     REQUIRE(fixture.at("maps").size()==4);
@@ -207,7 +207,7 @@ TEST_CASE("Air CanFlyLow selects terrain versus water for local altitude and loo
 TEST_CASE("Ordinary air body step agrees with installed native profiles", "[air-flight]") {
     // Made by tools/probe_air_control.py from retail's own code, not from ours. The file says
     // of which program, and with which numbers. No game is needed here.
-    std::ifstream file(std::filesystem::path(__FILE__).parent_path()/"data/air-flight-native.json");
+    std::ifstream file(std::filesystem::path(OSC_TEST_SOURCE_DIR)/"data/air-flight-native.json");
     REQUIRE(file.good());
     const auto fixture=Json::parse(file);
     REQUIRE(fixture.at("seed")==748);

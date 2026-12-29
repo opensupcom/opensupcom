@@ -383,9 +383,9 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // The Vulkan driver in the bundle, for a program started from the Finder does not know of
-    // any. Only if the environment names none. Both variables, because older and newer loaders
-    // read different ones.
+    // The Vulkan driver in the bundle, if the environment names none. The loader looks there by
+    // itself, but takes every other driver on the computer as well, and this names one alone.
+    // Both variables, because older and newer loaders read different ones.
 #ifdef __APPLE__ // the bundle is macOS's, and so is setenv() as written here
     // Another program can upset the graphics chip, and everybody's pictures of that moment
     // are gone. With this MoltenVK goes on after such a one; without it the device counts as
@@ -399,8 +399,7 @@ int main(int argc, char* argv[]) {
             (had_drv != nullptr && *had_drv != '\0');
         if (!env_names_a_driver) {
             const osc::fs::path icd =
-                host_paths->resource_dir().parent_path() / "Frameworks" /
-                "MoltenVK_icd.json";
+                host_paths->resource_dir() / "vulkan" / "icd.d" / "MoltenVK_icd.json";
             std::error_code ec;
             if (osc::fs::exists(icd, ec)) {
                 ::setenv("VK_ICD_FILENAMES", icd.string().c_str(), 0);
@@ -1037,7 +1036,7 @@ int main(int argc, char* argv[]) {
         const auto log = std::exchange(start_notice.log, {});
         const std::string build = osc::log::build_stamp();
         const std::string about =
-            fmt::format("OpenSupcom 0.1.0 ({}), {}",
+            fmt::format("OpenSupcom {} ({}), {}", osc::log::version(),
                         build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""),
                         osc::game_profile() == osc::GameProfile::FafExe
                             ? "FAF " + game_versions.faf

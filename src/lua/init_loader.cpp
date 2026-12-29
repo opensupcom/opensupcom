@@ -97,7 +97,8 @@ Result<void> InitLoader::execute_init(LuaState& state,
     std::replace(fa_path_str.begin(), fa_path_str.end(), '\\', '/');
     state.set_global_string("fa_path", fa_path_str.c_str());
 
-    state.set_global_string("ClientVersion", "OpenSupcom 0.1.0");
+    state.set_global_string("ClientVersion",
+                            (std::string("OpenSupcom ") + osc::log::version()).c_str());
     state.set_global_string("GameVersion", "3831");
     state.set_global_string("GameType", "faf");
 

@@ -22,6 +22,7 @@
 #include "bootstrap/renderer_painter.hpp"
 #include "bootstrap/setup_shell.hpp"
 #include "bootstrap/shell_model.hpp"
+#include "bootstrap_files.hpp"
 #include "platform/directory_picker.hpp"
 #include "platform/platform_paths.hpp"
 

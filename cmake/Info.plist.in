@@ -45,6 +45,19 @@
     <key>LSMinimumSystemVersion</key>
     <string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
 
+    <!-- macOS asks the player before a program may read these places, and shows this sentence.
+         A folder chosen in the system's dialog needs no question, one that was found or typed does. -->
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>The folder of the game or of FAF that you chose is there.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>The folder of the game or of FAF that you chose is there.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>The folder of the game or of FAF that you chose is there.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>The folder of the game or of FAF that you chose is there.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>The folder of the game or of FAF that you chose is there.</string>
+
     <!-- No kinds of files or addresses: there is nothing to open without a game. -->
     <key>NSHumanReadableCopyright</key>
     <string>${MACOSX_BUNDLE_COPYRIGHT}</string>
