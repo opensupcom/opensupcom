@@ -112,6 +112,10 @@ debug symbols (`CMakePresets.json`). Without a preset and without a `CMAKE_BUILD
 The app carries the Vulkan loader and MoltenVK and starts from Finder. It is not
 signed with a developer certificate, so on another Mac the system refuses it at first.
 
+It is made for macOS 26 and later, also on a newer system, and so are vcpkg's libraries. The number stands in
+`CMakeLists.txt` and in `cmake/triplets`. When it changes, the next build makes everything again once, which takes some
+minutes. On an older macOS `build.sh` makes the app for that one, which nobody has tried.
+
 Build every target before you run the tests. Building only `opensupcom` leaves an old
 test program behind, which can pass although the new code is wrong.
 

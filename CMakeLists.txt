@@ -1,6 +1,12 @@
 # 3.26 has `cmake -E copy_directory_if_different`, which stages the setup screen's files.
 cmake_minimum_required(VERSION 3.26)
 
+# macOS: for 26 and later, whatever system builds it, so that what we try is what others get.
+# FORCE, because CMake keeps an empty value from before. The libraries: cmake/triplets.
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 26.0 CACHE STRING "The oldest macOS that this is for" FORCE)
+endif()
+
 # The version stands here and nowhere else: osc::log::version(), Info.plist and the release
 # take it from here.
 project(OpenSupcom VERSION 0.1.1 LANGUAGES C CXX)
