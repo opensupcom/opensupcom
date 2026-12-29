@@ -77,7 +77,10 @@ function(_osc_apply_bundle_rules)
     # MoltenVK go into Contents/Frameworks. MoltenVK is found by VK_ICD_FILENAMES or in the
     # Vulkan SDK. If it is not found there is a warning, and the app only runs where a driver is
     # set up.
+    # Only libraries go there, because codesign takes every file in it for code. The driver's
+    # manifest goes to where the loader looks in a bundle (its LoaderDriverInterface.md).
     set(OSC_FRAMEWORKS_DIR "${OSC_APP_CONTENTS}/Frameworks")
+    set(OSC_ICD_DIR "${OSC_APP_CONTENTS}/Resources/vulkan/icd.d")
 
     set(OSC_MOLTENVK_ICD "" CACHE FILEPATH
         "MoltenVK_icd.json to bundle into OpenSupcom.app (empty = autodetect)")
@@ -111,7 +114,9 @@ function(_osc_apply_bundle_rules)
             message(FATAL_ERROR "osc_bundle: ${OSC_MOLTENVK_ICD} names "
                 "${_icd_library}, and there is no such file beside it.")
         endif()
-        string(JSON _icd SET "${_icd}" ICD library_path "\"./libMoltenVK.dylib\"")
+        # As seen from the manifest.
+        string(JSON _icd SET "${_icd}" ICD library_path
+            "\"../../../Frameworks/libMoltenVK.dylib\"")
         set(_icd_bundled "${CMAKE_CURRENT_BINARY_DIR}/MoltenVK_icd.json")
         file(CONFIGURE OUTPUT "${_icd_bundled}" CONTENT "${_icd}\n" @ONLY)
 
@@ -119,13 +124,18 @@ function(_osc_apply_bundle_rules)
         get_filename_component(_loader "${Vulkan_LIBRARY}" REALPATH)
         get_filename_component(_loader_name "${_loader}" NAME)
 
-        # In the app both are in one folder.
+        # What an earlier build has left there goes first: another version of the loader, or the
+        # files that are no libraries.
         add_custom_target(osc_bundle_vulkan ALL
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${OSC_FRAMEWORKS_DIR}"
+            COMMAND ${CMAKE_COMMAND} "-DSTAGE=${OSC_FRAMEWORKS_DIR}"
+                    "-DKEEP=libMoltenVK.dylib;${_loader_name}"
+                    -P "${CMAKE_SOURCE_DIR}/tools/prune_staged_bundle.cmake"
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+                    "${OSC_FRAMEWORKS_DIR}" "${OSC_ICD_DIR}"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${OSC_MOLTENVK_DYLIB}" "${OSC_FRAMEWORKS_DIR}/libMoltenVK.dylib"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${_icd_bundled}" "${OSC_FRAMEWORKS_DIR}/MoltenVK_icd.json"
+                    "${_icd_bundled}" "${OSC_ICD_DIR}/MoltenVK_icd.json"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${_loader}" "${OSC_FRAMEWORKS_DIR}/${_loader_name}"
             COMMENT "Bundling the Vulkan loader and MoltenVK into OpenSupcom.app"
@@ -153,7 +163,7 @@ function(_osc_apply_bundle_rules)
                 if(EXISTS "${_real}")
                     add_custom_command(TARGET osc_bundle_vulkan POST_BUILD
                         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                                "${_real}" "${OSC_FRAMEWORKS_DIR}/${_dst}"
+                                "${_real}" "${OSC_APP_CONTENTS}/Resources/${_dst}"
                         VERBATIM)
                     return()
                 endif()

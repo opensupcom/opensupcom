@@ -130,7 +130,8 @@ export VK_ICD_FILENAMES=/path/to/MoltenVK_icd.json
 ```
 
 The first `cmake` line reads it. The build takes the library that the manifest names (`library_path`) into the app, so the
-two need not be in one folder.
+two need not be in one folder. In the app the library is in `Contents/Frameworks`, where only programs may be, and the manifest
+in `Contents/Resources/vulkan/icd.d`, where the loader looks for it.
 
 **`cmake` warns "no MoltenVK_icd.json found".** Then `VK_ICD_FILENAMES` is not set or names no file. The build goes on, and
 it makes an app without MoltenVK, which does not start from Finder. Set the variable, check it with `ls "$VK_ICD_FILENAMES"`,

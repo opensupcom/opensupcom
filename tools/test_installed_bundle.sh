@@ -39,7 +39,7 @@ APP_DST="${WORK}/OpenSupcom.app"
 
 # The app has its own Vulkan driver.
 for _need in \
-    "Contents/Frameworks/MoltenVK_icd.json" \
+    "Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" \
     "Contents/Frameworks/libMoltenVK.dylib"
 do
     if [ ! -f "${APP_SRC}/${_need}" ]; then
