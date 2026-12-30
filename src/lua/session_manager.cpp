@@ -52,22 +52,6 @@ Result<void> paint(sim::ArmyBrain& brain, const sim::GameColors& colors, const A
     return {};
 }
 
-void apply_game_options_to_brain(const GameOptionsConfig& options,
-                                 sim::ArmyBrain* brain) {
-    if (!options.configured || !brain) return;
-
-    for (const auto& [key, value] : options.values) {
-        if (key == "UnitCap" && value.type == GameOptionValue::Type::Number) {
-            brain->set_unit_cap(static_cast<i32>(value.number_value));
-        }
-    }
-
-    for (const auto& category : options.restricted_categories) {
-        brain->add_build_restriction(category);
-    }
-}
-
-namespace {
 // Lobbies pass numbers also as text. "Off" and the like are 0.
 double option_as_number(const GameOptionValue& value) {
     if (value.type == GameOptionValue::Type::Number) return value.number_value;
@@ -91,6 +75,23 @@ bool option_as_bool(const GameOptionValue& value) {
                v == "On" || v == "enabled" || v == "1";
     }
     return false;
+}
+
+void apply_game_options_to_brain(const GameOptionsConfig& options,
+                                 sim::ArmyBrain* brain) {
+    if (!options.configured || !brain) return;
+
+    // Both games' lobbies give it as text, and the original reads it as such: 500 for what is
+    // no number (exe 0x00705d90).
+    for (const auto& [key, value] : options.values) {
+        if (key != "UnitCap") continue;
+        const auto cap = static_cast<i32>(option_as_number(value));
+        brain->set_unit_cap(cap != 0 ? cap : 500);
+    }
+
+    for (const auto& category : options.restricted_categories) {
+        brain->add_build_restriction(category);
+    }
 }
 
 /// Turns the map's props into entities.
@@ -134,7 +135,6 @@ void create_map_props(lua_State* L, sim::SimState& sim) {
                  failed ? fmt::format(" ({} failed)", failed) : std::string(),
                  total_mass, total_energy);
 }
-} // namespace
 
 void apply_game_options_to_sim(const GameOptionsConfig& options,
                                sim::SimState& sim) {
