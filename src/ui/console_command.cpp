@@ -292,7 +292,7 @@ ConsoleResult console_execute(lua_State* L, const std::string& command) {
         else if (name == "wld_resetsimrate") steps = 0;
         else if (rest.empty()) return ConsoleResult::Empty;
         else steps = std::atoi(rest.c_str());
-        steps = std::clamp(steps, -10, 10);
+        steps = std::clamp(steps, -10, GameStateManager::fastest());
         if (steps != mgr->game_speed() || name == "wld_gamespeed") change_game_speed(L, steps);
         return ConsoleResult::Ran;
     }

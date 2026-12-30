@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <string>
 
@@ -36,13 +37,18 @@ public:
     }
     bool paused() const { return paused_; }
     void set_paused(bool p, lua_State* ui_L);
-    /// The game speed as the original counts it: whole steps from -10 to 10, and ten steps are
-    /// ten times as fast (Moho 0x1014a3d0). FAF lets its own go to 50; ours ticks on the thread
-    /// that draws, which has no time for that.
+    /// The game speed as the original counts it: whole steps from -10 to fastest(), and ten steps
+    /// are ten times as fast (Moho 0x1014a3d0).
     int game_speed() const { return game_speed_; }
     f64 speed() const;
+    /// 10, and in FAF 50.
+    static int fastest();
     /// False: this match has its one speed (the client manager's request, exe 0x00545064).
     bool ask_game_speed(int steps);
+    /// What this machine has kept of game_speed() in the last second, in the same steps.
+    int kept_speed() const { return std::min(kept_speed_, game_speed_); }
+    /// Tells it: in `seconds` so many ticks were played, and so many more would have been due.
+    void note_ticks(f64 seconds, int played, int dropped);
     /// The lobby's option GameSpeed: "fast" is four steps up, and only "adjustable" can be
     /// changed (Moho 0x1038cca2).
     void set_speed_option(const std::string& option);
@@ -54,7 +60,11 @@ private:
     std::function<lua_State*()> sim_L_resolver_;  // see set_sim_state_resolver
     bool paused_ = false;
     bool game_over_ = false;
+    void set_game_speed(int steps);
     int game_speed_ = 0;
+    int kept_speed_ = 0;
+    f64 noted_seconds_ = 0;
+    int noted_played_ = 0, noted_dropped_ = 0;
     bool speed_adjustable_ = true; // until a lobby says otherwise
     /// Tells both Lua states the phase for the log of old bindings. Safe to call again, which
     /// is how a new state gets it.

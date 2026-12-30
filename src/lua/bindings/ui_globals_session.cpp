@@ -79,12 +79,11 @@ int l_GetGameTime(lua_State* L) {
 
 /// GetSimRate() → number: the game speed the machines really keep, counted like
 /// GetGameSpeed's. The client manager's slot +0x38 (exe 0x005451d0): the one asked
-/// for, or less if a client cannot keep it, which ours does not find out. FAF's
-/// score panel shows both, and gamemain.lua holds its beat functions back only
-/// while this is above 0.
+/// for, or less if a client cannot keep it. FAF's score panel shows both, and
+/// gamemain.lua holds its beat functions back only while this is above 0.
 int l_GetSimRate(lua_State* L) {
     const auto* mgr = get_game_state_mgr(L);
-    lua_pushnumber(L, mgr ? mgr->game_speed() : 0);
+    lua_pushnumber(L, mgr ? mgr->kept_speed() : 0);
     return 1;
 }
 

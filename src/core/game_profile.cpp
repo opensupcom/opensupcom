@@ -98,6 +98,7 @@ bool faf_unfinished_low_selection_priority() {
     return g_profile == GameProfile::FafExe;
 }
 
+bool faf_speed_without_end() { return g_profile == GameProfile::FafExe; }
 bool faf_mesh_effect_file() { return g_profile == GameProfile::FafExe; }
 bool faf_cartographic_effect_file() {
     return g_profile == GameProfile::FafExe;

@@ -1,6 +1,7 @@
 #include "core/game_state.hpp"
 
 #include "core/frame_meter.hpp"
+#include "core/game_profile.hpp"
 #include "lua/deprecated_bindings.hpp"
 
 #include <spdlog/spdlog.h>
@@ -53,7 +54,7 @@ bool GameStateManager::transition_to(GameState new_state, lua_State* ui_L) {
     if (new_state == GameState::GAME) {
         paused_ = false;
         game_over_ = false;
-        game_speed_ = 0;
+        set_game_speed(0);
         speed_adjustable_ = true;
     }
     return true;
@@ -79,16 +80,38 @@ void GameStateManager::set_paused(bool p, lua_State* ui_L) {
 
 f64 GameStateManager::speed() const { return std::pow(10.0, game_speed_ / 10.0); }
 
+int GameStateManager::fastest() { return faf_speed_without_end() ? 50 : 10; }
+
+void GameStateManager::set_game_speed(int steps) {
+    game_speed_ = kept_speed_ = steps;
+    noted_seconds_ = 0;
+    noted_played_ = noted_dropped_ = 0;
+}
+
 bool GameStateManager::ask_game_speed(int steps) {
     if (!speed_adjustable_) return false;
-    game_speed_ = std::clamp(steps, -10, 10);
+    set_game_speed(std::clamp(steps, -10, fastest()));
     spdlog::info("Game speed: {:+d}", game_speed_);
     return true;
 }
 
 void GameStateManager::set_speed_option(const std::string& option) {
-    game_speed_ = option == "fast" ? 4 : 0;
+    set_game_speed(option == "fast" ? 4 : 0);
     speed_adjustable_ = option == "adjustable";
+}
+
+void GameStateManager::note_ticks(f64 seconds, int played, int dropped) {
+    noted_seconds_ += seconds;
+    noted_played_ += played;
+    noted_dropped_ += dropped;
+    if (noted_seconds_ < 1) return;
+    // Only what was dropped makes it less: a slow game has seconds without a tick.
+    kept_speed_ = noted_dropped_ == 0
+                      ? game_speed_
+                      : static_cast<int>(std::floor(10 * std::log10(std::max(noted_played_, 1) /
+                                                                    (noted_seconds_ * 10))));
+    noted_seconds_ = 0;
+    noted_played_ = noted_dropped_ = 0;
 }
 
 void GameStateManager::call_setup_ui(lua_State* ui_L) {

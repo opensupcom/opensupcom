@@ -8,6 +8,7 @@
 #include "boot_context.hpp"
 #include "config/command_line.hpp"
 #include "core/app_clock.hpp"
+#include "core/due_ticks.hpp"
 #include "core/frame_meter.hpp"
 #include "core/game_state.hpp"
 #include "core/profiler.hpp"
@@ -46,6 +47,7 @@ extern "C" {
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <set>
@@ -55,6 +57,9 @@ extern "C" {
 
 namespace osc {
 namespace {
+
+/// Seconds of a frame, of the 16 ms that it has at 60 a second.
+constexpr double kTimeForTicks = 0.012;
 
 /// What goes on from frame to frame, and the longer steps of a frame.
 struct FrameLoop {
@@ -72,6 +77,8 @@ struct FrameLoop {
     double sim_accumulator = 0.0;
     /// The beat while the game stands. Not sim_accumulator, which goes by the game's speed.
     double paused_beat_accumulator = 0.0;
+    /// With pictures no clock counts, so that they are always the same.
+    bool clock_pinned = false;
     /// What the scripts have been told is selected.
     std::set<osc::u32> prev_selection;
     double title_update_timer = 0.0;
@@ -209,15 +216,27 @@ void FrameLoop::advance_match(double dt) {
             beat();
         }
     } else {
-        while (sim_accumulator >= osc::sim::SimState::SECONDS_PER_TICK) {
-            sim_accumulator -= osc::sim::SimState::SECONDS_PER_TICK;
-            sim_state->tick();
-            osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
-            renderer.capture_sim_transforms(*sim_state);
-            ++sim_ticks;
-            beat();
-            osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
-        }
+        // A test says what a tick costs, where no clock counts.
+        static const char* const cost = std::getenv("OSC_STAGE_TICK_MS");
+        static const double tick_costs = cost ? std::atof(cost) / 1000 : 0;
+        int played = 0;
+        const auto now = [&] {
+            return clock_pinned ? played * tick_costs
+                                : std::chrono::duration<double>(
+                                      std::chrono::steady_clock::now().time_since_epoch()).count();
+        };
+        const auto ticks = osc::play_due_ticks(
+            sim_accumulator, osc::sim::SimState::SECONDS_PER_TICK, kTimeForTicks, now, [&] {
+                sim_state->tick();
+                ++played;
+                osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
+                renderer.capture_sim_transforms(*sim_state);
+                ++sim_ticks;
+                beat();
+                osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
+                return !game_state_mgr.paused() && !sim_state->game_ended();
+            });
+        game_state_mgr.note_ticks(dt, ticks.played, ticks.dropped);
     }
     paused_beat_accumulator = sim_accumulator;
 }
@@ -254,7 +273,7 @@ void FrameLoop::update_title(double dt, size_t selected) {
             std::snprintf(title, sizeof(title),
                 "OpenSupcom | %s%.1fx | T:%u (%.1fs) | %zu entities | %zu sel | %.0f FPS",
                 status_str,
-                game_state_mgr.speed(),
+                std::pow(10.0, game_state_mgr.kept_speed() / 10.0),
                 sim_state->tick_count(),
                 sim_state->game_time(),
                 sim_state->entity_registry().count(),
@@ -479,6 +498,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
             // with it.
             const bool on_the_way = pictures.wanted() &&
                 profile_stops.on_the_way(pictures.next(), frame_index);
+            loop.clock_pinned = pictures.wanted();
             if (pictures.wanted()) {
                 dt = on_the_way ? osc::sim::SimState::SECONDS_PER_TICK : 1.0 / 60.0;
                 osc::core::pin_app_clock(dt);

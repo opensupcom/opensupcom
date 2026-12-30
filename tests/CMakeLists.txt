@@ -59,6 +59,7 @@ add_executable(osc_tests
     test_command_scheduler.cpp
     test_no_rush.cpp
     test_replay.cpp  # a match in a file
+    test_due_ticks.cpp  # how many a frame plays
     test_input_codec.cpp  # what players send, as bytes
     test_command_source.cpp
     test_stub_implementations.cpp

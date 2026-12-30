@@ -127,6 +127,10 @@ bool faf_unitview_ability_autodetect();
 /// 0x00863c13).
 bool faf_unfinished_low_selection_priority();
 
+/// The game speed goes up to 50 steps, which no machine keeps: as fast as it can. The original
+/// ends at 10, that is ten times (exe 0x00892e1e, 0x00893dc8; FAF 0x0088d1fe, 0x0088e1a8).
+bool faf_speed_without_end();
+
 /// FAF has an effects/mesh.fx of its own: rocks and swaying trees go in before the water, the
 /// personal shields sit closer to the hull and three dome shields are drawn from both sides.
 /// Read by find_technique.
