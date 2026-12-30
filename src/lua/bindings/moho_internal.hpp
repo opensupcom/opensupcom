@@ -207,7 +207,7 @@ int l_SyncPlayableRect(lua_State* L);
 int l_InternalCreateWldUIProvider(lua_State* L);
 int l_InternalCreateWorldMesh(lua_State* L);
 
-/// The scripts have asked for "missions" or "multiplayer", which we do not have. The
+/// The scripts have asked for "tutorial" or "multiplayer", which we do not have. The
 /// frame loop answers (serve_launch_request): the main menu, and a sentence.
 void ask_for_unsupported(lua_State* L, const char* what);
 /// Where a lobby keeps the name it was created with, as "_c_object" its object.

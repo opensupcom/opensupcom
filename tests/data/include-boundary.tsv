@@ -201,6 +201,7 @@ edge	diagnostics	core	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	core	diagnostics/skirmish_parts.hpp
 edge	diagnostics	core	diagnostics/skirmish_report.cpp
 edge	diagnostics	core	diagnostics/sound_suite.cpp
+edge	diagnostics	core	diagnostics/start_gate.cpp
 edge	diagnostics	core	diagnostics/suite_tools.hpp
 edge	diagnostics	core	diagnostics/ui_combo_suite.cpp
 edge	diagnostics	core	diagnostics/ui_events_suite.cpp

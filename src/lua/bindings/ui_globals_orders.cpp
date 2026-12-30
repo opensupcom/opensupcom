@@ -2101,7 +2101,7 @@ int l_LaunchSinglePlayerSession(lua_State* L) {
             // The scripts have taken their menu away before they ask. serve_launch_request
             // brings it back, with the reason.
             spdlog::warn("LaunchSinglePlayerSession: the tutorial is not supported yet");
-            ask_for_unsupported(L, "missions");
+            ask_for_unsupported(L, "tutorial");
             return 0;
         }
         if (scenario.empty()) {

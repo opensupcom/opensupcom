@@ -12,6 +12,8 @@
 #include "diagnostics/gates.hpp"
 #include "diagnostics/menu_player.hpp"
 
+#include "core/game_profile.hpp"
+
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -79,7 +81,7 @@ void check_tutorial(Newcomer& p) {
     auto& g = p.g;
     if (!g.check(p.press("<LOC _Skirmish>") && p.wait(5, [&] { return p.can_press("<LOC _Yes>"); }),
                  "2: the first click on Skirmish offers the tutorial")) return;
-    p.check_refused("<LOC _Yes>", "missions", "2: Yes");
+    p.check_refused("<LOC _Yes>", "OpenSupcom", "2: Yes");
 }
 
 /// One button of the menu: what it opens replaces the menu, and lets go of the player.
@@ -118,6 +120,15 @@ void check_menu(Newcomer& p) {
         }
         check_button(p, loc, kSkirmish);
         ++pressed;
+    }
+
+    // The game's own missions do not start with FAF's files, and the player is told at the briefing.
+    if (osc::game_profile() == osc::GameProfile::FafExe) {
+        p.g.check(p.in_menu() && p.press("<LOC _Campaign>") && p.press("<LOC sel_campaign_0013>Select") &&
+                      p.wait(10, [&] { return p.reads("switched off"); }) && p.press("<LOC _Ok>") &&
+                      p.can_press("<LOC opbrief_0002>Back"),
+                  "3: a mission of the campaign: FAF's files have it switched off");
+        leave(p, [&] { return p.can_press(kSkirmish); });
     }
 
     // A screen that is gone, with nothing after it: a script can die in between, and
