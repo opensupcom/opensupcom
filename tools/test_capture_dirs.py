@@ -89,6 +89,16 @@ class Settling(unittest.TestCase):
         self.assertTrue(running.is_dir())
         self.assertTrue(unrelated.is_dir())
 
+    def test_a_process_is_alive_until_it_ends(self) -> None:
+        child = subprocess.Popen([sys.executable, "-c", "input()"],
+                                 stdin=subprocess.PIPE)
+        try:
+            self.assertTrue(capture_dirs._alive(child.pid))
+        finally:
+            child.communicate(b"\n", timeout=60)
+        # On Windows Popen still holds it, so its number is known and it has ended all the same.
+        self.assertFalse(capture_dirs._alive(child.pid))
+
     def test_variable_keeps_a_pass(self) -> None:
         for _ in range(capture_dirs.KEEP + 3):
             self.assertEqual(
