@@ -25,4 +25,8 @@ int focus_army(lua_State* L);
 /// is called, as in retail: that is how the interface's panels hear of it.
 void set_focus_army(lua_State* L, int army);
 
+/// The same for a script of the interface and for the console: nothing happens when the player
+/// may not look at that army (SimState::may_watch).
+void ask_focus_army(lua_State* L, int army);
+
 } // namespace osc::lua

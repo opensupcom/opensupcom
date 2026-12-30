@@ -249,6 +249,8 @@ int run_acu_upgrade_gate(const osc::BootContext& ctx) {
                           "measured nothing.");
             failures++;
         }
+        // A player may not leave their own army, but with cheats (SimState::may_watch).
+        sim_state->set_cheats_enabled(true);
         ui_lua_state.do_string("SetFocusArmy(-1)");
         lua_settop(uL, 0);
 
@@ -340,7 +342,7 @@ int run_acu_upgrade_gate(const osc::BootContext& ctx) {
         }
 
         // E2. The walk, back to the first army.
-        ui_lua_state.do_string("SetFocusArmy(0)");
+        ui_lua_state.do_string("SetFocusArmy(1)");
         lua_settop(uL, 0);
         const std::string walk = sim_str(R"(
             local S = rawget(_G, 'Sync')
@@ -348,7 +350,7 @@ int run_acu_upgrade_gate(const osc::BootContext& ctx) {
             if not f then return 'ABSENT' end
             return tostring(f.new) .. '|' .. tostring(f.old)
         )");
-        spdlog::info("[acuupgrade] E2: SetFocusArmy(0) across tombstones -> "
+        spdlog::info("[acuupgrade] E2: SetFocusArmy(1) across tombstones -> "
                      "Sync.FocusArmyChanged = {}", walk);
         if (walk == "ABSENT" || walk != "1|-1") {
             spdlog::error("[FAIL] acuupgrade E2: NoteFocusArmyChanged did not "
@@ -462,7 +464,7 @@ int run_acu_upgrade_gate(const osc::BootContext& ctx) {
         if (!e4_reachable) {
             // By the scripts' own way. An army has to be watched, because avatars.lua reads its
             // faction when it is loaded.
-            ui_lua_state.do_string("SetFocusArmy(0)");
+            ui_lua_state.do_string("SetFocusArmy(1)");
             lua_settop(uL, 0);
             sim_str("ResetSyncTable()");
             e4_source = ui_str(R"(

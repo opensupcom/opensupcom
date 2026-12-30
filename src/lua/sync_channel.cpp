@@ -79,6 +79,12 @@ void set_focus_army(lua_State* L, int army) {
     }
 }
 
+void ask_focus_army(lua_State* L, int army) {
+    const auto* sim = session_of(L);
+    if (!sim || sim->may_watch(army)) return set_focus_army(L, army);
+    spdlog::debug("Army {} may not be watched from here", army);
+}
+
 int beats_for_frame(double& accumulator, double dt) {
     constexpr double kBeat = sim::SimState::SECONDS_PER_TICK;
     constexpr double kMaxCatchUp = kBeat * 4.0;

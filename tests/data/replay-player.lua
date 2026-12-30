@@ -78,11 +78,13 @@ local function step(n)
 
     -- The army on the screen: another player's, everybody's, and back, with what was ordered still under way.
     if every(11, 6) then
-        SetFocusArmy(1)
+        SetFocusArmy(2)
         WaitFrames(25)
+        LOG('[player] army on the screen: ' .. GetFocusArmy())
         SetFocusArmy(-1)
+        LOG('[player] army on the screen: ' .. GetFocusArmy())
         WaitFrames(25)
-        SetFocusArmy(me - 1)
+        SetFocusArmy(me)
     end
     if every(20, 5) then
         SessionRequestPause()
@@ -99,7 +101,7 @@ if osc_stage_run == 1 then
             Team = team, StartSpot = place, PlayerColor = place, ArmyColor = place}
     end
     LaunchSinglePlayerSession({ScenarioFile = MAP, GameOptions = {ScenarioFile = MAP, Victory = 'sandbox',
-        CheatsEnabled = 'false', UnitCap = '500'},
+        CheatsEnabled = 'true', UnitCap = '500'}, -- or one could not look at other armies
         PlayerOptions = {player(true, 'One \195\165', 2, 1), player(false, 'Two', 2, 2), player(false, 'Three', 3, 3)}})
 elseif osc_stage_run == 2 then
     build('ueb0101', -10, 0)

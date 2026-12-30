@@ -50,7 +50,11 @@ bool first_time(const std::string& key) {
 
 using R = ConsoleRoute;
 
+ShowArmy s_show_army = nullptr;
+
 } // namespace
+
+void set_show_army(ShowArmy show) { s_show_army = show; }
 
 const std::vector<ConsoleVerb>& console_verbs() {
     // The commands that the games' scripts and keys use. Variables are in
@@ -123,9 +127,9 @@ const std::vector<ConsoleVerb>& console_verbs() {
         {"SC_ToggleCursorClip", R::Engine, true,
          "options.lua cursor clip: 0 or 1, in full screen (exe 0x00912e40)."},
         {"SC_VerticalSync", R::Engine, true, "options.lua: 1 is on (exe 0x00912870)."},
-        {"SetFocusArmy", R::Session, false,
-         "score.lua and createunit.lua: `SetFocusArmy <armyIndex-1>`. We have "
-         "the Lua binding; the console verb is a separate entry point."},
+        {"SetFocusArmy", R::Session, true,
+         "<army, from 0, or -1>: a click on a line of the score panel (score.lua) and "
+         "createunit.lua. The Lua function of that name counts from 1 (exe 0x0083aa7f)."},
         {"CreateProp", R::Sim, false,
          "FAF createprop.lua debug dialog. Creates an entity, so tick-stamped."},
 
@@ -269,6 +273,13 @@ ConsoleResult console_execute(lua_State* L, const std::string& command) {
     }
 
     if (lower(v->name) == "ui_lua") return console_run_ui_lua(L, rest);
+
+    if (lower(v->name) == "setfocusarmy") {
+        if (rest.empty()) return ConsoleResult::Empty;
+        if (!s_show_army) return ConsoleResult::NotImplemented;
+        s_show_army(L, std::atoi(rest.c_str()));
+        return ConsoleResult::Ran;
+    }
 
     // The four speed commands (exe 0x892dd0, 0x892e40, 0x892ea0, 0x893d70).
     if (v->route == ConsoleRoute::Session && v->implemented) {

@@ -65,6 +65,12 @@ bool SimState::obeys(i32 army, u32 source) const {
 
 bool SimState::source_commands(i32 army) const { return obeys(army, current_source_); }
 
+bool SimState::may_watch(i32 army) const {
+    if (army < -1 || army >= static_cast<i32>(armies_.size())) return false;
+    if (local_source_ == kNoSource || cheats_enabled_ || game_ended_) return true;
+    return army >= 0 && armies_[static_cast<size_t>(army)]->obeys(local_source_);
+}
+
 std::vector<u32> SimState::commanded_by(u32 source, const std::vector<u32>& unit_ids) const {
     std::vector<u32> own;
     own.reserve(unit_ids.size());

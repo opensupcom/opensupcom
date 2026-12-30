@@ -92,6 +92,11 @@ def main() -> int:
             "OSC_PROFILE_STOPS": ",".join(f"{tick}@40" for tick in STOPS)})
     assert code == 0, f"the match ended with exit code {code}"
     assert "[stage-ui] OSC_STAGE_UI_LUA raised" not in log, "the player's script raised"
+    watched = set(re.findall(r"\[player\] army on the screen: (-?\d+)", log))
+    assert watched == {"2", "-1"}, f"the player was to look at army 2 and at all, and saw {watched}"
+    # The panels hear that no army is on the screen before their next OnBeat.
+    raised = [line for line in log.splitlines() if "OnBeat error" in line or "OnSync error" in line]
+    assert not raised, f"the interface raised {len(raised)} times: {raised[0]}"
     files = list(out.glob("replays/*/LastGame.OSCReplay"))
     assert len(files) == 1, f"the match is in {files}, not in one LastGame"
     data = files[0].read_bytes()

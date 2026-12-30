@@ -18,6 +18,8 @@
 
 #include "diagnostics/orders_fixture.hpp"
 
+#include "lua/sync_channel.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -2736,6 +2738,8 @@ int dies_at(Fixture& f, osc::u32 id) {
 /// the simulation takes them. They are the sender's all the same. From a machine that only
 /// watches, and from a player who has no army here, they come to nothing.
 void check_whose_it_is(Fixture& f) {
+    // Not by SetFocusArmy, which lets a player look at their own army only.
+    const auto put_on_screen = [](Fixture& g, int army) { osc::lua::set_focus_army(g.ctx.ui_lua_state.raw(), army); };
     f.sim_eval("SetAlliance(1, 2, 'Ally')");
     struct Sender { osc::u32 source; int screen; const char* who; bool works; };
     for (const Sender& from : {Sender{0, 1, "I1 the player, with army 2 on the screen", true},
@@ -2757,9 +2761,9 @@ void check_whose_it_is(Fixture& f) {
         });
 
         f.sim().set_local_source(from.source);
-        f.ui_eval("SetFocusArmy(" + std::to_string(from.screen) + ")");
+        put_on_screen(f, from.screen);
         drain(f);
-        f.ui_eval("SetFocusArmy(0)");
+        put_on_screen(f, 0);
         f.sim().set_local_source(0);
 
         const auto* kept = f.unit(gift);
@@ -2775,11 +2779,12 @@ void check_whose_it_is(Fixture& f) {
     if (osc::game_profile() == osc::GameProfile::FafExe) {
         const osc::u32 gift = f.spawn("uel0201");
         select_units(f, {gift});
-        f.ui_eval("IssueCommand('UNITCOMMAND_Script', {TaskName = 'GiveTask', To = 2}, false) SetFocusArmy(1)");
+        f.ui_eval("IssueCommand('UNITCOMMAND_Script', {TaskName = 'GiveTask', To = 2}, false)");
+        put_on_screen(f, 1);
         drain(f);
         const auto kept = [&] { return f.unit(gift) && f.unit(gift)->army() == 0; };
         for (int t = 0; t < 20 && kept(); ++t) f.sim().tick();
-        f.ui_eval("SetFocusArmy(0)");
+        put_on_screen(f, 0);
         f.g.check(!kept(), "I5 a gift that waits its turn is the player's, with army 2 on the screen");
     }
     f.sim_eval("SetAlliance(1, 2, 'Enemy')");

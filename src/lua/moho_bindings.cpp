@@ -11,6 +11,7 @@
 #include "renderer/terrain_preview.hpp"
 #include "lua/factory_queue.hpp"
 #include "lua/session_chat.hpp"
+#include "lua/sync_channel.hpp"
 #include "lua/lua_state.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/bone_data.hpp"
@@ -32,6 +33,7 @@
 #include "blueprints/blueprint_store.hpp"
 #include "scripts/game.hpp"
 #include "audio/sound_manager.hpp"
+#include "ui/console_command.hpp"
 #include "ui/console_var.hpp"
 #include "ui/edit_control.hpp"
 #include "ui/ui_control.hpp"
@@ -1435,6 +1437,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
     state.register_function("ClearSessionExtraSelectList",
                             l_ClearSessionExtraSelectList);
     state.register_function("SetFocusArmy", l_SetFocusArmy);
+    ui::set_show_army(ask_focus_army); // the console's
     state.register_function("GetFocusArmy", l_GetFocusArmy);
     state.register_function("IsAlly", l_ui_IsAlly);
     state.register_function("IsEnemy", l_ui_IsEnemy);
