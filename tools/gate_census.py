@@ -54,7 +54,7 @@ INTERPRETERS = {"bash", "sh", "zsh", "python", "python3", "pe_python.sh"}
 
 
 
-def registered_tests(build_dir, report, tests_json=None):
+def registered_tests(build_dir, report, tests_json=None, config=None):
     """Every test, from ctest itself, because the unit tests are only known after the build."""
     if tests_json:
         # Only for this tool's own test, and it says so.
@@ -68,8 +68,10 @@ def registered_tests(build_dir, report, tests_json=None):
     report.append("DENOMINATOR SOURCE: ctest --show-only=json-v1")
     try:
         out = subprocess.run(
-            ["ctest", "--test-dir", build_dir, "--show-only=json-v1"],
-            capture_output=True, text=True, timeout=300)
+            ["ctest", "--test-dir", build_dir, "--show-only=json-v1"]
+            # Without it ctest leaves out most tests of a build folder for Debug and Release.
+            + (["-C", config] if config else []),
+            capture_output=True, encoding="utf-8", timeout=300)
     except (OSError, subprocess.SubprocessError) as exc:
         report.append(f"FAIL: could not run ctest --show-only in {build_dir}: {exc}")
         return None
@@ -696,6 +698,8 @@ def main():
     ap.add_argument("--build-dir", default=os.path.join(REPO, "build-rel"),
                     help="configured build dir whose ctest list is the "
                          "denominator (default <repo>/build-rel)")
+    ap.add_argument("--config", default=None,
+                    help="which build of a folder that has several, such as Release")
     ap.add_argument("--check", action="store_true",
                     help="enforce C1/C2a/C2b/C2c (the gate form)")
     ap.add_argument("--report", action="store_true",
@@ -710,7 +714,7 @@ def main():
     LEDGER = args.ledger
 
     report, errors = [], []
-    tests = registered_tests(args.build_dir, report, args.tests_json)
+    tests = registered_tests(args.build_dir, report, args.tests_json, args.config)
     if tests is None:
         print("\n".join(report))
         print("gate census: FAILED (no denominator — see above). A census "

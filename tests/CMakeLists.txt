@@ -2410,7 +2410,7 @@ add_test(
     NAME gate_census
     COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/tools/gate_census.py" --check
-            --build-dir "${CMAKE_BINARY_DIR}"
+            --build-dir "${CMAKE_BINARY_DIR}" --config "$<CONFIG>"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 set_tests_properties(gate_census PROPERTIES TIMEOUT 300)
 
