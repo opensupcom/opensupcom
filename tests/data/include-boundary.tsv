@@ -752,9 +752,5 @@ edge	vfs	core	vfs/mount_point.hpp
 edge	video	core	video/video_decoder.hpp
 mutable-sim	renderer/input_handler.cpp	SimState	-
 mutable-sim	renderer/input_handler.hpp	SimState	-
-mutable-sim	renderer/particle_system.cpp	IEffectRegistry	-
-mutable-sim	renderer/particle_system.cpp	SimState	-
-mutable-sim	renderer/particle_system.hpp	IEffectRegistry	-
-mutable-sim	renderer/particle_system.hpp	SimState	-
 mutable-sim	renderer/renderer.cpp	SimState	-
 mutable-sim	renderer/renderer.hpp	SimState	-
