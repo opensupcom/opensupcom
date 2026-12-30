@@ -908,6 +908,51 @@ TEST_CASE("a building that went unnoticed is half as bright until its place is s
     CHECK_FALSE(world.blip(id));
 }
 
+TEST_CASE("aircraft lie over the ground's icons, then the important, the selected, the one under the mouse",
+          "[renderer][strategic-icons]") { // exe 0x00861e52
+    IconWorld world;
+    lua_State* L = world.lua.raw();
+    const auto make = [&](const char* id, double priority, bool flies) {
+        register_unit(world.store, L, id, "icon_land1_engineer", 50, FadeShape::DisplayMesh, false);
+        world.store.push_lua_table(*world.store.find(id), L);
+        set_number(L, lua_gettop(L), "StrategicIconSortPriority", priority);
+        lua_pushstring(L, "Air");
+        lua_newtable(L);
+        lua_pushstring(L, "CanFly");
+        lua_pushboolean(L, flies);
+        lua_rawset(L, -3);
+        lua_rawset(L, -3);
+        lua_pop(L, 1);
+    };
+    make("chief", 0, false);
+    make("wing", 100, true);
+    make("tank", 100, false);
+    world.icons.build_catalog(world.store, L, &world.vfs);
+    world.icons.pretend_atlas();
+    const osc::u32 chief = world.spawn("chief"), wing = world.spawn("wing"),
+                   tank = world.spawn("tank");
+    // Side by side, so that the mouse is on one of them only.
+    float x = IconWorld::SPOT_X - 20;
+    for (const osc::u32 id : {chief, wing, tank}) {
+        world.sim.entity_registry().find(id)->set_position({x, 0, IconWorld::SPOT_Z});
+        x += 20;
+    }
+    const auto order = [&] {
+        std::vector<osc::u32> ids;
+        for (const auto& icon : world.icons.drawn_icons()) ids.push_back(icon.entity_id);
+        return ids;
+    };
+    using Order = std::vector<osc::u32>;
+    world.at_zoom(300.0f);
+    CHECK(order() == Order{tank, wing, chief});
+    const std::set<osc::u32> selected{tank};
+    world.at_zoom(300.0f, &selected);
+    CHECK(order() == Order{wing, chief, tank});
+    // In the middle is the aircraft.
+    world.at_zoom(300.0f, &selected, IconWorld::VIEWPORT_W / 2.0f, IconWorld::VIEWPORT_H / 2.0f);
+    CHECK(order() == Order{chief, tank, wing});
+}
+
 TEST_CASE("icons always on are drawn over the meshes, and on a minimap they always are",
           "[renderer][strategic-icons]") {
     IconWorld world;

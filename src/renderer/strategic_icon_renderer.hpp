@@ -88,6 +88,10 @@ struct BlueprintStrategicIcon {
                static_cast<size_t>(StrategicIconState::COUNT)> states{};
     /// Not if the file that is named is missing. True for a unit that names none.
     bool has_picture = false;
+    /// StrategicIconSortPriority below 65: commanders, experimentals and the like, before all
+    /// others; and Air.CanFly.
+    bool important = false;
+    bool flies = false;
 };
 
 struct StrategicIconAtlasStats {

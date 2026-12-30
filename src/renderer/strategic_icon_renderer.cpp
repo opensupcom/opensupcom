@@ -154,6 +154,20 @@ bool blueprint_is_structure(lua_State* L, int bp) {
     return structure;
 }
 
+bool blueprint_flies(lua_State* L, int bp) {
+    const int top = lua_gettop(L);
+    lua_pushstring(L, "Air");
+    lua_rawget(L, bp);
+    bool flies = false;
+    if (lua_istable(L, -1)) {
+        lua_pushstring(L, "CanFly");
+        lua_rawget(L, -2);
+        flies = lua_toboolean(L, -1) != 0;
+    }
+    lua_settop(L, top);
+    return flies;
+}
+
 /// Our own simple shapes are in middle grey, because that is what takes the team's colour.
 constexpr u8 PROCEDURAL_PLATE = 128;
 
@@ -490,6 +504,8 @@ void StrategicIconRenderer::build_catalog(
         f32 fade = 0.0f;
         bool declared = false;
         bool structure = false;
+        bool important = false;
+        bool flies = false;
     };
     std::vector<Pending> pending;
     std::set<std::string> declared_names;
@@ -517,6 +533,9 @@ void StrategicIconRenderer::build_catalog(
         item.fade = read_icon_fade(L, bp);
         fade_zoom_counts_[item.fade]++;
         item.structure = blueprint_is_structure(L, bp);
+        // A byte in the original, 0 where the blueprint says nothing (exe 0x00518910).
+        item.important = lua_number_field(L, bp, "StrategicIconSortPriority").value_or(0) < 65;
+        item.flies = blueprint_flies(L, bp);
         if (auto name = lua_string_field(L, bp, "StrategicIconName")) {
             item.name = *name;
             item.declared = true;
@@ -573,6 +592,8 @@ void StrategicIconRenderer::build_catalog(
         BlueprintStrategicIcon icon;
         icon.requested_name = item.name;
         icon.fade_in_zoom = item.fade;
+        icon.important = item.important;
+        icon.flies = item.flies;
         icon.declared_name = item.declared;
         if (!item.declared) {
             for (size_t s = 0; s < icon.states.size(); ++s) {
@@ -966,6 +987,7 @@ void StrategicIconRenderer::collect_view(
         f32 width = 16.0f;
         f32 height = 16.0f;
         u32 underlay = kNoCell;
+        u8 layer = 0;
     };
     std::vector<VisibleUnit> visible;
     visible.reserve(256);
@@ -1036,8 +1058,15 @@ void StrategicIconRenderer::collect_view(
             return;
         }
         const auto mark = live ? underlay_cells_.find(live->strategic_underlay()) : underlay_cells_.end();
+        // What lies over what (exe 0x00861e52): what is on the ground or in the water, aircraft,
+        // the important and what has a mark under it, the selected, the one under the mouse.
+        const u8 layer = over ? 4
+                         : selected ? 3
+                         : !metadata || metadata->important || mark != underlay_cells_.end() ? 2
+                         : metadata->flies ? 1
+                                           : 0;
         visible.push_back({entity_id, cell, screen_x, screen_y, r, g, b, width, height,
-                           mark == underlay_cells_.end() ? kNoCell : mark->second});
+                           mark == underlay_cells_.end() ? kNoCell : mark->second, layer});
     };
 
     sim.entity_registry().for_each_unit([&](const sim::Entity& entity) {
@@ -1118,6 +1147,8 @@ void StrategicIconRenderer::collect_view(
         }
     }
 
+    std::stable_sort(visible.begin(), visible.end(),
+                     [](const VisibleUnit& a, const VisibleUnit& b) { return a.layer < b.layer; });
     // Each state has a picture of its own, so nothing is added for a selected one.
     for (const VisibleUnit& unit : visible) {
         const f32 rx = unit.screen_x - unit.width * 0.5f;
