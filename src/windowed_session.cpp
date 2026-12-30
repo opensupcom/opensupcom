@@ -156,7 +156,7 @@ void FrameLoop::announce_end() {
             lua_pop(uiL, 1);
         }
     }
-    game_state_mgr.set_paused(true, uiL);
+    game_state_mgr.set_paused(true);
     game_state_mgr.transition_to(osc::GameState::SCORE, uiL);
     if (replay) return replay->log_end(*sim_state);
     const osc::i32 result = sim_state->result_of(player);

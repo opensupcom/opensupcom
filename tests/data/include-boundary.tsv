@@ -461,6 +461,7 @@ edge	lua	core	lua/sim_loader.hpp
 edge	lua	core	lua/smoke_test.hpp
 edge	lua	core	lua/string_bindings.cpp
 edge	lua	core	lua/string_bindings.hpp
+edge	lua	core	lua/sync_channel.cpp
 edge	lua	map	lua/bindings/sim_ai.cpp
 edge	lua	map	lua/bindings/sim_unit.cpp
 edge	lua	map	lua/bindings/ui_chrome.cpp

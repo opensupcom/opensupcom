@@ -19,6 +19,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - Computer allies in FAF listen to orders in the chat.
 - Computer players upgrade their shields.
 - *End Game* ends the match. It went on behind the score.
+- A pause says so on the screen, and the music and the sounds wait with the match.
 - The picture stays fluent at high game speed.
 - The buttons that mark a place for your allies work.
 - The panel for the unit under the mouse works for every unit.

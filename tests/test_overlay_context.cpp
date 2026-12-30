@@ -51,7 +51,7 @@ TEST_CASE("performance overlay: the line of the match", "[overlay]") {
     CHECK(osc::match_facts(match.sim, state, scenario, "").size() == 2);
 
     REQUIRE(state.ask_game_speed(3));
-    state.set_paused(true, nullptr);
+    state.set_paused(true);
     match.sim.set_cheats_enabled(true);
     const auto facts = osc::match_facts(match.sim, state, scenario, "A map");
     CHECK(has(facts, "speed +3"));

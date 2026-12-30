@@ -5,6 +5,7 @@
 
 #include "ui/console_command.hpp"
 #include "ui/ui_control.hpp"
+#include "ui/wld_ui_provider.hpp"
 #include "renderer/renderer.hpp"
 #include "map/terrain.hpp"
 #include "sim/sim_state.hpp"
@@ -376,16 +377,36 @@ int l_ConExecuteSave(lua_State* L) {
     return l_ConExecute(L);
 }
 
+/// The number of the player here among those who give orders, from 1; 0 for one who gives none.
+static int local_source(lua_State* L) {
+    const auto* sim = get_sim(L);
+    if (!sim) return 1;
+    return sim->local_source() == sim::kNoSource ? 0 : static_cast<int>(sim->local_source()) + 1;
+}
+
+/// gamemain.lua hears at once of what the player here has asked for (exe 0x0086f210), and of the pause
+/// itself with the next beat, see lua/sync_channel.cpp. Not of the SessionResume() with which it is built, or
+/// FAF's chat would begin each match with "Resumed the game".
+static void tell_user_pause(lua_State* L, bool pause) {
+    if (!ui::game_interface_there(L)) return;
+    if (!core::push_module_fn(L, core::kGameMainModule, "OnUserPause")) return;
+    lua_pushboolean(L, pause);
+    if (lua_pcall(L, 1, 0, 0) != 0) {
+        spdlog::warn("OnUserPause error: {}", lua_tostring(L, -1) ? lua_tostring(L, -1) : "?");
+        lua_pop(L, 1);
+    }
+}
+
 int l_SessionRequestPause(lua_State* L) {
-    auto* mgr = get_game_state_mgr(L);
-    if (mgr) mgr->set_paused(true, L);
+    if (auto* mgr = get_game_state_mgr(L)) mgr->ask_pause(local_source(L));
+    tell_user_pause(L, true);
     return 0;
 }
 
 /// Goes on.
 int l_SessionResume(lua_State* L) {
-    auto* mgr = get_game_state_mgr(L);
-    if (mgr) mgr->set_paused(false, L);
+    if (auto* mgr = get_game_state_mgr(L)) mgr->set_paused(false);
+    tell_user_pause(L, false);
     return 0;
 }
 
@@ -897,13 +918,6 @@ std::string local_client_name(lua_State* L) {
             return brain->nickname();
     }
     return "Player";
-}
-
-/// The number of the player here among those who give orders, from 1; 0 for one who gives none.
-static int local_source(lua_State* L) {
-    const auto* sim = get_sim(L);
-    if (!sim) return 1;
-    return sim->local_source() == sim::kNoSource ? 0 : static_cast<int>(sim->local_source()) + 1;
 }
 
 /// GetSessionClients(): the players at their machines: {authorizedCommandSources, connected,

@@ -36,8 +36,19 @@ public:
     void set_sim_state_resolver(std::function<lua_State*()> resolver) {
         sim_L_resolver_ = std::move(resolver);
     }
+    /// The match stands, by a player's pause or because it is over.
     bool paused() const { return paused_; }
-    void set_paused(bool p, lua_State* ui_L);
+    void set_paused(bool p);
+    /// SessionRequestPause of the player with that number among those who give orders, from 1; 0 is
+    /// somebody who watches a replay. Nothing happens in a pause, and without a timeout left
+    /// (exe 0x0074fd20).
+    void ask_pause(int source);
+    /// Who has paused, 0 for nobody (exe 0x0074ee8f). A pause while a replay is watched is nobody's: it
+    /// does not reach the original's simulation (exe 0x0089a0f7).
+    int paused_by() const { return paused_ ? paused_by_ : 0; }
+    /// How often the player here may pause yet, -1 for as often as they like.
+    int timeouts() const { return timeouts_; }
+    void set_timeouts(int timeouts) { timeouts_ = timeouts; }
     /// The game speed as the original counts it: whole steps from -10 to fastest(), and ten steps
     /// are ten times as fast (Moho 0x1014a3d0).
     int game_speed() const { return game_speed_; }
@@ -63,6 +74,8 @@ private:
     GameState state_ = GameState::INIT;
     std::function<lua_State*()> sim_L_resolver_;  // see set_sim_state_resolver
     bool paused_ = false;
+    int paused_by_ = 0;
+    int timeouts_ = -1;
     bool game_over_ = false;
     bool end_asked_ = false;
     void set_game_speed(int steps);

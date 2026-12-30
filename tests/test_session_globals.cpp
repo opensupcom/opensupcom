@@ -16,7 +16,9 @@
 #include "lua/blueprint_bindings.hpp"
 #include "lua/sim_bindings.hpp"
 #include "lua/bindings/moho_internal.hpp"   // l_ui_* declarations
+#include "core/game_state.hpp"
 #include "core/preferences.hpp"
+#include "lua/sync_channel.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
@@ -24,6 +26,7 @@
 #include "sim/manipulator.hpp"   // Unit holds unique_ptr<Manipulator>: needs the type
 #include "ui/console_command.hpp"
 #include "ui/ui_control.hpp"
+#include "ui/wld_ui_provider.hpp"
 
 extern "C" {
 #include <lua.h>
@@ -146,6 +149,76 @@ TEST_CASE("UI SessionIsReplay says whether the match is played from a recording"
     f.sim.set_replay(true);
     f.run("__probe = SessionIsReplay()");
     CHECK(f.bool_global("__probe"));
+}
+
+TEST_CASE("A pause comes to the interface's scripts with the next beat", "[session-globals]") {
+    UiSessionFixture f;
+    osc::GameStateManager state;
+    lua_pushstring(f.lua.raw(), "__osc_game_state_mgr");
+    lua_pushlightuserdata(f.lua.raw(), &state);
+    lua_rawset(f.lua.raw(), LUA_REGISTRYINDEX);
+    osc::lua::LuaState sim;
+    REQUIRE(sim.do_string("Sync = {} function ResetSyncTable() sent, Sync = Sync, {} end").ok());
+    f.run(R"(
+        heard, Sync = '', {}
+        __modules = {
+            ['/lua/ui/game/gamemain.lua'] = {
+                OnUserPause = function(pause) heard = heard .. (pause and 'asks ' or 'lets go ') end,
+            },
+            ['/lua/ui/uimain.lua'] = {StartGameUI = function() end},
+        }
+        function CreateGameInterface() SessionResume() end -- as worldview.lua does it
+        function OnSync() -- by the same two fields as UserSync.lua
+            if Sync.PausedBy and not PreviousSync.PausedBy then
+                heard = heard .. 'paused by ' .. Sync.PausedBy .. ', ' .. Sync.TimeoutsRemaining .. ' left. '
+            elseif PreviousSync.PausedBy and not Sync.PausedBy then
+                heard = heard .. 'on. '
+            end
+        end
+    )");
+    const auto after = [&](const char* code) {
+        f.run("heard = ''");
+        f.run(code);
+        for (int beat = 0; beat < 3; ++beat) osc::lua::sync_beat(sim.raw(), f.lua.raw());
+        return f.str_global("heard");
+    };
+    osc::ui::WldUIProvider interface;
+    interface.create_game_interface(f.lua.raw(), false);
+    CHECK(f.str_global("heard") == ""); // nobody has asked for that
+    CHECK(after("") == "");
+
+    SECTION("alone, as often as one likes") {
+        for (int time = 0; time < 5; ++time) {
+            CHECK(after("SessionRequestPause()") == "asks paused by 1, -1 left. ");
+            CHECK(state.paused());
+            CHECK(after("SessionRequestPause()") == "asks "); // a second time is no other pause
+            CHECK(after("SessionResume()") == "lets go on. ");
+            CHECK_FALSE(state.paused());
+        }
+    }
+    SECTION("with others, as often as the lobby says") {
+        state.set_timeouts(2);
+        CHECK(after("SessionRequestPause()") == "asks paused by 1, 1 left. ");
+        CHECK(after("SessionResume()") == "lets go on. ");
+        CHECK(after("SessionRequestPause()") == "asks paused by 1, 0 left. ");
+        CHECK(after("SessionResume()") == "lets go on. ");
+        CHECK(after("SessionRequestPause()") == "asks ");
+        CHECK_FALSE(state.paused());
+    }
+    SECTION("nobody pauses a replay, but it stands") {
+        f.sim.set_replay(true);
+        f.sim.set_local_source(osc::sim::kNoSource);
+        CHECK(after("SessionRequestPause()") == "asks ");
+        CHECK(state.paused());
+        CHECK(after("SessionResume()") == "lets go ");
+        CHECK_FALSE(state.paused());
+    }
+    SECTION("the end of a match is no pause") {
+        state.set_paused(true);
+        CHECK(after("") == "");
+    }
+    // The match itself knows nothing of it, or a recording would become another one.
+    REQUIRE(sim.do_string("assert(next(sent) == nil and next(Sync) == nil)").ok());
 }
 
 TEST_CASE("UI SessionEndGame is registered for real and returns without raising", "[session-globals]") {
