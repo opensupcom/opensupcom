@@ -1,14 +1,17 @@
 # Trying it on Windows
 
-**The program builds, and its unit tests pass. Nobody has seen a picture of it there yet.** It was built with Visual C++ 14.51
-(Visual Studio 2026) for x64, and run on Windows for ARM, which emulates x64, on a computer without Vulkan. The small match
-of the test `determinism_digest_pin` came out the same as on a Mac.
+**The program builds, its unit tests pass, and matches of the computer run with the original game's files. Nobody has seen a
+picture of it there yet.** It was built with Visual C++ 14.51 (Visual Studio 2026) for x64, and run on Windows for ARM, which
+emulates x64, on a computer without Vulkan.
+
+A match is not the same as on a Mac to the last bit. The small one of the test `determinism_digest_pin` is, but a real one
+parts within its first ten seconds, probably because `sin`, `cos` and others are rounded differently by each system.
 
 Not tried yet:
 
 - Visual Studio 2022, and a computer with an Intel or AMD processor
 - drawing, and so a match that somebody plays
-- the tests that need the files of the game
+- FAF, and the tests that need its files
 - a build for ARM64 itself. The presets build for x64
 
 **If you try one of these, please tell us how it went,** also when it did not work.
@@ -105,6 +108,11 @@ python tools\include_boundary.py check
 These need no files of the game. The tests that draw skip when there is no Vulkan.
 `ctest --test-dir build-release -C Release -j 4` runs the rest as well: what needs the game skips without it, and `ctest` counts
 that as passed. Some of the tests are shell scripts, which run in the `bash` that Git brings.
+
+With the original game, set `OSC_FA_PATH` to its folder and `OSC_VANILLA_INIT` to `src\bootstrap\lua\init_retail.lua` of this
+repository. Without FAF, or to leave yours alone, set `OSC_FAF_PATH` to an empty folder, or the program looks for one itself.
+`overcharge_gate_vanilla` fails there and not on a Mac. Under emulation a few tests are too slow: `acu_path_gate_vanilla` runs
+into its limit, and `start_gate_vanilla` has to run alone.
 
 With the game, start `build-release\Release\opensupcom.exe`. The setup screen asks for its folder. The log is in
 `%LOCALAPPDATA%\OpenSupcom\logs`. [The first match](../../README.md#the-first-match) is the same as on a Mac.
