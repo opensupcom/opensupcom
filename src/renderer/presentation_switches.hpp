@@ -35,6 +35,7 @@ struct PresentationSwitches {
     /// there, and how much of that at a shore (GroundDetail).
     f32 ground_error = 0.003f, ground_shore_error = 0.4f;
     bool playable_boundary = true; ///< ren_PlayableBoundary (EXE 0xfb7d12)
+    bool sky = true; ///< ren_SkyDome (EXE 0xfb7d16), the option "Render Sky"
     /// `ui_FootprintMinThickness` (exe 0x00fb7a94): of a line round a building.
     f32 square_min_pixels = 2.0f;
     bool render_shadows = true;

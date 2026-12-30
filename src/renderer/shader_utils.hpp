@@ -66,6 +66,13 @@ extern const char* range_screen_vert;       // frame.fx Range*: the whole screen
 extern const char* range_color_frag;        // frame.fx RangePS
 extern const char* boundary_box_vert;       // vision.fx CastBoundary*: a box through the ground
 extern const char* boundary_frag;           // frame.fx Boundary: black
+extern const char* sky_dome_vert;           // sky.fx: the dome, the planets, the clouds
+extern const char* sky_air_frag;
+extern const char* sky_planet_vert;
+extern const char* sky_planet_frag;
+extern const char* sky_planet_glow_frag;
+extern const char* sky_cloud_vert;
+extern const char* sky_cloud_frag;
 extern const char* square_vert;             // primbatcher.fx PrimBatcherVS, without a texture
 extern const char* square_frag;             // primbatcher.fx PrimBatcherPS over white
 extern const char* vision_volume_vert;      // vision.fx instanced vertical volume

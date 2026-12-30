@@ -14,7 +14,7 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 
 ## Options without effect yet
 
-- Primary Adapter, Secondary Adapter, Anti-Aliasing, Fidelity, Texture Detail, Render Sky, Show Waypoint ETAs
+- Primary Adapter, Secondary Adapter, Anti-Aliasing, Fidelity, Texture Detail, Show Waypoint ETAs
 - in FAF also Shadow Resolution
 - of Shadow Fidelity only *Off* makes a difference
 

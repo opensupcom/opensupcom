@@ -32,6 +32,7 @@ add_executable(osc_tests
     test_loader_trace.cpp
     test_deprecation_evidence.cpp
     test_frustum.cpp
+    test_sky.cpp  # the dome over the map, and who sees it
     test_lod.cpp
     test_death_anim.cpp
     test_preferences.cpp
@@ -2322,6 +2323,17 @@ foreach(osc_oc_game faf vanilla)
                 --engine $<TARGET_FILE:opensupcom> --game ${osc_oc_game}
                 --output ${CMAKE_CURRENT_BINARY_DIR}/options-capture-${osc_oc_game})
     set_tests_properties(options_capture_${osc_oc_game} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
+endforeach()
+
+# The sky: its colours are the map's, its option switches it, and nobody who looks down pays for it.
+foreach(osc_sky_game faf vanilla)
+    add_test(NAME sky_capture_${osc_sky_game}
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/check_sky_capture.py"
+                --engine $<TARGET_FILE:opensupcom> --game ${osc_sky_game}
+                --output ${CMAKE_CURRENT_BINARY_DIR}/sky-capture-${osc_sky_game})
+    set_tests_properties(sky_capture_${osc_sky_game} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
 endforeach()
 

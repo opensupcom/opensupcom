@@ -639,6 +639,8 @@ edge	renderer	map	renderer/particle_system.cpp
 edge	renderer	map	renderer/renderer.cpp
 edge	renderer	map	renderer/renderer.hpp
 edge	renderer	map	renderer/renderer_ground.cpp
+edge	renderer	map	renderer/sky_dome.hpp
+edge	renderer	map	renderer/sky_renderer.hpp
 edge	renderer	map	renderer/square_renderer.cpp
 edge	renderer	map	renderer/strategic_icon_renderer.cpp
 edge	renderer	map	renderer/terrain_mesh.hpp

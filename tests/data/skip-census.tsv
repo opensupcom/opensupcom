@@ -700,3 +700,5 @@ the marks on water, those that glow and those that cover glow	render
 a mark's normal turns with the mark, and its red says how much it counts	render
 the normal of the strata is turned by the slope of the ground	render
 a name is black and then green, a quad for each letter	render
+sky_capture_faf	install-faf,render
+sky_capture_vanilla	install-vanilla,render

@@ -58,7 +58,7 @@ order that differs between computers would let a match drift apart, and
 
 ## What a picture is made of
 
-A frame is drawn in the order of the original: the ground, the bodies on it, effects and
+A frame is drawn in the order of the original: the sky, the ground, the bodies on it, effects and
 bodies under the water, the water, bodies that can be seen through, effects, and shields
 last. Which of these a body belongs to is not our choice; the game's shader files say it for
 each technique, and `src/blueprints/technique_table.cpp` has it.

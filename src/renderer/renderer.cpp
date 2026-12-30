@@ -675,6 +675,7 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     range_renderer_.init(device_, allocator_, cmd_pool_, graphics_queue_,
                          scene_render_pass_, scene_ubo_ds_layout_);
     boundary_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_);
+    sky_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_, texture_ds_layout_);
     square_renderer_.init(device_, allocator_, scene_render_pass_, scene_ubo_ds_layout_);
     init_cartographic();
 
@@ -2823,6 +2824,7 @@ void Renderer::clear_scene() {
     // Textures of this map and this match have names that the next one uses as well.
     strategic_icon_renderer_.release_atlas();
     cartographic_renderer_.forget_map();
+    sky_renderer_.clear_map(allocator_);
     texture_cache_.release_scene_textures();
 
     stored_decals_.clear();
@@ -3557,6 +3559,10 @@ void Renderer::build_scene(const sim::SimState& sim,
     // From the game's pictures, or simple shapes without them.
     if (sim.terrain())
         cartographic_renderer_.set_map(*sim.terrain(), texture_cache_);
+    if (const auto* ground = sim.terrain())
+        sky_renderer_.set_map(ground->sky(), static_cast<f32>(ground->map_width()),
+                              static_cast<f32>(ground->map_height()), allocator_, cmd_pool_, graphics_queue_,
+                              texture_cache_, icon_point_sampler_);
     if (store) {
         strategic_icon_renderer_.build_atlas(texture_cache_, *store, L, vfs,
                                              icon_point_sampler_);
@@ -4994,8 +5000,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     // Into a picture of its own, and from there with the glow to the screen.
     std::array<VkClearValue, 2> clear_values{};
-    // Black, as in retail (exe 0x007fed51). Its sky is a dome that can only be seen from
-    // inside. The alpha is 0, because it says how much something glows.
+    // Black, as in retail (exe 0x007fed51), where there is no sky either. The alpha is 0,
+    // because it says how much something glows.
     clear_values[0].color = {{0.0f, 0.0f, 0.0f, 0.0f}};
     clear_values[1].depthStencil = {1.0f, 0};
 
@@ -5018,6 +5024,13 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     VkRect2D scissor{};
     scissor.extent = {window_width_, window_height_};
     vkCmdSetScissor(cmd_buf_[fi], 0, 1, &scissor);
+
+    // 0. The sky, behind everything (exe 0x007fef35).
+    {
+        PROFILE_ZONE("Render::sky");
+        sky_renderer_.update(presentation.sky, frustum, camera_.view_constants(aspect).eye);
+        sky_renderer_.render(cmd_buf_[fi], scene_ubo_ds_[fi], texture_cache_);
+    }
 
     // 1. The ground. Not without its textures: a map without strata has none, and the program
     // would read them past the end of whichever set another draw left bound, which can end the
@@ -6400,6 +6413,7 @@ void Renderer::recreate_swapchain() {
     vision_renderer_.destroy(device_, allocator_);
     range_renderer_.destroy();
     boundary_renderer_.destroy();
+    sky_renderer_.destroy();
     square_renderer_.destroy();
     cartographic_renderer_.destroy();
     destroy_terrain_normal_resources();
@@ -6438,6 +6452,7 @@ void Renderer::recreate_swapchain() {
     range_renderer_.init(device_, allocator_, cmd_pool_, graphics_queue_,
                          scene_render_pass_, scene_ubo_ds_layout_);
     boundary_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_);
+    sky_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_, texture_ds_layout_);
     square_renderer_.init(device_, allocator_, scene_render_pass_, scene_ubo_ds_layout_);
     init_cartographic();
 }
@@ -6497,6 +6512,8 @@ void Renderer::shutdown() {
     vision_renderer_.destroy(device_, allocator_);
     range_renderer_.destroy();
     boundary_renderer_.destroy();
+    sky_renderer_.destroy();
+    sky_renderer_.clear_map(allocator_);
     square_renderer_.destroy();
     cartographic_renderer_.destroy();
 
