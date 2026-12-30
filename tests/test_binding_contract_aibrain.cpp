@@ -557,6 +557,27 @@ TEST_CASE("foreign radius query obeys authored recon admission",
     )"));
 }
 
+// The first mission's file names its UEF and its civilians in neither's list of relations.
+TEST_CASE("an army that nobody has spoken of is no enemy", "[aibrain][binding][alliance]") {
+    Fixture f;
+    f.sim.add_army("ARMY_2", "ARMY_2");
+    f.unit("other", "other", 20, 20, {"TEST", "VISIBLETORECON"}, 1);
+    REQUIRE(f.run(R"(
+        local function around(word)
+            return brain:GetNumUnitsAroundPoint(testcat, {20,0,20}, 30, word)
+        end
+        assert(IsAlly(1, 1) and not IsEnemy(1, 1) and not IsNeutral(1, 1), 'an army is its own ally')
+        assert(not IsAlly(1, 2) and not IsEnemy(1, 2) and not IsNeutral(1, 2), 'nothing has been said')
+        -- The queries have three words for it, and take the first.
+        assert(around('Neutral') == 1 and around('Enemy') == 0 and around('Ally') == 0)
+        SetAllianceOneWay(1, 2, 'Enemy')
+        assert(IsEnemy(1, 2) and not IsEnemy(2, 1), 'only one of the two has said something')
+        assert(around('Neutral') == 0 and around('Enemy') == 1)
+        SetAlliance(1, 2, 'Neutral')
+        assert(IsNeutral(1, 2) and IsNeutral(2, 1) and not IsEnemy(1, 2))
+    )"));
+}
+
 TEST_CASE("own helpers bypass recon but allied foreign helpers do not",
           "[aibrain][binding]") {
     Fixture f;

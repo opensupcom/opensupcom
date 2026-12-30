@@ -189,6 +189,10 @@ public:
 
     std::vector<Entity*> get_units(EntityRegistry& registry) const;
 
+    // Nobody begins as an enemy: a new army has itself for an ally and stands in no relation to
+    // the rest until a script says so (exe 0x0070553a). Asked what such an army is, the original
+    // answers neutral (0x0057ff54), but IsNeutral is false for it (0x0070e670). The missions
+    // count on it: the first one's UEF and civilians are named in neither's list.
     void set_alliance(i32 other_army, Alliance alliance);
     Alliance get_alliance(i32 other_army) const;
     bool is_ally(i32 other_army) const;

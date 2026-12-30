@@ -361,6 +361,7 @@ assert(table.getn(orders) == 1)
 TEST_CASE("target choice consumes priority and weapon eligibility",
           "[binding][contract][platoon][relation][targeting]") {
     Fixture fixture;
+    fixture.sim.set_alliance(0, 1, osc::sim::Alliance::Enemy);
     auto* shooter = fixture.unit("shooter", 0, 0.0f, 0.0f, "Attack", {"LOW"});
     auto weapon = std::make_unique<osc::sim::Weapon>();
     weapon->fire_target_layer_caps = osc::sim::parse_layer_caps("Land");
@@ -383,6 +384,7 @@ assert(land_ok and not air_ok)
 TEST_CASE("platoon personality, enemy and unload relations share owners",
           "[binding][contract][platoon][relation][owners]") {
     Fixture fixture;
+    fixture.sim.set_alliance(0, 1, osc::sim::Alliance::Enemy);
     auto* transport = fixture.unit("transport", 0, 0.0f, 0.0f, "Support",
                                    {"LOW", "TRANSPORTATION"});
     transport->add_cargo(999);
