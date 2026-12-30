@@ -505,7 +505,7 @@ TEST_CASE("WorldView click round-trips in logical (2x Retina) space",
 // -- Who gets a click --
 // The topmost control, and then its parents one by one until one of them uses it. What only
 // decorates is not hit at all (DisableHitTest).
-TEST_CASE("dispatch: world press — retail bubbling with hit-disabled overlay",
+TEST_CASE("dispatch: world press, retail bubbling with hit-disabled overlay",
           "[worldview][input]") {
     osc::lua::LuaState state;
     osc::sim::SimState sim(state.raw(), nullptr);

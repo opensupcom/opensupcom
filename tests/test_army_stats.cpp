@@ -1423,7 +1423,7 @@ TEST_CASE("CapCost == 0 excludes a unit from Units_Active",
     CHECK(fx.total(0, "Units_Active") == 0);
 }
 
-TEST_CASE("CapCost 0.1 still counts — the buildable walls are not free",
+TEST_CASE("CapCost 0.1 still counts, the buildable walls are not free",
           "[army][stats][capcost]") {
     StatFixture fx;
     // A wall with 0.1 counts as one.
@@ -1684,7 +1684,7 @@ TEST_CASE("vanilla refuses a commander; FAF permits one, "
     }
 }
 
-TEST_CASE("FAF's engine patch is SIX NOPS, not a rewrite — it removes "
+TEST_CASE("FAF's engine patch is SIX NOPS, not a rewrite, it removes "
           "the self-COMMAND refusal and leaves the CARGO refusal standing",
           "[army][stats][transfer][profile]") {
     // A transport with a commander aboard is refused in both games: FAF has not taken out that

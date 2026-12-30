@@ -600,7 +600,7 @@ TEST_CASE("air turn events fire on vanilla and never on FAF",
     }
 }
 
-TEST_CASE("turn events are air-only — a ground unit never fires them",
+TEST_CASE("turn events are air-only, a ground unit never fires them",
           "[motion][air][turn]") {
     TurnEventProfileGuard guard;
     osc::set_game_profile(osc::GameProfile::VanillaExe);
