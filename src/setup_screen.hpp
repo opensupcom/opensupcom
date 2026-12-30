@@ -12,6 +12,9 @@ namespace osc::renderer { class Renderer; }
 
 namespace osc {
 
+/// Whether the player wants the setup screen though all is well: --setup, or the Option key at the start.
+bool setup_asked_for(const cli::CommandLine& args);
+
 /// Asks for the folders of the game and of FAF, in the window that is there already. Returns the program's
 /// exit code if it ends here; otherwise `config` and `game_versions` say what was chosen.
 std::optional<int> run_setup_screen(const cli::CommandLine& args,

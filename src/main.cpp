@@ -525,10 +525,7 @@ int main(int argc, char* argv[]) {
         !host_config.content.faf_path.value.empty())
         needs_first_run_setup = !usable(osc::content::RootKind::FafData, config.faf_data_path);
     // Or the player wants to choose anew.
-    const bool setup_asked_for =
-        !needs_first_run_setup &&
-        (args.has("--setup") || (args.screen() == osc::cli::Screen::Shown && !args.has("--init") &&
-                                 osc::platform::option_key_down()));
+    const bool setup_asked_for = !needs_first_run_setup && osc::setup_asked_for(args);
     needs_first_run_setup |= setup_asked_for;
     // Without a window there is no setup screen, unless --first-run-autoapply fills it in.
     const bool autoapply_requested =

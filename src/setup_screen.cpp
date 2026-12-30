@@ -12,6 +12,7 @@
 #include "content/content_validation.hpp"
 #include "content/discovery.hpp"
 #include "core/utf8.hpp"
+#include "platform/system_facts.hpp"
 #include "renderer/frame_capture.hpp"
 #include "renderer/renderer.hpp"
 #include "start_notice.hpp"
@@ -76,6 +77,11 @@ osc::bootstrap::ShellKey map_shell_key(int key, int mods) {
 }
 
 } // namespace
+
+bool setup_asked_for(const cli::CommandLine& args) {
+    return args.has("--setup") ||
+           (args.screen() == cli::Screen::Shown && !args.has("--init") && platform::option_key_down());
+}
 
 std::optional<int> run_setup_screen(const cli::CommandLine& args,
                                     const std::unique_ptr<platform::PlatformPaths>& host_paths,
