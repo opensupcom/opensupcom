@@ -490,7 +490,8 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
                   segment.a);
     }
 
-    const auto lod_plane = camera.lod_plane();
+    // Once for all units, as the icons (exe 0x00861be0).
+    const bool near_enough_for_bars = target_width(camera) < switches.life_bar_lod;
 
     auto& registry = sim.entity_registry();
     auto presentation_position = [&](const sim::Entity& entity) {
@@ -552,11 +553,10 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
         // As in retail, all that is at a unit's bar together (exe 0x00862930, FAF 0x0085cd40).
         const f32 hp_frac = entity.max_health() > 0
             ? std::clamp(entity.health() / entity.max_health(), 0.0f, 1.0f) : 1.0f;
-        const f32 life_depth = lod_metric(lod_plane, pos.x, pos.y, pos.z);
         const LifeBarStyle default_style;
         const LifeBarStyle* style = life_bar_style(entity.blueprint_id());
         if (!style) style = &default_style;
-        if (switches.render_unit_bars && life_depth < LIFE_BAR_LOD && style->render &&
+        if (switches.render_unit_bars && near_enough_for_bars && style->render &&
             may_have_bars(static_cast<const sim::Unit&>(entity))) {
             const f32 world_w = style->size > 0.0f
                                     ? style->size
@@ -603,7 +603,7 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
                 else if (hp_frac > BAD_HEALTH_CUTOFF)
                     color = {1.0f, 1.0f, 0.0f, 1.0f};
                 draw_bar(bar_y, hp_frac, color);
-                life_bar_probes_.push_back({entity.entity_id(), life_depth, bar_x, bar_y,
+                life_bar_probes_.push_back({entity.entity_id(), bar_x, bar_y,
                                             bar_w, bar_h, hp_frac, color});
                 // The bars under it stand 2 pixels apart, and one that is empty is not drawn
                 // (exe 0x00862e1f). Only of the viewer's own: of a stranger, and of an ally,

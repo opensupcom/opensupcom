@@ -64,6 +64,7 @@ const std::set<std::string>& consumed_vars() {
         "ren_selectboxes",      // SelectionRenderer brackets
         "ui_nisrendericons",    // StrategicIconRenderer
         "ui_renderunitbars",    // OverlayRenderer TLifeBar admission
+        "ui_lifebarlod",
         "ui_forcelifbarsonenemy", // the same, for enemies
         "ren_oblivion",         // Renderer world/bloom suppression
         "ren_shadows",          // Renderer shadow-caster admission

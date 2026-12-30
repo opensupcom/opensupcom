@@ -489,7 +489,7 @@ OSC_CVAR("ui_LifeBarGoodCutoff", Float, UI,
 OSC_CVAR("ui_lifebarHeight", Float, UI,
          "")
 OSC_CVAR("ui_LifebarLOD", Float, UI,
-         "")
+         "IMPLEMENTED. No life bars in a view as wide as this.")
 OSC_CVAR("ui_LifeBarMedColor", Color, UI,
          "")
 OSC_CVAR("ui_LifebarOffset", Float, UI,

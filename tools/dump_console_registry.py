@@ -196,6 +196,7 @@ NOTES = {
         "IMPLEMENTED. Suppresses world and bloom while retaining RenderUI.",
     "ren_Ui": "IMPLEMENTED. Gates UI and world-presentation overlays.",
     "ui_RenderUnitBars": "IMPLEMENTED. TLifeBar admission.",
+    "ui_LifebarLOD": "IMPLEMENTED. No life bars in a view as wide as this.",
     "ui_NisRenderIcons":
         "IMPLEMENTED. The strategic icons of units.",
     "ui_RenderCustomNames": "FAF options + launchconsolecommands.lua.",

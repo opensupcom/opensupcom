@@ -83,7 +83,6 @@ std::vector<LowerBar> lower_bars(const sim::Unit& unit, f32 ticks);
 /// One for each life bar that is drawn, for tests, also without a graphics card.
 struct LifeBarProbe {
     u32 entity_id = 0;
-    f32 view_depth = 0.0f;
     f32 x = 0.0f, y = 0.0f; ///< its upper left corner
     f32 width_px = 0.0f;
     f32 height_px = 0.0f;
@@ -212,7 +211,6 @@ public:
         return life_bar_probes_;
     }
 
-    static constexpr f32 LIFE_BAR_LOD = 200.0f;
     static constexpr f32 DEFAULT_LIFE_BAR_WIDTH = 1.5f;
     static constexpr f32 DEFAULT_LIFE_BAR_HEIGHT = 0.125f;
     static constexpr f32 GLOBAL_LIFE_BAR_OFFSET = 0.1f;

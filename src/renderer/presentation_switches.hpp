@@ -10,6 +10,8 @@ struct PresentationSwitches {
     bool select_boxes = true;
     bool nis_render_icons = true;
     bool render_unit_bars = true;
+    /// `ui_LifebarLOD` (exe 0x00fb7a38): no bars in a view as wide as this, by target_width().
+    f32 life_bar_lod = 200.0f;
     /// `ui_ForceLifbarsOnEnemy`, FAF's option "Always Show Enemy Lifebars".
     bool force_enemy_bars = false;
     /// The player's option `show_attached_unit_lifebars`, no console variable; the renderer
