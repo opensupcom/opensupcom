@@ -201,7 +201,8 @@ static int ui_focus_army(lua_State* L) {
 }
 
 /// GetArmyAvatars(): the commanders of the player's own army. The match begins with them
-/// selected. Nil for an observer (exe 0x008c2ce3).
+/// selected. Nil and no empty table when there are none (exe 0x008c2bbd), as at the start of a
+/// mission: gamemain.lua takes the first of what it gets.
 int l_GetArmyAvatars(lua_State* L) {
     auto* sim = get_sim(L);
     const int focus = ui_focus_army(L);
@@ -223,6 +224,7 @@ int l_GetArmyAvatars(lua_State* L) {
             lua_rawseti(L, result, idx++);
         }
     }
+    if (idx == 1) lua_pushnil(L);
     return 1;
 }
 
