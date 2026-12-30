@@ -49,11 +49,16 @@ add_library(osc_lua STATIC
     quaternion_lua.cpp
     factory_queue.cpp
     session_chat.cpp
-    smoke_test.cpp
     string_bindings.cpp
     weak_tables.cpp
 )
 add_library(osc::lua ALIAS osc_lua)
+
+# By itself, because core/game_state.hpp notes errors in it too. GNU's linker reads each library
+# once, and in osc_lua, which stands before osc_core, it would not look for it any more.
+add_library(osc_smoke STATIC smoke_test.cpp)
+target_include_directories(osc_smoke PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(osc_smoke PUBLIC lua50 PRIVATE spdlog::spdlog)
 
 target_include_directories(osc_lua PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(osc_lua
