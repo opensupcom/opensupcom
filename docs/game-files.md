@@ -38,4 +38,6 @@ must not be write-protected.
 
 ## Choosing other folders later
 
-Quit the game, delete `config.json` in `~/Library/Application Support/OpenSupcom`, and start again.
+Press *Change...* in the OpenSupcom box at the lower left of the main menu. The game closes and opens again with the setup
+screen, which also has the choice between the original game alone and FAF. If the menu cannot be reached, hold the Option key while
+OpenSupcom starts.

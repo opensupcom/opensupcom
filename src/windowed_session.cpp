@@ -3,6 +3,7 @@
 #include "app/engine_stats.hpp"
 #include "app/match_start.hpp"
 #include "app/memory_census.hpp"
+#include "app/menu_corner.hpp"
 #include "app/replay.hpp"
 #include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
@@ -657,6 +658,11 @@ bool run_windowed_session(const osc::BootContext& ctx,
                     break;
                 }
                 lua_pop(uiL, 1);
+            }
+
+            if (osc::serve_menu_corner(ctx)) {
+                osc::ask_for_setup(ctx, args);
+                break;
             }
 
             osc::serve_lan_lobby(ctx);

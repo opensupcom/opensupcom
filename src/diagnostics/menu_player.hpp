@@ -2,6 +2,7 @@
 /// Somebody at the shipped menus, with a mouse and a keyboard but without a window.
 
 #include "app/match_start.hpp"
+#include "app/menu_corner.hpp"
 #include "diagnostics/gate_tools.hpp"
 #include "renderer/input_handler.hpp"
 
@@ -16,6 +17,7 @@ struct MenuPlayer {
     UiGate& g;
     const osc::BootContext& ctx;
     osc::renderer::InputHandler input;
+    bool setup_asked = false; // by a click on Change... in our own box
 
     std::string lua(const std::string& chunk) { return eval(g, ctx.ui_lua_state, chunk); }
     /// The same with `control`, the one of this name on the screen; "" without one.
@@ -40,6 +42,7 @@ struct MenuPlayer {
         pump_ui_frames_realtime(ctx.ui_lua_state, ctx.ui_thread_manager, ctx.ui_registry, seconds,
                                 ctx.ui_frame_count, [&] {
                                     osc::serve_launch_request(ctx, {.input = &input});
+                                    setup_asked |= osc::serve_menu_corner(ctx);
                                     return yes = done();
                                 });
         return yes;

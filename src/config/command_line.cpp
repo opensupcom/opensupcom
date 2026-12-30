@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 
 namespace osc::cli {
@@ -389,7 +390,10 @@ const Option& row(std::string_view name) {
 CommandLine::CommandLine(int argc, const char* const* argv, bool ask_first) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i] ? argv[i] : "";
-        if (!arg.starts_with("--") || arg == "--") continue;
+        if (!arg.starts_with("--") || arg == "--") {
+            others_.emplace_back(arg);
+            continue;
+        }
         const Option* option = find(arg);
         if (!option) {
             errors_.push_back("there is no option " + std::string(arg));
@@ -508,6 +512,23 @@ bool CommandLine::unattended() const {
 
 bool CommandLine::fog_of_war() const {
     return !has("--no-fow") && !has("--no-fog");
+}
+
+std::vector<std::string> CommandLine::lasting() const {
+    std::vector<std::string> out;
+    for (const std::string_view name :
+         {"--fa-path", "--faf-data", "--content-profile", "--config", "--log-level", "--no-fow", "--no-fog",
+          "--no-decals", "--no-water", "--window-mode", "--width", "--height", "--show-window", "--lan"}) {
+        const auto it = given_.find(row(name).name);
+        if (it == given_.end()) continue;
+        out.emplace_back(name);
+        const Option& option = row(name);
+        if (option.kind == Kind::Flag) continue;
+        const bool path = option.value == "folder" || option.value == "file";
+        out.push_back(path && !it->second.empty() ? std::filesystem::absolute(it->second).string() : it->second);
+    }
+    out.insert(out.end(), others_.begin(), others_.end());
+    return out;
 }
 
 std::vector<const Option*> CommandLine::tests() const {

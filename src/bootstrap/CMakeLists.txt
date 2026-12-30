@@ -96,6 +96,7 @@ set(OSC_BOOTSTRAP_BUNDLE_FILES
     assets/field_focus_brd_ur.png
     assets/field_focus_brd_vert_l.png
     assets/field_focus_brd_vert_r.png
+    assets/opensupcom-emblem.png
     assets/opensupcom-logo.png
     assets/ChakraPetch-Regular.ttf
     assets/OFL-ChakraPetch.txt

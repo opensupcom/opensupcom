@@ -67,7 +67,7 @@ Later you can start `build-rel/OpenSupcom.app` from Finder.
 
 ## The first match
 
-1. Choose the folder of the game, and FAF's if you have it.
+1. Choose the folder of the game, and FAF's if you have it. *Change...* at the lower left of the main menu leads back here.
 2. Answer *No* when the menu offers the tutorial.
 3. Click *Skirmish*, put a computer player into an open slot, for instance *AI: Easy*, and launch.
 

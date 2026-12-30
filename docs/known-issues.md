@@ -19,8 +19,8 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 - in FAF also Shadow Resolution and Always Show Custom Names
 - of Shadow Fidelity only *Off* makes a difference
 
-The game starts in a window, or in full screen if you have ticked that in the setup screen. The green button and `Ctrl+Cmd+F`
-go back and forth. Bloom is off until you switch it on.
+The game starts in a window, or in full screen if you have ticked that in the setup screen: *Change...*, at the lower left of the
+main menu. The green button and `Ctrl+Cmd+F` go back and forth. Bloom is off until you switch it on.
 
 ## Replays
 

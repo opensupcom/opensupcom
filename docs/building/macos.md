@@ -151,7 +151,8 @@ Vulkan loader found no driver. The app brings its own. `build-rel/opensupcom`, s
 
 `open build-rel/OpenSupcom.app` starts the game as a player does: the setup screen asks for the folders the first time and
 keeps them in `~/Library/Application Support/OpenSupcom/config.json`. To choose again, for instance to go from FAF's files to
-the original's and back, hold the Option key while it starts, or start it with `--setup`.
+the original's and back, press *Change...* in the OpenSupcom box at the lower left of the main menu. Holding the Option key
+while it starts and `--setup` lead there as well.
 
 The folder of the game is only read. If FAF is chosen, `fa_path.lua` in FAF's data folder is written: its line `fa_path` is
 set to the folder of the game, because FAF's start file looks there, and its other lines stay as they are. If there is no

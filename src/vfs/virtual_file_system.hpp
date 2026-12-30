@@ -15,7 +15,7 @@ namespace osc::vfs {
 class VirtualFileSystem {
 public:
     /// Add a mount. Earlier mounts have higher priority. `game_folder`: this is
-    /// the game's own folder, not something a map or a mod came in.
+    /// the game's own folder, or one of ours, not something a map or a mod came in.
     void mount(std::string mountpoint, std::unique_ptr<MountPoint> source,
                bool game_folder = false);
 

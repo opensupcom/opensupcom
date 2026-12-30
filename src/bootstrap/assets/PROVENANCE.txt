@@ -20,6 +20,14 @@ opensupcom-logo.png
   Licence       the project's.
 
 
+opensupcom-emblem.png
+---------------------
+  What          The emblem of the logo without the name, 96 x 96 points, for the box in a
+                corner of the main menu.
+  Made from     opensupcom-logo.png: its square of 452 points at (287, 152), made smaller.
+  Licence       the project's.
+
+
 The pictures: button_*, check_*, divider_*, field_*, panel_*, status_*
 ----------------------------------------------------------------------
   PROVENANCE-visual-package.txt lists them. They are CC0 1.0, not under the project's

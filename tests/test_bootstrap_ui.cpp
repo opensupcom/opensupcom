@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "app/host_settings.hpp"
+#include "app/next_start.hpp"
 #include "audio/music_player.hpp"
 #include "bootstrap/boot_state.hpp"
 #include "bootstrap/bootstrap_audio.hpp"
@@ -1189,6 +1190,23 @@ TEST_CASE("the game begins in full screen for a player, and never for a picture 
         CHECK_FALSE(starts(mode, {"--start-test"}));
         CHECK_FALSE(starts(mode, {"--first-run-back"}));
     }
+}
+
+TEST_CASE("the next start comes when this run is over, and only if it was asked for", "[first-run]") {
+    std::vector<std::vector<std::string>> started;
+    const auto start = [&](const std::vector<std::string>& options) {
+        started.push_back(options);
+        return true;
+    };
+    { osc::NextStart next{.start = start}; }
+    { osc::NextStart next{.options = {{"--setup"}}}; } // a run that nobody watches starts nothing
+    CHECK(started.empty());
+    {
+        osc::NextStart next{.start = start};
+        next.options = {"--setup", "--lan"};
+        CHECK(started.empty());
+    }
+    CHECK(started == std::vector<std::vector<std::string>>{{"--setup", "--lan"}});
 }
 
 TEST_CASE("the FAF route persists in order: config.json, then fa_path.lua",

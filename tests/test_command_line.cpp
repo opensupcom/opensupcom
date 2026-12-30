@@ -263,6 +263,32 @@ TEST_CASE("Command line: a window opens for a player and for --show-window", "[c
     CHECK(parse({"--capture-frames", "60", "--show-window"}).screen() == Screen::Shown);
 }
 
+TEST_CASE("Command line: what goes along when the program starts itself again", "[cli]") {
+    using Line = std::vector<std::string>;
+    CHECK(parse({}).lasting().empty());
+    CHECK(parse({"--config", "/a b/config.json", "--log-level", "debug"}).lasting() ==
+          Line{"--config", "/a b/config.json", "--log-level", "debug"});
+    // The last one counts, as it did for this run, and the original's own go along as they are.
+    CHECK(parse({"--width", "800", "--lan", "/nomusic", "--width", "900", "/log", "x.sclog"}).lasting() ==
+          Line{"--width", "900", "--lan", "/nomusic", "/log", "x.sclog"});
+    // A match, pictures and what the setup screen is to decide do not; nor that screen itself, which whoever
+    // asks for it puts there.
+    CHECK(parse({"--map", kMap, "--seed", "1", "--record", "/r", "--capture-frames", "1", "--capture-dir", "/c",
+                 "--init", "/i.lua", "--setup", "--no-fow"}).lasting() == Line{"--no-fow"});
+    // No test, whatever is added to the table.
+    for (const auto& option : osc::cli::options()) {
+        if (option.group != Group::Test && option.group != Group::Report && option.group != Group::Capture) continue;
+        INFO(option.name);
+        const std::string name(option.name);
+        CHECK(parse({name.c_str(), option.kind == Kind::Flag ? "/x" : "1"}).lasting() ==
+              (option.kind == Kind::Flag ? Line{"/x"} : Line{}));
+    }
+    // The next one may have another working folder: an app has none of its own.
+    const auto config = parse({"--config", "here.json"}).lasting();
+    REQUIRE(config.size() == 2);
+    CHECK(std::filesystem::path(config[1]) == std::filesystem::absolute("here.json"));
+}
+
 TEST_CASE("Command line: fog of war is on unless it is switched off", "[cli]") {
     CHECK(parse({}).fog_of_war());
     CHECK_FALSE(parse({"--no-fow"}).fog_of_war());

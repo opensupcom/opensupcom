@@ -22,6 +22,7 @@ namespace osc::audio { class SoundManager; }
 
 namespace osc {
 
+struct NextStart;
 struct ReplayScreen;
 
 struct BootContext {
@@ -63,6 +64,7 @@ struct BootContext {
     std::string game = {};        // whose files are played, "FAF 3836"
     std::string record_file = {}; // --record
     ReplayScreen* replays = nullptr; // what a window plays from files (app/replay.hpp)
+    NextStart* next_start = nullptr; // what comes after this run (app/next_start.hpp)
 };
 
 } // namespace osc
