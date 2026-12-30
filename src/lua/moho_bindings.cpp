@@ -1695,6 +1695,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
             int ref = luaL_ref(L, LUA_REGISTRYINDEX);
             root_ctrl->set_lua_table_ref(ref);
             root_ctrl->set_name("RootFrame");
+            root_ctrl->set_frame();
 
             create_lazyvar(L, -1, "Left");
             create_lazyvar(L, -1, "Top");

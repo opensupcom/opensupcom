@@ -493,6 +493,19 @@ TEST_CASE("A tiled picture is one quad for each tile, the last ones cut off", "[
     CHECK(tiles.empty());
 }
 
+TEST_CASE("No script destroys the root of the interface", "[ui]") {
+    Interface user;
+    user.run(R"(
+        local methods, before, after = moho.control_methods, {}, {}
+        InternalCreateGroup(before, root)
+        methods.Destroy(root)
+        InternalCreateGroup(after, GetFrame(0))
+        assert(methods.GetParent(before) == root and methods.GetParent(after) == root)
+        methods.Destroy(before)
+        assert(methods.GetParent(before) == nil and methods.GetParent(after) == root)
+    )");
+}
+
 TEST_CASE("SyncPlayableRect names the part of the map for every camera", "[ui]") {
     Interface ui;
     CHECK_FALSE(ui.registry.playable_rect());

@@ -108,7 +108,8 @@ static int control_Destroy(lua_State* L) {
     auto* reg = get_ui_registry(L);
     if (!reg) return 0;
 
-    // The engine's own root frame cannot be destroyed, as in retail.
+    // The engine's own root frame cannot be destroyed, as in retail. replay.lua tries it, when a replay is
+    // loaded from within another: its dialog hangs there.
     if (ctrl->is_frame()) {
         spdlog::warn("Destroy: Cannot destroy the root frame");
         return 0;
