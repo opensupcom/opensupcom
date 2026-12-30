@@ -1,9 +1,3 @@
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
-
 #include "app/app_runtime.hpp"
 #include "app/engine_stats.hpp"
 #include "app/host_settings.hpp"
@@ -81,6 +75,11 @@ extern "C" {
 #include <string>
 #include <string_view>
 #include <utility>
+
+// Last, because it makes `near` and `far` macros, which our headers use as names.
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 // The tests that run inside the program, see src/diagnostics.
 using namespace osc::diagnostics;
