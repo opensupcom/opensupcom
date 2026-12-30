@@ -3565,8 +3565,8 @@ void Renderer::build_scene(const sim::SimState& sim,
         overlay_renderer_.build_projectile_marker_catalog(*store, L);
         overlay_renderer_.load_projectile_marker_textures(texture_cache_);
     } else {
-        spdlog::warn("[StrategicIcon] no BlueprintStore — unit mesh handoff "
-                     "remains disabled");
+        spdlog::warn("[StrategicIcon] no BlueprintStore — no unit has an "
+                     "icon");
     }
 
     camera_.set_viewport(static_cast<f32>(window_width_), static_cast<f32>(window_height_));

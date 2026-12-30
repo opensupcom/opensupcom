@@ -254,14 +254,13 @@ TEST_CASE("strategic icon catalog preserves per-unit role and zoom policy",
     CHECK(icons.catalog_wants_icon("tank0001", tank->fade_in_zoom,
                                    LARGE_MAP_MAX_ZOOM));
 
-    // A unit without a name has no icon, and its mesh goes all the same. If the picture is
-    // missing the mesh stays.
+    // One that names no icon is not one whose picture is missing.
     CHECK_FALSE(civilian->declared_name);
-    CHECK(civilian->handoff_safe);
+    CHECK(civilian->has_picture);
     CHECK(icons.catalog_wants_icon("civilian", 0.0f, LARGE_MAP_MAX_ZOOM));
     CHECK(missing->declared_name);
     CHECK_FALSE(missing->texture_exists);
-    CHECK_FALSE(missing->handoff_safe);
+    CHECK_FALSE(missing->has_picture);
     CHECK_FALSE(icons.catalog_wants_icon("missing", 2000.0f,
                                          LARGE_MAP_MAX_ZOOM));
 
@@ -324,7 +323,7 @@ struct IconWorld {
 
         sim.add_army("ARMY_1", "ARMY_1");
         icons.build_catalog(store, lua.raw(), &vfs);
-        icons.arm_handoff_without_atlas();
+        icons.pretend_atlas();
 
         cam.init(512.0f, 512.0f);
         cam.set_target(SPOT_X, SPOT_Z);
@@ -355,8 +354,9 @@ struct IconWorld {
 
 } // namespace
 
-// Below min(IconFadeInZoom, 0.89 * maxZoom) there is the mesh, and from there on the icon.
-TEST_CASE("strategic icon handoff is at each authored width of the view",
+// From min(IconFadeInZoom, 0.89 * maxZoom) on there is an icon. The mesh is under it for as long
+// as its LODCutoff lets it, see test_lod.cpp.
+TEST_CASE("strategic icons are there from each authored width of the view on",
           "[renderer][strategic-icons]") {
     IconWorld world;
     world.spawn("witness");
@@ -369,7 +369,7 @@ TEST_CASE("strategic icon handoff is at each authored width of the view",
 
     using Renderer = osc::renderer::StrategicIconRenderer;
     const osc::f32 max_zoom = world.cam.max_zoom();
-    const osc::f32 map_cap = max_zoom * Renderer::MAP_SCALE_HANDOFF;
+    const osc::f32 map_cap = max_zoom * Renderer::MAX_ZOOM_SHARE;
     REQUIRE(max_zoom > 500.0f);
     REQUIRE(map_cap > 450.0f);
     REQUIRE(map_cap < max_zoom);
@@ -379,7 +379,6 @@ TEST_CASE("strategic icon handoff is at each authored width of the view",
     const osc::f32 witness_only = 50.0f + ABOVE_MARGIN;
     const osc::f32 above_all = 200.0f + ABOVE_MARGIN;
 
-    // The same question that decides about the mesh.
     CHECK_FALSE(
         world.icons.should_draw_icon("witness", below_all, max_zoom));
     CHECK(world.icons.should_draw_icon("witness", witness_only, max_zoom));
@@ -387,7 +386,7 @@ TEST_CASE("strategic icon handoff is at each authored width of the view",
         world.icons.should_draw_icon("gated", witness_only, max_zoom));
     CHECK(world.icons.should_draw_icon("gated", above_all, max_zoom));
 
-    SECTION("the mesh predicate and the emitted quads change together") {
+    SECTION("the predicate and the emitted quads change together") {
         const osc::f32 authored = 200.0f;
         CHECK_FALSE(world.icons.should_draw_icon("gated", authored - 0.01f, max_zoom));
         CHECK(world.icons.should_draw_icon("gated", authored, max_zoom));
@@ -399,7 +398,7 @@ TEST_CASE("strategic icon handoff is at each authored width of the view",
         CHECK(Renderer::fade_threshold_reached(map_cap, 1.0e8f, max_zoom));
     }
 
-    SECTION("ui_NisRenderIcons disables icons and keeps every mesh arm") {
+    SECTION("ui_NisRenderIcons disables them all") {
         world.icons.set_unit_icons_enabled(false);
         CHECK_FALSE(
             world.icons.should_draw_icon("witness", above_all, max_zoom));
@@ -415,13 +414,13 @@ TEST_CASE("strategic icon handoff is at each authored width of the view",
         CHECK(quads == world.units_spawned);  // 4 of 4 — nothing culled
     }
 
-    SECTION("between thresholds: only the two witness icons replace meshes") {
+    SECTION("between thresholds: only the two witnesses have one") {
         const auto [quads, active] = world.at_zoom(witness_only);
         CHECK(active);
         CHECK(quads == 2);
     }
 
-    SECTION("below both thresholds: the same four stay on the mesh arm") {
+    SECTION("below both thresholds: none") {
         // From further up there are four again.
         REQUIRE(world.at_zoom(above_all).first == 4);
         const auto [quads, active] = world.at_zoom(below_all);
@@ -433,7 +432,6 @@ TEST_CASE("strategic icon handoff is at each authored width of the view",
     SECTION("a unit without a StrategicIconName contributes none") { // exe 0x008618dc
         world.spawn("nameless");
         CHECK(world.at_zoom(above_all).first == 4);
-        CHECK(world.icons.should_draw_icon("nameless", above_all, max_zoom)); // its mesh goes
     }
 
     SECTION("nor does what hangs on a carrier") { // exe 0x00861aff
@@ -595,7 +593,7 @@ struct ContactWorld : IconWorld {
         register_unit(store, lua.raw(), "no_picture", "icon_land3_sniper", 50,
                       FadeShape::DisplayMesh, false);
         icons.build_catalog(store, lua.raw(), &vfs);
-        icons.arm_handoff_without_atlas(); // a new catalogue has none
+        icons.pretend_atlas(); // a new catalogue has none
         sim.add_army("ARMY_2", "ARMY_2");
         sim.set_alliance(0, 1, osc::sim::Alliance::Enemy);
         sim.set_victory_condition("sandbox");
@@ -901,7 +899,6 @@ TEST_CASE("icons always on are drawn over the meshes, and on a minimap they alwa
     world.icons.set_always_icons(osc::renderer::PresentationSwitches::current().always_icons);
     osc::ui::console_vars_reset();
     CHECK(world.at_zoom(near_by) == std::pair<osc::u32, bool>{1, false});
-    // The mesh stays: this is what takes it away.
     CHECK_FALSE(world.icons.should_draw_icon("witness", near_by, world.cam.max_zoom()));
 
     world.icons.set_always_icons(false);
@@ -947,7 +944,7 @@ TEST_CASE("resource markers use retail textures cutoff and two-pass shader",
     const auto atlas = icons.build_atlas_pixels(store, lua.raw(), &vfs);
     REQUIRE_FALSE(atlas.empty());
     REQUIRE(icons.atlas_stats().resource_textures_resolved == 2);
-    icons.arm_handoff_without_atlas();
+    icons.pretend_atlas();
 
     osc::renderer::Camera camera;
     camera.init(512.0f, 512.0f);

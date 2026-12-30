@@ -197,7 +197,7 @@ NOTES = {
     "ren_Ui": "IMPLEMENTED. Gates UI and world-presentation overlays.",
     "ui_RenderUnitBars": "IMPLEMENTED. TLifeBar admission.",
     "ui_NisRenderIcons":
-        "IMPLEMENTED. Unit strategic-icon admission with reciprocal mesh handoff.",
+        "IMPLEMENTED. The strategic icons of units.",
     "ui_RenderCustomNames": "FAF options + launchconsolecommands.lua.",
     "ui_ForceLifbarsOnEnemy":
         "FAF options + launchconsolecommands.lua. (Retail's own typo.)",

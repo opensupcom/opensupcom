@@ -339,7 +339,7 @@ void StrategicIconRenderer::init(VkDevice /*device*/, VmaAllocator allocator) {
 
 void StrategicIconRenderer::destroy(VkDevice /*device*/, VmaAllocator /*allocator*/) {
     instances_.destroy();
-    icon_handoff_enabled_ = false;
+    atlas_ready_ = false;
 }
 
 std::string StrategicIconRenderer::normalize_blueprint_id(std::string_view id) {
@@ -380,7 +380,7 @@ bool StrategicIconRenderer::fade_threshold_reached(f32 lod_metric,
         !std::isfinite(camera_max_zoom))
         return false;
     // Both are widths of the view.
-    const f32 threshold = std::min(fade_in_zoom, camera_max_zoom * MAP_SCALE_HANDOFF);
+    const f32 threshold = std::min(fade_in_zoom, camera_max_zoom * MAX_ZOOM_SHARE);
     return lod_metric >= threshold;
 }
 
@@ -395,7 +395,7 @@ void StrategicIconRenderer::build_catalog(
     atlas_cells_.clear();
     atlas_stats_ = {};
     fade_zoom_counts_.clear();
-    icon_handoff_enabled_ = false;
+    atlas_ready_ = false;
     resource_cells_.fill(std::numeric_limits<u32>::max());
     resource_cells_ready_.fill(false);
 
@@ -583,7 +583,7 @@ void StrategicIconRenderer::build_catalog(
                                   atlas_cell.width, atlas_cell.height,
                                   vfs && vfs->file_exists(atlas_cell.texture_path)};
             }
-            icon.handoff_safe = true;
+            icon.has_picture = true;
         } else {
             const size_t rest = state_index(StrategicIconState::Rest);
             for (size_t s = 0; s < icon.states.size(); ++s) {
@@ -603,7 +603,7 @@ void StrategicIconRenderer::build_catalog(
                                       false};
                 }
             }
-            icon.handoff_safe = item.exists[rest];
+            icon.has_picture = item.exists[rest];
         }
         const auto& rest_image = icon.states[state_index(StrategicIconState::Rest)];
         icon.texture_path = rest_image.texture_path;
@@ -633,8 +633,8 @@ void StrategicIconRenderer::build_catalog(
         spdlog::info("[StrategicIcon] fade zoom {}: {} unit blueprints",
                      zoom, count);
     for (const std::string& path : missing_rest_paths)
-        spdlog::warn("[StrategicIcon] missing authored texture '{}' — mesh "
-                     "handoff disabled for its units", path);
+        spdlog::warn("[StrategicIcon] missing authored texture '{}' — its "
+                     "units have no icon", path);
 }
 
 void StrategicIconRenderer::draw_icon_shape(
@@ -728,7 +728,7 @@ std::vector<u8> StrategicIconRenderer::build_atlas_pixels(
             if (!icon.declared_name) continue;
             const size_t rest = state_index(StrategicIconState::Rest);
             if (failed_named_cells.contains(icon.states[rest].cell_index)) {
-                icon.handoff_safe = false;
+                icon.has_picture = false;
                 continue;
             }
             for (size_t s = 1; s < icon.states.size(); ++s) {
@@ -739,7 +739,7 @@ std::vector<u8> StrategicIconRenderer::build_atlas_pixels(
         for (u32 cell : failed_named_cells) {
             spdlog::warn(
                 "[StrategicIcon] texture '{}' exists but did not decode — "
-                "mesh handoff disabled for its units",
+                "its units have no icon",
                 atlas_cells_[cell].texture_path);
         }
     }
@@ -777,7 +777,7 @@ void StrategicIconRenderer::build_atlas(
         point_sampler, TextureLife::Scene);
     if (texture) {
         atlas_ds_ = texture->descriptor_set;
-        icon_handoff_enabled_ = true;
+        atlas_ready_ = true;
         spdlog::info(
             "[StrategicIcon] atlas {}x{} cells={} decoded-fallbacks={} ds={}",
             atlas_w_, atlas_h_, atlas_cells_.size(),
@@ -785,15 +785,15 @@ void StrategicIconRenderer::build_atlas(
             static_cast<void*>(atlas_ds_));
     } else {
         atlas_ds_ = texture_cache.fallback_descriptor();
-        icon_handoff_enabled_ = false;
-        spdlog::warn("[StrategicIcon] atlas upload failed — all unit meshes "
-                     "remain enabled");
+        atlas_ready_ = false;
+        spdlog::warn("[StrategicIcon] atlas upload failed — no unit has an "
+                     "icon");
     }
 }
 
 void StrategicIconRenderer::release_atlas() {
     atlas_ds_ = VK_NULL_HANDLE;
-    icon_handoff_enabled_ = false;
+    atlas_ready_ = false;
 }
 
 const BlueprintStrategicIcon* StrategicIconRenderer::blueprint_icon(
@@ -849,7 +849,7 @@ bool StrategicIconRenderer::catalog_wants_icon(
     std::string_view blueprint_id, f32 lod_metric,
     f32 camera_max_zoom) const {
     const auto* icon = blueprint_icon(blueprint_id);
-    return icon && icon->handoff_safe &&
+    return icon && icon->has_picture &&
            fade_threshold_reached(lod_metric, icon->fade_in_zoom,
                                   camera_max_zoom);
 }
@@ -857,7 +857,7 @@ bool StrategicIconRenderer::catalog_wants_icon(
 bool StrategicIconRenderer::should_draw_icon(
     std::string_view blueprint_id, f32 lod_metric,
     f32 camera_max_zoom) const {
-    return unit_icons_enabled_ && icon_handoff_enabled_ &&
+    return unit_icons_enabled_ && atlas_ready_ &&
            catalog_wants_icon(blueprint_id, lod_metric, camera_max_zoom);
 }
 
@@ -947,7 +947,7 @@ void StrategicIconRenderer::collect_view(
     const f32 screen_h = static_cast<f32>(viewport_h);
     u32 total_units = 0;
     u32 below_threshold = 0;
-    u32 unsafe_handoff = 0;
+    u32 without_picture = 0;
     u32 fog_culled = 0;
     u32 projection_culled = 0;
     u32 screen_culled = 0;
@@ -982,20 +982,20 @@ void StrategicIconRenderer::collect_view(
         if (metadata && !metadata->declared_name) return;
         // Nor has one whose picture is not there, also as a contact without a mesh (exe
         // 0x00861e47).
-        if (!unknown && (!metadata || !metadata->handoff_safe || !icon_handoff_enabled_)) {
-            unsafe_handoff++;
+        if (!unknown && (!metadata || !metadata->has_picture || !atlas_ready_)) {
+            without_picture++;
             return;
         }
         const f32 lod_metric =
             renderer::lod_metric(lod_plane, position.x, position.y, position.z);
-        const bool instead_of_mesh =
+        const bool far_enough =
             contact || fade_threshold_reached(lod_metric, metadata->fade_in_zoom,
                                               camera_max_zoom);
-        if (!instead_of_mesh && !always_icons_ && !camera.ortho()) {
+        if (!far_enough && !always_icons_ && !camera.ortho()) {
             below_threshold++;
             return;
         }
-        strategic_zoom_active_ = strategic_zoom_active_ || instead_of_mesh;
+        strategic_zoom_active_ = strategic_zoom_active_ || far_enough;
         f32 screen_x = 0.0f;
         f32 screen_y = 0.0f;
         if (!world_to_screen(position.x, position.y, position.z, vp_matrix,
@@ -1226,7 +1226,7 @@ void StrategicIconRenderer::collect_view(
             "unsafe={} cull(fog={} projection={} screen={}) visible={} "
             "quads={} icons={} resources(total={} below={} projection={} "
             "screen={} mass={} hydro={})",
-            camera_zoom, total_units, below_threshold, unsafe_handoff,
+            camera_zoom, total_units, below_threshold, without_picture,
             fog_culled, projection_culled, screen_culled, visible.size(),
             quad_count_, out.icons, resource_total,
             resource_below_threshold, resource_projection_culled,
