@@ -282,6 +282,32 @@ TEST_CASE("path search agrees with Dijkstra on made-up maps", "[path_search]") {
     CHECK(without > 10);
 }
 
+TEST_CASE("a start beside the only way out of its cluster needs a second question",
+          "[path_search]") {
+    // Round the start only cells are looked at, no clusters (exe 0x0076d810), and only cells of
+    // the start's own cluster. So a gate beside the start leads nowhere, in the original too.
+    Field field(64, 16);
+    field.paint({0, 0, 64, 16}, true);
+    field.paint({4, 3, 40, 4}, false);
+    ClusterCache cache;
+    ClusterMap map(field, cache);
+    PathSearch search;
+    const PathCell gate{8, 3}, goal{36, 3};
+
+    Walker farther(map, field);
+    farther.to({6, 3}, goal);
+    CHECK(run(search, farther) == PathStatus::Found);
+
+    Walker unit(map, field);
+    unit.to({7, 3}, goal);
+    CHECK(run(search, unit) == PathStatus::NoPath);
+    CHECK(search.best() == gate);
+    // The unit goes as far as that and asks again, and then more is looked at by the cell.
+    unit.to(search.best(), goal);
+    unit.note_repath();
+    CHECK(run(search, unit) == PathStatus::Found);
+}
+
 TEST_CASE("an unreachable goal gives the way to the nearest place seen",
           "[path_search]") {
     int close_in = 0;
