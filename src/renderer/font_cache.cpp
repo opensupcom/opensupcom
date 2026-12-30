@@ -216,8 +216,8 @@ FontAtlas* FontCache::load_font(const std::string& family, i32 pointsize) {
     const f32 rs = (render_scale_ > 0.0f) ? render_scale_ : 1.0f;
     // The size comes from Lua. 16 cells of it have to fit in one image, or the sums below no
     // longer fit in 32 bits either.
-    const long wanted_pt = std::lround(static_cast<f32>(pointsize) * rs);
-    if (wanted_pt > static_cast<long>(max_dimension_ / GLYPHS_IN_ROW - 2)) {
+    const i64 wanted_pt = std::llround(static_cast<f32>(pointsize) * rs);
+    if (wanted_pt > static_cast<i64>(max_dimension_ / GLYPHS_IN_ROW - 2)) {
         static std::set<std::string> warned;
         if (warned.insert(make_key(family, pointsize)).second)
             spdlog::warn("FontCache: {} at {} points is larger than an image can be",
