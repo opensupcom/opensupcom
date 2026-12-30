@@ -1995,6 +1995,7 @@ TEST_CASE("a death is scored exactly once, under retail's names",
     // A death is counted once. The names are odd: Units_Killed is what an army has lost (FAF
     // 0x006a84b6), and Enemies_Killed what it has killed, only of enemies (0x006a85bd).
     StatFixture fx;
+    fx.sim.set_alliance(0, 1, osc::sim::Alliance::Enemy);
     auto* victim = fx.create_complete("victim", "ueb1103", 1);
     auto* killer = fx.create_complete("killer", "ueb1103", 2);
     victim->record_damage(killer->entity_id(), 360.0f);
@@ -2035,6 +2036,7 @@ TEST_CASE("a death is scored exactly once, under retail's names",
     // The kill is for whoever has done it, not for whoever has done the most damage (FAF
     // 0x006a8592). That needs a third army.
     fx.sim.add_army("ARMY_3", "ARMY_3");
+    fx.sim.set_alliance(0, 2, osc::sim::Alliance::Enemy);
     auto* victim3 = fx.create_complete("victim3", "ueb1103", 1);
     auto* softener = fx.create_complete("softener", "ueb1103", 2);
     auto* finisher = fx.create_complete("finisher", "ueb1103", 3);

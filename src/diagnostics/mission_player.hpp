@@ -53,10 +53,10 @@ struct MissionPlayer : MenuPlayer {
 
     MissionPlayer(UiGate& gate, const osc::BootContext& context) : MenuPlayer{gate, context, {}} {
         spdlog::default_logger()->sinks().push_back(raised);
-        let_send(&sent);
+        give_interface(&sent, &input);
     }
     ~MissionPlayer() {
-        let_send(nullptr);
+        give_interface(nullptr, nullptr);
         std::erase(spdlog::default_logger()->sinks(), raised);
     }
 
@@ -140,6 +140,36 @@ struct MissionPlayer : MenuPlayer {
         return false;
     }
 
+    /// The left button at this point of the screen, with the camera for what is under it.
+    void click(double x, double y) {
+        ui::UIDispatch mouse;
+        mouse.set_frame_context(1600, 900, &camera);
+        mouse.on_cursor_pos(x, y);
+        for (const int action : {GLFW_PRESS, GLFW_RELEASE}) {
+            mouse.on_mouse_button(GLFW_MOUSE_BUTTON_LEFT, action, 0);
+            mouse.dispatch_events(ctx.ui_lua_state.raw(), ctx.ui_registry);
+        }
+    }
+
+    /// Looks at this place and clicks on it. False when it does not come into the picture.
+    bool click_ground(f32 x, f32 z) {
+        const f32 y = ctx.sim_state->surface_height(x, z);
+        camera.set_distance(100);
+        for (int i = 0; i < 20; ++i) {
+            camera.set_target(x, z);
+            beat();
+            for (auto* c : ctx.ui_registry.world_views()) {
+                auto* view = static_cast<ui::WorldView*>(c);
+                f32 sx = 0, sy = 0;
+                if (view->camera() != &camera || !view->project(x, y, z, sx, sy)) continue;
+                if (std::abs(sx - 800) > 300 || std::abs(sy - 450) > 200) continue;
+                click(sx, sy);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Shoots at what the objective marks until it is fulfilled.
     void fulfil(const std::string& mission, const std::string& objective) {
         const std::string it = "ScenarioInfo." + objective;
@@ -158,11 +188,17 @@ struct MissionPlayer : MenuPlayer {
     void no_faults(const std::string& mission) { no_faults(raised->take(), mission); }
 
 private:
-    void let_send(sim::SimCallbackQueue* queue) {
+    /// What it calls the simulation by, and what holds the selection. Without the second no click on the
+    /// world does anything.
+    void give_interface(sim::SimCallbackQueue* queue, renderer::InputHandler* selection) {
         lua_State* L = ctx.ui_lua_state.raw();
-        lua_pushstring(L, "__osc_sim_callback_queue");
-        queue ? lua_pushlightuserdata(L, queue) : lua_pushnil(L);
-        lua_rawset(L, LUA_REGISTRYINDEX);
+        const auto put = [&](const char* key, void* value) {
+            lua_pushstring(L, key);
+            value ? lua_pushlightuserdata(L, value) : lua_pushnil(L);
+            lua_rawset(L, LUA_REGISTRYINDEX);
+        };
+        put("__osc_sim_callback_queue", queue);
+        put("__osc_input_handler", selection);
     }
 
     /// The renderer's camera belongs to the main view, and here there is no renderer.

@@ -1636,6 +1636,16 @@ bool UIDispatch::handle_world_view_click(lua_State* L, WorldView* wv,
                 return true;
             }
 
+            // A marker for the allies, or the signal to a group of a mission: the press ends the
+            // mode, and at an end that is no cancelling the scripts do the rest (exe 0x00825903).
+            if (cm.is_ping()) {
+                if (is_press(ev)) {
+                    end_world_drag();
+                    end_command_mode(L, false);
+                }
+                return true;
+            }
+
             // A building is placed by a press and a drag: the press marks the place, and the
             // release gives the orders, one or a row. The scripts have nothing of it.
             if (cm.is_build() && !cm.name.empty()) {

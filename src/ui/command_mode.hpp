@@ -20,15 +20,16 @@ class UIControlRegistry;
 class WorldView;
 
 // What the next click on the world does, as the scripts have set it (commandmode.lua): "build"
-// and "buildanchored" place a building, "order" gives a RULEUCC_* order. Read from
-// GetCommandMode() whenever it is needed; inactive without a game interface.
+// and "buildanchored" place a building, "order" gives a RULEUCC_* order, "ping" is the scripts'
+// own. Read from GetCommandMode() whenever it is needed; inactive without a game interface.
 struct CommandMode {
-    std::string mode;   // "", "build", "buildanchored", "order"
+    std::string mode;   // "", "build", "buildanchored", "order", "ping"
     std::string name;   // blueprint id (build) or RULEUCC_* order name (order)
 
     bool active() const { return !mode.empty(); }
     bool is_build() const { return mode == "build" || mode == "buildanchored"; }
     bool is_order() const { return mode == "order"; }
+    bool is_ping() const { return mode == "ping"; }
 };
 
 CommandMode query_command_mode(lua_State* L);

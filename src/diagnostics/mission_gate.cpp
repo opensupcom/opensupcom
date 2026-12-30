@@ -6,6 +6,9 @@
 ///      --map starts them
 ///   3  two missions go on: the first until its first objective is fulfilled by shooting at what it
 ///      marks, the third until the enemy's bombers are begun and shot down
+///   4  the trucks of the first mission: nobody shoots them in the outpost that has just been saved, and
+///      with the button below the objectives and a click on the ground they are sent to where they are
+///      safe, and the objective is fulfilled
 ///
 /// What a match has to be is read from the game: the table that SinglePlayerLaunch.lua makes for it,
 /// and the mission's own *_scenario.lua and *_save.lua.
@@ -220,8 +223,59 @@ void check_played(Missions& p) {
         }
         p.no_faults(on);
     }
-    p.lua("ExitGame()");
-    p.g.check(osc::serve_exit_request(p.ctx, nullptr, &p.input) && p.in_menu(), "played on: and back into the menu");
+}
+
+/// What a player of the UEF does for "Evacuate the Outpost", by the mouse. That the ships are beaten and
+/// the way is guarded is done for them.
+void check_trucks(Missions& p) {
+    constexpr int kFilm = 3000, kMinute = 600, kWay = 6000; // ticks
+    const std::string on = "X1CA_001, the trucks";
+    LuaValue asked;
+    if (!p.start("X1CA_001", 2, 1, asked)) return;
+    lua_State* sim = p.ctx.sim_lua_state->raw();
+    if (!p.g.check(p.play_until("ScenarioInfo.M1P1", kFilm), on + ": the first objective is given")) return;
+    p.sim("ScenarioInfo.Env.OnCtrlF4()"); // the mission's own key for its third part
+    if (!p.g.check(p.play_until("ScenarioInfo.M3S1UEF", kFilm), on + ": the outpost is to be saved")) return;
+    p.sim("for _, ship in ScenarioInfo.NavalTownAttack do ship:Kill() end");
+    if (!p.g.check(p.play_until("ScenarioInfo.M3S2UEF", kMinute),
+                   on + ": its attackers are dead, and it is to be evacuated"))
+        return;
+
+    // Where to is an area that the player sees marked.
+    const auto middle = pieces(p.sim("local r = import('/lua/sim/ScenarioUtilities.lua').AreaToRect("
+                                     "'M2_UEF_Secondary_Move_Area') "
+                                     "return (r.x0 + r.x1) / 2 .. ' ' .. (r.y0 + r.y1) / 2"), ' ');
+    if (!p.g.check(middle.size() == 2, on + ": the place to bring them to")) return;
+    const f32 x = std::stof(middle[0]), z = std::stof(middle[1]);
+    const auto trucks = [&] { return ask(sim, script::gate_mission_trucks, x, z).logged("mission"); };
+
+    // Left alone for a minute they drive through the town, past its gun turrets.
+    p.play_until("false", kMinute);
+    const Answer left = trucks();
+    p.g.check(left.whole(0) > 0 && left.whole(1) == 0 && left.whole(3) == 0,
+              fmt::format("{}: a minute later {} of {} are lost", on, left.text(1), left.text(0)));
+
+    const auto button = [&] { return ask(p.ctx.ui_lua_state.raw(), script::gate_mission_signal).logged("mission"); };
+    const Answer signal = button();
+    if (!p.g.check(signal.whole(0) == 1, on + ": one button to direct them, below the objectives")) return;
+    p.click(signal.number(1), signal.number(2));
+    p.g.check(button().text(3) == "ping", on + ": after a click on it the interface waits for the place");
+    const bool clicked = p.click_ground(x, z);
+    p.beat(); // the call of the interface runs with the next tick
+    const Answer sent = trucks();
+    p.g.check(clicked && button().text(3) == "false" && sent.whole(3) == sent.whole(0) - sent.whole(1),
+              fmt::format("{}: a click on the ground sends {} of {} there", on, sent.text(3), sent.text(0)));
+
+    int shot = 0;
+    const bool over = p.play_until("not ScenarioInfo.M3S2UEF.Active", kWay,
+                                   [&] { shot += std::max(ask(sim, script::gate_mission_escort).whole(), 0); });
+    const Answer arrived = trucks();
+    p.g.check(over && p.sim("return ScenarioInfo.M3S2UEF.Complete") == "true",
+              fmt::format("{}: {} arrive, {} are lost with {} enemies shot on the way, and the objective is fulfilled",
+                          on, arrived.text(2), arrived.text(1), shot));
+    p.beat();
+    p.g.check(button().whole(0) == 0, on + ": and the button is gone");
+    p.no_faults(on);
 }
 
 } // namespace
@@ -233,6 +287,10 @@ int run_mission_gate(const osc::BootContext& ctx) {
         check_menu_way(player);
         check_all(player);
         check_played(player);
+        check_trucks(player);
+        player.lua("ExitGame()");
+        g.check(osc::serve_exit_request(ctx, nullptr, &player.input) && player.in_menu(),
+                "played on: and back into the menu");
     }
     spdlog::info("[mission] RESULT: {} passed, {} failed", g.pass, g.fail);
     return g.fail == 0 ? 0 : 1;

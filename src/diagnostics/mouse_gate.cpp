@@ -9,9 +9,11 @@
 ///   M20  a wreck is under the mouse wherever it is seen
 ///   M21  the arrow keys, the sides of the screen, Insert and Delete and the wheel move the view as the options say
 ///   M22  what the options of the picture say reaches the renderer
+///   M23  the panel for the unit under the mouse speaks of a wall that has no icon as well
 /// Units are put under chosen screen points, so nothing here knows the map.
 #include "diagnostics/mouse_gate.hpp"
 
+#include "diagnostics/answer.hpp"
 #include "diagnostics/hud_fixture.hpp"
 
 #include "renderer/presentation_switches.hpp"
@@ -1234,6 +1236,7 @@ private:
                                      std::to_string(not_shown));
         h.select({});
         build_bot({x + 14, 0, z + 14});
+        without_icon({x + 14, 0, z + 14});
         wreck(ids[0]);
         for (const u32 id : ids)
             h.destroy_unit(id);
@@ -1274,6 +1277,22 @@ private:
         h.release(on.x, on.y);
         h.check_(h.input_.selected().empty(), "M19 and a click does not select it");
         h.destroy_unit(bot);
+    }
+
+    void without_icon(const sim::Vector3& at) {
+        namespace script = scripts::diagnostics;
+        const std::string wall = diagnostics::ask(h.L_, script::gate_unit_without_icon).text();
+        const u32 id = wall.empty() ? 0 : h.create_unit(wall, at.x, at.z);
+        if (id == 0) {
+            h.check_(false, "M23 a unit without a StrategicIconName (precondition)");
+            return;
+        }
+        look_at(at.x, at.z);
+        const auto panel = diagnostics::ask(h.L_, script::gate_panel_names, wall);
+        h.check_(!panel.text(1).empty() && panel.text(0).find(panel.text(1)) != std::string::npos,
+                 "M23 with " + wall + " under the mouse, which has no icon, the panel says '" + panel.text(0) +
+                     "'" + panel.error);
+        h.destroy_unit(id);
     }
 
     /// The factory leaves a wreck; an engineer is told to reclaim it from any point

@@ -136,8 +136,7 @@ void ArmyBrain::set_alliance(i32 other_army, Alliance alliance) {
 Alliance ArmyBrain::get_alliance(i32 other_army) const {
     auto it = alliances_.find(other_army);
     if (it != alliances_.end()) return it->second;
-    if (other_army == index_) return Alliance::Ally;
-    return Alliance::Enemy;
+    return other_army == index_ ? Alliance::Ally : Alliance::Neutral;
 }
 
 bool ArmyBrain::is_ally(i32 other_army) const {
@@ -149,7 +148,8 @@ bool ArmyBrain::is_enemy(i32 other_army) const {
 }
 
 bool ArmyBrain::is_neutral(i32 other_army) const {
-    return get_alliance(other_army) == Alliance::Neutral;
+    auto it = alliances_.find(other_army);
+    return it != alliances_.end() && it->second == Alliance::Neutral;
 }
 
 void ArmyBrain::update_economy(const EntityRegistry& registry, f64 dt,
