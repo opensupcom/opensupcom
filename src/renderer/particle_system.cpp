@@ -139,7 +139,7 @@ static void copy_script_parameters(const sim::IEffect& fx, EmitterState& es) {
             c.curve, EmitterCurve{0.0f, {{0.0f, c.height, c.size}}});
 }
 
-void ParticleSystem::sync_effects(sim::SimState& sim,
+void ParticleSystem::sync_effects(const sim::SimState& sim,
                                   EmitterBlueprintCache& bp_cache,
                                   lua_State* L,
                                   const RenderTransformInterpolator* render_transforms,
@@ -183,7 +183,7 @@ void ParticleSystem::sync_effects(sim::SimState& sim,
         const auto* fx = as_it_was ? nullptr
                                    : sim.effect_registry().find(es.effect_id); // none when destroyed
         if (as_it_was) {
-        } else if (!fx) {
+        } else if (!fx || !es.active) {
             es.active = false;
             // What it threw is in the world now and outlives both the effect and the unit it
             // was on: the engine retires particles by age alone (Moho 0x1008c933). With the
@@ -192,7 +192,7 @@ void ParticleSystem::sync_effects(sim::SimState& sim,
                                            es.lua_army, es.origin_x,
                                            es.origin_z);
             if (!es.visible) forget_hidden(es);
-        } else if (es.active) {
+        } else {
             // Those on an entity.
             copy_script_parameters(*fx, es);
             if (fx->entity_id() > 0) {
@@ -219,11 +219,7 @@ void ParticleSystem::sync_effects(sim::SimState& sim,
                                      presentation_tick_);
                     }
                 } else {
-                    // Its entity is gone without a word: the effect ends as well.
-                    es.active = false;
-                    if (auto* mfx = sim.effect_registry().find(fx->id())) {
-                        mfx->mark_destroyed();
-                    }
+                    es.active = false; // its entity is gone without a word
                 }
             } else {
                 resolve_free_emitter(*fx, es);
@@ -768,18 +764,12 @@ void ParticleSystem::drop_ended(EmitterState& es, f64 now) {
 
 // -- A frame --
 
-void ParticleSystem::update(f32 dt, sim::IEffectRegistry* effects) {
+void ParticleSystem::update(f32 dt) {
     const f32 ticks = dt * kTicksPerSecond;
     u32 running_total = particle_count(); // compute once, not per-emitter
-    const bool seen = seen_ && seen_->changes == sim::IEffect::changes();
     for (auto& es : emitters_) {
         drop_ended(es, es.clock + ticks);
-        const bool was_active = es.active;
         run_emitter(es, ticks, running_total);
-        if (was_active && !es.active && effects) {
-            // The effect ends too, or it would come back with the next frame.
-            if (auto* fx = effects->find(es.effect_id)) fx->mark_destroyed();
-        }
     }
 
     // Those that are over and have nothing left.
@@ -787,21 +777,13 @@ void ParticleSystem::update(f32 dt, sim::IEffectRegistry* effects) {
                                    emitter_is_spent),
                     emitters_.end());
 
-    for (auto& light : light_particles_) {
-        light.age += dt;
-        if (light.age >= light.lifetime && effects) {
-            if (auto* fx = effects->find(light.effect_id))
-                fx->mark_destroyed();
-        }
-    }
+    for (auto& light : light_particles_) light.age += dt;
     light_particles_.erase(
         std::remove_if(light_particles_.begin(), light_particles_.end(),
                        [](const LightParticleState& light) {
                            return light.age >= light.lifetime;
                        }),
         light_particles_.end());
-    // The effects that ended here are known to be over already.
-    if (seen) seen_->changes = sim::IEffect::changes();
 }
 
 // -- What is drawn --
