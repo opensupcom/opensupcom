@@ -29,6 +29,10 @@ public:
 
     virtual bool is_cancelled() const = 0;
 
+    /// Nobody wakes the threads that wait for this: they look at it in every pass. Never one of
+    /// the simulation's, whose threads go on where they are woken.
+    virtual bool polled() const { return false; }
+
     /// For the log: a thread that waits for something that never happens says nothing by
     /// itself.
     virtual std::string describe() const { return "waitable"; }

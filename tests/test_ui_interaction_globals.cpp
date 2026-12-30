@@ -27,6 +27,7 @@
 #include "sim/command_codec.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
+#include "sim/thread_manager.hpp"
 #include "sim/unit.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/unit_command.hpp"
@@ -1064,6 +1065,59 @@ TEST_CASE("UIZoomTo shows all the units, in the time it is given", "[bindings][u
     CHECK(f.cam.distance() == Approx(60 + 2 * 20));
     zoom_to({}, 0);
     CHECK(f.cam.target_x() == Approx(115));
+}
+
+TEST_CASE("the interface's threads wait until a camera has arrived", "[bindings][ui][camera]") {
+    // As usercamera.lua does it for the films of the missions.
+    UiInteractFixture f;
+    f.wv.register_camera("WorldCamera", &f.cam);
+    f.registry.add_world_view(&f.wv);
+    osc::sim::ThreadManager threads(f.lua.raw());
+    f.stash("__osc_ui_thread_manager", &threads);
+    auto *lead = f.spawn(0, 40, 50, "AIR"), *next = f.spawn(0, 60, 50, "AIR");
+    const std::string ids = std::to_string(lead->entity_id()) + "', '" + std::to_string(next->entity_id());
+    const auto lua = [&](const std::string& chunk) {
+        const auto r = f.lua.do_string(chunk);
+        INFO((r ? std::string() : r.error().message));
+        REQUIRE(r.ok());
+    };
+    int frame = 0;
+    const auto done = [&](float seconds) {
+        f.cam.frame(seconds);
+        threads.resume_all(++frame);
+        lua("return done");
+        const int n = static_cast<int>(lua_tonumber(f.lua.raw(), -1));
+        lua_settop(f.lua.raw(), 0);
+        return n;
+    };
+    lua("done = 0\n"
+        "local function wait() WaitFor(GetCamera('WorldCamera')) done = done + 1 end\n"
+        "ForkThread(function() wait()\n" // it is there: at once
+        "    GetCamera('WorldCamera'):TrackEntities({'" + ids + "'}, 30, 2)\n"
+        "    ForkThread(wait) wait() end)");
+    CHECK(done(0) == 1);
+    CHECK(f.cam.followed() == lead->entity_id());
+    CHECK(done(1.5f) == 1);
+    CHECK(done(1) == 3); // both of them
+    CHECK((f.cam.target_x() == Approx(40) && f.cam.distance() == Approx(30)));
+
+    // Whoever is gone is left out, and without anybody there is nothing to wait for.
+    f.sim.entity_registry().unregister_entity(lead->entity_id());
+    lua("GetCamera('WorldCamera'):TrackEntities({'" + ids + "'}, 30, 0)");
+    CHECK(f.cam.followed() == next->entity_id());
+    f.sim.entity_registry().unregister_entity(next->entity_id());
+    lua("ForkThread(function() GetCamera('WorldCamera'):TrackEntities({'" + ids + "'}, 30, 2)\n"
+        "    WaitFor(GetCamera('WorldCamera')) done = done + 1 end)");
+    CHECK(done(0) == 4);
+
+    // Its view is gone while somebody waits: they go on, as without a camera.
+    lua("ForkThread(function() GetCamera('WorldCamera'):MoveTo({9, 0, 9}, {0, 1, 0}, 30, 2)\n"
+        "    WaitFor(GetCamera('WorldCamera')) done = done + 1 end)");
+    CHECK(done(0) == 4);
+    f.wv.register_camera("WorldCamera", nullptr);
+    lua("ForkThread(function() WaitFor(GetCamera('WorldCamera')) done = done + 1 end)");
+    CHECK(done(0) == 5);
+    f.stash("__osc_ui_thread_manager", nullptr);
 }
 
 // -- UnProject --

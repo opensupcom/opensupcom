@@ -12,6 +12,8 @@ struct lua_Debug;
 
 namespace osc::sim {
 
+class Waitable;
+
 struct ThreadEntry {
     lua_State* coroutine = nullptr;
     int lua_ref = -2;       // LUA_NOREF — no registry ref yet
@@ -22,6 +24,7 @@ struct ThreadEntry {
     /// handed to WaitFor completes. wait_until_tick is INT32_MAX meanwhile.
     bool suspended = false;
     bool parked = false;
+    const Waitable* until = nullptr; ///< a waitable that has to be looked at (Waitable::polled)
     bool dead = false;
     std::string source;     // Debug: where this thread was forked from
     CombatTally::Origin origin; ///< whose weapon's doing it is (OSC_COMBAT_TALLY)

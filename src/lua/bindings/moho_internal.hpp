@@ -33,6 +33,7 @@ class Platoon;
 class SimCallbackQueue;
 class SimState;
 class Unit;
+class Waitable;
 }
 namespace osc { class FrontEndData; class GameStateManager; }
 namespace osc::audio { class SoundManager; }
@@ -419,6 +420,8 @@ int l_ui_ForkThread(lua_State* L);
 int l_OpenURL(lua_State* L);
 int l_ui_KillThread(lua_State* L);
 int l_ui_WaitFor(lua_State* L);
+/// When argument 1 is a camera: what WaitFor(camera) waits for. Null for anything else.
+sim::Waitable* camera_arrival(lua_State* L);
 
 // Method tables of the classes. `extern` is needed, because a const object at namespace scope
 // is otherwise private to its file.

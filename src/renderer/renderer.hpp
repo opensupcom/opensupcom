@@ -180,7 +180,8 @@ public:
     /// own input.
     GLFWwindow* window() const { return window_; }
 
-    void poll_events(f64 dt);
+    /// `match_dt` is what has passed in the match, for a camera that goes by that.
+    void poll_events(f64 dt, f64 match_dt = 0);
 
     void shutdown();
 

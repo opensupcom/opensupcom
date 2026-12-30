@@ -1,6 +1,6 @@
 /// What GetCamera() gives the scripts: a table with the camera's name and no pointer, because
-/// the scripts keep it longer than a view keeps its camera. Methods that only the films of the
-/// campaign use are missing.
+/// the scripts keep it longer than a view keeps its camera. NoseCam is missing: no mission
+/// calls it.
 #include "lua/bindings/moho_internal.hpp"
 
 #include "renderer/camera.hpp"
@@ -8,7 +8,11 @@
 #include "renderer/renderer.hpp"
 #include "ui/world_view.hpp"
 
+#include <strings.h>
+
 #include <cmath>
+#include <cstdlib>
+#include <optional>
 #include <string_view>
 
 namespace osc::lua {
@@ -46,6 +50,16 @@ static renderer::Camera* self_camera(lua_State* L) {
     auto* cam = camera_named(L, name ? name : "WorldCamera");
     lua_pop(L, 1);
     return cam;
+}
+
+sim::Waitable* camera_arrival(lua_State* L) {
+    if (!lua_istable(L, 1)) return nullptr;
+    lua_pushstring(L, CAMERA_NAME);
+    lua_rawget(L, 1);
+    const bool is_camera = lua_isstring(L, -1) != 0;
+    lua_pop(L, 1);
+    auto* cam = is_camera ? self_camera(L) : nullptr;
+    return cam ? &cam->arrival() : nullptr;
 }
 
 /// GetCamera(name): nil for a name no view was made with (EXE 0x7b2702).
@@ -136,6 +150,14 @@ static f32 number_at(lua_State* L, int table, const char* field) {
     return n;
 }
 
+static renderer::Camera::Aim place_at(lua_State* L, int table) {
+    lua_rawgeti(L, table, 2);
+    const bool has_height = lua_isnumber(L, -1) != 0;
+    lua_pop(L, 1);
+    return {number_at(L, table, 1), number_at(L, table, 3),
+            has_height ? std::optional(number_at(L, table, 2)) : std::nullopt};
+}
+
 /// camera:RestoreSettings(settings): there at once, and then the camera turns and
 /// tilts back to what it is at that zoom (EXE 0x7b46e0).
 static int camera_RestoreSettings(lua_State* L) {
@@ -144,7 +166,7 @@ static int camera_RestoreSettings(lua_State* L) {
     lua_pushstring(L, "Focus");
     lua_rawget(L, 2);
     if (lua_istable(L, -1)) {
-        const int focus = lua_gettop(L);
+        const int focus = lua_gettop(L); // SaveSettings gives one on the ground
         cam->target_manual(number_at(L, focus, 1), number_at(L, focus, 3), number_at(L, 2, "Heading") - NORTH_UP,
                            number_at(L, 2, "Pitch"), number_at(L, 2, "Zoom"));
         cam->revert_rotation();
@@ -159,8 +181,65 @@ static int camera_MoveTo(lua_State* L) {
     luaL_checktype(L, 3, LUA_TTABLE);
     const f32 zoom = static_cast<f32>(luaL_checknumber(L, 4)), seconds = static_cast<f32>(lua_tonumber(L, 5));
     if (auto* cam = self_camera(L))
-        cam->target_manual(number_at(L, 2, 1), number_at(L, 2, 3), number_at(L, 3, 1) - NORTH_UP,
-                           number_at(L, 3, 2), zoom, seconds);
+        cam->target_manual(place_at(L, 2), number_at(L, 3, 1) - NORTH_UP, number_at(L, 3, 2), zoom, seconds);
+    return 0;
+}
+
+/// camera:TrackEntities(ids, zoom, seconds) (EXE 0x7b3070): whoever is gone by now is left out,
+/// and without anybody the camera stays where it is.
+static int camera_TrackEntities(lua_State* L) {
+    luaL_checktype(L, 2, LUA_TTABLE);
+    const f32 zoom = static_cast<f32>(luaL_checknumber(L, 3)), seconds = static_cast<f32>(luaL_checknumber(L, 4));
+    const auto* sim = get_sim(L);
+    std::vector<u32> units;
+    renderer::Camera::Aim at;
+    for (int i = 1, n = luaL_getn(L, 2); sim && i <= n; ++i) {
+        lua_rawgeti(L, 2, i);
+        const char* text = lua_tostring(L, -1);
+        const u32 id = text ? static_cast<u32>(std::strtoul(text, nullptr, 10)) : 0;
+        lua_pop(L, 1);
+        const auto* entity = sim->entity_registry().find(id);
+        if (!entity || entity->destroyed()) continue;
+        if (units.empty()) at = {entity->position().x, entity->position().z, entity->position().y};
+        units.push_back(id);
+    }
+    if (auto* cam = self_camera(L)) cam->follow(std::move(units), at, zoom, seconds);
+    return 0;
+}
+
+/// camera:Spin(rounds, [zoom]): so much in each second.
+static int camera_Spin(lua_State* L) {
+    const f32 rounds = static_cast<f32>(luaL_checknumber(L, 2));
+    if (auto* cam = self_camera(L)) cam->turn_by_itself(rounds, static_cast<f32>(lua_tonumber(L, 3)));
+    return 0;
+}
+
+static int camera_UseGameClock(lua_State* L) {
+    if (auto* cam = self_camera(L)) cam->use_game_clock(true);
+    return 0;
+}
+static int camera_UseSystemClock(lua_State* L) {
+    if (auto* cam = self_camera(L)) cam->use_game_clock(false);
+    return 0;
+}
+static int camera_EnableEaseInOut(lua_State* L) {
+    if (auto* cam = self_camera(L)) cam->set_ease(true);
+    return 0;
+}
+static int camera_DisableEaseInOut(lua_State* L) {
+    if (auto* cam = self_camera(L)) cam->set_ease(false);
+    return 0;
+}
+
+/// camera:SetAccMode(name): another name changes nothing (EXE 0x7ae400).
+static int camera_SetAccMode(lua_State* L) {
+    using Pace = renderer::Camera::Pace;
+    static constexpr std::pair<const char*, Pace> PACES[] = {
+        {"Linear", Pace::Linear}, {"FastInSlowOut", Pace::FastInSlowOut}, {"SlowInOut", Pace::SlowInOut}};
+    const char* name = luaL_checkstring(L, 2);
+    if (auto* cam = self_camera(L))
+        for (const auto& [word, pace] : PACES)
+            if (strcasecmp(word, name) == 0) cam->set_pace(pace);
     return 0;
 }
 
@@ -259,6 +338,13 @@ const MethodEntry camera_methods[] = {
     {"SnapTo",          camera_MoveTo},
     {"GetFocusPosition", camera_GetFocusPosition},
     {"HoldRotation",    camera_HoldRotation},
+    {"TrackEntities",   camera_TrackEntities},
+    {"Spin",            camera_Spin},
+    {"UseGameClock",    camera_UseGameClock},
+    {"UseSystemClock",  camera_UseSystemClock},
+    {"EnableEaseInOut", camera_EnableEaseInOut},
+    {"DisableEaseInOut", camera_DisableEaseInOut},
+    {"SetAccMode",      camera_SetAccMode},
     {"Reset",           camera_Reset},
     {nullptr, nullptr},
 };

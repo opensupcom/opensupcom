@@ -68,6 +68,7 @@ add_executable(osc_tests
     test_session_globals.cpp  # and GetEconData
     test_scroller_overlay_bindings.cpp
     test_frame_capture.cpp  # PNG and signature
+    test_camera_films.cpp  # the camera of the missions' films
     test_camera_zoom_curve.cpp  # from the zoom to pitch and field of view
     test_camera_zoom_anchor.cpp
     test_camera_clamp.cpp  # how far the point looked at may go

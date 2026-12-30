@@ -609,6 +609,7 @@ edge	renderer	map	renderer/water_renderer.cpp
 edge	renderer	sim	renderer/army_colors.hpp
 edge	renderer	sim	renderer/beam_renderer.cpp
 edge	renderer	sim	renderer/build_squares.hpp
+edge	renderer	sim	renderer/camera.hpp
 edge	renderer	sim	renderer/command_renderer.cpp
 edge	renderer	sim	renderer/decal_sight.cpp
 edge	renderer	sim	renderer/effect_visibility.hpp
