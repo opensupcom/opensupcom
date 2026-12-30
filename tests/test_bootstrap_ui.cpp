@@ -1209,6 +1209,24 @@ TEST_CASE("the next start comes when this run is over, and only if it was asked 
     CHECK(started == std::vector<std::vector<std::string>>{{"--setup", "--lan"}});
 }
 
+TEST_CASE("the line below the two games is about the one that is chosen", "[first-run][bootstrap]") {
+    Fixture fx("choice-help");
+    REQUIRE(fx.start());
+    const auto help = [&] {
+        REQUIRE(fx.shell->render_frame(0.016));
+        return require_widget(fx.shell->frame(), "help.choice")->text_key;
+    };
+    CHECK(help() == "choice.retail.help");
+    fx.host->set_field("content.profile", "faf");
+    CHECK(help() == "choice.faf.help");
+    // Or about the one that the keyboard is at.
+    while (fx.shell->frame().focus_id != "choice.retail") {
+        REQUIRE(fx.shell->key(ShellKey::Tab));
+        REQUIRE(fx.shell->render_frame(0.016));
+    }
+    CHECK(help() == "choice.retail.help");
+}
+
 TEST_CASE("the FAF route persists in order: config.json, then fa_path.lua",
           "[first-run][bootstrap]") {
     Fixture fx("faf-route");

@@ -127,8 +127,11 @@ function BootstrapLayout.build(model)
     add(withFaf)
     y = y + ROW_H + HELP_GAP
 
+    -- Of the one with the focus, else of the one that is chosen.
     local choiceHelp = "choice.retail.help"
-    if model.focus == "choice.faf" then choiceHelp = "choice.faf.help" end
+    if model.focus == "choice.faf" or (model.focus != "choice.retail" and model.profile == "faf") then
+        choiceHelp = "choice.faf.help"
+    end
     add(W.help("help.choice", left, y, inner, HELP_H, choiceHelp,
                "choice.retail"))
     y = y + HELP_H + GAP
