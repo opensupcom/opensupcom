@@ -38,6 +38,11 @@ void start(const std::filesystem::path& dir, bool watched,
            spdlog::level::level_enum level, const std::string& system,
            std::vector<std::string> homes);
 
+/// Which of the player's logs in `dir` a report is about: the newest one with a match in it, but not the
+/// one that is being written, for whoever asks is at the setup screen of a new start. Without a match, the
+/// one before this start, or this one if there is no other.
+std::filesystem::path of_last_match(const std::filesystem::path& dir);
+
 /// `text` with `~` where one of `homes` stands as a whole folder: in either
 /// kind of slash and in any case, but not in the name of a longer folder.
 std::string without_home(std::string_view text, const std::vector<std::string>& homes);

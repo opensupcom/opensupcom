@@ -104,6 +104,19 @@ private:
     size_t size_ = 0;
 };
 
+/// The player's log of `n` starts ago.
+std::filesystem::path log_of(const std::filesystem::path& dir, int n) {
+    return dir / (n == 0 ? "opensupcom.log" : fmt::format("opensupcom.{}.log", n));
+}
+
+/// By the line of GameStateManager::transition_to. A match that did not even load counts as well.
+bool has_a_match(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    for (std::string line; std::getline(in, line);)
+        if (line.find("GameState: ") != std::string::npos && line.find(" -> loading") != std::string::npos) return true;
+    return false;
+}
+
 std::string s_last_error;
 
 /// Remembers the last error, for last_error().
@@ -206,19 +219,22 @@ std::string without_owner(std::string_view text, const std::vector<std::string>&
     return out;
 }
 
+std::filesystem::path of_last_match(const std::filesystem::path& dir) {
+    for (int n = 1; n <= kEarlierLogs; n++)
+        if (has_a_match(log_of(dir, n))) return log_of(dir, n);
+    std::error_code ec;
+    return log_of(dir, std::filesystem::exists(log_of(dir, 1), ec) ? 1 : 0);
+}
+
 void start(const std::filesystem::path& dir, bool watched,
            spdlog::level::level_enum level, const std::string& system,
            std::vector<std::string> homes) {
     std::error_code ec; // best effort: a log that cannot be kept must not stop the game
     std::filesystem::create_directories(dir, ec);
-    if (watched) {
-        const auto earlier = [&dir](int n) {
-            return dir / (n == 0 ? "opensupcom.log" : fmt::format("opensupcom.{}.log", n));
-        };
+    if (watched)
         for (int n = kEarlierLogs; n > 0; n--)
-            if (std::filesystem::exists(earlier(n - 1), ec))
-                std::filesystem::rename(earlier(n - 1), earlier(n), ec);
-    }
+            if (std::filesystem::exists(log_of(dir, n - 1), ec))
+                std::filesystem::rename(log_of(dir, n - 1), log_of(dir, n), ec);
     init(dir / (watched ? "opensupcom.log" : "opensupcom-unattended.log"), level,
          std::move(homes), kLogLimit);
     spdlog::info("System:    {}", system);

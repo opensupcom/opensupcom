@@ -54,6 +54,13 @@ public:
     // Without FAF, which nobody has to have.
     virtual void choose_retail_only() = 0;
 
+    // The log of the last match in the system's file manager. "", or the folder in which it is if that
+    // cannot be opened.
+    virtual std::string show_log() = 0;
+
+    // Ticked for the game that begins with apply(), and saved nowhere: the start after that has it off.
+    virtual bool detailed_log() const = 0;
+
     virtual void quit() = 0;
 
     // Out of a screen that was asked for, into the game as it was. Nothing is saved.

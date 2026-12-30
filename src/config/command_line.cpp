@@ -132,6 +132,8 @@ const std::vector<Option>& options() {
          "fill in the setup screen with this installation"},
         {"--first-run-autoapply-faf", Text, Capture, Needs::Nothing, false, "folder",
          "and with this FAF data folder"},
+        {"--first-run-click", Text, Capture, Needs::Nothing, false, "names",
+         "click these widgets of the setup screen, with commas between them"},
         {"--first-run-back", Flag, Capture, Needs::Nothing, false, "",
          "leave the setup screen with its button Back, with --setup"},
 

@@ -18,6 +18,11 @@ local HELP_GAP = 9
 local BROWSE_W = 150
 local GUTTER   = 48    -- between the brand column and the form
 
+-- What there is about the log, in the lower margin.
+local LOG_H        = 34
+local LOG_BUTTON_W = 150
+local LOG_CHOICE_W = 370
+
 -- The rest is for the picture on the left.
 local FORM_FRACTION = 0.60
 
@@ -191,6 +196,26 @@ function BootstrapLayout.build(model)
 
     local way = model.askedFor and "button.back" or "button.quit"
     add(W.button(way, left, button_y, 160, ROW_H, way))
+
+    -- -- The log --
+    -- Small and below everything else, for most people never need it.
+    local log_y = height - MARGIN + (MARGIN - LOG_H) / 2
+    local show_x = width - MARGIN - LOG_CHOICE_W - GAP - LOG_BUTTON_W
+    -- From the left edge of the screen on, because a folder can stand there.
+    local ask = W.label("label.log", MARGIN, log_y, show_x - GAP - MARGIN, LOG_H,
+                        model.logFolder and "log.at" or "log.title")
+    if model.logFolder then ask.text = ask.text .. model.logFolder end
+    ask.colourRole = "textDim"
+    ask.textRole = "help"
+    ask.align = "right"
+    add(ask)
+    local show = W.button("button.log", show_x, log_y, LOG_BUTTON_W, LOG_H, "button.log")
+    show.textRole = "help"
+    add(show)
+    local detailed = W.choice("choice.log", width - MARGIN - LOG_CHOICE_W, log_y, LOG_CHOICE_W, LOG_H,
+                              "choice.log.label", model.detailedLog)
+    detailed.textRole = "help"
+    add(detailed)
 
     return widgets
 end

@@ -43,6 +43,12 @@ BootstrapStrings.keys = {
     ["button.quit.help"] = "Close OpenSupcom without saving.",
     ["button.back"]      = "Back",
 
+    ["log.title"]    = "If something goes wrong:",
+    -- And after it the folder, where the system could not open it.
+    ["log.at"]       = "The log is in ",
+    ["button.log"]   = "Show the log",
+    ["choice.log.label"] = "Detailed log for the next start",
+
     ["status.ready"]   = "Ready to continue.",
     ["status.blocked"] = "Something above still needs your attention.",
     ["status.busy"]    = "Waiting for the folder chooser...",

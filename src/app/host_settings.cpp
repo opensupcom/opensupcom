@@ -76,6 +76,8 @@ public:
     std::filesystem::path user_config_dir() const override {
         return file_.parent_path();
     }
+    // The log has begun already when --config is read.
+    std::filesystem::path user_log_dir() const override { return inner_->user_log_dir(); }
     std::filesystem::path resource_dir() const override {
         return inner_->resource_dir();
     }

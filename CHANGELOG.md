@@ -11,6 +11,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - FAF: save a replay under a name of your own on the score screen.
 - A box in the main menu to change the game's folders, or to switch between FAF and the original game.
 - Start in full screen, if you want to.
+- *Show the log* in the setup screen, for a bug report.
 - FAF: game speed up to +50, as fast as your Mac can.
 
 **Fixed**

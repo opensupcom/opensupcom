@@ -121,6 +121,7 @@ edge	bootstrap	audio	bootstrap/bootstrap_audio.cpp
 edge	bootstrap	config	bootstrap/bootstrap_api.hpp
 edge	bootstrap	config	bootstrap/shell_model.hpp
 edge	bootstrap	content	bootstrap/bootstrap_api.hpp
+edge	bootstrap	core	bootstrap/bootstrap_host.cpp
 edge	bootstrap	core	bootstrap/shell_raster.cpp
 edge	bootstrap	core	bootstrap/text_face.cpp
 edge	bootstrap	lua	bootstrap/setup_shell.hpp
