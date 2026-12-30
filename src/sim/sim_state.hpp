@@ -214,7 +214,7 @@ public:
     /// Prop:AddBoundedProp: at most 1000 such props stand on the map. For one more the least
     /// important goes, and of equals the oldest (exe 0x0068b6c0).
     void add_bounded_prop(const Entity& prop, i32 priority);
-    bool destruction_pending() const { return !pending_destruction_.empty(); }
+    size_t destructions_pending() const { return pending_destruction_.size(); }
     /// The end of a beat: what has been destroyed goes, until nothing is left. A tick
     /// ends with it, and so do the player's callbacks between two ticks.
     void end_beat();
