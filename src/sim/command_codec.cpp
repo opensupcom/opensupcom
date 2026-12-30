@@ -73,13 +73,15 @@ void write_command(std::vector<u8>& b, const ScheduledCommand& c,
     put_u32(b, c.exec_tick);
     put_u32(b, c.source);
     put_u8(b, static_cast<u8>((c.clear_existing ? 1 : 0) | (c.command.for_products ? 2 : 0) |
-                              (c.command.blip != 0 ? 4 : 0) | (c.command.in_formation ? 8 : 0)));
+                              (c.command.blip != 0 ? 4 : 0) | (c.command.in_formation ? 8 : 0) |
+                              (c.count != 1 ? 16 : 0)));
     put_u8(b, static_cast<u8>(c.command.type));
     put_f32(b, c.command.target_pos.x);
     put_f32(b, c.command.target_pos.y);
     put_f32(b, c.command.target_pos.z);
     put_u32(b, c.command.target_id);
     put_u32(b, c.command.command_id);
+    if (c.count != 1) put_u32(b, c.count);
     // One text per order: a script order names no blueprint.
     put_str(b, c.command.type == CommandType::Script ? c.command.script_params
                                                      : c.command.blueprint_id);
@@ -106,6 +108,7 @@ bool read_command(ByteReader& r, ScheduledCommand& c, CommandLayout layout) {
     c.command.target_id = r.read_u32();
     c.command.blip = (how & 4) != 0 ? c.command.target_id : 0;
     c.command.command_id = r.read_u32();
+    c.count = (how & 16) != 0 ? r.read_u32() : 1;
     (c.command.type == CommandType::Script ? c.command.script_params
                                            : c.command.blueprint_id) =
         r.read_text(r.read_u32());
@@ -114,7 +117,7 @@ bool read_command(ByteReader& r, ScheduledCommand& c, CommandLayout layout) {
         c.command.formation_heading = r.read_f32();
     }
     const u32 units = r.read_u32();
-    if (!r.ok() || !r.can_hold(units, sizeof(u32)) ||
+    if (!r.ok() || !r.can_hold(units, sizeof(u32)) || c.count > kMostAtOnce ||
         !is_command_type(c.command.type) || !std::isfinite(pos.x) ||
         !std::isfinite(pos.y) || !std::isfinite(pos.z) ||
         !std::isfinite(c.command.formation_heading))

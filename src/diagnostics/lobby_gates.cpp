@@ -21,7 +21,7 @@ static bool has_left(const sim::SimState& sim, u32 id, const sim::Vector3& start
 
 // -- Two programs in step over a network --
 // One runs with --mp-host and the other with --mp-join <address>. Both make the same small
-// simulation; the host gives orders by route_command, as a player does. Each says at the end
+// simulation; the host gives orders by send_input, as a player does. Each says at the end
 // how far it came, its checksum, and whether the two went apart.
 int run_mp_lan_test(bool is_host, const std::string& address,
                            osc::u16 port, osc::u32 frames, bool inject_desync) {
@@ -60,6 +60,8 @@ int run_mp_lan_test(bool is_host, const std::string& address,
     // The same on both sides.
     lua_State* L = lua_open();
     auto sim = std::make_unique<sim::SimState>(L, nullptr);
+    sim->add_army("ARMY_1", "ARMY_1");
+    sim->set_local_source(mp.local_source);
     std::vector<u32> unit_ids;
     for (int i = 0; i < 3; ++i) {
         auto u = std::make_unique<sim::Unit>();
@@ -77,9 +79,7 @@ int run_mp_lan_test(bool is_host, const std::string& address,
     auto* session = mp.session.get();
 
     auto issue = [&](u32 unit_id, const sim::UnitCommand& cmd) {
-        sim->set_human_input_active(true);   // player order → sink → session
-        sim->route_command({unit_id}, cmd, true);
-        sim->set_human_input_active(false);
+        sim->send_input({.unit_ids = {unit_id}, .what = sim::SimInput::Order{cmd}});
     };
     auto issue_move = [&](u32 unit_id, f32 x, f32 z) {
         sim::UnitCommand cmd;
@@ -138,7 +138,7 @@ int run_mp_lan_test(bool is_host, const std::string& address,
                 desynced ? 1 : 0, stalled ? 1 : 0);
     std::fflush(stdout);
 
-    sim->clear_local_command_sink();
+    sim->clear_network_sink();
     lua::mp_teardown();
     sim.reset();
     lua_close(L);
@@ -211,6 +211,8 @@ int run_lan_lobby_test(bool is_host, const std::string& address,
     mp.seed = lob->config().seed;
     lua_State* L = lua_open();
     auto sim = std::make_unique<sim::SimState>(L, nullptr);
+    sim->add_army("ARMY_1", "ARMY_1");
+    sim->set_local_source(mp.local_source);
     std::vector<u32> unit_ids;
     for (int i = 0; i < 3; ++i) {
         auto u = std::make_unique<sim::Unit>();
@@ -229,9 +231,7 @@ int run_lan_lobby_test(bool is_host, const std::string& address,
         sim::UnitCommand cmd;
         cmd.type = sim::CommandType::Move;
         cmd.target_pos = {x, 0.0f, z};
-        sim->set_human_input_active(true);
-        sim->route_command({id}, cmd, true);
-        sim->set_human_input_active(false);
+        sim->send_input({.unit_ids = {id}, .what = sim::SimInput::Order{cmd}});
     };
 
     bool stalled = false;
@@ -285,7 +285,7 @@ int run_lan_lobby_test(bool is_host, const std::string& address,
                 dropped_count > 0 ? 1 : 0);
     std::fflush(stdout);
 
-    sim->clear_local_command_sink();
+    sim->clear_network_sink();
     lua::mp_teardown();
     sim.reset();
     lua_close(L);

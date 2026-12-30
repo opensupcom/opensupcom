@@ -167,6 +167,32 @@ const char* const kMission = R"({
 
 } // namespace
 
+TEST_CASE("Session config: who commands whom", "[session-config]") {
+    // The players by bits, the first is 1 and the second 2, for each army.
+    const auto sources = [](const char* table, osc::u32 players) {
+        osc::lua::LuaState lua;
+        osc::sim::SimState sim(lua.raw(), nullptr);
+        REQUIRE(lua.do_string("ScenarioInfo = {}").ok());
+        osc::lua::ScenarioMetadata map;
+        map.armies = {"ARMY_1", "ARMY_2", "ARMY_3"};
+        map.extra_armies = {"ARMY_9"};
+        auto session = osc::lua::make_session(read(table));
+        session.set_players(players);
+        REQUIRE(session.start_session(lua, osc::vfs::VirtualFileSystem{}, sim, map).ok());
+        std::vector<osc::u32> out;
+        for (size_t i = 0; i < sim.army_count(); ++i) out.push_back(sim.army_at(i)->command_sources());
+        return out;
+    };
+    using Sources = std::vector<osc::u32>;
+    // A lobby's: nobody commands a computer, a civilian, or a player who is not there.
+    const char* lobby = "{ PlayerOptions = { { Human = true }, { Human = false }, { Human = true } } }";
+    CHECK(sources(lobby, 1) == Sources{1, 0, 0, 0});
+    CHECK(sources(lobby, 2) == Sources{1, 0, 2, 0});
+    CHECK(sources("{ PlayerOptions = { { Human = false }, { Human = true } } }", 1) == Sources{0, 1, 0});
+    // The player of a mission commands all of its armies.
+    CHECK(sources(kMission, 1) == Sources{1, 1});
+}
+
 TEST_CASE("Session config: a mission is read from its briefing's table", "[session-config]") {
     const auto c = read(kMission);
     CHECK(c.scenario == "/maps/m/m_scenario.lua");

@@ -49,6 +49,7 @@ int accept_soon(TcpTransport& host, int want, int tries = 2000) {
 }
 
 osc::u32 spawn_mover(SimState& sim, osc::f32 speed) {
+    sim.add_army("ARMY_1", "ARMY_1");
     auto u = std::make_unique<Unit>();
     u->set_army(0);
     u->set_max_speed(speed);

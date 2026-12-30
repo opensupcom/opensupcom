@@ -194,6 +194,7 @@ struct UiInteractFixture {
 
     osc::sim::Unit* spawn(int army, osc::f32 x, osc::f32 z,
                           const char* category) {
+        while (static_cast<int>(sim.army_count()) <= army) sim.add_army("ARMY", "ARMY");
         auto unit = std::make_unique<osc::sim::Unit>();
         unit->set_army(army);
         unit->add_category(category);
@@ -439,19 +440,19 @@ TEST_CASE("A change of the queue is an order, and reaches every player's sim",
 
     std::vector<osc::u8> wire;
     size_t sent = 0;
-    f.sim.set_local_command_sink([&](const std::vector<osc::u32>& ids, const osc::sim::UnitCommand& cmd,
-                                     bool clear) {
+    f.sim.set_network_sink([&](const osc::sim::SimInput& input) {
+        const auto& given = std::get<osc::sim::SimInput::Order>(input.what);
         osc::sim::ScheduledCommand order;
-        order.unit_ids = ids;
-        order.command = cmd;
-        order.clear_existing = clear;
+        order.unit_ids = input.unit_ids;
+        order.command = given.command;
+        order.clear_existing = given.clear_existing;
         osc::sim::write_command(wire, order);
         ++sent;
     });
     REQUIRE(f.lua.do_string("IncreaseBuildCountInQueue(1, 2) DecreaseBuildCountInQueue(1, 4)").ok());
     CHECK(UiInteractFixture::row_count(factory, 1) == 5); // not before its tick
     REQUIRE(sent == 4); // two more for the last order; one, two and one fewer
-    f.sim.clear_local_command_sink();
+    f.sim.clear_network_sink();
 
     osc::ByteReader reader(wire);
     std::vector<int> counts;
@@ -947,7 +948,7 @@ TEST_CASE("ToggleScriptBit reaches the sim through the queue, and only for "
     lua_pushboolean(L, 0);
     REQUIRE(lua_pcall(L, 3, 0, 0) == 0);
     CHECK_FALSE(off->get_script_bit(0)); // nothing until the sim drains it
-    osc::lua::drain_sim_callbacks(queue, f.sim, L);
+    osc::lua::drain_sim_callbacks(queue, f.sim);
     CHECK(on->get_script_bit(0));
     CHECK(off->get_script_bit(0));
     CHECK_FALSE(foreign->get_script_bit(0)); // not the player's to order
@@ -1373,7 +1374,7 @@ TEST_CASE("ToggleFireState advances the shared fire state modulo 3",
         lua_pushnumber(L, current);
         REQUIRE(lua_pcall(L, 2, 0, 0) == 0);
         CHECK(unit->fire_state() == before);  // nothing until a tick
-        osc::lua::drain_sim_callbacks(queue, f.sim, L);
+        osc::lua::drain_sim_callbacks(queue, f.sim);
     };
 
     // (current + 1) % 3 for every unit (exe 0x008c1510).
@@ -1408,7 +1409,7 @@ TEST_CASE("ToggleFireState applies one target to every unit in the list",
     lua_rawseti(L, -2, 2);
     lua_pushnumber(L, 0);
     REQUIRE(lua_pcall(L, 2, 0, 0) == 0);
-    osc::lua::drain_sim_callbacks(queue, f.sim, L);
+    osc::lua::drain_sim_callbacks(queue, f.sim);
     CHECK(a->fire_state() == 1);
     CHECK(b->fire_state() == 1);
 

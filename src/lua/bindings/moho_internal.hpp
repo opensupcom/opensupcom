@@ -329,7 +329,7 @@ bool players_own(lua_State* L, const sim::Entity& e);
 u32 focus_of(const sim::Unit& unit);
 
 /// Retail's ProcessInfoPair: ask the sim to change a mode of these units on a
-/// tick, through the queue the orders take (sim_callbacks.cpp applies it).
+/// tick, through the queue the orders take (sim_input.cpp applies it).
 void queue_process_info(lua_State* L, std::vector<u32> ids, const char* key,
                         const std::string& value);
 

@@ -394,7 +394,7 @@ SetArmyStatsSyncArmy	Sim	Sim	<global>	missing	-	-	0	0	-	(army)	-	-
 SetArmyUnitCap	Sim	Sim	<global>	present	<global>	sim	2	3	-	(army, unitCap)	lua.scd:lua/SimUtils.lua	-
 SetAutoMode	User	User	<global>	present	<global>	user	1	1	-	(units, mode)	lua.scd:lua/platoon.lua	-
 SetAutoSurfaceMode	User	User	<global>	present	<global>	user	1	1	-	(units, mode)	lua.scd:lua/ui/game/orders.lua	-
-SetCommandSource	-	-	<global>	stubbed	<global>	sim	0	5	-	(targetArmyIndex, sourceHumanIndex, enable)	-	-
+SetCommandSource	-	-	<global>	faf	<global>	sim	0	5	-	(targetArmyIndex, sourceHumanIndex, enable)	-	-
 SetCurrentFactoryForQueueDisplay	User	User	<global>	present	<global>	user	1	5	-	(unit) -> UIBuildQueue	lua.scd:lua/ui/game/construction.lua	-
 SetCursor	User	User	<global>	present	<global>	user	1	1	-	(cursor)	lua.scd:lua/ui/uimain.lua	-
 SetFireState	User	User	<global>	present	<global>	user	1	1	-	(units, fireState)	lua.scd:lua/ui/game/orders.lua	-

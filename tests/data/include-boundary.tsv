@@ -485,6 +485,7 @@ edge	lua	sim	lua/script_task.cpp
 edge	lua	sim	lua/session_manager.cpp
 edge	lua	sim	lua/sim_bindings.cpp
 edge	lua	sim	lua/sim_callbacks.cpp
+edge	lua	sim	lua/sim_callbacks.hpp
 edge	lua	sim	lua/sim_loader.cpp
 edge	lua	sim	lua/sync_channel.cpp
 edge	lua	sim	lua/weak_tables.cpp
@@ -681,7 +682,7 @@ edge	sim	core	sim/route.hpp
 edge	sim	core	sim/sca_parser.cpp
 edge	sim	core	sim/sca_parser.hpp
 edge	sim	core	sim/scm_parser.cpp
-edge	sim	core	sim/sim_callback_queue.hpp
+edge	sim	core	sim/sim_input.hpp
 edge	sim	core	sim/sim_random.hpp
 edge	sim	core	sim/sim_state.cpp
 edge	sim	core	sim/starting_layer.hpp
@@ -698,7 +699,8 @@ edge	sim	core	sim/weapon.cpp
 edge	sim	core	sim/weapon.hpp
 edge	sim	lua	sim/army_brain.cpp
 edge	sim	lua	sim/formation_instance.cpp
-edge	sim	lua	sim/sim_callback_queue.hpp
+edge	sim	lua	sim/sim_input.cpp
+edge	sim	lua	sim/sim_input.hpp
 edge	sim	lua	sim/sim_state.cpp
 edge	sim	lua	sim/unit.cpp
 edge	sim	lua	sim/unit_pod_assist.cpp

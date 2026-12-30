@@ -339,12 +339,9 @@ TEST_CASE("what a player's callback destroys goes without a tick",
         end
     )");
     osc::sim::SimCallbackQueue queue;
-    osc::sim::SimCallbackEntry call;
-    call.func_name = "Give";
-    call.unit_ids = {id};
-    queue.push(std::move(call));
+    queue.push({.unit_ids = {id}, .what = osc::sim::SimInput::Callback{"Give", {}}});
     const auto ticks = f.sim.tick_count();
-    osc::lua::drain_sim_callbacks(queue, f.sim, f.lua.raw());
+    osc::lua::drain_sim_callbacks(queue, f.sim);
     CHECK(f.integer("there and 1 or 0") == 1);
     CHECK(f.integer("destroys") == 1);
     CHECK(f.sim.entity_registry().find(id) == nullptr);
@@ -358,10 +355,8 @@ TEST_CASE("a callback that destroys nothing leaves the rest to the tick", "[unit
     const auto id = f.projectile("gone").entity_id();
     f.script("gone.OnDestroy = function(self) destroys = destroys + 1 end gone:Destroy()");
     osc::sim::SimCallbackQueue queue;
-    osc::sim::SimCallbackEntry call;
-    call.func_name = "ProcessInfo";
-    queue.push(std::move(call));
-    osc::lua::drain_sim_callbacks(queue, f.sim, f.lua.raw());
+    queue.push({.what = osc::sim::SimInput::ProcessInfo{"CustomName", "somebody"}});
+    osc::lua::drain_sim_callbacks(queue, f.sim);
     CHECK(f.integer("destroys") == 0);
     CHECK(f.sim.entity_registry().find(id) != nullptr);
     f.sim.tick();

@@ -830,57 +830,24 @@ std::vector<u32> join_transport_order(const EntityRegistry& registry, std::vecto
 
 } // namespace
 
+void SimState::note_order(const std::vector<u32>& ids, const UnitCommand& command, bool clear_existing) {
+    const i32 army = army_of_first_unit(ids);
+    if (army < 0) return;
+    if (auto* brain = get_army(army)) brain->note_command(command_kind_name(command.type).c_str(), tick_count());
+
+    // OSC_LOG_COMMANDS=<army|all> logs every order.
+    static const char* want = std::getenv("OSC_LOG_COMMANDS");
+    if (want && *want && (std::strcmp(want, "all") == 0 || std::atoi(want) == army + 1))
+        spdlog::info("[cmd] tick={} army={} {} units={} target=({:.1f},{:.1f}) bp='{}' clear={}", tick_count(),
+                     army + 1, command_kind_name(command.type), ids.size(), command.target_pos.x,
+                     command.target_pos.z, command.blueprint_id, clear_existing);
+}
+
 void SimState::route_command(const std::vector<u32>& unit_ids,
                              const UnitCommand& command, bool clear_existing) {
-    // Whose units they are is asked here and not when they are selected. Only what the player
-    // at this machine does raises human_input_active_, so the orders of the AI pass. An
-    // observer commands nobody.
-    std::vector<u32> owned;
-    if (human_input_active_) {
-        owned.reserve(unit_ids.size());
-        for (u32 uid : unit_ids) {
-            auto* e = entity_registry_.find(uid);
-            if (e && focus_army_ >= 0 && e->army() == focus_army_)
-                owned.push_back(uid);
-        }
-        if (owned.size() != unit_ids.size()) {
-            spdlog::debug("route_command: refused {} unit(s) not owned by "
-                          "focus army {}", unit_ids.size() - owned.size(),
-                          focus_army_);
-        }
-        if (owned.empty()) return;
-    }
-    const std::vector<u32>& ids = human_input_active_ ? owned : unit_ids;
-
-    // Every order passes here, so they are counted here.
-    if (i32 a = army_of_first_unit(ids); a >= 0) {
-        if (auto* b = get_army(a))
-            b->note_command(command_kind_name(command.type).c_str(),
-                            tick_count());
-
-        // OSC_LOG_COMMANDS=<army|all> logs every order.
-        static const char* want = std::getenv("OSC_LOG_COMMANDS");
-        if (want && *want) {
-            const bool all = std::strcmp(want, "all") == 0;
-            if (all || std::atoi(want) == a + 1) {
-                spdlog::info("[cmd] tick={} army={} {} units={} "
-                             "target=({:.1f},{:.1f}) bp='{}' clear={}",
-                             tick_count(), a + 1,
-                             command_kind_name(command.type),
-                             ids.size(), command.target_pos.x,
-                             command.target_pos.z, command.blueprint_id,
-                             clear_existing);
-            }
-        }
-    }
-    // In a network match the player's order is sent to everybody and runs on the same tick for
-    // all.
-    if (local_command_sink_ && human_input_active_) {
-        local_command_sink_(ids, command, clear_existing);
-        return;
-    }
-    // The AI runs on every machine, so its orders are not sent.
-    carry_out(ids, command, clear_existing);
+    if (relaying_) return send_input({.unit_ids = unit_ids, .what = SimInput::Order{command, clear_existing}});
+    note_order(unit_ids, command, clear_existing);
+    carry_out(unit_ids, command, clear_existing);
 }
 
 // UNIT_IssueCommand (exe 0x006f7d40).
@@ -1018,7 +985,7 @@ void SimState::queue_replay(const Replay& replay) {
 void SimState::dispatch_due_commands() {
     PROFILE_ZONE("Sim::commands");
     command_scheduler_.dispatch_due(tick_count_, [&](const ScheduledCommand& sc) {
-        carry_out(sc.unit_ids, sc.command, sc.clear_existing);
+        take_input({sc.source, sc.unit_ids, SimInput::Order{sc.command, sc.clear_existing, sc.count}});
     });
 }
 
@@ -1106,6 +1073,7 @@ void SimState::tick() {
     // These shapes last one tick: they stay for every picture until then, and the scripts of
     // the next tick start a new list.
     debug_draw_primitives_.clear();
+    ticking_ = true;
     tick_count_++;
     if (auto& profiler = Profiler::instance(); profiler.enabled()) {
         profiler.set_tick(tick_count_);
@@ -1183,6 +1151,7 @@ void SimState::tick() {
     }
 
     end_beat();
+    ticking_ = false;
 
     // OSC_LUA_WEAK_CHECK=<ticks> asks whether a collection takes anything alive out of the
     // scripts' weak tables.

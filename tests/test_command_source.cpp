@@ -68,6 +68,7 @@ TEST_CASE("the command-source bindings agree with each other", "[session][lua]")
     auto& ai = sim.add_army("ARMY_2", "ARMY_2");
     ai.set_human(false);
     ai.set_nickname("Yare (AI: Easy)");
+    ai.set_command_sources(0); // as the session does for a computer
 
     osc::lua::register_moho_bindings(lua, sim);
     osc::lua::register_ui_bindings(lua, ui_registry);
@@ -159,20 +160,34 @@ TEST_CASE("the command-source bindings agree with each other", "[session][lua]")
 TEST_CASE("the sim stamps queries with the source the UI recognises",
           "[session][lua]") {
     // A question from the simulation is answered by the source that it names, so both states
-    // have to have the same number.
-    osc::lua::LuaState sim_lua;
-    osc::sim::SimState sim(sim_lua.raw(), nullptr);
-    osc::lua::register_moho_bindings(sim_lua, sim);
-    osc::lua::register_sim_bindings(sim_lua, sim);
+    // have to have the same number, at the machine of the first player and of the second.
+    for (const osc::u32 player : {0u, 1u}) {
+        osc::lua::LuaState sim_lua, ui_lua;
+        osc::sim::SimState sim(sim_lua.raw(), nullptr);
+        osc::ui::UIControlRegistry ui_registry;
+        osc::lua::register_moho_bindings(sim_lua, sim);
+        osc::lua::register_sim_bindings(sim_lua, sim);
+        osc::lua::register_moho_bindings(ui_lua, sim);
+        osc::lua::register_ui_bindings(ui_lua, ui_registry);
+        lua_pushstring(ui_lua.raw(), "osc_sim_state");
+        lua_pushlightuserdata(ui_lua.raw(), &sim);
+        lua_rawset(ui_lua.raw(), LUA_REGISTRYINDEX);
 
-    osc::lua::LuaState ui_lua;
-    osc::sim::SimState ui_sim(ui_lua.raw(), nullptr);
-    osc::ui::UIControlRegistry ui_registry;
-    osc::lua::register_moho_bindings(ui_lua, ui_sim);
-    osc::lua::register_ui_bindings(ui_lua, ui_registry);
+        sim.set_local_source(player);
+        REQUIRE(sim_lua.do_string("import = function() return {DoCallback = function() "
+                                  "from = GetCurrentCommandSource() end} end").ok());
+        sim.send_input({.what = osc::sim::SimInput::Callback{"Ask", {}}});
+        CHECK(eval_number(sim_lua, "from") == player + 1);
+        CHECK(eval_number(ui_lua, "SessionGetLocalCommandSource()") == player + 1);
+        CHECK(eval_bool(ui_lua, "SessionGetCommandSourceNames()[SessionGetLocalCommandSource()] ~= nil"));
 
-    REQUIRE(eval_number(sim_lua, "GetCurrentCommandSource()")
-            == eval_number(ui_lua, "SessionGetLocalCommandSource()"));
+        // Who only watches gives no orders (0 in the original too), and what they send is lost.
+        sim.set_local_source(osc::sim::kNoSource);
+        REQUIRE(sim_lua.do_string("from = 0").ok());
+        sim.send_input({.what = osc::sim::SimInput::Callback{"Ask", {}}});
+        CHECK(eval_number(sim_lua, "from") == 0);
+        CHECK(eval_number(ui_lua, "SessionGetLocalCommandSource()") == 0);
+    }
 }
 
 TEST_CASE("SessionIsGameOver follows the sim, not a constant",

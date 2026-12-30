@@ -121,7 +121,7 @@ osc::sim::Unit* make_unit(osc::sim::SimState& sim) {
 
 } // namespace
 
-TEST_CASE("UI SessionIsMultiplayer follows the sim's command sink", "[session-globals]") {
+TEST_CASE("UI SessionIsMultiplayer follows the sim's network sink", "[session-globals]") {
     UiSessionFixture f;
 
     // Not in a match alone.
@@ -129,13 +129,12 @@ TEST_CASE("UI SessionIsMultiplayer follows the sim's command sink", "[session-gl
     REQUIRE_FALSE(f.bool_global("__probe"));
 
     // In a network match.
-    f.sim.set_local_command_sink(
-        [](const std::vector<osc::u32>&, const osc::sim::UnitCommand&, bool) {});
+    f.sim.set_network_sink([](const osc::sim::SimInput&) {});
     f.run("__probe = SessionIsMultiplayer()");
     REQUIRE(f.bool_global("__probe"));
 
     // And not any more afterwards.
-    f.sim.clear_local_command_sink();
+    f.sim.clear_network_sink();
     f.run("__probe = SessionIsMultiplayer()");
     REQUIRE_FALSE(f.bool_global("__probe"));
 }
@@ -218,14 +217,13 @@ TEST_CASE("What the shipped scripts say in every game, and which does nothing he
     CHECK(log.naming("SC_AntiAliasingSamples") == 1);
 }
 
-TEST_CASE("Sim SessionIsMultiplayer follows the sim's command sink", "[session-globals]") {
+TEST_CASE("Sim SessionIsMultiplayer follows the sim's network sink", "[session-globals]") {
     SimSessionFixture f;
 
     f.run("__probe = SessionIsMultiplayer()");
     REQUIRE_FALSE(f.bool_global("__probe"));
 
-    f.sim.set_local_command_sink(
-        [](const std::vector<osc::u32>&, const osc::sim::UnitCommand&, bool) {});
+    f.sim.set_network_sink([](const osc::sim::SimInput&) {});
     f.run("__probe = SessionIsMultiplayer()");
     REQUIRE(f.bool_global("__probe"));
 }

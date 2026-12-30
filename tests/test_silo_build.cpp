@@ -29,7 +29,6 @@ extern "C" {
 }
 
 using osc::sim::CommandType;
-using osc::sim::SimCallbackEntry;
 using osc::sim::SimCallbackQueue;
 using osc::sim::SimContext;
 using osc::sim::SimState;
@@ -137,15 +136,12 @@ struct Fixture {
     }
     osc::sim::ResourcePair paid{}; // energy, mass
 
-    /// The way the button goes: "BuildSiloNuke", IssueCommand, a callback, and then the order.
+    /// The way the button goes: "BuildSiloNuke", IssueCommand, the queue, and then the order.
     void issue_unit_command(Unit* u, const char* name) {
-        SimCallbackEntry e;
-        e.func_name = "UnitCommand";
-        e.args.set("command", osc::lua::LuaValue(std::string(name)));
-        e.args.set("clear", osc::lua::LuaValue(true));
-        e.unit_ids.push_back(u->entity_id());
-        queue.push(std::move(e));
-        osc::lua::drain_sim_callbacks(queue, sim, lua.raw());
+        const auto order = osc::lua::order_by_name(lua.raw(), name);
+        REQUIRE(order);
+        queue.push({.unit_ids = {u->entity_id()}, .what = osc::sim::SimInput::Order{*order}});
+        osc::lua::drain_sim_callbacks(queue, sim);
     }
 
     osc::i32 lua_int(const char* name) {

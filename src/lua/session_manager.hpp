@@ -134,6 +134,9 @@ public:
     /// Without civilians; 0 = all.
     void set_max_armies(int n) { max_armies_ = n; }
 
+    /// How many machines a person plays at. The first one has the first person's army, and so on.
+    void set_players(u32 n) { players_ = n; }
+
     /// The key of an AI, such as "adaptive", "rush", "turtle", "tech" or "adaptivecheat".
     void set_ai_personality(const std::string& p) { ai_personality_ = p; }
 
@@ -212,6 +215,7 @@ private:
     std::vector<ArmySlotConfig> army_slot_configs_;
     GameOptionsConfig game_options_;
     int max_armies_ = 0; // 0 = no limit
+    u32 players_ = 1;
     std::string ai_personality_ = "adaptive";
     double cheat_mult_ = 2.0;
     double build_mult_ = 2.0;

@@ -853,13 +853,13 @@ int l_GetArmiesTable(lua_State* L) {
             lua_pushboolean(L, brain->is_civilian() ? 0 : 1);
             lua_rawset(L, -3);
 
-            // Who may give this army orders. Every army needs the field, if only empty: a
-            // human's is ours, the others take orders from nobody.
+            // Who may give this army orders, if only an empty table: the scripts go through it.
             lua_pushstring(L, "authorizedCommandSources");
             lua_newtable(L);
-            if (brain->is_human() && !brain->is_civilian()) {
-                lua_pushnumber(L, kLocalCommandSource);
-                lua_rawseti(L, -2, 1);
+            for (u32 source = 0, n = 0; source < 32; ++source) {
+                if (!brain->obeys(source)) continue;
+                lua_pushnumber(L, source + 1);
+                lua_rawseti(L, -2, static_cast<int>(++n));
             }
             lua_rawset(L, -3);
 
@@ -899,6 +899,13 @@ std::string local_client_name(lua_State* L) {
     return "Player";
 }
 
+/// The number of the player here among those who give orders, from 1; 0 for one who gives none.
+static int local_source(lua_State* L) {
+    const auto* sim = get_sim(L);
+    if (!sim) return 1;
+    return sim->local_source() == sim::kNoSource ? 0 : static_cast<int>(sim->local_source()) + 1;
+}
+
 /// GetSessionClients(): the players at their machines: {authorizedCommandSources, connected,
 /// ejectedBy, local, name, ping, quiet, uid}.
 int l_GetSessionClients(lua_State* L) {
@@ -909,8 +916,10 @@ int l_GetSessionClients(lua_State* L) {
 
     lua_pushstring(L, "authorizedCommandSources");
     lua_newtable(L);
-    lua_pushnumber(L, kLocalCommandSource);
-    lua_rawseti(L, -2, 1);
+    if (const int source = local_source(L)) {
+        lua_pushnumber(L, source);
+        lua_rawseti(L, -2, 1);
+    }
     lua_rawset(L, -3);
 
     lua_pushstring(L, "connected"); lua_pushboolean(L, 1); lua_rawset(L, -3);
@@ -933,7 +942,7 @@ int l_GetSessionClients(lua_State* L) {
 /// SessionGetLocalCommandSource(): the number of the local player among those who give orders,
 /// by which the scripts tell whether a pause is their own.
 int l_SessionGetLocalCommandSource(lua_State* L) {
-    lua_pushnumber(L, kLocalCommandSource);
+    lua_pushnumber(L, local_source(L));
     return 1;
 }
 
@@ -941,8 +950,10 @@ int l_SessionGetLocalCommandSource(lua_State* L) {
 int l_SessionGetCommandSourceNames(lua_State* L) {
     const std::string name = local_client_name(L);
     lua_newtable(L);
-    lua_pushstring(L, name.c_str());
-    lua_rawseti(L, -2, kLocalCommandSource);
+    if (const int source = local_source(L)) {
+        lua_pushstring(L, name.c_str());
+        lua_rawseti(L, -2, source);
+    }
     return 1;
 }
 

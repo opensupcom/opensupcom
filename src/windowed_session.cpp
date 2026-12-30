@@ -169,7 +169,7 @@ int FrameLoop::advance_match(double dt) {
                     spdlog::warn("[mp] peer {} dropped — its army is "
                                  "abandoned",
                                  src);
-                    sim_state->abandon_army(static_cast<osc::i32>(src));
+                    sim_state->take_input({src, {}, osc::sim::SimInput::Departure{}});
                 }
                 // The simulation's table goes to the interface after each tick.
                 ++sim_ticks;
@@ -493,8 +493,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
             osc::log_memory_while_playing(ctx, &renderer);
 
             if (sim_state && sim_lua_state) {
-                osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state,
-                                              sim_lua_state->raw());
+                osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state);
             }
 
             // A unit that died leaves the selection before any script of the
