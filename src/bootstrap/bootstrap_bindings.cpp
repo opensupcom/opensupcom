@@ -174,6 +174,7 @@ int bs_config(lua_State* L) {
     lua_rawset(L, -3);
 
     set_field_bool(L, "fullScreen", config::fills_screen(cfg.display.mode.value));
+    set_field_bool(L, "detailedLog", ctx->host->detailed_log());
     set_field_string(L, "language", cfg.ui.language.value);
     return 1;
 }
@@ -254,6 +255,11 @@ int bs_apply(lua_State* L) {
 int bs_choose_retail_only(lua_State* L) {
     require_context(L, "ChooseRetailOnly")->host->choose_retail_only();
     return 0;
+}
+
+int bs_show_log(lua_State* L) {
+    lua_pushstring(L, require_context(L, "ShowLog")->host->show_log().c_str());
+    return 1;
 }
 
 int bs_quit(lua_State* L) {
@@ -378,6 +384,7 @@ const luaL_reg kBootstrapFunctions[] = {
     {"DialogOpen",       bs_dialog_open},
     {"Apply",            bs_apply},
     {"ChooseRetailOnly", bs_choose_retail_only},
+    {"ShowLog",          bs_show_log},
     {"Quit",             bs_quit},
     {"Back",             bs_back},
     {"Log",              bs_log},

@@ -9,6 +9,7 @@ local W = BootstrapWidgets
 
 Setup.focus = "field.fa"
 Setup.browseError = nil
+Setup.logFolder = nil -- where the log is, if it could not be shown
 Setup.widgets = {}
 
 -- -- What is wrong --
@@ -120,6 +121,8 @@ local function buildModel()
     model.fafPath = cfg.fafPath.value
     model.profile = cfg.profile.value
     model.fullScreen = cfg.fullScreen
+    model.detailedLog = cfg.detailedLog
+    model.logFolder = Setup.logFolder
 
     local fa = worstFor(diagnoses, "content.faPath")
     model.faSeverity = fa and fa.severity or "info"
@@ -280,6 +283,11 @@ local function activate(id)
         Bootstrap.SetField("content.profile", "faf")
     elseif id == "choice.fullscreen" then
         Bootstrap.SetField("display.mode", Bootstrap.Config().fullScreen and "windowed" or "fullscreen")
+    elseif id == "button.log" then
+        local folder = Bootstrap.ShowLog()
+        Setup.logFolder = folder != "" and folder or nil
+    elseif id == "choice.log" then
+        Bootstrap.SetField("log.detailed", Bootstrap.Config().detailedLog and "off" or "on")
     elseif id == "button.apply" then
         Bootstrap.Apply()
     elseif id == "button.quit" or id == "button.back" then

@@ -10,6 +10,7 @@ add_library(osc_app STATIC
     preferences_dir.cpp
     replay.cpp
     replay_file.cpp
+    score_corner.cpp
     session_runtime.cpp
 )
 add_library(osc::app ALIAS osc_app)

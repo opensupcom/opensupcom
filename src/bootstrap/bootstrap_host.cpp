@@ -1,5 +1,7 @@
 #include "bootstrap/bootstrap_host.hpp"
 
+#include "core/log.hpp"
+
 #include <utility>
 
 #include <spdlog/spdlog.h>
@@ -12,6 +14,7 @@ constexpr const char* kFaKey = "content.faPath";
 constexpr const char* kFafKey = "content.fafPath";
 constexpr const char* kProfileKey = "content.profile";
 constexpr const char* kModeKey = "display.mode";
+constexpr const char* kDetailedLogKey = "log.detailed"; // no key of config.json
 
 const char* key_for(content::RootKind kind) {
     return kind == content::RootKind::ForgedAlliance ? kFaKey : kFafKey;
@@ -110,6 +113,8 @@ void DefaultBootstrapHost::set_field(std::string_view key, std::string value) {
         if (full == config::fills_screen(first_mode_.value)) config_.display.mode = first_mode_;
         else stamp(config_.display.mode, full ? config::WindowMode::Fullscreen : config::WindowMode::Windowed,
                    kModeKey);
+    } else if (key == kDetailedLogKey) {
+        detailed_log_ = value == "on";
     } else {
         // A fault in the bundle's own Lua.
         spdlog::warn("bootstrap: set_field ignored unknown key '{}'",
@@ -187,6 +192,12 @@ void DefaultBootstrapHost::choose_retail_only() {
     }
     memo_.clear();
     rebuild_report();
+}
+
+std::string DefaultBootstrapHost::show_log() {
+    const std::filesystem::path folder = services_.paths ? services_.paths->user_log_dir() : std::filesystem::path{};
+    if (services_.show_in_folder && services_.show_in_folder(log::of_last_match(folder))) return {};
+    return folder.string();
 }
 
 void DefaultBootstrapHost::quit() {

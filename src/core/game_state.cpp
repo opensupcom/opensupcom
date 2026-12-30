@@ -52,7 +52,7 @@ bool GameStateManager::transition_to(GameState new_state, lua_State* ui_L) {
     state_ = new_state;
     stamp_phase(ui_L);
     if (new_state == GameState::GAME) {
-        paused_ = false;
+        set_paused(false);
         game_over_ = end_asked_ = false;
         set_game_speed(0);
         speed_adjustable_ = true;
@@ -60,22 +60,17 @@ bool GameStateManager::transition_to(GameState new_state, lua_State* ui_L) {
     return true;
 }
 
-void GameStateManager::set_paused(bool p, lua_State* ui_L) {
+void GameStateManager::set_paused(bool p) {
     if (paused_ == p) return;
     paused_ = p;
-    if (ui_L) {
-        lua_pushstring(ui_L, p ? "OnPause" : "OnResume");
-        lua_rawget(ui_L, LUA_GLOBALSINDEX);
-        if (lua_isfunction(ui_L, -1)) {
-            if (lua_pcall(ui_L, 0, 0, 0) != 0) {
-                spdlog::warn("{} error: {}", p ? "OnPause" : "OnResume",
-                             lua_tostring(ui_L, -1));
-                lua_pop(ui_L, 1);
-            }
-        } else {
-            lua_pop(ui_L, 1);
-        }
-    }
+    paused_by_ = 0;
+}
+
+void GameStateManager::ask_pause(int source) {
+    if (paused_ || (source > 0 && timeouts_ == 0)) return;
+    set_paused(true);
+    paused_by_ = source;
+    if (source > 0 && timeouts_ > 0) --timeouts_;
 }
 
 f64 GameStateManager::speed() const { return std::pow(10.0, game_speed_ / 10.0); }

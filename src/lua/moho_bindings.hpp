@@ -65,6 +65,8 @@ void set_replay_opener(ReplayOpener open);
 /// Where the last match is written down, for the profile that is in use: in its folder for
 /// replays, as in the original. Empty when the profile's name is no name of a folder.
 std::filesystem::path last_replay_file(lua_State* ui_L);
+/// Saves the match on the screen under a name of the player's. "" or what the player reads if that fails.
+std::string save_current_replay(lua_State* ui_L, const std::string& profile, const std::string& name);
 
 /// At a new match or when one ends: what scripts have added must not get into the next one.
 void reset_ui_scenario_info(lua_State* L, bool forget_sim = false);

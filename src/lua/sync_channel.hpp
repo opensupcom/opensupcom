@@ -5,8 +5,8 @@ struct lua_State;
 namespace osc::lua {
 
 /// One beat, which goes on in a pause as well: the simulation's table `Sync` is copied to the
-/// interface (PreviousSync = Sync, Sync = the copy), the interface's OnSync() runs, and the
-/// simulation's ResetSyncTable() empties the table. Errors are logged.
+/// interface (PreviousSync = Sync, Sync = the copy, with who has paused in it), the interface's
+/// OnSync() runs, and the simulation's ResetSyncTable() empties the table. Errors are logged.
 void sync_beat(lua_State* sim_L, lua_State* ui_L);
 
 /// The last part of it alone, for a match that nobody looks at.

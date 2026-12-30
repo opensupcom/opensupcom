@@ -33,8 +33,7 @@ It is new, and few people have played it.
 ## Replays
 
 *Replay* in the menu (in the original game under *Extras*) lists them. *LastGame* is your last skirmish, and the next one is
-written over it. To keep it, press *Save Replay* on the score screen. FAF's score screen has no such button: there, copy the
-file under another name. It is in `~/Library/Application Support/OpenSupcom/replays`, in the folder with your name.
+written over it. To keep it, press *Save Replay* on the score screen, or in FAF *Save* in the OpenSupcom box at its lower right.
 
 - A replay plays forward only. *Restart Replay* begins again.
 - Another version of OpenSupcom, of the game or of FAF may play a match differently. The replay stops at that moment and says

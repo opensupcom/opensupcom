@@ -5,6 +5,7 @@
 
 #include "content/game_version.hpp"
 #include "core/game_profile.hpp"
+#include "core/game_state.hpp"
 #include "core/log.hpp"
 #include "lua/mp_net_state.hpp"
 #include "platform/system_facts.hpp"
@@ -109,6 +110,30 @@ TEST_CASE("the logs of the last starts are kept, the oldest goes first", "[log][
         CHECK(text.find("start " + std::to_string(starts - ago) + ".") != std::string::npos);
     }
     CHECK(std::distance(fs::directory_iterator(dir), {}) == osc::log::kEarlierLogs + 1);
+}
+
+TEST_CASE("Show the log means the last match, not the start that asks", "[log][player-log]") {
+    const auto dir = fresh("shown");
+    const auto shown = [&] { return osc::log::of_last_match(dir).filename().string(); };
+    const auto play_a_match = [&] {
+        osc::log::start(dir, true, spdlog::level::info, "a test", {});
+        osc::GameStateManager state;
+        state.transition_to(osc::GameState::FRONT_END, nullptr);
+        state.transition_to(osc::GameState::LOADING, nullptr); // and there it crashes
+        osc::log::shutdown();
+    };
+    CHECK(shown() == "opensupcom.log"); // before there is any
+    play(dir, "the setup screen of the first start");
+    CHECK(shown() == "opensupcom.log");
+    play(dir, "the setup screen again");
+    CHECK(shown() == "opensupcom.1.log");
+    play_a_match();
+    play(dir, "the menu, and in it Change...");
+    play(dir, "the setup screen that this leads to");
+    CHECK(shown() == "opensupcom.2.log");
+    play_a_match();
+    play(dir, "the setup screen with the Option key");
+    CHECK(shown() == "opensupcom.1.log");
 }
 
 TEST_CASE("a run nobody watches leaves the player's logs alone", "[log][player-log]") {

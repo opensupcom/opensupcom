@@ -211,8 +211,12 @@ void teardown_match(const BootContext& ctx, renderer::Renderer* renderer,
         publish_uimain(ctx.ui_lua_state);
     }
     if (auto* sound =
-            registry_pointer<audio::SoundManager>(L, "osc_sound_manager"))
+            registry_pointer<audio::SoundManager>(L, "osc_sound_manager")) {
         sound->stop_all();
+        // What gamemain.lua has stopped with the pause, for its OnResume does not come any more.
+        if (ctx.game_state_mgr.paused_by() != 0)
+            for (const char* category : {"World", "Music", "VO"}) sound->set_category_paused(category, false);
+    }
     if (ctx.replays) ctx.replays->player.reset();
     lua::reset_ui_scenario_info(L, true);
     ctx.ui_registry.set_playable_rect(std::nullopt);
@@ -223,7 +227,7 @@ void teardown_match(const BootContext& ctx, renderer::Renderer* renderer,
     if (auto* queue = registry_pointer<sim::SimCallbackQueue>(L, "__osc_sim_callback_queue"))
         (void)queue->drain();
     ctx.game_state_mgr.set_game_over(false);
-    ctx.game_state_mgr.set_paused(false, nullptr);
+    ctx.game_state_mgr.set_paused(false);
     if (played) log_memory(ctx, renderer, "after a match");
 }
 

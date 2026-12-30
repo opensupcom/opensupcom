@@ -36,6 +36,7 @@ edge	app	core	app/replay.cpp
 edge	app	core	app/replay.hpp
 edge	app	core	app/replay_file.cpp
 edge	app	core	app/replay_file.hpp
+edge	app	core	app/score_corner.cpp
 edge	app	core	app/session_runtime.hpp
 edge	app	core	boot_context.hpp
 edge	app	core	main.cpp
@@ -53,6 +54,7 @@ edge	app	lua	app/match_start.hpp
 edge	app	lua	app/overlay_context.cpp
 edge	app	lua	app/replay.cpp
 edge	app	lua	app/replay_file.hpp
+edge	app	lua	app/score_corner.cpp
 edge	app	lua	app/session_runtime.cpp
 edge	app	lua	app/session_runtime.hpp
 edge	app	lua	boot_context.hpp
@@ -79,7 +81,7 @@ edge	app	renderer	app/replay.cpp
 edge	app	renderer	main.cpp
 edge	app	renderer	setup_screen.cpp
 edge	app	renderer	windowed_session.cpp
-edge	app	scripts	app/menu_corner.cpp
+edge	app	scripts	app/own_box.hpp
 edge	app	scripts	main.cpp
 edge	app	sim	app/app_runtime.hpp
 edge	app	sim	app/engine_stats.cpp
@@ -97,6 +99,7 @@ edge	app	sim	main.cpp
 edge	app	sim	windowed_session.cpp
 edge	app	ui	app/app_runtime.hpp
 edge	app	ui	app/engine_stats.cpp
+edge	app	ui	app/own_box.hpp
 edge	app	ui	boot_context.hpp
 edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
@@ -118,6 +121,7 @@ edge	bootstrap	audio	bootstrap/bootstrap_audio.cpp
 edge	bootstrap	config	bootstrap/bootstrap_api.hpp
 edge	bootstrap	config	bootstrap/shell_model.hpp
 edge	bootstrap	content	bootstrap/bootstrap_api.hpp
+edge	bootstrap	core	bootstrap/bootstrap_host.cpp
 edge	bootstrap	core	bootstrap/shell_raster.cpp
 edge	bootstrap	core	bootstrap/text_face.cpp
 edge	bootstrap	lua	bootstrap/setup_shell.hpp
@@ -201,6 +205,7 @@ edge	diagnostics	core	diagnostics/construction_gates.cpp
 edge	diagnostics	core	diagnostics/damage_gates.cpp
 edge	diagnostics	core	diagnostics/hud_fixture.hpp
 edge	diagnostics	core	diagnostics/kills_suite.cpp
+edge	diagnostics	core	diagnostics/lobby_gates.cpp
 edge	diagnostics	core	diagnostics/lobby_gates.hpp
 edge	diagnostics	core	diagnostics/main_helpers.hpp
 edge	diagnostics	core	diagnostics/match_gates.cpp
@@ -465,6 +470,7 @@ edge	lua	core	lua/sim_loader.hpp
 edge	lua	core	lua/smoke_test.hpp
 edge	lua	core	lua/string_bindings.cpp
 edge	lua	core	lua/string_bindings.hpp
+edge	lua	core	lua/sync_channel.cpp
 edge	lua	map	lua/bindings/sim_ai.cpp
 edge	lua	map	lua/bindings/sim_unit.cpp
 edge	lua	map	lua/bindings/ui_chrome.cpp

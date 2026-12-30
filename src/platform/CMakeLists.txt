@@ -4,6 +4,7 @@ add_library(osc_platform STATIC
     platform_paths.cpp
     directory_picker.cpp
     notice.cpp
+    show_in_folder.cpp
     start_again.cpp
     system_facts.cpp
     # The ones for Windows and Linux are compiled everywhere and empty on other systems; the .mm
@@ -20,12 +21,13 @@ if(APPLE)
         platform_paths_mac.mm
         directory_picker_mac.mm
         machine_state_mac.mm
+        show_in_folder_mac.mm
         start_again_mac.mm
         trash_mac.mm)
     set_source_files_properties(platform_paths_mac.mm PROPERTIES
         LANGUAGE OBJCXX)
     set_source_files_properties(directory_picker_mac.mm machine_state_mac.mm
-                                start_again_mac.mm trash_mac.mm PROPERTIES
+                                show_in_folder_mac.mm start_again_mac.mm trash_mac.mm PROPERTIES
         LANGUAGE OBJCXX)
     find_library(OSC_FOUNDATION_LIB Foundation)
     if(OSC_FOUNDATION_LIB)

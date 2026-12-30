@@ -23,5 +23,5 @@ body:
     attributes:
       label: The log
       description: |
-        On a Mac: in Finder, *Go > Go to Folder*, `~/Library/Logs/OpenSupcom`, and take `opensupcom.log`.
+        In the main menu: *Change...*, then *Show the log*. In version 0.1, on a Mac: in Finder, *Go > Go to Folder*, `~/Library/Logs/OpenSupcom`, and take `opensupcom.log`.
         **Paste its first ten lines and the part that matters. If you do not know which part that is, look through all of it and drag it in here.** Your home folder, the user name in paths like `/Users/name` and network addresses like `192.0.2.20` are replaced. It can still have the names of players, maps and mods, other folders, names of computers and other kinds of network addresses in it.

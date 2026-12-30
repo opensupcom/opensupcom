@@ -82,7 +82,7 @@ Press `Cmd+P` in a match to see the figures for yours.
 ## Reporting a bug
 
 Please [open an issue](https://github.com/opensupcom/opensupcom/issues) and say what happened, on which map and with which
-version of the game, and add the log from `~/Library/Logs/OpenSupcom`. [What else helps, and what to remove
+version of the game, and add the log: *Change...* in the main menu, then *Show the log*. [What else helps, and what to remove
 first](docs/reporting-bugs.md)
 
 If a map, a file or a message from the network makes the game crash, please [tell us in private](SECURITY.md).

@@ -59,7 +59,9 @@ int run_combo_test(osc::lua::LuaState& ui_lua_state,
 /// A chunk that leaves the global `osc_stage_click` clicks there, down in this frame and up in
 /// the next: a place, `{ x, y }`, or a text that is to be seen, in its middle. One that leaves
 /// `osc_stage_texts`, a name, has every text that is to be seen written to the log, with its
-/// place and colour, and how many plain rectangles there are of each colour.
+/// place and colour, and how many plain rectangles there are of each colour. One that leaves
+/// `osc_stage_keys` types that text; "\n", "\b", "\127" and "\27" are Enter, Backspace, Delete
+/// and Escape.
 /// At the first of `OSC_STAGE_MOVE_FRAMES` ("200,205") `OSC_STAGE_MOVE_KEY` (key codes with
 /// commas between them) goes down and the side of the screen `OSC_STAGE_MOVE_SIDE` ("1,0" is
 /// the right one) is pushed; at the second they are let go.

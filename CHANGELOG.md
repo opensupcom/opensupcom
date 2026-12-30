@@ -7,12 +7,13 @@ What is new for players, the newest version first. The [known issues](docs/known
 **New**
 
 - Campaign: the six missions of Forged Alliance, with films, objectives and score. Early: you cannot save within a mission.
-- Replays: your last skirmish is recorded. Watch it again from any side and at any speed.
+- Replays: your last skirmish is recorded. Watch it again from any side and at any speed, or save it on the score screen.
 - A box in the main menu to change the game's folders, or to switch between FAF and the original game.
 - Start in full screen, if you want to.
-- FAF: game speed up to +50, as fast as your Mac can.
+- *Show the log* in the setup screen, for a bug report.
 - `Ctrl+E` shows the icons in the colours of friend and foe.
 - A unit's name is shown under its life bar. In FAF the option *Always Show Custom Names* switches it on.
+- FAF: game speed up to +50, as fast as your Mac can.
 
 **Fixed**
 
@@ -21,6 +22,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - Computer allies in FAF listen to orders in the chat.
 - Computer players upgrade their shields.
 - *End Game* ends the match. It went on behind the score.
+- A pause says so on the screen, and the music and the sounds wait with the match.
 - The picture stays fluent at high game speed.
 - The buttons that mark a place for your allies work.
 - The panel for the unit under the mouse works for every unit.

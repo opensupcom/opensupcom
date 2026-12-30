@@ -12,6 +12,7 @@
 #include "content/content_validation.hpp"
 #include "content/discovery.hpp"
 #include "core/utf8.hpp"
+#include "platform/show_in_folder.hpp"
 #include "platform/system_facts.hpp"
 #include "renderer/frame_capture.hpp"
 #include "renderer/renderer.hpp"
@@ -119,6 +120,14 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args, bool asked_for
     services.validate_root = osc::content::validate_root;
     services.validate_pair = osc::content::validate_pair;
     services.discover = osc::content::discover;
+    // Nobody wants the Finder on their screen from a test.
+    if (args.screen() == cli::Screen::Shown && !args.has("--first-run-click"))
+        services.show_in_folder = osc::platform::show_in_folder;
+    else
+        services.show_in_folder = [](const osc::fs::path& file) {
+            spdlog::info("first run: the folder would open with {}", file.filename().string());
+            return true;
+        };
     services.persist_config = [&host_resolution](
                                   const osc::fs::path& path,
                                   const osc::config::HostConfig& cfg) {
@@ -225,6 +234,8 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args, bool asked_for
     const std::string autoapply_faf = args.text("--first-run-autoapply-faf");
     bool autoapply_done = false;
     int autoapply_step = 0;
+    // --first-run-click: before that, it clicks on these widgets of layout.lua.
+    std::string to_click = args.text("--first-run-click");
     // --first-run-back: presses Back, on a screen that was asked for.
     const bool go_back = args.has("--first-run-back");
     const auto centre = [](const osc::bootstrap::ShellWidget* w) {
@@ -246,7 +257,13 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args, bool asked_for
             if (const auto* back = shell->frame().find("button.back")) shell->click(centre(back));
 
         // One step in each frame, because what can be clicked is worked out anew each time.
-        if (!autoapply.empty() && !autoapply_done && shell_frames >= 1) {
+        if (!to_click.empty() && shell_frames >= 1) {
+            const auto end = to_click.find(',');
+            const std::string name = to_click.substr(0, end);
+            if (const auto* widget = shell->frame().find(name)) shell->click(centre(widget));
+            else spdlog::error("first run: there is no {} to click", name);
+            to_click.erase(0, end == std::string::npos ? end : end + 1);
+        } else if (!autoapply.empty() && !autoapply_done && shell_frames >= 1) {
             const auto& f = shell->frame();
             // Pasted, not typed: the field can be filled in already, by the path that the
             // FAF folder's fa_path.lua names.
@@ -352,6 +369,10 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args, bool asked_for
 
     if (applied) {
         host_resolution.config = host.config();
+        if (host.detailed_log() && spdlog::get_level() > spdlog::level::debug) {
+            spdlog::set_level(spdlog::level::debug);
+            spdlog::info("Detailed log: on for this start alone, by the setup screen");
+        }
     } else if (!host.back_requested()) {
         start_notice.log.clear();
         return setup_plays_itself(args) ? 1 : 0; // the user quit; that is not a failure
