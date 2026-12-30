@@ -47,6 +47,8 @@ options_capture_faf	install-faf,render
 options_capture_vanilla	install-vanilla,render
 interface_edges_faf	install-faf,render
 interface_edges_vanilla	install-vanilla,render
+units_from_afar_capture_faf	install-faf,render
+units_from_afar_capture_vanilla	install-vanilla,render
 view_pan_capture_faf	install-faf,render
 lost_device_ends_faf	install-faf,render
 view_pan_capture_vanilla	install-vanilla,render
