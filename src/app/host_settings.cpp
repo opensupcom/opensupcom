@@ -156,6 +156,11 @@ osc::lua::InitConfig parse_args(const osc::cli::CommandLine& args) {
     return config;
 }
 
+bool starts_in_full_screen(const cli::CommandLine& args, const config::HostConfig& cfg) {
+    return args.screen() == cli::Screen::Shown && !args.has("--capture-frames") &&
+           config::fills_screen(cfg.display.mode.value);
+}
+
 std::filesystem::path derive_init_file(
     const osc::cli::CommandLine& args, const osc::config::HostConfig& cfg,
     const std::filesystem::path& resource_dir) {

@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "app/host_settings.hpp"
 #include "audio/music_player.hpp"
 #include "bootstrap/boot_state.hpp"
 #include "bootstrap/bootstrap_audio.hpp"
@@ -23,6 +24,8 @@
 #include "bootstrap/setup_shell.hpp"
 #include "bootstrap/shell_model.hpp"
 #include "bootstrap_files.hpp"
+#include "config/command_line.hpp"
+#include "config/config_file.hpp"
 #include "platform/directory_picker.hpp"
 #include "platform/platform_paths.hpp"
 
@@ -648,6 +651,7 @@ TEST_CASE("the first frame carries every button and field",
     require_widget(frame, "button.browse.faf");
     require_widget(frame, "choice.retail");
     require_widget(frame, "choice.faf");
+    require_widget(frame, "choice.fullscreen");
     require_widget(frame, "button.apply");
     require_widget(frame, "button.quit");
     CHECK(frame.of_kind(WidgetKind::Help).size() >= 3);
@@ -1118,6 +1122,72 @@ TEST_CASE("whoever goes from FAF to the original finds FAF's folder again", "[fi
         CHECK(fx.host->config().content.profile.value == cfg::ContentProfile::RetailOnly);
         CHECK(fx.host->config().content.faf_path.value == (good ? "/games/FAF" : ""));
         CHECK(fx.host->report().ok());
+    }
+}
+
+TEST_CASE("full screen is saved when somebody ticks it, and only then", "[first-run][bootstrap]") {
+    const auto name = [](cfg::WindowMode mode) { return cfg::fills_screen(mode) ? "full screen" : "a window"; };
+    for (const cfg::WindowMode first : {cfg::WindowMode::Windowed, cfg::WindowMode::Fullscreen}) {
+        for (const int clicks : {0, 1, 2}) {
+            INFO("from " << name(first) << ", " << clicks << " clicks");
+            Fixture fx("full-screen");
+            // As the program has it, whichever of the two that is one day.
+            auto as_it_was = cfg::compiled_defaults();
+            as_it_was.display.mode.value = first;
+            HostServices services;
+            services.paths = fx.paths.get();
+            services.picker = &fx.picker;
+            services.persist_config = [](const fs::path& path, const cfg::HostConfig& config) {
+                return PersistOutcome{cfg::save(path, config, {}) == cfg::SaveStatus::Ok, "", ""};
+            };
+            services.discover = no_candidates;
+            services.validate_root = usable_root;
+            services.validate_pair = no_pair_problems;
+            fx.host = std::make_unique<DefaultBootstrapHost>(std::move(services), as_it_was, cfg::ValidationReport{});
+            fx.host->set_field("content.faPath", "/games/FA");
+            fx.host->set_field("content.profile", "retail");
+            REQUIRE(fx.start());
+            REQUIRE(fx.shell->render_frame(0.016));
+
+            bool full = cfg::fills_screen(first);
+            CHECK(require_widget(fx.shell->frame(), "choice.fullscreen")->checked == full);
+            for (int i = 0; i < clicks; ++i) {
+                click_widget(*fx.shell, require_widget(fx.shell->frame(), "choice.fullscreen"));
+                REQUIRE(fx.shell->render_frame(0.016));
+                full = !full;
+                CHECK(require_widget(fx.shell->frame(), "choice.fullscreen")->checked == full);
+            }
+            click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.apply"));
+            REQUIRE(fx.shell->state() == BootState::Validated);
+
+            const fs::path file = fx.config_dir / "config.json";
+            std::ifstream in(file);
+            const std::string text{std::istreambuf_iterator<char>(in), {}};
+            const bool chosen = clicks % 2 == 1; // ticked and cleared again is no choice
+            CHECK((text.find("\"mode\"") != std::string::npos) == chosen);
+            const auto read = cfg::load(file);
+            REQUIRE(read.status == cfg::LoadStatus::Loaded);
+            CHECK(read.config.display.mode.is_explicit() == chosen);
+            if (chosen) CHECK(cfg::fills_screen(read.config.display.mode.value) == full);
+        }
+    }
+}
+
+TEST_CASE("the game begins in full screen for a player, and never for a picture or a test", "[first-run]") {
+    const auto starts = [](cfg::WindowMode mode, std::vector<const char*> args) {
+        args.insert(args.begin(), "opensupcom");
+        auto config = cfg::compiled_defaults();
+        config.display.mode.value = mode;
+        return osc::starts_in_full_screen(osc::cli::CommandLine(static_cast<int>(args.size()), args.data()), config);
+    };
+    CHECK_FALSE(starts(cfg::WindowMode::Windowed, {}));
+    for (const auto mode : {cfg::WindowMode::Fullscreen, cfg::WindowMode::Borderless}) {
+        CHECK(starts(mode, {}));
+        CHECK(starts(mode, {"--setup"}));
+        CHECK_FALSE(starts(mode, {"--capture-frames", "1"}));
+        CHECK_FALSE(starts(mode, {"--capture-frames", "1", "--show-window"}));
+        CHECK_FALSE(starts(mode, {"--start-test"}));
+        CHECK_FALSE(starts(mode, {"--first-run-back"}));
     }
 }
 

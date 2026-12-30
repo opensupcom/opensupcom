@@ -131,7 +131,18 @@ function BootstrapLayout.build(model)
     if model.focus == "choice.faf" then choiceHelp = "choice.faf.help" end
     add(W.help("help.choice", left, y, inner, HELP_H, choiceHelp,
                "choice.retail"))
-    y = y + HELP_H + (GAP * 2)
+    y = y + HELP_H + GAP
+
+    -- -- The window --
+    -- Its help is beside it, for there is no room below.
+    add(W.choice("choice.fullscreen", left, y, half, ROW_H,
+                 "choice.fullscreen.label", model.fullScreen))
+    local fullScreenHelp = W.label("label.fullscreen", left + half + GAP, y, half, ROW_H,
+                                   "choice.fullscreen.help")
+    fullScreenHelp.colourRole = "textDim"
+    fullScreenHelp.textRole = "help"
+    add(fullScreenHelp)
+    y = y + ROW_H + GAP
 
     -- -- How it stands --
     -- The color comes from the settings and the text from what is going on: while the dialog is
@@ -159,13 +170,16 @@ function BootstrapLayout.build(model)
         status.textKey = model.blockingKey or ""
     end
     add(status)
-    y = y + ROW_H + GAP
-
-    add(W.label("label.hint", left, y, inner, 24, "hint.keys" .. again))
 
     -- -- Buttons --
-    -- As wide as the form.
+    -- As wide as the form, and the keys between them.
     local button_y = height - MARGIN - ROW_H
+    local hint = W.label("label.hint", left + 160 + GAP, button_y, inner - 160 - 200 - GAP * 2,
+                         ROW_H, "hint.keys" .. again)
+    hint.colourRole = "textDim"
+    hint.textRole = "help"
+    hint.align = "centre"
+    add(hint)
     local apply = W.button("button.apply", width - MARGIN - 200, button_y,
                            200, ROW_H, "button.apply")
     -- Grey and not hidden, so that one can see where it goes.

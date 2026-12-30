@@ -173,6 +173,7 @@ int bs_config(lua_State* L) {
     set_field_bool(L, "explicit", cfg.content.profile.is_explicit());
     lua_rawset(L, -3);
 
+    set_field_bool(L, "fullScreen", config::fills_screen(cfg.display.mode.value));
     set_field_string(L, "language", cfg.ui.language.value);
     return 1;
 }

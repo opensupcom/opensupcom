@@ -11,6 +11,7 @@ namespace {
 constexpr const char* kFaKey = "content.faPath";
 constexpr const char* kFafKey = "content.fafPath";
 constexpr const char* kProfileKey = "content.profile";
+constexpr const char* kModeKey = "display.mode";
 
 const char* key_for(content::RootKind kind) {
     return kind == content::RootKind::ForgedAlliance ? kFaKey : kFafKey;
@@ -43,6 +44,7 @@ DefaultBootstrapHost::DefaultBootstrapHost(HostServices services,
                                            config::ValidationReport report)
     : services_(std::move(services)),
       config_(std::move(config)),
+      first_mode_(config_.display.mode),
       resolver_report_(std::move(report)) {
     if (!services_.persist_config) {
         services_.persist_config = persist_config_not_implemented;
@@ -80,7 +82,7 @@ std::string DefaultBootstrapHost::field_value(content::RootKind kind) const {
 }
 
 void DefaultBootstrapHost::set_field(std::string_view key, std::string value) {
-    // Only the three fields for the game's folders. All else is for the game's own options.
+    // What has to be known before the game is loaded. All else is for the game's own options.
     const auto stamp = [](auto& field, auto v, const char* origin) {
         field.value = std::move(v);
         // As from config.json, where it will be.
@@ -101,6 +103,13 @@ void DefaultBootstrapHost::set_field(std::string_view key, std::string value) {
         config_.content.profile.source = config::ValueSource::ConfigFile;
         config_.content.profile.origin = kProfileKey;
         rebuild_report();
+    } else if (key == kModeKey) {
+        // Ticked and cleared again is as it was, and not a choice: whoever has made none goes on
+        // following the default.
+        const bool full = value == "fullscreen";
+        if (full == config::fills_screen(first_mode_.value)) config_.display.mode = first_mode_;
+        else stamp(config_.display.mode, full ? config::WindowMode::Fullscreen : config::WindowMode::Windowed,
+                   kModeKey);
     } else {
         // A fault in the bundle's own Lua.
         spdlog::warn("bootstrap: set_field ignored unknown key '{}'",

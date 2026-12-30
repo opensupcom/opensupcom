@@ -24,6 +24,10 @@ ScreenSide screen_side(double x, double y, int width, int height, double above);
 /// went and no place on the screen.
 bool pointer_in_full_screen(GLFWwindow* window, bool clip, ScreenSide& side);
 
+/// Gives the window the whole screen, the way of the green button and Control-Command-F on macOS, which
+/// then also lead out of it. The system slides it there, for as long as events are being handled.
+void fill_screen(GLFWwindow* window);
+
 /// How often a second the screen that has the window shows a picture; 0 if it is on none.
 int refresh_rate(GLFWwindow* window);
 

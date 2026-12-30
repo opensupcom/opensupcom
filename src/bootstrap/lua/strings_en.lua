@@ -33,6 +33,9 @@ BootstrapStrings.keys = {
     ["choice.faf.label"] = "Forged Alliance and FAF",
     ["choice.faf.help"]  = "Play with FAF content as well. Needs both folders above.",
 
+    ["choice.fullscreen.label"] = "Start in full screen",
+    ["choice.fullscreen.help"]  = "Control-Command-F changes it while you play.",
+
     ["button.apply"]      = "Continue",
     ["button.apply.help"] = "Save these settings and start OpenSupcom.",
 

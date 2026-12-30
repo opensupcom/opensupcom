@@ -1,5 +1,8 @@
 #include "app/app_runtime.hpp"
 
+#include "renderer/full_screen.hpp"
+
+#include <chrono>
 #include <utility>
 
 #include <spdlog/spdlog.h>
@@ -24,6 +27,15 @@ bool AppRuntime::open_window(bool headless, const WindowOptions& options) {
                  "nothing, because there is no swapchain to read back.");
     renderer_.reset();
     return false;
+}
+
+void AppRuntime::fill_screen() {
+    if (!renderer_ || renderer::hidden_window()) return;
+    spdlog::info("window: full screen");
+    renderer::fill_screen(renderer_->window());
+    // macOS slides the window there while its events are handled, and loading the game would hold them up.
+    const auto begin = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - begin < std::chrono::seconds(1)) renderer_->present_loading_frame(nullptr);
 }
 
 void AppRuntime::create_sound_manager(bool headless, audio::SoundManager::Output output) {

@@ -119,6 +119,7 @@ local function buildModel()
     model.faPath  = cfg.faPath.value
     model.fafPath = cfg.fafPath.value
     model.profile = cfg.profile.value
+    model.fullScreen = cfg.fullScreen
 
     local fa = worstFor(diagnoses, "content.faPath")
     model.faSeverity = fa and fa.severity or "info"
@@ -277,6 +278,8 @@ local function activate(id)
         Bootstrap.ChooseRetailOnly()
     elseif id == "choice.faf" then
         Bootstrap.SetField("content.profile", "faf")
+    elseif id == "choice.fullscreen" then
+        Bootstrap.SetField("display.mode", Bootstrap.Config().fullScreen and "windowed" or "fullscreen")
     elseif id == "button.apply" then
         Bootstrap.Apply()
     elseif id == "button.quit" or id == "button.back" then

@@ -32,6 +32,9 @@ std::unique_ptr<platform::PlatformPaths> with_config_file(std::unique_ptr<platfo
 
 lua::InitConfig parse_args(const cli::CommandLine& args);
 
+/// Whether the game begins in full screen: display.mode, but never for pictures or a test.
+bool starts_in_full_screen(const cli::CommandLine& args, const config::HostConfig& cfg);
+
 /// Which init file, by what was chosen: FAF's own, or ours for the game without FAF, which has none.
 /// Empty if --init says so already.
 std::filesystem::path derive_init_file(const cli::CommandLine& args, const config::HostConfig& cfg,

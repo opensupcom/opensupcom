@@ -53,6 +53,18 @@ const GLFWvidmode* screen_of(GLFWwindow* window, int& above) {
 
 } // namespace
 
+void fill_screen(GLFWwindow* window) {
+    if (!window || fills_screen(window)) return;
+#ifdef __APPLE__
+    if (const id cocoa = glfwGetCocoaWindow(window))
+        reinterpret_cast<void (*)(id, SEL, id)>(objc_msgSend)(cocoa, sel_registerName("toggleFullScreen:"), nullptr);
+#else
+    GLFWmonitor* const monitor = glfwGetPrimaryMonitor();
+    if (const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr)
+        glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+#endif
+}
+
 int refresh_rate(GLFWwindow* window) {
     int above = 0;
     const GLFWvidmode* mode = window ? screen_of(window, above) : nullptr;

@@ -54,7 +54,8 @@ HostConfig compiled_defaults() {
     set(cfg.content.faf_path, std::string{});
     set(cfg.content.profile, ContentProfile::Unknown);
 
-    // For a computer that we know nothing about.
+    // For a computer that we know nothing about. The mode counts for whoever has never touched
+    // the box in the setup screen, and it stands here only: full screen once this is no beta any more.
     set(cfg.display.mode, WindowMode::Windowed);
     set(cfg.display.width, 1600);
     set(cfg.display.height, 900);

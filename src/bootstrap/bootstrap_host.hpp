@@ -118,6 +118,7 @@ private:
 
     HostServices services_;
     config::HostConfig config_;
+    config::Sourced<config::WindowMode> first_mode_; // before anybody touched it
     config::ValidationReport resolver_report_;  // what resolution produced
     config::ValidationReport report_;           // resolution + live validation
 

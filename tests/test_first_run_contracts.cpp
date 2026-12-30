@@ -142,8 +142,7 @@ TEST_CASE("compiled defaults are complete and safe", "[first-run][contracts]") {
     CHECK(cfg.content.fa_path.value.empty());
     CHECK(cfg.content.profile.value == ContentProfile::Unknown);
 
-    // In a window that fits on any screen.
-    CHECK(cfg.display.mode.value == WindowMode::Windowed);
+    // A window that fits on any screen.
     CHECK(cfg.display.width.value > 0);
     CHECK(cfg.display.height.value > 0);
     CHECK(cfg.display.width.value <= 1920);

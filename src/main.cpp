@@ -599,6 +599,7 @@ int main(int argc, char* argv[]) {
         if (const auto ended = osc::run_setup_screen(args, setup_asked_for, host_paths, host_resolution, host_report,
                                                      boot_renderer, start_notice, app, config, game_versions))
             return *ended;
+    if (osc::starts_in_full_screen(args, host_config)) app.fill_screen(); // not the setup screen itself
 
     // -- The files and the simulation's Lua state --
     // `session_rt` owns what lives as long as a match.
