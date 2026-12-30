@@ -18,31 +18,24 @@ const MethodEntry shield_methods[] = {
 // Blips. Each question is one bit of what the named army knows about the blip's unit (exe
 // 0x005c94a0 ff.). It is about the unit, never about the place.
 
-static u32 get_blip_entity_id(lua_State* L) {
+/// The unit of a blip that is not over, else 0: another blip may have come after it.
+static u32 blip_entity_id(lua_State* L) {
     if (!lua_istable(L, 1)) return 0;
-    lua_pushstring(L, "_c_entity_id");
+    lua_pushstring(L, "_c_blip");
     lua_rawget(L, 1);
-    u32 id = lua_isnumber(L, -1) ? static_cast<u32>(lua_tonumber(L, -1)) : 0;
+    const bool over = !lua_toboolean(L, -1);
     lua_pop(L, 1);
-    return id;
+    return over ? 0 : handle_entity_id(L, 1);
 }
 
-/// Counted from 0, -1 if absent.
-static i32 get_blip_req_army(lua_State* L) {
-    if (!lua_istable(L, 1)) return -1;
-    lua_pushstring(L, "_c_req_army");
-    lua_rawget(L, 1);
-    i32 army = lua_isnumber(L, -1) ? static_cast<i32>(lua_tonumber(L, -1)) : -1;
-    lua_pop(L, 1);
-    return army;
-}
-
-/// The record behind a blip handle: that of the army it was asked for.
+/// What an army knows, or whichever army has the blip, for the questions that name none.
 static const sim::BlipSnapshot* blip_record(lua_State* L, i32 army) {
     const auto* sim = get_sim(L);
-    return sim && army >= 0 ? sim->get_blip_snapshot(get_blip_entity_id(L),
-                                                     static_cast<u32>(army))
-                            : nullptr;
+    return sim && army >= 0 ? sim->get_blip_snapshot(blip_entity_id(L), static_cast<u32>(army)) : nullptr;
+}
+static const sim::BlipSnapshot* blip_record(lua_State* L) {
+    const auto* sim = get_sim(L);
+    return sim ? sim->any_blip_snapshot(blip_entity_id(L)) : nullptr;
 }
 
 /// A blip follows its unit, known or not, until the unit is gone (Sim's beat
@@ -53,7 +46,7 @@ static int blip_GetPosition(lua_State* L) {
         push_vector3(L, e->position());
         return 1;
     }
-    const auto* blip = blip_record(L, get_blip_req_army(L));
+    const auto* blip = blip_record(L);
     push_vector3(L, blip ? blip->last_known_position : sim::Vector3{});
     return 1;
 }
@@ -107,7 +100,7 @@ static int blip_GetBlueprint(lua_State* L) {
     if (e)
         bp_id = e->blueprint_id();
     if (bp_id.empty()) // gone, or a decoy
-        if (const auto* blip = blip_record(L, get_blip_req_army(L)))
+        if (const auto* blip = blip_record(L))
             bp_id = blip->source_blueprint;
     if (bp_id.empty()) { lua_pushnil(L); return 1; }
     lua_pushstring(L, "__blueprints");
@@ -127,7 +120,7 @@ static int blip_GetBlueprint(lua_State* L) {
 static i32 blip_owner(lua_State* L) {
     auto* e = check_entity(L);
     if (e) return e->army();
-    const auto* blip = blip_record(L, get_blip_req_army(L));
+    const auto* blip = blip_record(L);
     return blip ? blip->entity_army : -1;
 }
 
@@ -146,11 +139,17 @@ static int blip_GetAIBrain(lua_State* L) {
     return 1;
 }
 
-/// A blip outlives its unit while its army may still take it for alive.
+/// A blip outlives its unit while an army may still take it for alive.
 static int blip_BeenDestroyed(lua_State* L) {
-    const bool there = check_entity(L) != nullptr ||
-                       blip_record(L, get_blip_req_army(L)) != nullptr;
+    const bool there = blip_entity_id(L) != 0 && (check_entity(L) || blip_record(L));
     lua_pushboolean(L, there ? 0 : 1);
+    return 1;
+}
+
+/// The unit's own, by which the interface knows the blip as well: the camera is told to follow
+/// it by this.
+static int blip_GetEntityId(lua_State* L) {
+    push_entity_id(L, handle_entity_id(L, 1));
     return 1;
 }
 
@@ -166,6 +165,7 @@ const MethodEntry blip_methods[] = {
     {"GetArmy",          blip_GetArmy},
     {"GetAIBrain",       blip_GetAIBrain},
     {"BeenDestroyed",    blip_BeenDestroyed},
+    {"GetEntityId",      blip_GetEntityId},
     {"IsKnownFake",      blip_IsKnownFake},
     {"IsMaybeDead",      blip_IsMaybeDead},
     {nullptr, nullptr},

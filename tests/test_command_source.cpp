@@ -157,6 +157,38 @@ TEST_CASE("the command-source bindings agree with each other", "[session][lua]")
     }
 }
 
+TEST_CASE("the interface shows of an army what a mission has set for it", "[session][lua][mission]") {
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+    sim.add_army("Player", "Player");
+    sim.add_army("Order", "Order");
+    osc::lua::register_moho_bindings(lua, sim);
+    osc::lua::register_sim_bindings(lua, sim);
+    osc::lua::register_ui_bindings(lua, ui_registry);
+
+    SECTION("its faction, which the scripts set from 0 and the brain counts from 1") {
+        REQUIRE(lua.do_string("SetArmyFactionIndex('Player', 0) SetArmyFactionIndex(2, 3)").ok());
+        CHECK(sim.army_at(0)->faction() == 1);
+        CHECK(sim.army_at(1)->faction() == 4);
+        CHECK(eval_number(lua, "GetArmiesTable().armiesTable[1].faction") == 0.0);
+        CHECK(eval_number(lua, "GetArmiesTable().armiesTable[2].faction") == 3.0);
+    }
+
+    SECTION("whether it has a row in the score") {
+        CHECK(eval_bool(lua, "GetArmiesTable().armiesTable[2].showScore"));
+        REQUIRE(lua.do_string("SetArmyShowScore('Order', false)").ok());
+        CHECK(eval_bool(lua, "GetArmiesTable().armiesTable[1].showScore"));
+        CHECK_FALSE(eval_bool(lua, "GetArmiesTable().armiesTable[2].showScore"));
+        REQUIRE(lua.do_string("SetArmyShowScore(2, true)").ok());
+        CHECK(eval_bool(lua, "GetArmiesTable().armiesTable[2].showScore"));
+    }
+
+    SECTION("a film that is not there lasts no time") {
+        CHECK(eval_number(lua, "GetMovieDuration('/movies/nobody_has_filmed_this.sfd')") == 0.0);
+    }
+}
+
 TEST_CASE("the sim stamps queries with the source the UI recognises",
           "[session][lua]") {
     // A question from the simulation is answered by the source that it names, so both states

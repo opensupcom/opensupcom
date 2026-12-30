@@ -505,25 +505,7 @@ Vector3 FormationInstance::destination(Unit &unit, const SimContext &ctx) {
             if (!location.air && ctx.pathfinding_grid) {
                 const auto available = [&](Vector3 p) {
                     // Moho 0x102167b0.
-                    const float margin = location.footprint;
-                    const float x0 = ctx.sim && ctx.sim->has_playable_rect()
-                                         ? ctx.sim->playable_x0()
-                                         : 0;
-                    const float z0 = ctx.sim && ctx.sim->has_playable_rect()
-                                         ? ctx.sim->playable_z0()
-                                         : 0;
-                    const float x1 =
-                        ctx.sim && ctx.sim->has_playable_rect()
-                            ? ctx.sim->playable_x1()
-                            : ctx.pathfinding_grid->grid_width() *
-                                  ctx.pathfinding_grid->cell_size();
-                    const float z1 =
-                        ctx.sim && ctx.sim->has_playable_rect()
-                            ? ctx.sim->playable_z1()
-                            : ctx.pathfinding_grid->grid_height() *
-                                  ctx.pathfinding_grid->cell_size();
-                    if (p.x - margin < x0 || p.z - margin < z0 ||
-                        p.x + margin > x1 || p.z + margin > z1)
+                    if (ctx.sim && !ctx.sim->on_army_ground(unit.army(), p, location.footprint))
                         return false;
                     if (!unit.formation_terrain_available(*ctx.pathfinding_grid,
                                                           p))

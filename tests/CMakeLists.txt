@@ -54,6 +54,7 @@ add_executable(osc_tests
     test_entity_category_string.cpp  # a blueprint's name as a text
     test_victory.cpp
     test_fow.cpp
+    test_blip_table.cpp
     test_sync.cpp
     test_command_scheduler.cpp
     test_no_rush.cpp

@@ -7,6 +7,8 @@
 #include "map/pathfinder.hpp"
 #include "map/pathfinding_grid.hpp"
 #include "map/terrain.hpp"
+#include "sim/army_brain.hpp"
+#include "sim/order_rules.hpp"
 #include "sim/route.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/manipulator.hpp"
@@ -514,4 +516,35 @@ TEST_CASE("Stop releases the route reservation before braking finishes",
     CHECK(f.grid().reservation_count({30, 30}) == 1);
     unit.sync_reservation(&f.grid()); // cannot recreate the cancelled claim
     CHECK(f.grid().reservation_count({30, 30}) == 1);
+}
+
+TEST_CASE("only an army that may leave the ground in play goes beyond it", "[motion][route][mission]") {
+    for (const bool free : {false, true}) {
+        CAPTURE(free);
+        RouteFixture f;
+        f.sim.add_army("Order", "Order").set_ignores_playable_rect(free);
+        REQUIRE(f.sim.set_playable_rect(0, 0, 64, 32));
+        Unit& leaves = f.tank({10.5f, 0, 20.5f});
+        Unit& outside = f.tank({50.5f, 0, 40.5f}); // where its mission has put it
+        osc::sim::UnitCommand move;
+        move.type = osc::sim::CommandType::Move;
+        move.target_pos = {10.5f, 0, 50.5f};
+        CHECK(osc::sim::accepts_order(f.sim, leaves, move, true) == free);
+        f.order(leaves, move.target_pos);
+        if (free) f.order(outside, {50.5f, 0, 55.5f});
+        float farthest = 0, longest = 0;
+        for (int t = 0; t < 300 && !(leaves.command_queue().empty() && outside.command_queue().empty()); ++t) {
+            const auto before = outside.position();
+            f.sim.tick();
+            farthest = std::max(farthest, leaves.position().z);
+            longest = std::max(longest, std::hypot(outside.position().x - before.x, outside.position().z - before.z));
+        }
+        CHECK(longest < 1.f); // it walks, and is not set down at the edge
+        if (free) {
+            CHECK(f.at(leaves) == osc::map::Ogrid{10, 50});
+            CHECK(f.at(outside) == osc::map::Ogrid{50, 55});
+        } else {
+            CHECK(farthest <= 32.f);
+        }
+    }
 }

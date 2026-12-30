@@ -611,6 +611,15 @@ public:
     /// The part of the map that is played on; nothing without a map.
     std::optional<GroundRect> ground_in_play() const;
     bool on_playable_ground(const Vector3& at) const;
+    /// Whether the army has to stay on the ground in play. A mission lets its armies leave it
+    /// (SetIgnorePlayableRect).
+    bool confined_to_play(i32 army) const;
+    /// Where the army may go: the ground in play or all of the map; nothing without a map.
+    std::optional<GroundRect> army_ground(i32 army) const;
+    /// Whether the place is there, `margin` from its edge at least (exe 0x00633530).
+    bool on_army_ground(i32 army, const Vector3& at, f32 margin = 0) const;
+    /// The nearest place that is.
+    Vector3 clamp_to_army_ground(i32 army, Vector3 at) const;
     /// Whether No Rush keeps an order from naming this place (exe 0x006f6789).
     bool beyond_no_rush(const Unit& unit, const Vector3& target) const;
     void carry_out(const std::vector<u32>& unit_ids, const UnitCommand& command,
@@ -634,16 +643,6 @@ public:
     }
     void set_navigator_personal_pos_max_distance(f32 d) {
         navigator_personal_pos_max_distance_ = d;
-    }
-
-    Vector3 clamp_to_playable(const Vector3& pos) const {
-        if (!has_playable_rect_) return pos;
-        Vector3 clamped = pos;
-        if (clamped.x < playable_x0_) clamped.x = playable_x0_;
-        if (clamped.x > playable_x1_) clamped.x = playable_x1_;
-        if (clamped.z < playable_z0_) clamped.z = playable_z0_;
-        if (clamped.z > playable_z1_) clamped.z = playable_z1_;
-        return clamped;
     }
 
     /// Army of the first live unit in the list, or -1.
@@ -740,6 +739,8 @@ private:
     u8 detect(const ReconSubject& subject, u32 army) const;
     void update_blip(u32 army, Unit& unit, u8 now);
     void drop_blip(u32 army, u32 entity_id);
+    void end_blip(u32 entity_id);
+    void retire_blip(int ref);
     void update_decoys(u32 army, u32 unit_id);
     void update_decoy(u32 army, u32 id);
     void drop_decoys(u32 army, u32 unit_id);
@@ -828,6 +829,8 @@ private:
     /// a unit that is still there are also on the unit, see Unit::recon.
     static constexpr u32 MAX_VIS_ARMIES = 32;
     std::array<std::map<u32, BlipSnapshot>, MAX_VIS_ARMIES> blips_;
+    std::map<u32, int> blip_tables_; ///< push_blip's, by entity
+    std::vector<int> ended_blips_;   ///< those that are to hear OnDestroy when the tick is over
     /// The Decoy entities of each unit that has any.
     std::map<u32, std::vector<u32>> decoys_;
     struct BoundedProp {
@@ -864,6 +867,12 @@ public:
 
     /// The army's blip of an entity, or nullptr while it has none.
     const BlipSnapshot* get_blip_snapshot(u32 entity_id, u32 army) const;
+    /// That of the first army which has one; null when none has.
+    const BlipSnapshot* any_blip_snapshot(u32 entity_id) const;
+    /// Pushes the table that the scripts know a unit's blip by, or a jammer's false one: of the
+    /// class in /lua/sim/Blip.lua, and the same for all armies and for as long as the blip lives
+    /// (exe 0x005c5303, 0x005c7450). `L`: the thread that asks.
+    void push_blip(lua_State* L, u32 entity_id);
 
     /// Is there anything `army` knows of this unit? What scripts and weapons
     /// find must pass here: detected now, or a building it remembers. Before

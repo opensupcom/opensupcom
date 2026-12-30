@@ -23,6 +23,7 @@ extern "C" {
 #include <lua.h>
 }
 
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -579,5 +580,62 @@ TEST_CASE("own helpers bypass recon but allied foreign helpers do not",
             if unit == alliedOrdinary then seenAlly = true end
         end
         assert(seenOwn and seenAlly)
+    )"));
+}
+
+TEST_CASE("BuildPlatoon builds the maximum of each squad, one factory for each in turn",
+          "[binding][aibrain][platoon][template]") {
+    Fixture fixture;
+    auto* first = fixture.unit("first", "factory_1", 1.0f, 1.0f, {"FACTORY"});
+    auto* second = fixture.unit("second", "factory_2", 20.0f, 1.0f, {"FACTORY"});
+    REQUIRE(fixture.run(R"(
+        -- The campaign's templates have -1 for a minimum.
+        brain:BuildPlatoon({'template', 'plan',
+                            {'uel0201', -1, 3, 'Attack', 'None'},
+                            {'uel0106', 4, 1, 'Attack', 'None'}}, {first, second}, 2)
+    )"));
+    const auto ordered = [](const osc::sim::Unit& factory, const char* what) {
+        return std::count_if(factory.command_queue().begin(), factory.command_queue().end(),
+                             [&](const osc::sim::UnitCommand& c) {
+                                 return c.type == osc::sim::CommandType::BuildFactory &&
+                                        c.blueprint_id == what;
+                             });
+    };
+    CHECK(first->command_queue().size() == 3 * 2);
+    CHECK(ordered(*first, "uel0201") == 3 * 2);
+    CHECK(second->command_queue().size() == 1 * 2);
+    CHECK(ordered(*second, "uel0106") == 1 * 2);
+}
+
+TEST_CASE("a factory is available that stands, is finished and has nothing to build",
+          "[binding][aibrain][platoon]") {
+    using osc::sim::CommandType;
+    Fixture fixture;
+    fixture.unit("idle", "factory", 10.0f, 10.0f, {"FACTORY"});
+    fixture.unit("helper", "factory", 20.0f, 10.0f, {"FACTORY"});
+    fixture.unit("builder", "factory", 30.0f, 10.0f, {"FACTORY"});
+    fixture.unit("upgrading", "factory", 40.0f, 10.0f, {"FACTORY"});
+    fixture.unit("carrier", "carrier", 50.0f, 10.0f, {"FACTORY", "MOBILE"});
+    fixture.unit("unfinished", "factory", 60.0f, 10.0f, {"FACTORY"})->set_is_being_built(true);
+    const auto order = [&](const char* who, CommandType type) {
+        osc::sim::UnitCommand command;
+        command.type = type;
+        command.blueprint_id = "uel0201";
+        fixture.global_unit(who)->push_command(command, false);
+    };
+    order("helper", CommandType::Guard);
+    order("builder", CommandType::BuildFactory);
+    order("upgrading", CommandType::Upgrade);
+    CHECK(fixture.run(R"(
+        local function names(factories)
+            local s = ''
+            for _, f in factories do
+                s = s .. (f == idle and 'idle ' or f == helper and 'helper ' or 'another ')
+            end
+            return s
+        end
+        assert(names(brain:GetAvailableFactories()) == 'idle helper ')
+        assert(names(brain:GetAvailableFactories({10, 0, 10}, 5)) == 'idle ')
+        assert(names(brain:GetAvailableFactories({500, 0, 500}, 0)) == 'idle helper ', 'no radius')
     )"));
 }

@@ -90,7 +90,7 @@ SetConsumptionPerSecondMass SetCreator SetCustomName SetDoNotTarget SetElevation
 SetFireState SetFocusEntity SetFuelRatio SetFuelUseTime SetImmobile
 SetOverchargePaused SetPaused SetProductionActive SetProductionPerSecondEnergy
 SetProductionPerSecondMass SetIsValidTarget SetReclaimable SetRegenRate SetScriptBit
-SetShieldRatio SetSpeedMult SetStat SetStunned SetTurnMult SetUnSelectable
+SetShieldRatio SetSpeedMult SetStat SetStrategicUnderlay SetStunned SetTurnMult SetUnSelectable
 SetUnitState SetWorkProgress ShowBone StopSiloBuild TestCommandCaps
 TestToggleCaps ToggleFireState ToggleScriptBit TransportDetachAllUnits TransportHasAvailableStorage
 TransportHasSpaceFor
@@ -143,13 +143,13 @@ void check_registered_arities(lua_State* L) {
 
 } // namespace
 
-TEST_CASE("cover exactly 112 recovered Unit rows",
+TEST_CASE("cover exactly 113 recovered Unit rows",
           "[binding][contract][unit]") {
     std::size_t count = 0;
     const auto actual = contract_names(osc::lua::unit_methods, count);
     const auto expected = expected_contract_names();
-    CHECK(count == 112);
-    CHECK(expected.size() == 112);
+    CHECK(count == 113);
+    CHECK(expected.size() == 113);
     CHECK(actual == expected);
 
     // What we do not have is missing, so that a script that calls it is told.
@@ -159,7 +159,6 @@ TEST_CASE("cover exactly 112 recovered Unit rows",
         "HasMeleeSpaceAroundTarget", "HasValidTeleportDest",
         "KillManipulators", "MeleeWarpAdjacentToTarget",
         "PrintCommandQueue", "RecoilImpulse", "ScaleGetBuiltEmitter",
-        "SetStrategicUnderlay",
     };
     for (const char* name : class_c) {
         bool registered = false;

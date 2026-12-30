@@ -89,6 +89,7 @@ sim	global	GetFocusArmy	function	c
 sim	global	GetGameTick	function	c
 sim	global	GetGameTimeSeconds	function	c
 sim	global	GetMapSize	function	c
+sim	global	GetMovieDuration	function	c
 sim	global	GetReclaimablesInRect	function	c
 sim	global	GetSurfaceHeight	function	c
 sim	global	GetSystemTimeSecondsOnlyForProfileUse	function	c
@@ -193,6 +194,7 @@ sim	global	SetArmyEconomy	function	c
 sim	global	SetArmyFactionIndex	function	c
 sim	global	SetArmyOutOfGame	function	c
 sim	global	SetArmyPlans	function	c
+sim	global	SetArmyShowScore	function	c
 sim	global	SetArmyStart	function	c
 sim	global	SetArmyUnitCap	function	c
 sim	global	SetCommandSource	function	c
@@ -464,6 +466,7 @@ sim	moho:blip_methods	BeenDestroyed	function	c
 sim	moho:blip_methods	GetAIBrain	function	c
 sim	moho:blip_methods	GetArmy	function	c
 sim	moho:blip_methods	GetBlueprint	function	c
+sim	moho:blip_methods	GetEntityId	function	c
 sim	moho:blip_methods	GetPosition	function	c
 sim	moho:blip_methods	GetSource	function	c
 sim	moho:blip_methods	IsKnownFake	function	c
@@ -885,6 +888,7 @@ sim	moho:unit_methods	SetScriptBit	function	c
 sim	moho:unit_methods	SetShieldRatio	function	c
 sim	moho:unit_methods	SetSpeedMult	function	c
 sim	moho:unit_methods	SetStat	function	c
+sim	moho:unit_methods	SetStrategicUnderlay	function	c
 sim	moho:unit_methods	SetStunned	function	c
 sim	moho:unit_methods	SetTurnMult	function	c
 sim	moho:unit_methods	SetUnSelectable	function	c
@@ -1029,6 +1033,7 @@ user	global	GetIsPaused	function	c
 user	global	GetIsSubmerged	function	c
 user	global	GetMouseScreenPos	function	c
 user	global	GetMouseWorldPos	function	c
+user	global	GetMovieDuration	function	c
 user	global	GetNumRootFrames	function	c
 user	global	GetOptions	function	c
 user	global	GetPreference	function	c
@@ -1443,6 +1448,7 @@ user	moho:blip_methods	BeenDestroyed	function	c
 user	moho:blip_methods	GetAIBrain	function	c
 user	moho:blip_methods	GetArmy	function	c
 user	moho:blip_methods	GetBlueprint	function	c
+user	moho:blip_methods	GetEntityId	function	c
 user	moho:blip_methods	GetPosition	function	c
 user	moho:blip_methods	GetSource	function	c
 user	moho:blip_methods	IsKnownFake	function	c
@@ -1864,6 +1870,7 @@ user	moho:unit_methods	SetScriptBit	function	c
 user	moho:unit_methods	SetShieldRatio	function	c
 user	moho:unit_methods	SetSpeedMult	function	c
 user	moho:unit_methods	SetStat	function	c
+user	moho:unit_methods	SetStrategicUnderlay	function	c
 user	moho:unit_methods	SetStunned	function	c
 user	moho:unit_methods	SetTurnMult	function	c
 user	moho:unit_methods	SetUnSelectable	function	c

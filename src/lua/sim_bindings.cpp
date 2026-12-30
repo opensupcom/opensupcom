@@ -4822,7 +4822,7 @@ static int l_CheatsEnabled(lua_State* L) {
 static int l_IsBlip(lua_State* L) {
     bool is_blip = false;
     if (lua_istable(L, 1)) {
-        lua_pushstring(L, "_c_req_army");
+        lua_pushstring(L, "_c_blip");
         lua_rawget(L, 1);
         is_blip = !lua_isnil(L, -1);
         lua_pop(L, 1);
@@ -5110,14 +5110,13 @@ static int l_InitializeArmyAI(lua_State* L) {
     return 0;
 }
 
+/// SetArmyFactionIndex(army, faction): from 0 (exe 0x00710b63), though the brain's
+/// GetFactionIndex answers from 1 (0x0058cda4).
 static int l_SetArmyFactionIndex(lua_State* L) {
     auto* sim = get_sim(L);
-    i32 army = resolve_army(L, 1, sim);
-    i32 faction = static_cast<i32>(luaL_checknumber(L, 2));
-    if (sim) {
-        auto* brain = sim->get_army(army);
-        if (brain) brain->set_faction(faction);
-    }
+    const i32 army = resolve_army(L, 1, sim);
+    const i32 faction = static_cast<i32>(luaL_checknumber(L, 2));
+    if (auto* brain = sim ? sim->get_army(army) : nullptr) brain->set_faction(faction + 1);
     return 0;
 }
 
@@ -5132,6 +5131,15 @@ static int l_SetArmyAIPersonality(lua_State* L) {
     const bool human = strcasecmp(personality.c_str(), "Human") == 0;
     brain->set_human(human);
     brain->set_ai_personality(human ? std::string() : personality);
+    return 0;
+}
+
+/// SetArmyShowScore(army, shown): whether the lists of the score have a row for it.
+static int l_SetArmyShowScore(lua_State* L) {
+    auto* sim = get_sim(L);
+    const i32 army = resolve_army(L, 1, sim);
+    if (auto* brain = sim ? sim->get_army(army) : nullptr)
+        brain->set_shows_score(lua_toboolean(L, 2) != 0);
     return 0;
 }
 
@@ -6983,6 +6991,7 @@ void register_sim_bindings(LuaState& state, sim::SimState& sim) {
     state.register_function("GenerateArmyStart", l_GenerateArmyStart);
     state.register_function("SetArmyPlans", l_SetArmyPlans);
     state.register_function("SetArmyFactionIndex", l_SetArmyFactionIndex);
+    state.register_function("SetArmyShowScore", l_SetArmyShowScore);
     state.register_function("SetArmyColorIndex", l_SetArmyColorIndex);
     state.register_function("SetArmyAIPersonality", l_SetArmyAIPersonality);
     state.register_function("SetIgnoreArmyUnitCap", l_Sim_SetIgnoreArmyUnitCap);

@@ -4,6 +4,8 @@
 ///      Restart, and out again
 ///   2  every mission of the campaign, each with another difficulty and faction, and the tutorial, as
 ///      --map starts them
+///   3  two missions go on: the first until its first objective is fulfilled by shooting at what it
+///      marks, the third until the enemy's bombers are begun and shot down
 ///
 /// What a match has to be is read from the game: the table that SinglePlayerLaunch.lua makes for it,
 /// and the mission's own *_scenario.lua and *_save.lua.
@@ -19,6 +21,7 @@
 #include <spdlog/sinks/base_sink.h>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -41,11 +44,6 @@ struct KnownFault {
     bool in_interface = false;
 };
 constexpr KnownFault kKnownFaults[] = {
-    {"SetArmyFactionIndex counts from 0", "Invalid plan list for army",
-     "local brain = ArmyBrains[1] local was = brain:GetFactionIndex() SetArmyFactionIndex(brain.Name, 0) "
-     "local first = brain:GetFactionIndex() SetArmyFactionIndex(brain.Name, was) return first ~= 1"},
-    {"SetArmyShowScore", "\"SetArmyShowScore\"", "return rawget(_G, 'SetArmyShowScore') == nil"},
-    {"GetMovieDuration", "\"GetMovieDuration\"", "return rawget(_G, 'GetMovieDuration') == nil"},
     {"the clocks of the camera", "/lua/usercamera.lua:15:",
      "return rawget(moho.camera_methods, 'UseGameClock') == nil", true},
 };
@@ -62,7 +60,8 @@ protected:
     void sink_it_(const spdlog::details::log_msg& msg) override {
         if (msg.level < spdlog::level::warn) return;
         std::string text(msg.payload.data(), msg.payload.size());
-        if (text.find(".lua:") != std::string::npos && !text.starts_with("[mission]"))
+        // What does nothing on purpose has a test of its own.
+        if (text.find(".lua:") != std::string::npos && !text.starts_with("[mission]") && !text.starts_with("[stub]"))
             said_.push_back(std::move(text));
     }
     void flush_() override {}
@@ -104,6 +103,7 @@ struct Missions {
     UiGate& g;
     const osc::BootContext& ctx;
     std::shared_ptr<Raised> raised;
+    sim::SimCallbackQueue sent; ///< what the interface has for the simulation, as in windowed_session.cpp
 
     std::string sim(const std::string& chunk) { return eval(g, *ctx.sim_lua_state, chunk); }
 
@@ -169,15 +169,69 @@ struct Missions {
                     but(alliances.text(1) + alliances.error)));
 
         no_commander_of_ours(mission + ", at the start");
-        for (int i = 0; i < 100; ++i) {
-            ctx.sim_state->tick();
-            osc::lua::sync_beat(L, ctx.ui_lua_state.raw());
-            pump_ui_frames_with_controls(ctx.ui_lua_state, ctx.ui_thread_manager, ctx.ui_registry, 6,
-                                         ctx.ui_frame_count);
-        }
+        for (int i = 0; i < 100; ++i) beat();
         no_commander_of_ours(mission + ", after ten seconds");
         faults(said, mission);
         faults(raised->take(), mission);
+    }
+
+    /// A tick, and the frames of the interface that belong to it. The films go on without a
+    /// renderer, whose work that is: the talk waits for their end.
+    void beat() {
+        ctx.sim_state->tick();
+        osc::lua::sync_beat(ctx.sim_lua_state->raw(), ctx.ui_lua_state.raw());
+        for (const auto& c : ctx.ui_registry.all())
+            if (c && !c->destroyed() && c->movie_playing() && c->video_decoder())
+                c->video_decoder()->advance(sim::SimState::SECONDS_PER_TICK);
+        pump_ui_frames_with_controls(ctx.ui_lua_state, ctx.ui_thread_manager, ctx.ui_registry, 6,
+                                     ctx.ui_frame_count);
+        osc::lua::drain_sim_callbacks(sent, *ctx.sim_state);
+    }
+
+    /// The first mission asks for the player's faction when its film is over, and waits: a click on
+    /// the UEF's sign. Its button has no words, so it is known by its sound.
+    void choose_faction() {
+        lua_State* L = ctx.ui_lua_state.raw();
+        for (const auto& c : ctx.ui_registry.all()) {
+            if (!c || c->destroyed() || c->lua_table_ref() < 0) continue;
+            lua_rawgeti(L, LUA_REGISTRYINDEX, c->lua_table_ref());
+            lua_pushstring(L, "cue");
+            lua_rawget(L, -2);
+            const bool it = lua_type(L, -1) == LUA_TSTRING && std::string(lua_tostring(L, -1)) == "UI_UEF_Rollover";
+            lua_pop(L, 1);
+            if (it) {
+                lua_setglobal(L, "osc_button");
+                eval(g, ctx.ui_lua_state, "local button = rawget(_G, 'osc_button') rawset(_G, 'osc_button', nil) "
+                                          "button:OnClick({})");
+                return;
+            }
+            lua_pop(L, 1);
+        }
+    }
+
+    /// The match goes on, with its films and its talk, until this is so in the simulation. Once a
+    /// second it is asked, and somebody does `meanwhile`.
+    bool play_until(const std::string& so, int ticks, const std::function<void()>& meanwhile = [] {}) {
+        for (int i = 0; i < ticks; ++i) {
+            if (i % 10 == 0) {
+                if (sim("return (" + so + ") and true or false") == "true") return true;
+                choose_faction();
+                meanwhile();
+            }
+            beat();
+        }
+        return false;
+    }
+
+    /// Shoots at what the objective marks until it is fulfilled.
+    void fulfil(const std::string& mission, const std::string& objective) {
+        const std::string it = "ScenarioInfo." + objective;
+        int most = 0;
+        const bool over = play_until("not " + it + ".Active", 300, [&] {
+            most = std::max(most, ask(ctx.sim_lua_state->raw(), script::gate_mission_shoot, objective).whole());
+        });
+        g.check(most > 0 && over && sim("return " + it + ".Complete") == "true",
+                fmt::format("{}: {} is fulfilled when the {} that it marks have been shot", mission, objective, most));
     }
 
     /// The player's commander comes from the mission's script. In the first one that waits for the
@@ -259,8 +313,19 @@ void check_menu_way(Missions& m, MenuPlayer& p) {
     g.check(osc::serve_exit_request(ctx, nullptr, &p.input) && p.in_menu(), "menu: and back into it");
 }
 
-void check_all(Missions& m, MenuPlayer& p) {
+/// The mission as --map starts it. `asked` is the table that it was asked for with.
+bool start(Missions& m, MenuPlayer& p, const std::string& mission, int difficulty, int faction, LuaValue& asked) {
     lua_State* L = m.ctx.ui_lua_state.raw();
+    const std::string file = "/maps/" + mission + "/" + mission + "_scenario.lua";
+    if (const auto error = scripts::call(L, scripts::game::mission_session, 1, file, difficulty, faction))
+        return m.g.check(false, mission + ": " + *error);
+    asked = lua::sorted(lua::read_lua_value(L, -1).value_or(LuaValue{}));
+    lua_pop(L, 1);
+    m.raised->take();
+    return m.g.check(osc::enter_match(m.ctx, described(m.ctx, asked), {.input = &p.input}), mission + ": it starts");
+}
+
+void check_all(Missions& m, MenuPlayer& p) {
     auto missions = pieces(p.lua("return table.concat(import('/lua/ui/campaign/campaignmanager.lua')"
                                        ".GetCampaignSequence('uef'), ' ')"), ' ');
     m.g.check(missions.size() == 6, "all: the campaign has six missions");
@@ -268,17 +333,8 @@ void check_all(Missions& m, MenuPlayer& p) {
     for (size_t i = 0; i < missions.size(); ++i) {
         // The first has the faction fixed.
         const int difficulty = static_cast<int>(i % 3) + 1, faction = i == 0 ? 1 : static_cast<int>(i % 3) + 1;
-        const std::string file = "/maps/" + missions[i] + "/" + missions[i] + "_scenario.lua";
-        if (const auto error = scripts::call(L, scripts::game::mission_session, 1, file, difficulty, faction)) {
-            m.g.check(false, missions[i] + ": " + *error);
-            continue;
-        }
-        const auto asked = lua::sorted(lua::read_lua_value(L, -1).value_or(LuaValue{}));
-        lua_pop(L, 1);
-        m.raised->take();
-        if (m.g.check(osc::enter_match(m.ctx, described(m.ctx, asked), {.input = &p.input}),
-                      missions[i] + ": it starts"))
-            m.check(asked, missions[i]);
+        LuaValue asked;
+        if (start(m, p, missions[i], difficulty, faction, asked)) m.check(asked, missions[i]);
     }
     for (const auto& fault : kKnownFaults) {
         const bool missing = eval(m.g, fault.in_interface ? m.ctx.ui_lua_state : *m.ctx.sim_lua_state,
@@ -286,8 +342,43 @@ void check_all(Missions& m, MenuPlayer& p) {
         m.g.check(missing, std::string("the list: ") + fault.what +
                                (missing ? ": still missing" : ": is there now, so take it out of the list"));
     }
+}
+
+/// Two missions, played on from their start.
+void check_played(Missions& m, MenuPlayer& p) {
+    constexpr int kFilm = 3000; // ticks, longer than any opening film with its talk
+    lua_State* L = m.ctx.ui_lua_state.raw();
+    const auto let_send = [L](sim::SimCallbackQueue* queue) {
+        lua_pushstring(L, "__osc_sim_callback_queue");
+        queue ? lua_pushlightuserdata(L, queue) : lua_pushnil(L);
+        lua_rawset(L, LUA_REGISTRYINDEX);
+    };
+    let_send(&m.sent);
+    // Goes away with the last entry of kKnownFaults.
+    ask(L, script::gate_mission_camera).logged("mission");
+    LuaValue asked;
+    if (start(m, p, "X1CA_001", 2, 1, asked)) {
+        const std::string on = "X1CA_001, played on";
+        if (m.g.check(m.play_until("ScenarioInfo.M1P1", kFilm), on + ": the first objective is given"))
+            m.fulfil(on, "M1P1");
+        m.faults(m.raised->take(), on);
+    }
+    if (start(m, p, "X1CA_003", 2, 1, asked)) {
+        const std::string on = "X1CA_003, played on";
+        if (m.g.check(m.play_until("ScenarioInfo.M1P1", kFilm), on + ": the first objective is given"))
+            m.fulfil(on, "M1P1");
+        if (m.g.check(m.play_until("ScenarioInfo.M2P1", kFilm), on + ": the second part begins")) {
+            const Answer bombers = ask(m.ctx.sim_lua_state->raw(), script::gate_mission_bombers);
+            m.g.check(bombers.whole(0) > 0 && bombers.whole(1) == bombers.whole(0),
+                      fmt::format("{}: {} engineers have begun {} bombers{}", on, bombers.text(0), bombers.text(1),
+                                  but(bombers.error)));
+            m.fulfil(on, "M2P1");
+        }
+        m.faults(m.raised->take(), on);
+    }
     p.lua("ExitGame()");
-    m.g.check(osc::serve_exit_request(m.ctx, nullptr, &p.input) && p.in_menu(), "all: and back into the menu");
+    m.g.check(osc::serve_exit_request(m.ctx, nullptr, &p.input) && p.in_menu(), "played on: and back into the menu");
+    let_send(nullptr);
 }
 
 } // namespace
@@ -296,10 +387,11 @@ int run_mission_gate(const osc::BootContext& ctx) {
     UiGate g{.name = "mission"};
     auto raised = std::make_shared<Raised>();
     spdlog::default_logger()->sinks().push_back(raised);
-    Missions missions{g, ctx, raised};
+    Missions missions{g, ctx, raised, {}};
     MenuPlayer player{g, ctx, {}};
     check_menu_way(missions, player);
     check_all(missions, player);
+    check_played(missions, player);
     std::erase(spdlog::default_logger()->sinks(), raised);
     spdlog::info("[mission] RESULT: {} passed, {} failed", g.pass, g.fail);
     return g.fail == 0 ? 0 : 1;

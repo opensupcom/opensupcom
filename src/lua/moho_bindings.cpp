@@ -1181,6 +1181,17 @@ static const MohoClassDef moho_classes[] = {
 };
 // clang-format on
 
+/// GetMovieDuration(file) -> seconds, and 0 for a film that is missing or damaged (exe
+/// 0x0087a910). The missions name 32 that were never shipped, and show another instead.
+static int l_GetMovieDuration(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
+    const auto* vfs = LuaState::get_vfs(L);
+    const auto film = vfs ? vfs->read_file(path) : std::nullopt;
+    if (!film) spdlog::warn("GetMovieDuration: no film '{}'", path);
+    lua_pushnumber(L, film ? video::sfd_seconds(reinterpret_cast<const u8*>(film->data()), film->size()) : 0.0);
+    return 1;
+}
+
 void register_moho_bindings(LuaState& state, sim::SimState& sim) {
     lua_pushstring(state.raw(), "osc_sim_state");
     lua_pushlightuserdata(state.raw(), &sim);
@@ -1192,8 +1203,9 @@ void register_moho_bindings(LuaState& state) {
     // Here because FAF has one of them in both states.
     register_faf_extensions(state);
 
-    // In the simulation's state, because aibrain.lua calls it.
+    // Both in both states: aibrain.lua and ScenarioFramework.lua call them.
     state.register_function("GetCueBank", l_GetCueBank);
+    state.register_function("GetMovieDuration", l_GetMovieDuration);
 
     lua_State* L = state.raw();
 

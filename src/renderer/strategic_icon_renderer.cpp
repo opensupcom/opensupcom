@@ -469,6 +469,15 @@ void StrategicIconRenderer::build_catalog(
         atlas_stats_.resource_textures_resolved++;
     }
 
+    // The marks under what a mission's objective is about, as SimObjectives.lua names them.
+    underlay_cells_.clear();
+    for (const char* name : {"icon_objective_primary", "icon_objective_secondary"}) {
+        const std::string path = resolve_texture_path(name, StrategicIconState::Rest);
+        const auto extent = dds_extent(vfs, path);
+        if (extent && (*extent)[0] <= ICON_CELL_SIZE && (*extent)[1] <= ICON_CELL_SIZE)
+            underlay_cells_.emplace(name, add_cell(path, ProceduralIconShape::Generic));
+    }
+
     struct Pending {
         std::string id;
         std::string name;
@@ -953,6 +962,7 @@ void StrategicIconRenderer::collect_view(
         f32 b = 1.0f;
         f32 width = 16.0f;
         f32 height = 16.0f;
+        u32 underlay = kNoCell;
     };
     std::vector<VisibleUnit> visible;
     visible.reserve(256);
@@ -960,7 +970,7 @@ void StrategicIconRenderer::collect_view(
     // `blip`: what the army knows of it, when it is not in sight (exe 0x00863470, 0x00863590).
     const auto admit_icon = [&](u32 entity_id, std::string_view blueprint_id,
                                 const sim::Vector3& position, i32 army,
-                                const sim::BlipSnapshot* blip) {
+                                const sim::BlipSnapshot* blip, const sim::Entity* live) {
         if (!unit_icons_enabled_) return;
         const bool unknown = blip && !blip->seen_in_vision();
         // A contact has no mesh, so it has an icon however near (exe 0x00861d05).
@@ -1025,7 +1035,9 @@ void StrategicIconRenderer::collect_view(
             screen_culled++;
             return;
         }
-        visible.push_back({entity_id, cell, screen_x, screen_y, r, g, b, width, height});
+        const auto mark = live ? underlay_cells_.find(live->strategic_underlay()) : underlay_cells_.end();
+        visible.push_back({entity_id, cell, screen_x, screen_y, r, g, b, width, height,
+                           mark == underlay_cells_.end() ? kNoCell : mark->second});
     };
 
     sim.entity_registry().for_each_unit([&](const sim::Entity& entity) {
@@ -1064,7 +1076,7 @@ void StrategicIconRenderer::collect_view(
                                   ? render_transforms->position(entity)
                                   : entity.position();
         admit_icon(entity.entity_id(), entity.blueprint_id(), position,
-                   entity.army(), nullptr);
+                   entity.army(), nullptr, &entity);
     });
 
     // What the army has only a blip of: contacts, and the buildings it remembers. One that was
@@ -1100,7 +1112,7 @@ void StrategicIconRenderer::collect_view(
                              snap->last_known_position.z);
             admit_icon(snap->entity_id,
                        snap->seen_in_vision() ? snap->blueprint_id : snap->source_blueprint,
-                       blip_position, snap->entity_army, snap);
+                       blip_position, snap->entity_army, snap, live);
         }
     }
 
@@ -1108,11 +1120,19 @@ void StrategicIconRenderer::collect_view(
     for (const VisibleUnit& unit : visible) {
         const f32 rx = unit.screen_x - unit.width * 0.5f;
         const f32 ry = unit.screen_y - unit.height * 0.5f;
+        if (unit.underlay != kNoCell) {
+            const auto extent = cell_extent(unit.underlay);
+            const f32 w = static_cast<f32>(extent[0]) * icon_scale;
+            const f32 h = static_cast<f32>(extent[1]) * icon_scale;
+            const StrategicIconUV of = cell_uv(unit.underlay);
+            emit_quad(unit.screen_x - w * 0.5f, unit.screen_y - h * 0.5f, w, h, of.u0, of.v0,
+                      of.u1, of.v1, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
         const StrategicIconUV uv = cell_uv(unit.cell);
         emit_quad(rx, ry, unit.width, unit.height, uv.u0, uv.v0, uv.u1, uv.v1,
                   unit.r, unit.g, unit.b, 1.0f);
         drawn_icons_.push_back({static_cast<u32>(views_.size()), unit.entity_id, unit.cell,
-                                {unit.r, unit.g, unit.b}});
+                                {unit.r, unit.g, unit.b}, unit.underlay});
         if (main_view)
             icon_rects_.push_back({rx, ry, unit.width, unit.height});
     }

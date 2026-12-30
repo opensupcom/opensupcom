@@ -143,6 +143,7 @@ sim	global	GetFocusArmy	function	c	retail-engine	LUADOC: Sim+User
 sim	global	GetGameTick	function	c	retail-engine	LUADOC: Sim
 sim	global	GetGameTimeSeconds	function	c	retail-engine	LUADOC: Sim+User
 sim	global	GetMapSize	function	c	retail-engine	LUADOC: Sim
+sim	global	GetMovieDuration	function	c	retail-engine	LUADOC: Both
 sim	global	GetReclaimablesInRect	function	c	retail-engine	LUADOC: Sim
 sim	global	GetSurfaceHeight	function	c	retail-engine	LUADOC: Sim
 sim	global	GetSystemTimeSecondsOnlyForProfileUse	function	c	retail-engine	LUADOC: Sim
@@ -287,6 +288,7 @@ sim	global	SetArmyEconomy	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyFactionIndex	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyOutOfGame	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyPlans	function	c	retail-engine	LUADOC: Sim
+sim	global	SetArmyShowScore	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyStart	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyUnitCap	function	c	retail-engine	LUADOC: Sim
 sim	global	SetCommandSource	function	c	undocumented-native	binding_ledger: faf
@@ -776,6 +778,7 @@ sim	moho:blip_methods	BeenDestroyed	function	c	moho-method	class method table; s
 sim	moho:blip_methods	GetAIBrain	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetArmy	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetBlueprint	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:blip_methods	GetEntityId	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetPosition	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetSource	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	IsKnownFake	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -1474,6 +1477,7 @@ sim	moho:unit_methods	SetScriptBit	function	c	moho-method	class method table; st
 sim	moho:unit_methods	SetShieldRatio	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetSpeedMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetStat	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:unit_methods	SetStrategicUnderlay	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetStunned	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetTurnMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetUnSelectable	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -1659,6 +1663,7 @@ user	global	GetIsPaused	function	c	retail-engine	LUADOC: User
 user	global	GetIsSubmerged	function	c	retail-engine	LUADOC: User
 user	global	GetMouseScreenPos	function	c	retail-engine	LUADOC: User
 user	global	GetMouseWorldPos	function	c	retail-engine	LUADOC: User
+user	global	GetMovieDuration	function	c	retail-engine	LUADOC: Both
 user	global	GetNumRootFrames	function	c	retail-engine	LUADOC: User
 user	global	GetOptions	function	c	retail-engine	LUADOC: User
 user	global	GetPreference	function	c	retail-engine	LUADOC: User
@@ -2308,6 +2313,7 @@ user	moho:blip_methods	BeenDestroyed	function	c	moho-method	class method table; 
 user	moho:blip_methods	GetAIBrain	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetArmy	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetBlueprint	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:blip_methods	GetEntityId	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetPosition	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetSource	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	IsKnownFake	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -3006,6 +3012,7 @@ user	moho:unit_methods	SetScriptBit	function	c	moho-method	class method table; s
 user	moho:unit_methods	SetShieldRatio	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetSpeedMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetStat	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:unit_methods	SetStrategicUnderlay	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetStunned	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetTurnMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetUnSelectable	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py

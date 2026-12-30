@@ -165,7 +165,7 @@ GetIsSubmerged	User	User	<global>	present	<global>	user	1	3	-	(units) -> Submerg
 GetMapSize	Sim	Sim	<global>	present	<global>	sim	6	38	-	() -> number,number	lua.scd:lua/AI/AIBaseTemplates/RushMainAir.lua	-
 GetMouseScreenPos	User	User	<global>	present	<global>	user	0	0	-	() -> Vector2	-	-
 GetMouseWorldPos	User	User	<global>	present	<global>	user	7	30	-	() -> Vector	lua.scd:lua/debug/PathDebugger.lua	-
-GetMovieDuration	User	Core	<global>	missing	-	-	1	4	-	(localFileName) -> number	lua.scd:lua/ScenarioFramework.lua	-
+GetMovieDuration	User	Core	<global>	present	<global>	both	1	4	-	(localFileName) -> number	lua.scd:lua/ScenarioFramework.lua	-
 GetMovieVolume	User	User	<global>	missing	-	-	0	0	-	() -> number	-	-
 GetNumRootFrames	User	User	<global>	present	<global>	user	6	9	-	() -> number	lua.scd:lua/ui/game/gamemain.lua	-
 GetOptions	User	User	<global>	present	<global>	user	1	1	-	(key) -> any	mohodata.scd:lua/user/prefs.lua	-
@@ -388,7 +388,7 @@ SetArmyEconomy	Sim	Sim	<global>	present	<global>	sim	2	5	-	(army, mass, energy)	
 SetArmyFactionIndex	Sim	Sim	<global>	present	<global>	sim	2	4	-	(army, index)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
 SetArmyOutOfGame	Sim	Sim	<global>	present	<global>	sim	1	5	-	(army)	lua.scd:lua/aibrain.lua	-
 SetArmyPlans	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, plans)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
-SetArmyShowScore	Sim	Sim	<global>	missing	-	-	0	0	-	(army, show)	-	-
+SetArmyShowScore	Sim	Sim	<global>	present	<global>	sim	0	0	-	(army, show)	-	-
 SetArmyStart	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, x, z)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
 SetArmyStatsSyncArmy	Sim	Sim	<global>	missing	-	-	0	0	-	(army)	-	-
 SetArmyUnitCap	Sim	Sim	<global>	present	<global>	sim	2	3	-	(army, unitCap)	lua.scd:lua/SimUtils.lua	-
@@ -1245,7 +1245,7 @@ SetScriptBit	Sim	Sim	Unit	present	unit_methods	both	14	53	-	(bit, state)	lua.scd
 SetShieldRatio	Sim	Sim	Unit	present	unit_methods	both	2	5	-	(ratio)	lua.scd:lua/shield.lua	-
 SetSpeedMult	Sim	Sim	Unit	present	unit_methods	both	19	54	lua_global,lua_method	(mult)	units.scd:units/DEA0202/DEA0202_Script.lua	-
 SetStat	Sim	Sim	Unit	present	unit_methods	both	1	4	-	(name, value)	lua.scd:lua/sim/Unit.lua	-
-SetStrategicUnderlay	Sim	Sim	Unit	missing	-	-	3	4	-	-	lua.scd:lua/SimObjectives.lua	-
+SetStrategicUnderlay	Sim	Sim	Unit	present	unit_methods	both	3	4	-	(icon)	lua.scd:lua/SimObjectives.lua	-
 SetStunned	Sim	Sim	Unit	present	unit_methods	both	3	8	lua_global,lua_method	(time)	lua.scd:lua/sim/Unit.lua	-
 SetTurnMult	Sim	Sim	Unit	present	unit_methods	both	3	6	-	(mult)	lua.scd:lua/defaultunits.lua	-
 SetUnSelectable	Sim	Sim	Unit	present	unit_methods	both	14	25	-	(unselectable)	lua.scd:lua/ScenarioFramework.lua	-

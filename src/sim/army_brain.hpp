@@ -77,6 +77,7 @@ public:
     const std::string& nickname() const { return nickname_; }
     void set_nickname(const std::string& n) { nickname_ = n; }
 
+    /// From 1, as brain:GetFactionIndex answers.
     i32 faction() const { return faction_; }
     void set_faction(i32 f) { faction_ = f; }
 
@@ -90,6 +91,10 @@ public:
 
     bool is_civilian() const { return is_civilian_; }
     void set_civilian(bool c) { is_civilian_ = c; }
+
+    /// Whether the score has a row for it (SetArmyShowScore, exe 0x0071114e).
+    bool shows_score() const { return shows_score_; }
+    void set_shows_score(bool shown) { shows_score_ = shown; }
 
     // The result the scripts have announced for this army (Sync.GameResult).
     BrainState state() const { return state_; }
@@ -429,6 +434,7 @@ private:
     std::vector<StatsTrigger> stats_triggers_;
     InfluenceMap influence_;
     bool ignores_playable_rect_ = false;
+    bool shows_score_ = true;
     std::vector<AttackVector> attack_vectors_;
 
     std::vector<std::unique_ptr<Platoon>> platoons_;

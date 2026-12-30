@@ -1,6 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include "video/video_decoder.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <string_view>
+
 using namespace osc;
 
 TEST_CASE("VideoDecoder basics", "[video]") {
@@ -39,6 +44,18 @@ TEST_CASE("SFD demuxer", "[video]") {
         auto result = video::demux_sfd(nullptr, 0);
         REQUIRE(result.empty());
     }
+}
+
+TEST_CASE("an SFD file says how long it is", "[video]") {
+    std::vector<u8> film(0x1000, 0xff);
+    CHECK(video::sfd_seconds(film.data(), film.size()) == 0.0);
+    CHECK(video::sfd_seconds(nullptr, 0) == 0.0);
+    const std::string_view name = "SofdecStream";
+    std::copy(name.begin(), name.end(), film.begin() + 0x820);
+    const u8 length[] = {0xc4, 0x09, 0, 0}; // 2500 milliseconds
+    std::copy(std::begin(length), std::end(length), film.begin() + 0x820 + 0x9c);
+    CHECK(video::sfd_seconds(film.data(), film.size()) == 2.5);
+    CHECK(video::sfd_seconds(film.data(), 0x820 + 0x9c + 3) == 0.0); // cut off
 }
 
 // -- The game's own films --
@@ -128,4 +145,8 @@ TEST_CASE("Retail portrait .sfd decodes", "[video]") {
     CHECK(dec.width() == 192);
     CHECK(dec.height() == 192);
     REQUIRE(dec.decode_next_frame());
+
+    // What its head says is as long as its pictures take.
+    const f64 seconds = video::sfd_seconds(data.data(), data.size());
+    CHECK(std::abs(seconds - dec.total_frames() / dec.framerate()) < 0.2);
 }
