@@ -275,6 +275,7 @@ Result<void> start_sim(const BootContext& ctx, const std::string& scenario,
     if (auto begun = session.start_session(state, ctx.vfs, *sim, ctx.scenario_meta);
         !begun)
         return Error("the session does not start: " + begun.error().message);
+    sim->collect_garbage(); // what loading has left, while there is no picture yet
     // HostGame or JoinGame made the transport in the lobby. Without one, nothing.
     lua::mp_attach_session(*sim);
     if (view.sim_ready) view.sim_ready(state);

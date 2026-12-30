@@ -15,9 +15,7 @@ namespace osc::diagnostics {
 ///   OSC_PROFILE_UNIT=instructions|cycles  (macOS) what the zones count instead of time,
 ///                            for a machine that is busy; the GPU's stay in milliseconds
 ///   OSC_LUA_SAMPLE=<n>       in which script functions every n-th instruction is,
-///                            of the match on --map and of the interface. It moves the
-///                            scripts' collector and so a FAF game, unless that runs at
-///                            fixed ticks (OSC_LUA_GC_EVERY)
+///                            of the match on --map and of the interface
 void begin_profile(const BootContext& ctx);
 /// Print it: the zones of the last 120 frames, the scripts since the last time.
 void report_profile();
