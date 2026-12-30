@@ -141,6 +141,10 @@ bool order_path_boot(const osc::BootContext& ctx,
                      const char* gate,
                      const std::string& scenario =
                          "/maps/SCMP_039/SCMP_039_scenario.lua");
+/// The same with a match that no commander's death ends: who has lost, and in FAF who has won,
+/// commands nobody any more.
+bool order_path_boot_endless(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+                             const char* gate);
 /// The rest of that, for a match that has just been started another way: wait until
 /// its HUD is shown and its start-up has selected the commander.
 bool order_path_reveal(const osc::BootContext& ctx,

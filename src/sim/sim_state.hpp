@@ -9,6 +9,7 @@
 #include "sim/entity_registry.hpp"
 #include "sim/ieffect.hpp"
 #include "sim/replay.hpp"
+#include "sim/sim_input.hpp"
 #include "sim/thread_manager.hpp"
 
 #include <array>
@@ -336,6 +337,9 @@ public:
     /// or units.
     void truncate_armies(size_t n);
     ArmyBrain* get_army(i32 index);
+    const ArmyBrain* get_army(i32 index) const {
+        return index < 0 ? nullptr : army_at(static_cast<size_t>(index));
+    }
     ArmyBrain* get_army_by_name(const std::string& name);
     size_t army_count() const { return armies_.size(); }
 
@@ -419,23 +423,36 @@ public:
         return command_scheduler_.ready_to_run(tick_count_ + 1);
     }
 
-    // In a network match the player's own orders go to this sink, which sends them to everybody
-    // for a common tick. The AI runs on every machine, so its orders must not be sent.
-    using LocalCommandSink =
-        std::function<void(const std::vector<u32>& unit_ids,
-                           const UnitCommand& command, bool clear_existing)>;
-    void set_local_command_sink(LocalCommandSink sink) {
-        local_command_sink_ = std::move(sink);
-    }
-    void clear_local_command_sink() { local_command_sink_ = nullptr; }
+    /// The gate: does at once, for input.source, what a player has sent. Units that the source
+    /// may not command are left out of an order and of a mode (exe 0x00750650, 0x00750110); a
+    /// callback gets all of them, and its script asks OkayToMessWithArmy.
+    void take_input(const SimInput& input);
+    /// The way there from the interface of this machine, which need not know whose it is.
+    void send_input(SimInput input);
+
+    /// The number of the player at this machine. kNoSource for one who only watches.
+    u32 local_source() const { return local_source_; }
+    void set_local_source(u32 source) { local_source_ = source; }
+    /// How many play, each at their own machine. Before the scripts run.
+    void set_players(u32 count);
+
+    /// Whose input is being done. Between two, and so in a tick, the last player's, as in the
+    /// original, whose messages end with theirs: FAF's GiveTask.lua asks then whether it may.
+    u32 current_source() const { return current_source_; }
+    /// May the current source command this army? An army that is out of the game nobody, and
+    /// every other one anybody when cheats are on (exe 0x00711420, 0x0074e6c0).
+    bool source_commands(i32 army) const;
+
+    /// In a network match what the player here has ordered goes to this sink, which sends it to
+    /// everybody for a common tick.
+    using NetworkSink = std::function<void(const SimInput& order)>;
+    void set_network_sink(NetworkSink sink) { network_sink_ = std::move(sink); }
+    void clear_network_sink() { network_sink_ = nullptr; }
     /// A network match.
-    bool multiplayer() const { return static_cast<bool>(local_command_sink_); }
+    bool multiplayer() const { return static_cast<bool>(network_sink_); }
 
-    void set_human_input_active(bool on) { human_input_active_ = on; }
-    bool human_input_active() const { return human_input_active_; }
-
-    /// The player's orders go to the sink if there is one, everything else is carried out at
-    /// once.
+    /// An order that the simulation itself gives: the AI's and the scripts'. Nobody asks whose
+    /// the units are (what calls 0x006f7d40, but for 0x0075082b).
     void route_command(const std::vector<u32>& unit_ids,
                        const UnitCommand& command, bool clear_existing);
 
@@ -694,6 +711,14 @@ private:
     void raster_intel(const PaintedIntel& painted, size_t layer, bool add);
     void dispatch_due_commands();
     void change_order(const std::vector<u32>& ids, const UnitCommand& given);
+    // sim_input.cpp
+    void do_input(const SimInput& input, const SimInput::Order& order);
+    void do_input(const SimInput& input, const SimInput::Callback& callback);
+    void do_input(const SimInput& input, const SimInput::ProcessInfo& info);
+    std::vector<u32> commanded_by(u32 source, const std::vector<u32>& unit_ids) const;
+    bool obeys(i32 army, u32 source) const;
+    u32 last_player() const;
+    void note_order(const std::vector<u32>& ids, const UnitCommand& command, bool clear_existing);
     void enforce_no_rush();
     void note_results();
     void tick_economy_events();
@@ -760,8 +785,12 @@ private:
     f64 game_time_ = 0.0;
     CommandScheduler command_scheduler_;
     u32 command_delay_ = 0;
-    LocalCommandSink local_command_sink_;   // set → networked multiplayer
-    bool human_input_active_ = false;        // raised around local human input
+    NetworkSink network_sink_;
+    u32 local_source_ = 0;
+    u32 current_source_ = 0;
+    u32 players_ = 1; // bit n: the player with the number n is there
+    bool relaying_ = false; // see send_input
+    bool ticking_ = false;
     bool fog_presentation_ = false;  // see selectable_by
     Replay recorded_replay_;
     bool recording_ = false;

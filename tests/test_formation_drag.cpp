@@ -37,6 +37,7 @@ struct DragFixture {
         lua_pushstring(L, "osc_sim_state"); lua_pushlightuserdata(L, &sim);
         lua_rawset(L, LUA_REGISTRYINDEX);
         input.set_player_army(0);
+        sim.add_army("ARMY_1", "ARMY_1");
         camera.set_target(128,128); camera.set_distance(150);
         camera.set_yaw(0); camera.set_pitch(.9f);
         view.register_camera("test", &camera); view.set_viewport(1600,900);

@@ -100,6 +100,17 @@ public:
     bool is_out_of_game() const { return out_of_game_; }
     void set_out_of_game() { out_of_game_ = true; }
 
+    /// Whose orders it takes: bit n is the player with the number n (SimInput::source, retail's
+    /// valid command sources). The first player's until the session says more.
+    u32 command_sources() const { return command_sources_; }
+    void set_command_sources(u32 sources) { command_sources_ = sources; }
+    bool obeys(u32 source) const { return source < 32 && (command_sources_ >> source & 1) != 0; }
+    void set_obeys(u32 source, bool on) {
+        if (source >= 32) return;
+        const u32 bit = 1u << source;
+        command_sources_ = on ? command_sources_ | bit : command_sources_ & ~bit;
+    }
+
     int lua_table_ref() const { return lua_table_ref_; }
     void set_lua_table_ref(int ref) { lua_table_ref_ = ref; }
 
@@ -390,6 +401,7 @@ private:
 
     BrainState state_ = BrainState::InProgress;
     bool out_of_game_ = false;
+    u32 command_sources_ = 1;
     int lua_table_ref_ = -2; // LUA_NOREF
 
     EconomyState economy_;

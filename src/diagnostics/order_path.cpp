@@ -8,6 +8,7 @@
 #include "boot_context.hpp"
 #include "core/types.hpp"
 #include "lua/lua_state.hpp"
+#include "lua/session_config.hpp"
 #include "map/footprint.hpp"
 #include "map/pathfinder.hpp"
 #include "map/pathfinding_grid.hpp"
@@ -31,10 +32,11 @@ extern "C" {
 
 namespace osc::diagnostics {
 
-/// The start of these tests. False if it has failed, and the log says why.
-bool order_path_boot(const osc::BootContext& ctx,
-                     osc::renderer::InputHandler& input_handler,
-                     const char* gate, const std::string& scenario) {
+/// The start of these tests, by launch_match for this scenario or this whole description. False
+/// if it has failed, and the log says why.
+template <typename Match>
+static bool boot(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+                 const char* gate, const Match& match) {
     auto& ui_lua_state = ctx.ui_lua_state;
     auto& wld_provider = ctx.wld_provider;
     auto& sim_lua_state = ctx.sim_lua_state;
@@ -52,12 +54,27 @@ bool order_path_boot(const osc::BootContext& ctx,
             lua_rawset(sL, LUA_REGISTRYINDEX);
         }
     }
-    if (!started(osc::launch_match(ctx, scenario, {.input = &input_handler}))) {
+    if (!started(osc::launch_match(ctx, match, {.input = &input_handler}))) {
         spdlog::error("[FAIL] {}: reload sequence failed", gate);
         return false;
     }
     wld_provider.create_game_interface(ui_lua_state.raw(), false);
     return order_path_reveal(ctx, input_handler, gate);
+}
+
+bool order_path_boot(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+                     const char* gate, const std::string& scenario) {
+    return boot(ctx, input_handler, gate, scenario);
+}
+
+bool order_path_boot_endless(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+                             const char* gate) {
+    osc::lua::SessionConfig config;
+    config.scenario = "/maps/SCMP_039/SCMP_039_scenario.lua";
+    config.ai_armies = {1};
+    config.options.configured = true;
+    config.options.set_string("Victory", "sandbox");
+    return boot(ctx, input_handler, gate, config);
 }
 
 bool order_path_reveal(const osc::BootContext& ctx,

@@ -46,8 +46,8 @@ src/lua/sim_bindings.cpp	cb8dae8693a8	needs_review	l_CreateEmitterAtEntity: read
 src/lua/sim_bindings.cpp	b7c2eb0b7974	needs_review	l_CreateEmitterAtBone: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
 src/lua/sim_bindings.cpp	a5fbc1dc6412	needs_review	l_CreateAttachedEmitter: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
 src/lua/sim_bindings.cpp	4cdb9a7333d2	needs_review	l_CreateTrail: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
-src/lua/sim_bindings.cpp	c032ed64f55b	correct	l_OkayToMessWithArmy: luaL_optnumber-1
-src/lua/sim_bindings.cpp	ad8fc5da2202	needs_review	l_CreateBeamEmitter: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
+src/lua/sim_bindings.cpp	6bd109c0df82	correct	l_OkayToMessWithArmy: luaL_optnumber-1
+src/lua/sim_bindings.cpp	332dd4b45c31	needs_review	l_CreateBeamEmitter: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
 src/lua/sim_bindings.cpp	32a7804c4576	needs_review	l_CreateAttachedBeam: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
 src/lua/sim_bindings.cpp	a606d5c75e08	needs_review	l_AttachBeamEntityToEntity: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
 src/lua/sim_bindings.cpp	aa1dcbc0d671	needs_review	l_CreateLightParticle: reads army from Lua without -1; FA Lua passes self:GetArmy() (1-based)
@@ -77,7 +77,7 @@ src/sim/weapon.cpp	87046d24923a	correct	weapon CameraInfo: army()+1 for Lua
 src/lua/sim_bindings.cpp	7ccb67ba0a10	correct	resolve_army wrapper handles 1->0 conversion
 src/lua/sim_bindings.cpp	7f44baa4bf36	correct	AddBuildRestriction: resolve_army wrapper handles 1->0 conversion
 src/lua/sim_bindings.cpp	87543c44fe0a	correct	RemoveBuildRestriction: resolve_army wrapper handles 1->0 conversion
-src/lua/bindings/ui_globals_orders.cpp	4a4a97da556b	correct	GetFocusArmy: the shared 0-based focus army +1 for Lua; observer -1 passes through
+src/lua/bindings/ui_globals_orders.cpp	370cef653c0c	correct	GetFocusArmy: the shared 0-based focus army +1 for Lua; observer -1 passes through
 src/lua/bindings/ui_globals_orders.cpp	7d6a4f138476	correct	SetFocusArmy: the argument is already 0-based per retail's own syntax string
 src/lua/sim_bindings.cpp	25e32271b460	correct	GetFocusArmy: the shared 0-based focus army +1 for Lua; observer -1 passes through
 src/lua/sim_bindings.cpp	5674f04aea18	correct	SetFocusArmy: the argument is already 0-based per retail's own syntax string

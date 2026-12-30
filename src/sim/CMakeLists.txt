@@ -39,6 +39,7 @@ add_library(osc_sim STATIC
     lockstep_session.cpp
     order_rules.cpp
     net_transport.cpp
+    sim_input.cpp
     sim_state.cpp
     build_site.cpp
     influence_map.cpp

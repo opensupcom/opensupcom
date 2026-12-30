@@ -2711,27 +2711,33 @@ void check_tread_marks(Fixture& f) {
                   "faces");
 }
 
+/// Ctrl-K, which is only sent. True if something was.
+bool press_self_destruct(Fixture& f) {
+    osc::ui::UIDispatch d;
+    d.set_frame_context(1600, 900, &f.cam);
+    d.on_key(GLFW_KEY_A + ('K' - 'A'), 1, 2 /* GLFW_MOD_CONTROL */);
+    d.on_key(GLFW_KEY_A + ('K' - 'A'), 0, 2);
+    d.dispatch_events(f.ui(), f.ctx.ui_registry);
+    return !f.queue.empty();
+}
+
+/// The tick a unit dies at, 0 if it is still alive after 120.
+int dies_at(Fixture& f, osc::u32 id) {
+    for (int t = 1; t <= 120; ++t) {
+        f.sim().tick();
+        const auto* e = f.sim().entity_registry().find(id);
+        if (!e || e->destroyed() || e->is_killed()) return t;
+    }
+    return 0;
+}
+
 /// D: self-destruct, from the key to the unit's death. The scripts count down five seconds
 /// first, so what matters is what becomes of the unit in the next hundred ticks.
 void check_self_destruct(Fixture& f) {
     const auto press = [&] {
-        osc::ui::UIDispatch d;
-        d.set_frame_context(1600, 900, &f.cam);
-        d.on_key(GLFW_KEY_A + ('K' - 'A'), 1, 2 /* GLFW_MOD_CONTROL */);
-        d.on_key(GLFW_KEY_A + ('K' - 'A'), 0, 2);
-        d.dispatch_events(f.ui(), f.ctx.ui_registry);
-        const bool sent = !f.queue.empty();
+        const bool sent = press_self_destruct(f);
         drain(f);
         return sent;
-    };
-    // The tick a unit dies at, 0 if it is still alive after 120.
-    const auto dies_at = [&](osc::u32 id) {
-        for (int t = 1; t <= 120; ++t) {
-            f.sim().tick();
-            const auto* e = f.sim().entity_registry().find(id);
-            if (!e || e->destroyed() || e->is_killed()) return t;
-        }
-        return 0;
     };
 
     const osc::u32 kept = f.spawn("uel0201");
@@ -2739,7 +2745,7 @@ void check_self_destruct(Fixture& f) {
     press();
     for (int t = 0; t < 10; ++t) f.sim().tick();
     press();
-    f.g.check(f.unit(kept) && dies_at(kept) == 0,
+    f.g.check(f.unit(kept) && dies_at(f, kept) == 0,
               "D1 a second Ctrl-K calls it off");
 
     // Not by its death: it stands among the player's tanks.
@@ -2756,7 +2762,7 @@ void check_self_destruct(Fixture& f) {
         const osc::u32 id = f.spawn(bp);
         select_units(f, {id});
         const bool sent = press();
-        const int at = dies_at(id);
+        const int at = dies_at(f, id);
         f.g.check(sent && at > 10,
                   std::string("D3 Ctrl-K destroys ") + bp +
                   (at ? ", " + std::to_string(at) + " ticks after the key"

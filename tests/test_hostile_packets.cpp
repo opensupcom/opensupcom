@@ -138,6 +138,7 @@ struct Peers {
 
     Peers() {
         for (auto* sim : {&a, &b}) {
+            sim->add_army("ARMY_1", "ARMY_1");
             auto u = std::make_unique<Unit>();
             u->set_army(0);
             u->set_max_speed(5.0f);

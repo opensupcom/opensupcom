@@ -883,8 +883,8 @@ int run_reload_select_test(const osc::BootContext& ctx) {
             }
         }
 
-        // A unit of the enemy can be selected and looked at, but not ordered; that is refused
-        // in SimState::route_command. Both are checked. GetArmyAvatars has only one's own.
+        // A unit of the enemy can be selected and looked at, but not ordered. Both are checked.
+        // GetArmyAvatars has only one's own.
         {
             lua_State* oL = ui_lua_state.raw();
             const Answer own = ask(oL, script::gate_foreign_avatars);
@@ -998,8 +998,7 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                               r.error().message);
                 return 1;
             }
-            osc::lua::drain_sim_callbacks(cb315, *sim_state,
-                                          sim_lua_state->raw());
+            osc::lua::drain_sim_callbacks(cb315, *sim_state);
             if (!find_unit(avatar_eid) ||
                 find_unit(avatar_eid)->command_queue().empty()) {
                 spdlog::error("[FAIL] enemy unit order control: own avatar did "
@@ -1014,8 +1013,7 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                               r.error().message);
                 return 1;
             }
-            osc::lua::drain_sim_callbacks(cb315, *sim_state,
-                                          sim_lua_state->raw());
+            osc::lua::drain_sim_callbacks(cb315, *sim_state);
             if (auto r = ui_lua_state.do_string(
                     "SelectUnits({__osc_foreign_unit}) IssueCommand('Move') "
                     "return true");
@@ -1024,8 +1022,7 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                               r.error().message);
                 return 1;
             }
-            osc::lua::drain_sim_callbacks(cb315, *sim_state,
-                                          sim_lua_state->raw());
+            osc::lua::drain_sim_callbacks(cb315, *sim_state);
             if (!find_unit(foreign_eid) ||
                 !find_unit(foreign_eid)->command_queue().empty()) {
                 order_gate_ok = false;
@@ -2237,7 +2234,7 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                           issue.error().message);
             return 1;
         }
-        osc::lua::drain_sim_callbacks(cb_queue, *sim_state, sL);
+        osc::lua::drain_sim_callbacks(cb_queue, *sim_state);
         const Answer arrived = ask(sL, script::gate_callbacks_arrived);
         if (!arrived) {
             spdlog::error("[FAIL] SimCallback gate: {}",
@@ -2299,7 +2296,7 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                               stop.error().message);
                 return 1;
             }
-            osc::lua::drain_sim_callbacks(cb_queue, *sim_state, sL);
+            osc::lua::drain_sim_callbacks(cb_queue, *sim_state);
             if (!b6_u->command_queue().empty()) {
                 spdlog::error("[FAIL] B6: the Stop button did not reach the "
                               "sim — {} command(s) still queued",
@@ -2335,7 +2332,7 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                           ping.error().message);
             return 1;
         }
-        osc::lua::drain_sim_callbacks(cb_queue, *sim_state, sL);
+        osc::lua::drain_sim_callbacks(cb_queue, *sim_state);
         const Answer ping_ok = ask(sL, script::gate_ping_arrived);
         if (!ping_ok) {
             spdlog::error("[FAIL] SpawnPing gate: {}", ping_ok.error);

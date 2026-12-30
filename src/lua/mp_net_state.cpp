@@ -92,11 +92,10 @@ bool mp_attach_session(osc::sim::SimState& sim) {
     s.session = std::make_unique<osc::sim::LockstepSession>(
         sim, s.mux->game_channel(), s.local_source, s.all_sources);
     auto* session = s.session.get();
-    sim.set_local_command_sink(
-        [session](const std::vector<osc::u32>& ids,
-                  const osc::sim::UnitCommand& cmd, bool clear) {
-            session->submit_local(ids, cmd, clear);
-        });
+    sim.set_network_sink([session](const osc::sim::SimInput& input) {
+        const auto& order = std::get<osc::sim::SimInput::Order>(input.what);
+        session->submit_local(input.unit_ids, order.command, order.clear_existing, order.count);
+    });
     // The sim got the host's shared seed in start_session, before any script ran.
     spdlog::info("[mp] LockstepSession attached (local source {}, seed {:#018x})",
                  s.local_source, s.seed);

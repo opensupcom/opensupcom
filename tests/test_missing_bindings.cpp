@@ -749,42 +749,48 @@ TEST_CASE("GameTime tracks SIM time, not wall clock", "[bindings][ui]") {
     REQUIRE(r2.ok());
 }
 
-TEST_CASE("OkayToMessWithArmy authorises the focus army and refuses others",
-          "[bindings][sim]") {
-    SimFixture f;
-    lua_State* L = f.lua.raw();
+namespace {
 
-    // May whoever orders this command that army? The scripts ask before units are given away
-    // and alliances are changed.
-    lua_pushstring(L, "__osc_focus_army");
-    lua_pushnumber(L, 0); // army 0 (Lua sees it 1-based)
-    lua_rawset(L, LUA_REGISTRYINDEX);
-
-    auto r = f.lua.do_string(R"(
-        assert(OkayToMessWithArmy(1) == true,  'own army must be authorised')
-        assert(OkayToMessWithArmy(2) == false, 'another army must not be')
-        return true
-    )");
-    if (!r) INFO(r.error().message);
-    REQUIRE(r.ok());
+/// What OkayToMessWithArmy says of three armies, and GetCurrentCommandSource, while the script
+/// of a player's callback runs; "yes no no 1", say.
+std::string rights_of(SimFixture& f, osc::u32 source) {
+    const auto made = f.lua.do_string(R"(
+        import = function() return {DoCallback = function(name, value, units)
+            told = ''
+            for army = 1, 3 do told = told .. (OkayToMessWithArmy(army) and 'yes ' or 'no ') end
+            told = told .. tostring(GetCurrentCommandSource())
+        end} end)");
+    REQUIRE(made.ok());
+    f.sim.take_input({source, {}, osc::sim::SimInput::Callback{"Ask", {}}});
+    REQUIRE(f.lua.do_string("return told").ok());
+    const std::string told = lua_tostring(f.lua.raw(), -1);
+    lua_settop(f.lua.raw(), 0);
+    return told;
 }
 
-TEST_CASE("OkayToMessWithArmy: cheats authorise everything", "[bindings][sim]") {
-    SimFixture f;
-    lua_State* L = f.lua.raw();
-    lua_pushstring(L, "__osc_focus_army");
-    lua_pushnumber(L, 0);
-    lua_rawset(L, LUA_REGISTRYINDEX);
-    lua_pushstring(L, "__osc_cheats_enabled");
-    lua_pushboolean(L, 1);
-    lua_rawset(L, LUA_REGISTRYINDEX);
+} // namespace
 
-    // With cheats, yes.
-    auto r = f.lua.do_string(
-        "assert(OkayToMessWithArmy(2) == true, 'cheats must authorise any army')\n"
-        "return true");
-    if (!r) INFO(r.error().message);
-    REQUIRE(r.ok());
+TEST_CASE("OkayToMessWithArmy asks who sent it, not who is on the screen", "[bindings][sim]") {
+    SimFixture f;
+    while (f.sim.army_count() < 3) f.sim.add_army("ARMY", "ARMY");
+    f.sim.set_players(2);
+    f.sim.army_at(0)->set_command_sources(1 << 0);
+    f.sim.army_at(1)->set_command_sources(1 << 1);
+    f.sim.army_at(2)->set_command_sources(0); // a computer's
+    for (int watched : {0, 1, -1}) {
+        f.sim.set_focus_army(watched);
+        CHECK(rights_of(f, 0) == "yes no no 1");
+        CHECK(rights_of(f, 1) == "no yes no 2");
+        CHECK(rights_of(f, 7) == "no no no 8");
+        CHECK(rights_of(f, osc::sim::kNoSource) == "no no no nil");
+    }
+    // FAF shares armies with it; both numbers count from 0 there.
+    REQUIRE(f.lua.do_string("SetCommandSource(2, 0, true) SetCommandSource(0, 0, false)").ok());
+    CHECK(rights_of(f, 0) == "no no yes 1");
+    // With cheats everything goes, but for an army that is out of the game (exe 0x00711486).
+    f.sim.set_cheats_enabled(true);
+    f.sim.army_at(1)->set_out_of_game();
+    CHECK(rights_of(f, 0) == "yes no yes 1");
 }
 
 TEST_CASE("CreateTrail returns an effect distinct from a plain emitter",

@@ -29,6 +29,12 @@ The executable is assembled from focused libraries under `src/`:
   topic; `gates.hpp` and `integration_tests.hpp` list them. They are still part of the
   program.
 
+What a player does in a match is a `sim::SimInput`: an order, a call of the simulation's
+scripts, or a mode of a unit. It says whose it is, and all of it goes through one function,
+`SimState::take_input`, which asks whether that player may. The interface sends it with
+`send_input`; in a network match an order goes to the others first. Which army is on the
+screen is no input, and the engine decides nothing in the match by it.
+
 The front end and a match have different lifetimes. `AppRuntime` and
 `SessionRuntime` express that direction, but the separation is not yet complete:
 the tests that need a running engine are still compiled into the main executable, and

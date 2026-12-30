@@ -387,6 +387,8 @@ Result<void> SessionManager::start_session(LuaState& state,
     spdlog::info("  Creating army brains ({} player + {} civilian of {} "
                  "map armies)...", army_limit,
                  session_armies.size() - army_limit, meta.armies.size());
+    sim.set_players(players_);
+    u32 persons = 0;
     i32 brains_created = 0;
     for (size_t i = 0; i < session_armies.size(); i++) {
         // Before the scripts see the brain, because the AI chooses its plan by the faction.
@@ -394,7 +396,14 @@ Result<void> SessionManager::start_session(LuaState& state,
         auto* brain = sim.get_army(static_cast<i32>(i));
         const auto* cfg = session_armies[i].civilian ? nullptr : slot_config_for_army(static_cast<int>(i));
         apply_config_to_brain(cfg, brain);
-        if (brain) brain->set_human(!session_armies[i].civilian && !is_ai_army(static_cast<int>(i)));
+        if (brain) {
+            brain->set_human(!session_armies[i].civilian && !is_ai_army(static_cast<int>(i)));
+            // Everybody commands their own army, and nobody a computer's (the lobby's launch, exe
+            // 0x007c53a2). The player of a mission commands all of its armies (0x008917c0).
+            const u32 player = mission_ ? 0 : brain->is_human() ? persons++ : players_;
+            brain->set_command_sources(0);
+            if (player < players_) brain->set_obeys(player, true);
+        }
         if (brain)
             if (auto painted = paint(*brain, sim.game_colors(), cfg, i); !painted) return painted;
         // An army is made with 500, unless the option says otherwise (exe 0x00705d90).

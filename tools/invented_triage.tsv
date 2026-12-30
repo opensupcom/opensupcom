@@ -147,7 +147,7 @@ IssueEnhancement	<global>	D	0	no retail counterpart, not defined in shipped Lua,
 PeekCurrentFactoryForQueueDisplay	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
 ResumeSim	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
 ReturnToLobby	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:3ba6fc0e
-SetCommandSource	<global>	D	0	FAF's program has it, and FAF's scripts call it; ours does nothing yet	live-c
+SetCommandSource	<global>	D	0	FAF's program has it, and FAF's scripts call it	live-c
 SetKeyBinding	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:d4e90f8
 SetProcessAffinityMask	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802
 SetProcessPriority	<global>	D	0	no retail counterpart, not defined in shipped Lua, 0 shipped-Lua call sites; ours alone.	removed:699e802

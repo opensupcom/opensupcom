@@ -36,7 +36,7 @@ struct LuaGuard {
 // Both begin alike.
 std::vector<osc::u32> setup(SimState& sim) {
     sim.add_army("ARMY_1", "ARMY_1");
-    sim.add_army("ARMY_2", "ARMY_2");
+    sim.add_army("ARMY_2", "ARMY_2").set_command_sources(1 << 1);
     std::vector<osc::u32> ids;
     for (int i = 0; i < 3; ++i) {
         auto u = std::make_unique<Unit>();

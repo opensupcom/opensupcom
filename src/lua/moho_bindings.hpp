@@ -28,9 +28,6 @@ namespace osc::lua {
 class LuaState;
 struct SessionConfig;
 
-/// The number of the only player here among those who give orders. Retail counts from 1.
-inline constexpr int kLocalCommandSource = 1;
-
 /// Fills the global table `moho`. Before globalInit.lua runs.
 void register_moho_bindings(LuaState& state, sim::SimState& sim);
 /// The same for a state whose sim is not there yet: what needs one answers so.

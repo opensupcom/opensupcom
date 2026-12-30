@@ -4,29 +4,30 @@
 #include "core/localization.hpp"
 #include <filesystem>
 
+using Callback = osc::sim::SimInput::Callback;
+
 // -- Callbacks from the interface to the simulation --
 
 TEST_CASE("SimCallbackQueue push and drain", "[phase1][simcallback]") {
     osc::sim::SimCallbackQueue queue;
     REQUIRE(queue.empty());
 
-    osc::sim::SimCallbackEntry entry;
-    entry.func_name = "TestCallback";
-    entry.args.set("key1", "value1");
-    entry.args.set("key2", osc::f64(42.0));
-    entry.args.set("key3", true);
-    entry.unit_ids = {1, 2, 3};
+    Callback call{"TestCallback", {}};
+    call.value.set("key1", "value1");
+    call.value.set("key2", osc::f64(42.0));
+    call.value.set("key3", true);
 
-    queue.push(entry);
+    queue.push({.unit_ids = {1, 2, 3}, .what = call});
     REQUIRE_FALSE(queue.empty());
 
     auto drained = queue.drain();
     REQUIRE(queue.empty());
     REQUIRE(drained.size() == 1);
-    REQUIRE(drained[0].func_name == "TestCallback");
-    REQUIRE(*drained[0].args.find("key1")->as_string() == "value1");
-    REQUIRE(*drained[0].args.find("key2")->as_number() == 42.0);
-    REQUIRE(*drained[0].args.find("key3")->as_bool() == true);
+    const auto& came = std::get<Callback>(drained[0].what);
+    REQUIRE(came.name == "TestCallback");
+    REQUIRE(*came.value.find("key1")->as_string() == "value1");
+    REQUIRE(*came.value.find("key2")->as_number() == 42.0);
+    REQUIRE(*came.value.find("key3")->as_bool() == true);
     REQUIRE(drained[0].unit_ids.size() == 3);
     REQUIRE(drained[0].unit_ids[0] == 1);
 }
@@ -34,18 +35,13 @@ TEST_CASE("SimCallbackQueue push and drain", "[phase1][simcallback]") {
 TEST_CASE("SimCallbackQueue drain clears queue", "[phase1][simcallback]") {
     osc::sim::SimCallbackQueue queue;
 
-    osc::sim::SimCallbackEntry e1;
-    e1.func_name = "First";
-    queue.push(e1);
-
-    osc::sim::SimCallbackEntry e2;
-    e2.func_name = "Second";
-    queue.push(e2);
+    queue.push({.what = Callback{"First", {}}});
+    queue.push({.what = Callback{"Second", {}}});
 
     auto batch = queue.drain();
     REQUIRE(batch.size() == 2);
-    REQUIRE(batch[0].func_name == "First");
-    REQUIRE(batch[1].func_name == "Second");
+    REQUIRE(std::get<Callback>(batch[0].what).name == "First");
+    REQUIRE(std::get<Callback>(batch[1].what).name == "Second");
     REQUIRE(queue.empty());
 
     auto empty = queue.drain();
@@ -55,16 +51,13 @@ TEST_CASE("SimCallbackQueue drain clears queue", "[phase1][simcallback]") {
 TEST_CASE("SimCallbackQueue empty entry", "[phase1][simcallback]") {
     osc::sim::SimCallbackQueue queue;
 
-    osc::sim::SimCallbackEntry entry;
-    entry.func_name = "NoArgs";
-    // without args and units
-    queue.push(entry);
+    queue.push({.what = Callback{"NoArgs", {}}}); // without value and units
 
     auto drained = queue.drain();
     REQUIRE(drained.size() == 1);
-    REQUIRE(drained[0].func_name == "NoArgs");
+    REQUIRE(std::get<Callback>(drained[0].what).name == "NoArgs");
     // nil and no empty table, because the script gets exactly what was passed.
-    REQUIRE(drained[0].args.is_nil());
+    REQUIRE(std::get<Callback>(drained[0].what).value.is_nil());
     REQUIRE(drained[0].unit_ids.empty());
 }
 

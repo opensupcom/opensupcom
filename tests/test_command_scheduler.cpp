@@ -32,6 +32,7 @@ struct LuaGuard {
 };
 
 osc::u32 spawn_mover(SimState& sim, int army, osc::f32 speed) {
+    while (static_cast<int>(sim.army_count()) <= army) sim.add_army("ARMY", "ARMY");
     auto u = std::make_unique<Unit>();
     u->set_army(army);
     u->set_max_speed(speed);

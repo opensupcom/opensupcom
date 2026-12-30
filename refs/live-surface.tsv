@@ -289,7 +289,7 @@ sim	global	SetArmyOutOfGame	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyPlans	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyStart	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyUnitCap	function	c	retail-engine	LUADOC: Sim
-sim	global	SetCommandSource	function	c	undocumented-native	binding_ledger: stubbed
+sim	global	SetCommandSource	function	c	undocumented-native	binding_ledger: faf
 sim	global	SetFocusArmy	function	c	retail-engine	LUADOC: User
 sim	global	SetIgnoreArmyUnitCap	function	c	retail-engine	LUADOC: Sim
 sim	global	SetIgnorePlayableRect	function	c	retail-engine	LUADOC: Sim

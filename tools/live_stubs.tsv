@@ -4,7 +4,6 @@
 # interface have a table of their own (ui_user_unit.cpp), which is not in this list.
 sim	global	BlueprintLoaderUpdateProgress	noop
 sim	global	GpgNetSend	noop
-sim	global	SetCommandSource	noop
 sim	moho:entity_methods	AddManualScroller	noop
 user	global	ClearFrame	noop
 user	global	RenderOverlayEconomy	noop

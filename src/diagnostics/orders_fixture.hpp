@@ -57,7 +57,7 @@ struct Fixture {
                           "omit --map", g.tag);
             return false;
         }
-        if (!order_path_boot(ctx, ih, g.tag.c_str())) return false;
+        if (!order_path_boot_endless(ctx, ih, g.tag.c_str())) return false;
         int tried = 0;
         if (!order_path_open_site(sim(), "ueb0101", origin_x, origin_z, tried)) {
             g.check(false, "open ground in " + std::to_string(tried) +
@@ -255,7 +255,7 @@ inline std::string id_list(const std::set<osc::u32>& ids) {
 }
 
 inline void drain(Fixture& f) {
-    osc::lua::drain_sim_callbacks(f.queue, f.sim(), f.sim_lua());
+    osc::lua::drain_sim_callbacks(f.queue, f.sim());
 }
 
 } // namespace osc::diagnostics

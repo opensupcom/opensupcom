@@ -11,7 +11,7 @@
   "global": {
     "missing": 249,
     "misplaced": 2,
-    "stubbed": 14,
+    "stubbed": 13,
     "shadowed": 1,
     "invented": 0
   },
@@ -19,7 +19,7 @@
     "-|<global>": {
       "missing": 6,
       "misplaced": 0,
-      "stubbed": 1,
+      "stubbed": 0,
       "shadowed": 0,
       "invented": 0
     },

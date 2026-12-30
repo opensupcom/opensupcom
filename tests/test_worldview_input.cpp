@@ -63,6 +63,7 @@ struct Fixture {
     ~Fixture() { lua_close(L); }
 
     osc::u32 spawn(int army, osc::f32 x, osc::f32 y, osc::f32 z) {
+        while (static_cast<int>(sim.army_count()) <= army) sim.add_army("ARMY", "a");
         auto unit = std::make_unique<osc::sim::Unit>();
         unit->add_command_cap("RULEUCC_Move");
         unit->add_command_cap("RULEUCC_Attack");

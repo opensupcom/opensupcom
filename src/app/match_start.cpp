@@ -245,8 +245,10 @@ Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
     sim = std::make_unique<sim::SimState>(L, &ctx.store);
     // Before anything draws from it: simInit.lua runs before start_session, which
     // seeds the rest. On a LAN it is the host's, on every machine.
-    if (const auto& lan = lua::mp_net_state(); lan.transport_ready) sim->set_seed(lan.seed);
+    const auto& lan = lua::mp_net_state();
+    if (lan.transport_ready) sim->set_seed(lan.seed);
     else if (ctx.seed) sim->set_seed(*ctx.seed);
+    if (lan.transport_ready) sim->set_local_source(lan.local_source);
     sim->set_fog_presentation_enabled(ctx.fog_on);
 
     // The process's one mixer, which the user state has had since the start.
@@ -271,6 +273,7 @@ Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
     // The session's armies and no more: simInit.lua asks how many there are, and
     // for a brain for each. start_session adds the map's civilians.
     auto session = lua::make_session(config);
+    if (lan.transport_ready) session.set_players(static_cast<u32>(lan.all_sources.size()));
     for (const auto& army : session.resolve_session_armies(ctx.scenario_meta))
         if (!army.civilian) sim->add_army(army.name, army.nickname);
     if (sim->army_count() == 0) sim->add_army("ARMY_1", "Player");

@@ -12,7 +12,7 @@ namespace osc::sim {
 
 namespace {
 
-constexpr u32 kFrameMagic = 0x3243534f; // OSC2
+constexpr u32 kFrameMagic = 0x3343534f; // OSC3
 
 /// Magic, source, frame, checksum flag, tick and value, command count.
 constexpr size_t kFrameHeader = 4 + 4 + 4 + 1 + 4 + 4 + 4;
@@ -34,13 +34,14 @@ LockstepSession::LockstepSession(SimState& sim, INetTransport& transport,
 }
 
 void LockstepSession::submit_local(const std::vector<u32>& unit_ids,
-                                   const UnitCommand& cmd, bool clear_existing) {
+                                   const UnitCommand& cmd, bool clear_existing, u32 count) {
     ScheduledCommand sc;
     sc.exec_tick = next_frame_;
     sc.source = local_source_;
     sc.command = cmd;
     sc.unit_ids = unit_ids;
     sc.clear_existing = clear_existing;
+    sc.count = count;
     // An order the peers would refuse is refused here as well, so that every
     // client drops it.
     std::vector<u8> wire;
@@ -64,7 +65,8 @@ void LockstepSession::send_frame() {
     u32 count = 0;
     const auto send_part = [&](const std::vector<u8>& commands, u32 frame) {
         std::vector<u8> msg;
-        // The layout changed when formations came in, so an older one is refused.
+        // Another one when the layout changes or what is done with an order, so that an older
+        // program is refused.
         put_u32(msg, kFrameMagic);
         put_u32(msg, local_source_);
         put_u32(msg, frame);

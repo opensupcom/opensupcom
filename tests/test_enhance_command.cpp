@@ -20,7 +20,6 @@ extern "C" {
 }
 
 using osc::sim::CommandType;
-using osc::sim::SimCallbackEntry;
 using osc::sim::SimCallbackQueue;
 using osc::sim::SimState;
 using osc::sim::Unit;
@@ -32,6 +31,8 @@ struct Fixture {
     SimState sim{lua.raw(), nullptr};
     SimCallbackQueue queue;
 
+    Fixture() { sim.add_army("ARMY_1", "ARMY_1"); }
+
     Unit* spawn() {
         auto u = std::make_unique<Unit>();
         u->set_army(0);
@@ -41,16 +42,14 @@ struct Fixture {
 
     /// As l_IssueCommand hands it on: all fields of the table.
     void issue_script(Unit* u, const char* task, const char* enhancement) {
-        SimCallbackEntry e;
-        e.func_name = "UnitCommand";
-        e.args.set("command", osc::lua::LuaValue(std::string("UNITCOMMAND_Script")));
-        if (task) e.args.set("TaskName", osc::lua::LuaValue(std::string(task)));
+        osc::lua::LuaValue params;
+        if (task) params.set("TaskName", osc::lua::LuaValue(std::string(task)));
         if (enhancement)
-            e.args.set("Enhancement", osc::lua::LuaValue(std::string(enhancement)));
-        e.args.set("clear", osc::lua::LuaValue(true));
-        e.unit_ids.push_back(u->entity_id());
-        queue.push(std::move(e));
-        osc::lua::drain_sim_callbacks(queue, sim, lua.raw());
+            params.set("Enhancement", osc::lua::LuaValue(std::string(enhancement)));
+        const auto order = osc::lua::order_by_name(lua.raw(), "UNITCOMMAND_Script", params);
+        REQUIRE(order);
+        queue.push({.unit_ids = {u->entity_id()}, .what = osc::sim::SimInput::Order{*order}});
+        osc::lua::drain_sim_callbacks(queue, sim);
     }
 };
 

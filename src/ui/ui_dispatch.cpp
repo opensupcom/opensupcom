@@ -288,12 +288,9 @@ void UIDispatch::issue_build_line(lua_State* L, sim::SimState* sim, renderer::In
         sim::UnitCommand cmd;
         cmd.type = sim::CommandType::BuildMobile;
         cmd.blueprint_id = p.blueprint;
-        cmd.command_id = sim->next_command_id();
         cmd.target_pos = p.at;
         const bool clear = (placed == 0) && !shift;
-        sim->set_human_input_active(true);
-        sim->route_command(ids, cmd, clear);
-        sim->set_human_input_active(false);
+        sim->send_input({.unit_ids = ids, .what = sim::SimInput::Order{cmd, clear}});
         ++placed;
         IssuedCommand issued;
         issued.type = command_type_name(cmd.type);
@@ -768,9 +765,7 @@ void UIDispatch::drop_mark(lua_State* L, const UIEvent& ev) {
         const auto* holder = holders.empty() ? nullptr : units.find(holders.front());
         if (found && holder && ((brain && brain->ignores_playable_rect()) || sim->on_playable_ground(to.target_pos)) &&
             !sim->beyond_no_rush(static_cast<const sim::Unit&>(*holder), to.target_pos)) {
-            sim->set_human_input_active(true);
-            sim->route_command(holders, to, /*clear_existing=*/false);
-            sim->set_human_input_active(false);
+            sim->send_input({.unit_ids = holders, .what = sim::SimInput::Order{to, /*clear_existing=*/false}});
         }
     }
     mark_drag_ = {};
@@ -790,9 +785,8 @@ bool UIDispatch::withdraw_order(lua_State* L, UIControlRegistry& registry, const
     sim::UnitCommand out;
     out.type = sim::CommandType::Withdraw;
     out.command_id = static_cast<u32>(order);
-    sim->set_human_input_active(true);
-    sim->route_command(sim->find_order(order, ih->player_army()).units, out, /*clear_existing=*/false);
-    sim->set_human_input_active(false);
+    sim->send_input({.unit_ids = sim->find_order(order, ih->player_army()).units,
+                     .what = sim::SimInput::Order{out, /*clear_existing=*/false}});
     return true;
 }
 
@@ -1512,10 +1506,7 @@ static void send_order(lua_State* L, sim::SimState& sim, const std::vector<u32>&
         lua_pop(L, 1);
     }
 
-    cmd.command_id = sim.next_command_id();
-    sim.set_human_input_active(true);
-    sim.route_command(issued.unit_ids, cmd, issued.clear);
-    sim.set_human_input_active(false);
+    sim.send_input({.unit_ids = issued.unit_ids, .what = sim::SimInput::Order{cmd, issued.clear}});
     notify_command_issued(L, issued, &sim);
 }
 

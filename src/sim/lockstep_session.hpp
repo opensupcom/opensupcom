@@ -22,7 +22,7 @@ public:
 
     /// For the frame that comes next; the peers get it with send_frame().
     void submit_local(const std::vector<u32>& unit_ids, const UnitCommand& cmd,
-                      bool clear_existing);
+                      bool clear_existing, u32 count = 1);
 
     /// Sends this peer's orders and its confirmation.
     void send_frame();

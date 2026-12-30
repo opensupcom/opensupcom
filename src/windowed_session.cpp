@@ -493,8 +493,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
             osc::log_memory_while_playing(ctx, &renderer);
 
             if (sim_state && sim_lua_state) {
-                osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state,
-                                              sim_lua_state->raw());
+                osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state);
             }
 
             // A unit that died leaves the selection before any script of the
