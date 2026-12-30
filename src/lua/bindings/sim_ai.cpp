@@ -5,9 +5,9 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
-#include <strings.h>
 #include <limits>
 
+#include "core/same_word.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/platoon.hpp"
 #include "sim/unit.hpp"
@@ -1779,7 +1779,7 @@ static int brain_DecideWhatToBuild(lua_State* L) {
         if (!lua_istable(L, 5)) continue;
         lua_rawgeti(L, 5, 1);
         const char* name = lua_tostring(L, -1);
-        if (!name || strcasecmp(name, type) != 0) continue;
+        if (!name || !same_word(name, type)) continue;
         for (int k = 2, n = luaL_getn(L, 5); k <= n; ++k) {
             lua_rawgeti(L, 5, k);
             const char* id = lua_tostring(L, -1);
