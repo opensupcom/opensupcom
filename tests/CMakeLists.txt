@@ -874,6 +874,7 @@ add_test(
     NAME keymap_shadow_audit
     COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/tools/audit_keymap_shadows.py"
+            --glfw-include "$<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(keymap_shadow_audit PROPERTIES SKIP_RETURN_CODE 77)
