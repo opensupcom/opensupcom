@@ -57,6 +57,9 @@ int run_flatten_gate(const osc::BootContext& ctx);
 int run_placement_validity_gate(const osc::BootContext& ctx);
 int run_tarmac_gate(const osc::BootContext& ctx);
 
+// campaign_flow_gate.cpp
+int run_campaign_flow_gate(const osc::BootContext& ctx);
+
 // clicks_gate.cpp
 int run_clicks_gate(const osc::BootContext& ctx);
 

@@ -359,6 +359,7 @@ edge	diagnostics	sim	diagnostics/upgrade_gates.cpp
 edge	diagnostics	sim	diagnostics/vision_gate.cpp
 edge	diagnostics	sim	diagnostics/weapon_gates.cpp
 edge	diagnostics	ui	diagnostics/binding_report.cpp
+edge	diagnostics	ui	diagnostics/campaign_flow_gate.cpp
 edge	diagnostics	ui	diagnostics/clicks_gate.cpp
 edge	diagnostics	ui	diagnostics/clock_gates.cpp
 edge	diagnostics	ui	diagnostics/deshadow_gate.cpp
