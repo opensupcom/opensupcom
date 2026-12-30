@@ -1946,6 +1946,16 @@ foreach(osc_session_profile faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 600 RUN_SERIAL TRUE)
 endforeach()
 
+# A mission from its briefing, and all six with what their own files say of them.
+add_test(
+    NAME mission_gate_vanilla
+    COMMAND "${CMAKE_COMMAND}"
+            -DENGINE=$<TARGET_FILE:opensupcom>
+            -DPROFILE=vanilla
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_mission_gate.cmake)
+set_tests_properties(mission_gate_vanilla PROPERTIES
+    SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
+
 # A new player's first minutes, both games: a profile, every button of the menu, the
 # tutorial that is offered once, the lobby, the match. src/diagnostics/start_gate.cpp.
 foreach(osc_start_profile faf vanilla)

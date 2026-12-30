@@ -188,6 +188,7 @@ static const Gate kGates[] = {
     {"--orders-test", osc::diagnostics::run_orders_gate},
     {"--session-test", osc::diagnostics::run_session_gate},
     {"--start-test", osc::diagnostics::run_start_gate},
+    {"--mission-test", osc::diagnostics::run_mission_gate},
     {"--deathweapon-test", run_death_weapon_chain_gate},
     {"--weaponclass-test", run_weapon_class_gates},
     {"--destroyvfx-test", run_destroy_vfx_gate},
