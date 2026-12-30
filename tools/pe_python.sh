@@ -33,4 +33,4 @@ if [ -z "$interp" ]; then
 fi
 
 # Without one it is the ordinary Python, and the tool itself says that it has to skip.
-exec "${interp:-python3}" "$@"
+exec "${interp:-${OSC_PYTHON:-python3}}" "$@"

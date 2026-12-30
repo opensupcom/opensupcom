@@ -20,7 +20,7 @@ done
 
 if [ -z "$interp" ]; then
     # Without one it is the ordinary Python, and the tool itself says that it has to skip.
-    interp="python3"
+    interp="${OSC_PYTHON:-python3}"
 fi
 
 exec "$interp" "$@"

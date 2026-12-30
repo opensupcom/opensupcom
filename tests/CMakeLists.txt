@@ -1,3 +1,14 @@
+# For the tests that are shell scripts. On Windows it is the one that Git brings: the folder of the
+# system may have a bash too, and that one is of a Linux beside it and sees other files.
+if(WIN32)
+    find_package(Git REQUIRED)
+    get_filename_component(osc_git_folder "${GIT_EXECUTABLE}" DIRECTORY)
+    find_program(OSC_BASH bash NO_DEFAULT_PATH REQUIRED
+        PATHS "${osc_git_folder}/../bin" "${osc_git_folder}/../../bin")
+else()
+    find_program(OSC_BASH bash REQUIRED)
+endif()
+
 add_executable(osc_tests
     test_technique.cpp
     test_vfs.cpp
@@ -390,7 +401,7 @@ set_tests_properties(discovery_candidates_are_shown PROPERTIES
 if(APPLE)
     add_test(NAME installed_bundle_gate
              # The build folder; the script adds /OpenSupcom.app.
-             COMMAND "${CMAKE_COMMAND}" -E env bash
+             COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}"
                      "${CMAKE_SOURCE_DIR}/tools/test_installed_bundle.sh"
                      "${CMAKE_BINARY_DIR}"
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
@@ -495,7 +506,7 @@ endif()
 
 # The commit a program was built from, in small repositories with and without tags.
 add_test(NAME verify_stamp_fixtures
-    COMMAND "${CMAKE_COMMAND}" -E env bash "${CMAKE_SOURCE_DIR}/tools/test_verify_stamp.sh")
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}" "${CMAKE_SOURCE_DIR}/tools/test_verify_stamp.sh")
 
 # No binding reads an argument as a type that the scripts never pass, and none has two of them
 # swapped. Reads the scripts of the games; 77 without them.
@@ -570,7 +581,7 @@ set_tests_properties(engine_globals_check PROPERTIES SKIP_RETURN_CODE 77)
 # game. Files made without a match are refused.
 add_test(
     NAME state_placement_gate
-    COMMAND "${CMAKE_COMMAND}" -E env bash
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}"
             "${CMAKE_SOURCE_DIR}/tools/test_state_placement_gate.sh"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -684,7 +695,7 @@ add_test(
 # And whether a function is the engine's or a script's. Against files, so without a game.
 add_test(
     NAME live_surface_gate
-    COMMAND "${CMAKE_COMMAND}" -E env bash
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}"
             "${CMAKE_SOURCE_DIR}/tools/test_live_surface_gate.sh"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -799,7 +810,7 @@ add_test(
 
 add_test(
     NAME pe_anchor_binding_table
-    COMMAND "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
+    COMMAND "${OSC_BASH}" "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
             "${CMAKE_SOURCE_DIR}/tools/pe_anchor.py" --selftest
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -807,7 +818,7 @@ set_tests_properties(pe_anchor_binding_table PROPERTIES SKIP_RETURN_CODE 77)
 
 add_test(
     NAME divergence_pairing_gate
-    COMMAND "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
+    COMMAND "${OSC_BASH}" "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
             "${CMAKE_SOURCE_DIR}/tools/faf_divergence_audit.py"
             --selftest-mispair
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -987,7 +998,7 @@ set(OSC_AUDIT_PYTHON "${CMAKE_SOURCE_DIR}/tools/audit_python.sh")
 # The checker itself.
 add_test(
     NAME unordered_iteration_ast_fixtures
-    COMMAND "${CMAKE_COMMAND}" -E env bash "${OSC_AUDIT_PYTHON}"
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}" "${OSC_AUDIT_PYTHON}"
             "${CMAKE_SOURCE_DIR}/tools/test_audit_unordered_iteration_ast.py"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -997,7 +1008,7 @@ set_tests_properties(unordered_iteration_ast_fixtures PROPERTIES
 
 add_test(
     NAME unordered_iteration_ast_crosscheck
-    COMMAND "${CMAKE_COMMAND}" -E env bash "${OSC_AUDIT_PYTHON}"
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}" "${OSC_AUDIT_PYTHON}"
             "${CMAKE_SOURCE_DIR}/tools/audit_unordered_iteration_ast.py"
             --check --db "${CMAKE_BINARY_DIR}/compile_commands.json"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -2704,7 +2715,9 @@ endforeach()
 # The last of all: no test may put a window on somebody's screen. With this the program ends
 # with exit code 2 instead (CommandLine::screen).
 get_property(osc_all_rows DIRECTORY PROPERTY TESTS)
-set_property(TEST ${osc_all_rows} APPEND PROPERTY ENVIRONMENT "OSC_NO_WINDOW=1")
+set_property(TEST ${osc_all_rows} APPEND PROPERTY ENVIRONMENT "OSC_NO_WINDOW=1"
+    # For the shell scripts: the Python of the build, which need not be called python3.
+    "OSC_PYTHON=${Python3_EXECUTABLE}")
 # Some tests call cmake and ctest by name. build.sh may have fetched them, and then they are not on
 # the PATH.
 get_filename_component(osc_cmake_folder "${CMAKE_COMMAND}" DIRECTORY)
