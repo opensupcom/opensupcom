@@ -492,7 +492,7 @@ TEST_CASE("projectile intel chooses surface or water vision rather than radar or
     check(map::VisFlag::None, false, true);
 }
 
-TEST_CASE("retail life bars use blueprint world extents and the 200-depth LOD",
+TEST_CASE("retail life bars use blueprint world extents and ui_LifebarLOD",
           "[renderer][life-bar]") {
     LifeBarWorld world;
     const osc::u32 shown = world.spawn("shown");
@@ -512,7 +512,6 @@ TEST_CASE("retail life bars use blueprint world extents and the 200-depth LOD",
     REQUIRE(world.overlay.life_bar_probes().size() == 1);
     const auto& probe = world.overlay.life_bar_probes().front();
     CHECK(probe.entity_id == shown);
-    CHECK(probe.view_depth < osc::renderer::OverlayRenderer::LIFE_BAR_LOD);
     CHECK(probe.width_px > 1.0f);
     CHECK(probe.width_px < 20.0f);
     CHECK(probe.width_px != 40.0f); // the removed invented screen rectangle
@@ -521,11 +520,19 @@ TEST_CASE("retail life bars use blueprint world extents and the 200-depth LOD",
     CHECK(probe.height_px != 4.0f);
     CHECK(probe.fill_color == std::array<osc::f32, 4>{0, 1, 0, 1});
 
-    // Only the zoom is another: across ui_LifebarLOD = 200.
-    world.at_zoom(199.0f);
-    CHECK(world.overlay.life_bar_probes().size() == 1);
-    world.at_zoom(201.0f);
-    CHECK(world.overlay.life_bar_probes().empty());
+    // Only the zoom is another. All units lose theirs at once, also in a view that is tilted,
+    // where one of these is nearer to the eye and one farther away than where the camera looks.
+    for (const float z : {25.0f, -25.0f})
+        world.sim.entity_registry().find(world.spawn("shown"))->set_position(
+            {LifeBarWorld::X, 0, LifeBarWorld::Z + z});
+    osc::renderer::PresentationSwitches switches;
+    for (const float limit : {switches.life_bar_lod, 150.0f}) {
+        switches.life_bar_lod = limit;
+        world.at_zoom(limit - 1, switches);
+        CHECK(world.overlay.life_bar_probes().size() == 3);
+        world.at_zoom(limit + 1, switches);
+        CHECK(world.overlay.life_bar_probes().empty());
+    }
 }
 
 TEST_CASE("a building out of sight has no bar, and that does not tell whether it is gone", "[renderer][life-bar]") {

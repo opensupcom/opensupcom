@@ -5,6 +5,7 @@
 #include "core/types.hpp"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -68,11 +69,19 @@ struct LODEntry {
 /// All levels of a blueprint, the finest first.
 struct LODSet {
     std::vector<LODEntry> lods;  // sorted by cutoff ascending (highest detail first)
-    /// The largest LODCutoff in the blueprint: from there on it is not drawn. Not that of the
-    /// last level that was loaded, because most props name no mesh for their levels, and then
-    /// only one is loaded, without a cutoff. 0: no limit.
-    f32 cull_distance = 0.0f;
 };
+
+/// How much there is left of a mesh beyond the LODCutoff of its last level: 1 up to there, 0
+/// from MESH_DISSOLVE farther out on. Of the shaders only the small plants' takes it, and those
+/// are on no map; everything else is whole until it is gone.
+constexpr f32 MESH_DISSOLVE = 20.0f;       ///< ren_MeshDissolve, exe 0x00fb7dc4
+constexpr f32 MESH_DISSOLVE_CUTOFF = 0.2f; ///< ren_MeshDissolveCutoff, exe 0x00fb7dc8
+f32 mesh_dissolve(f32 last_cutoff, f32 width);
+
+/// Is a mesh drawn where the view is `width` wide, by Camera::lod_plane()? The same for units,
+/// buildings, wrecks, trees and shields (MeshRenderer::Batch, exe 0x007e56c0, FAF's 0x007dfb20).
+/// An icon does not count: from IconFadeInZoom to here the original draws both.
+bool mesh_in_reach(f32 last_cutoff, f32 width);
 
 /// Meshes by their blueprint, loaded when they are needed.
 class MeshCache {
@@ -101,10 +110,10 @@ public:
     /// All levels, for tests. Null if they are not loaded.
     const LODSet* get_lod_set(const std::string& blueprint_id) const;
 
-    /// From where on the blueprint is not drawn any more: the cutoff of its last level.
-    /// get_lod() does not go by it and gives the coarsest one, so the caller has to ask. 0: no
-    /// limit, or not loaded.
-    f32 lod_cull_distance(const std::string& blueprint_id) const;
+    /// The LODCutoff of its last level, for mesh_in_reach(). get_lod() does not go by it and
+    /// gives the coarsest one, so the caller has to ask. Kept, and nothing is loaded for it.
+    /// None without a mesh.
+    std::optional<f32> last_cutoff(const std::string& blueprint_id, lua_State* L);
 
     /// For how many blueprints no mesh was found. Only the first five are in the log. Whether a
     /// cube is drawn for one is for the unit renderer to say.
@@ -175,8 +184,8 @@ private:
     /// A field of one level: LODCutoff,
     f32 read_lod_cutoff(const std::string& mesh_bp_id, i32 lod_index, lua_State* L);
 
-    /// the largest of them, at the top or under Mesh as with props, 0 for no limit,
-    f32 read_max_lod_cutoff(const std::string& mesh_bp_id, lua_State* L);
+    /// that of the last level, at the top or under Mesh as with props,
+    std::optional<f32> read_last_lod_cutoff(const std::string& mesh_bp_id, lua_State* L);
 
     /// MeshName,
     std::string resolve_mesh_path_for_lod(const std::string& mesh_bp_id, i32 lod_index,
@@ -203,6 +212,8 @@ private:
     std::unordered_map<std::string, LODSet> lod_cache_;
     /// For entity_uniform_scale().
     std::unordered_map<std::string, f32> entity_scale_cache_;
+    /// For last_cutoff().
+    std::unordered_map<std::string, std::optional<f32>> last_cutoffs_;
     std::unordered_set<std::string> failed_;
     std::unordered_set<std::string> warned_unimplemented_materials_;
     std::unordered_set<std::string> warned_missing_lookup_materials_;

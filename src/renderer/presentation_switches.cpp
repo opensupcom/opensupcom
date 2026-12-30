@@ -12,6 +12,7 @@ PresentationSwitches PresentationSwitches::current() {
         .select_boxes = ui::console_var_bool("ren_SelectBoxes", true),
         .nis_render_icons = ui::console_var_bool("ui_NisRenderIcons", true),
         .render_unit_bars = ui::console_var_bool("ui_RenderUnitBars", true),
+        .life_bar_lod = ui::console_var_float("ui_LifebarLOD", 200.0f),
         .force_enemy_bars = ui::console_var_bool("ui_ForceLifbarsOnEnemy", false),
         .oblivion = ui::console_var_bool("ren_Oblivion", false),
         .render_ui = ui::console_var_bool("ren_Ui", true),
