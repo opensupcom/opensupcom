@@ -713,7 +713,7 @@ void check_leaving(Gate& g, const osc::BootContext& ctx,
     // Another match, on another map.
     const std::string second = "/maps/SCMP_009/SCMP_009_scenario.lua";
     osc::teardown_match(ctx, nullptr, &ih); // the menu, as a launch does
-    osc::lua::prepare_ui_scenario_info(ctx.ui_lua_state.raw(), ctx.vfs, second);
+    osc::lua::prepare_ui_scenario_info(ctx.ui_lua_state.raw(), ctx.vfs, {.scenario = second});
     if (!g.check(order_path_boot(ctx, ih, "session", second),
                  "E: a second match starts and shows its interface"))
         return;

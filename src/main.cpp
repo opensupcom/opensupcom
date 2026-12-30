@@ -254,6 +254,7 @@ static osc::lua::SessionConfig command_line_session(const osc::cli::CommandLine&
                                                     bool ai_skirmish, int ai_armies,
                                                     const std::string& ai_personality) {
     osc::lua::SessionConfig config;
+    config.scenario = args.text("--map");
     if (ai_skirmish) {
         for (int i = 0; i < ai_armies; ++i) config.ai_armies.push_back(i);
         config.max_armies = ai_armies;
@@ -889,17 +890,17 @@ int main(int argc, char* argv[]) {
     // A match at once, or the menu
     if (!map_path.empty()) {
         // What the interface is told of the match, before any of its scripts asks.
-        osc::lua::prepare_ui_scenario_info(ui_lua_state.raw(), vfs, map_path);
+        osc::lua::prepare_ui_scenario_info(ui_lua_state.raw(), vfs, command_line_match);
         load_user_init(ui_lua_state, vfs);
         osc::begin_user_session(ui_lua_state.raw());
         osc::ui::load_user_sync(ui_lua_state.raw()); // SessionInit.lua:18
         // As from the lobby, but without a loading screen and without the interface: --map
         // shows the world alone.
-        if (auto started = osc::start_sim(boot_ctx, map_path, command_line_match); !started) {
+        if (auto started = osc::start_sim(boot_ctx, command_line_match); !started) {
             spdlog::error("The match did not start: {}", started.error().message);
             return 1;
         }
-        osc::show_match(boot_ctx, map_path, command_line_match);
+        osc::show_match(boot_ctx, command_line_match);
         osc::lua::sync_beat(sim_lua_state->raw(), ui_lua_state.raw());
     } else {
         load_user_init(ui_lua_state, vfs);

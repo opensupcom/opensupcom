@@ -29,17 +29,24 @@ struct MatchView {
 
 /// The sim half: a SimState in ctx.sim_lua_state, which has the blueprints and
 /// nothing else, the map, the armies, the shipped simInit.lua and the session.
-Result<void> start_sim(const BootContext& ctx, const std::string& scenario,
-                       const lua::SessionConfig& config, const MatchView& view = {});
+Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
+                       const MatchView& view = {});
 
 /// What the interface and the window have to know about the sim that has started.
-void show_match(const BootContext& ctx, const std::string& scenario,
-                const lua::SessionConfig& config, const MatchView& view = {});
+void show_match(const BootContext& ctx, const lua::SessionConfig& config,
+                const MatchView& view = {});
 
-/// A new match in a new sim Lua state, after the old one is gone: both halves,
-/// with what the lobby has left for it (`sessionConfig`).
+/// A new match in a new sim Lua state, after the old one is gone: both halves.
+Result<void> launch_match(const BootContext& ctx, const lua::SessionConfig& config,
+                          const MatchView& view = {});
+/// The same on this map, with what a script has asked for last (LaunchSinglePlayerSession).
 Result<void> launch_match(const BootContext& ctx, const std::string& scenario,
                           const MatchView& view = {});
+
+/// From what is on the screen into this match, as a player sees it: that goes, the loading
+/// screen, the match, its interface. If it does not start, the main menu, with the reason, and
+/// false.
+bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const MatchView& view = {});
 
 /// The frame loop's half of a LAN lobby, before the match: the handshake with the
 /// other side and, when both are ready, the launch. Without a lobby, nothing.

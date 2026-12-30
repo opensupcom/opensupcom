@@ -6,6 +6,7 @@
 #include "lua/scenario_loader.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,6 +44,13 @@ struct ArmySlotConfig {
     std::string ai_personality;
     /// The lobby's PlayerName, a computer player's too. Empty: the army's name.
     std::string player_name;
+    /// A mission's table names its armies itself. Empty: by `slot`.
+    std::string army_name;
+    /// What else the player's table has. The scripts find all of it in ArmySetup, as in the
+    /// original (exe 0x0074b606).
+    LuaValue others;
+
+    bool operator==(const ArmySlotConfig&) const = default;
 };
 
 struct GameOptionValue {
@@ -58,12 +66,16 @@ struct GameOptionValue {
     double number_value = 0.0;
     bool bool_value = false;
     LuaValue table_value;  // of any depth: FAF's RandomPositionGroups, Ratings, ClanTags, SpawnMex
+
+    bool operator==(const GameOptionValue&) const = default;
 };
 
 struct GameOptionsConfig {
     bool configured = false;
     std::vector<std::pair<std::string, GameOptionValue>> values;
     std::vector<std::string> restricted_categories;
+
+    bool operator==(const GameOptionsConfig&) const = default;
 
     void set_string(std::string key, std::string value) {
         GameOptionValue option;
@@ -94,8 +106,11 @@ struct GameOptionsConfig {
     }
 };
 
-/// For the simulation's state later.
+/// For the simulation's state later. In the order of their names.
 GameOptionsConfig read_game_options(lua_State* L, int table_idx);
+
+/// The other way: into the table at `table_idx`, over what is there.
+void write_game_options(lua_State* L, int table_idx, const GameOptionsConfig& options);
 
 class SessionManager {
 public:
@@ -107,6 +122,9 @@ public:
                                const ScenarioMetadata& meta);
 
     bool session_active() const { return session_active_; }
+
+    /// A mission, with the whole of its ScenarioInfo but for the options (SessionConfig::mission).
+    void set_mission(LuaValue scenario_info) { mission_ = std::move(scenario_info); }
 
     /// By index, from 0.
     void set_ai_armies(const std::vector<int>& indices) {
@@ -189,6 +207,7 @@ private:
     Result<void> call_begin_session(lua_State* L);
 
     bool session_active_ = false;
+    std::optional<LuaValue> mission_;
     std::vector<int> ai_army_indices_;
     std::vector<ArmySlotConfig> army_slot_configs_;
     GameOptionsConfig game_options_;

@@ -2093,16 +2093,30 @@ int l_LaunchSinglePlayerSession(lua_State* L) {
     if (scenario.empty()) {
         // A mission or the tutorial (SinglePlayerLaunch.lua's SetupCampaignSession): the
         // table has the scenario itself, `scenarioInfo`, and its armies in `teamInfo`.
-        // That is not read yet, and the scripts have taken their menu away before they
-        // ask. serve_launch_request brings it back, with the reason.
         lua_pushstring(L, "scenarioInfo");
         lua_rawget(L, 1);
-        const bool mission = lua_istable(L, -1);
+        bool tutorial = false;
+        if (lua_istable(L, -1)) {
+            lua_pushstring(L, "tutorial");
+            lua_rawget(L, -2);
+            tutorial = lua_toboolean(L, -1) != 0;
+            lua_pushstring(L, "file");
+            lua_rawget(L, -3);
+            if (lua_type(L, -1) == LUA_TSTRING) scenario = lua_tostring(L, -1);
+            lua_pop(L, 2);
+        }
         lua_pop(L, 1);
-        spdlog::warn("LaunchSinglePlayerSession: {}",
-                     mission ? "missions are not supported yet" : "no ScenarioFile in config");
-        if (mission) ask_for_unsupported(L, "missions");
-        return 0;
+        if (tutorial) {
+            // The scripts have taken their menu away before they ask. serve_launch_request
+            // brings it back, with the reason.
+            spdlog::warn("LaunchSinglePlayerSession: the tutorial is not supported yet");
+            ask_for_unsupported(L, "missions");
+            return 0;
+        }
+        if (scenario.empty()) {
+            spdlog::warn("LaunchSinglePlayerSession: no map in the table");
+            return 0;
+        }
     }
 
     lua_pushstring(L, "ScenarioFile");
