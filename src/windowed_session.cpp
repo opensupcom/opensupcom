@@ -174,6 +174,12 @@ void FrameLoop::beat() {
 
 /// The ticks, in fixed steps and by the speed of the game.
 void FrameLoop::advance_match(double dt) {
+    if (game_state_mgr.take_end() && sim_state && !sim_state->game_ended() && !osc::lua::mp_net_state().active()) {
+        sim_state->leave();
+        sim_state->tick();
+        ++sim_ticks;
+        beat();
+    }
     // EndGame() stops the match for good, also when somebody presses the button of the pause.
     const bool stands = game_state_mgr.paused() || game_state_mgr.game_over() ||
                         (sim_state && sim_state->game_ended());

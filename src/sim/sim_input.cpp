@@ -100,6 +100,11 @@ void SimState::send_input(SimInput input) {
     relaying_ = false;
 }
 
+void SimState::leave() {
+    if (recorder_) recorder_->left();
+    set_game_ended(true);
+}
+
 void SimState::take_input(const SimInput& input) {
     // Within a tick are only the orders of a network match, which are for a certain one.
     if (recorder_ && !ticking_) recorder_->sent(tick_count_, input);

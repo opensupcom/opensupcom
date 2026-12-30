@@ -466,6 +466,9 @@ public:
 
     /// Is told of every input and every tick from now on. Its end is that of the match.
     void set_recorder(std::unique_ptr<MatchRecorder> recorder) { recorder_ = std::move(recorder); }
+    /// The player leaves the match (SessionEndGame): it is over for the scripts, and one tick is left
+    /// for them to see it.
+    void leave();
     /// The match is played from a recording, and nobody commands anything (SessionIsReplay).
     void set_replay(bool on) { replay_ = on; }
     bool replay() const { return replay_; }

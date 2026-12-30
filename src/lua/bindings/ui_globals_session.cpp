@@ -978,9 +978,10 @@ int l_ui_SessionIsReplay(lua_State* L) {
     return 1;
 }
 
-// SessionEndGame(): leave the match. Nothing to do here: what comes after it in the scripts
-// ends the program or shows the score.
+// SessionEndGame(): the player leaves the match, and it stands still from then on, but its scripts see
+// that it is over (exe 0x0089e2d8, 0x007524c0): FAF's score screen waits for what they say then.
 int l_ui_SessionEndGame(lua_State* L) {
+    if (auto* mgr = get_game_state_mgr(L)) mgr->ask_to_end();
     return 0;
 }
 

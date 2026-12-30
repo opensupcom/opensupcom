@@ -53,7 +53,7 @@ bool GameStateManager::transition_to(GameState new_state, lua_State* ui_L) {
     stamp_phase(ui_L);
     if (new_state == GameState::GAME) {
         paused_ = false;
-        game_over_ = false;
+        game_over_ = end_asked_ = false;
         set_game_speed(0);
         speed_adjustable_ = true;
     }

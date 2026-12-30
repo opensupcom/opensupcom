@@ -297,6 +297,23 @@ TEST_CASE("A match is in its file while it is played, up to the last checksum", 
     CHECK(read.value().inputs.size() == 1);
 }
 
+TEST_CASE("What scripts do when the player has left is not in the file", "[replay]") {
+    const auto file = a_place("left");
+    Match match;
+    match.sim.set_recorder(std::make_unique<ReplayRecorder>(file, a_head(), match.sim));
+    for (int i = 0; i < 25; ++i) match.sim.tick();
+    match.sim.leave();
+    CHECK(match.sim.game_ended());
+    match.go(0, 0, 300, 0);
+    for (int i = 0; i < 5; ++i) match.sim.tick();
+    match.sim.set_recorder(nullptr);
+    const auto read = read_replay(bytes_in(file), "x");
+    REQUIRE(read);
+    CHECK(read.value().last_tick == 25);
+    CHECK(read.value().inputs.empty());
+    CHECK(read.value().end == Replay::End::Left);
+}
+
 TEST_CASE("A match goes on when its file cannot be written, and the log says so once", "[replay]") {
     const auto taken = a_place("taken");
     fs::create_directories(taken); // a folder, where the file is to be

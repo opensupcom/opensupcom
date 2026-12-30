@@ -30,6 +30,7 @@ public:
 
     void sent(u32 tick, const sim::SimInput& input) override;
     void ticked(const sim::SimState& sim) override;
+    void left() override { left_ = true; }
 
 private:
     struct File;
@@ -38,6 +39,7 @@ private:
     std::unique_ptr<File> file_;
     u32 last_tick_ = 0;
     bool game_over_ = false;
+    bool left_ = false;
 };
 
 /// Plays a match from its recording. The match has been started by start_sim, from the same.

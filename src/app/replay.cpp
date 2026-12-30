@@ -114,12 +114,13 @@ void ReplayRecorder::write(const std::vector<u8>& bytes) {
 }
 
 void ReplayRecorder::sent(u32 tick, const sim::SimInput& input) {
-    if (!file_) return;
+    if (!file_ || left_) return;
     ++file_->inputs;
     write(replay_input(tick, input));
 }
 
 void ReplayRecorder::ticked(const sim::SimState& sim) {
+    if (left_) return;
     last_tick_ = sim.tick_count();
     game_over_ = sim.game_ended();
     if (!file_ || last_tick_ % kTicksPerChecksum != 0) return;

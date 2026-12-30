@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <string>
+#include <utility>
 
 #include "core/types.hpp"
 #include "lua/smoke_test.hpp"
@@ -52,6 +53,9 @@ public:
     /// The lobby's option GameSpeed: "fast" is four steps up, and only "adjustable" can be
     /// changed (Moho 0x1038cca2).
     void set_speed_option(const std::string& option);
+    /// SessionEndGame. The frame loop asks for it once.
+    void ask_to_end() { end_asked_ = true; }
+    bool take_end() { return std::exchange(end_asked_, false); }
     bool game_over() const { return game_over_; }
     void set_game_over(bool v) { game_over_ = v; }
 
@@ -60,6 +64,7 @@ private:
     std::function<lua_State*()> sim_L_resolver_;  // see set_sim_state_resolver
     bool paused_ = false;
     bool game_over_ = false;
+    bool end_asked_ = false;
     void set_game_speed(int steps);
     int game_speed_ = 0;
     int kept_speed_ = 0;

@@ -16,6 +16,8 @@ public:
     virtual void sent(u32 tick, const SimInput& input) = 0;
     /// A tick is over.
     virtual void ticked(const SimState& sim) = 0;
+    /// The player leaves. What the scripts still do then is not the match any more.
+    virtual void left() = 0;
 };
 
 } // namespace osc::sim
