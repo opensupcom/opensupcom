@@ -11,6 +11,7 @@
 #include "sim/unit_command.hpp"
 
 extern "C" {
+#include <lauxlib.h>
 #include <lua.h>
 }
 
@@ -259,4 +260,36 @@ TEST_CASE("Five of a kind at one click are one order", "[routing]") {
     REQUIRE(m.queue(id).size() == 5); // the first took the place of the move, the others did not
     for (const auto& order : m.queue(id)) CHECK(order.command_id == m.queue(id).front().command_id);
     CHECK(m.numbers() == 1);
+}
+
+// -- Who leaves --
+
+TEST_CASE("An army is abandoned when the last who commands it has gone", "[routing]") {
+    Match m;
+    auto* L = m.g.L;
+    lua_newtable(L);
+    lua_pushstring(L, "AbandonedByPlayer");
+    lua_pushcfunction(L, [](lua_State* l) -> int {
+        lua_pushnumber(l, 1);
+        lua_setglobal(l, "abandoned");
+        return 0;
+    });
+    lua_rawset(L, -3);
+    m.sim.army_at(1)->set_lua_table_ref(luaL_ref(L, LUA_REGISTRYINDEX));
+    const auto abandoned = [&] {
+        lua_getglobal(L, "abandoned");
+        const bool is = lua_isnumber(L, -1);
+        lua_pop(L, 1);
+        return is;
+    };
+    m.sim.army_at(1)->set_obeys(0, true); // shared, as FAF can
+    const auto id = m.spawn(1);
+    m.sim.take_input({1, {}, SimInput::Departure{}});
+    CHECK_FALSE(abandoned());
+    m.sim.take_input({1, {id}, SimInput::Order{move_to(100, 0)}});
+    CHECK(m.queue(id).empty());
+    m.order({id}, move_to(100, 0));
+    CHECK(m.queue(id).size() == 1);
+    m.sim.take_input({0, {}, SimInput::Departure{}});
+    CHECK(abandoned());
 }

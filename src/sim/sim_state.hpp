@@ -715,6 +715,7 @@ private:
     void do_input(const SimInput& input, const SimInput::Order& order);
     void do_input(const SimInput& input, const SimInput::Callback& callback);
     void do_input(const SimInput& input, const SimInput::ProcessInfo& info);
+    void do_input(const SimInput& input, const SimInput::Departure&);
     std::vector<u32> commanded_by(u32 source, const std::vector<u32>& unit_ids) const;
     bool obeys(i32 army, u32 source) const;
     u32 last_player() const;

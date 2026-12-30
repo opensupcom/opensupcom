@@ -39,10 +39,12 @@ struct SimInput {
         std::string key;
         std::string value;
     };
+    /// The player has gone for good (retail's CommandSourceTerminated, exe 0x0074fa70).
+    struct Departure {};
 
     u32 source = kNoSource;
     std::vector<u32> unit_ids;
-    std::variant<Order, Callback, ProcessInfo> what;
+    std::variant<Order, Callback, ProcessInfo, Departure> what;
 };
 
 } // namespace osc::sim

@@ -197,4 +197,14 @@ void SimState::do_input(const SimInput& input, const SimInput::ProcessInfo& info
     }
 }
 
+void SimState::do_input(const SimInput& input, const SimInput::Departure&) {
+    if (input.source < 32) players_ &= ~(1u << input.source);
+    for (size_t i = 0; i < armies_.size(); ++i) {
+        if (!armies_[i]->obeys(input.source)) continue;
+        armies_[i]->set_obeys(input.source, false);
+        // Another may command it as well (exe 0x00707a40).
+        if (armies_[i]->command_sources() == 0) abandon_army(static_cast<i32>(i));
+    }
+}
+
 } // namespace osc::sim
