@@ -15,7 +15,11 @@ file(REMOVE_RECURSE "${WORKDIR}")
 # The folders only have to be there. One that is not complete is shown as well, so no game is
 # needed.
 file(MAKE_DIRECTORY "${WORKDIR}/empty-home")
-file(MAKE_DIRECTORY "${WORKDIR}/found-home/Library/Application Support/FAForever")
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    file(MAKE_DIRECTORY "${WORKDIR}/found-home/.local/share/FAForever")
+else()
+    file(MAKE_DIRECTORY "${WORKDIR}/found-home/Library/Application Support/FAForever")
+endif()
 file(MAKE_DIRECTORY
      "${WORKDIR}/steamlib/steamapps/common/Supreme Commander Forged Alliance")
 file(MAKE_DIRECTORY "${WORKDIR}/a")
