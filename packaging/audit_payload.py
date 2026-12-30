@@ -129,7 +129,7 @@ def parse_manifest(manifest_path: Path) -> set[str]:
             rel_to_base = resolved.relative_to(base)
         except ValueError:
             continue
-        listed.add(str(rel_to_base))
+        listed.add(rel_to_base.as_posix())
     return listed
 
 

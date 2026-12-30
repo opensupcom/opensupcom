@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 # The real path, because on macOS the temporary folder of the tests is a link, and one file
 # would have two names.
@@ -170,7 +171,7 @@ def check_c2a(tests, report):
     report.append(f"C2a gate scripts in tests/ (*.cmake, *.sh): {len(on_disk)}; "
                   f"reachable from a registration (incl. transitive include()): "
                   f"{len(on_disk & reachable)}; offenders: {len(offenders)}")
-    return [(os.path.relpath(p, REPO),
+    return [(Path(p).relative_to(os.path.realpath(REPO)).as_posix(),
              "no registered test runs it and nothing registered includes it")
             for p in offenders]
 
@@ -669,7 +670,7 @@ def report_c3_c4(tests, report):
             after = any(j in hits for j in range(i + 1, min(len(lines), i + 8)))
             before = any(j in hits for j in range(max(0, i - 10), i))
             if after and before:
-                both_branches.append(f"{os.path.relpath(path, REPO)}:{i + 1}")
+                both_branches.append(f"{Path(path).relative_to(REPO).as_posix()}:{i + 1}")
     report.append(f"C4 (heuristic, NOT enforced) printed-verdict sites in "
                   f"gate-reachable code: {sites}; of those, `else` branches "
                   f"that print a verdict when the `if` branch printed one too: "

@@ -23,6 +23,7 @@ import os
 import re
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 SRC = "src"
 BASELINE = "tests/data/include-boundary.tsv"
@@ -115,7 +116,7 @@ def sources(root: str = SRC):
     for dirpath, _dirs, files in os.walk(root):
         for f in sorted(files):
             if f.endswith((".cpp", ".hpp", ".h")):
-                yield os.path.relpath(os.path.join(dirpath, f), root)
+                yield Path(dirpath, f).relative_to(root).as_posix()
 
 
 def scan(root: str = SRC) -> dict[tuple[str, str], set[str]]:
