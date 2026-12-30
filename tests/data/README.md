@@ -19,6 +19,7 @@ cues in it, they are the names that the game's files use, and nothing else of th
   noticed.
 - `shipped-script-faults.tsv`: faults in the game's and FAF's own scripts, by the checksum of a line. The lines themselves
   are not quoted.
+- `replay-player.lua`: what the player does in the match that `tools/check_replay.py` records and plays again.
 - `determinism-digest.tsv`: what a small made-up match calculates, as checksums.
 - `faf-patch-inventory.tsv`: what FAF changes in the original program, in our own words, and whether the engine does the
   same.

@@ -1663,6 +1663,15 @@ foreach(osc_watched_profile faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 600 PROCESSORS 2)
 endforeach()
 
+# A match with a player, written into its file and played again from it.
+foreach(osc_replay_profile faf vanilla)
+    add_test(NAME replay_gate_${osc_replay_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_replay.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
+    set_tests_properties(replay_gate_${osc_replay_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
 # A garbage collection takes nothing that is alive out of FAF's weak tables.
 add_test(
     NAME weak_tables_gate_faf
