@@ -1,8 +1,8 @@
 # osc-live-binding-dump v1
 # states-built=sim,user
-# init=init_retail.lua
+# init=init_supcom1.lua
 # map=/maps/SCMP_009/SCMP_009_scenario.lua
-# engine=13e62d5a90c0a520e0fed168709e563c452ed90c-dirty
+# engine=170e2f8e6a6cbd7fe51204dc611197fc7999b64e
 # columns: state<TAB>kind<TAB>name<TAB>luatype<TAB>origin(c|lua|other), with -wrapped if the watch is round it
 sim	global	AIPersonality	table	other
 sim	global	AIPersonalityTemplate	table	other
@@ -130,6 +130,7 @@ sim	global	GetFocusArmy	function	c
 sim	global	GetGameTick	function	c
 sim	global	GetGameTimeSeconds	function	c
 sim	global	GetMapSize	function	c
+sim	global	GetMovieDuration	function	c
 sim	global	GetReclaimablesInRect	function	c
 sim	global	GetSurfaceHeight	function	c
 sim	global	GetSystemTimeSecondsOnlyForProfileUse	function	c
@@ -274,6 +275,7 @@ sim	global	SetArmyEconomy	function	c
 sim	global	SetArmyFactionIndex	function	c
 sim	global	SetArmyOutOfGame	function	c
 sim	global	SetArmyPlans	function	c
+sim	global	SetArmyShowScore	function	c
 sim	global	SetArmyStart	function	c
 sim	global	SetArmyUnitCap	function	c
 sim	global	SetCommandSource	function	c
@@ -763,6 +765,7 @@ sim	moho:blip_methods	BeenDestroyed	function	c
 sim	moho:blip_methods	GetAIBrain	function	c
 sim	moho:blip_methods	GetArmy	function	c
 sim	moho:blip_methods	GetBlueprint	function	c
+sim	moho:blip_methods	GetEntityId	function	c
 sim	moho:blip_methods	GetPosition	function	c
 sim	moho:blip_methods	GetSource	function	c
 sim	moho:blip_methods	IsKnownFake	function	c
@@ -1461,6 +1464,7 @@ sim	moho:unit_methods	SetScriptBit	function	c
 sim	moho:unit_methods	SetShieldRatio	function	c
 sim	moho:unit_methods	SetSpeedMult	function	c
 sim	moho:unit_methods	SetStat	function	c
+sim	moho:unit_methods	SetStrategicUnderlay	function	c
 sim	moho:unit_methods	SetStunned	function	c
 sim	moho:unit_methods	SetTurnMult	function	c
 sim	moho:unit_methods	SetUnSelectable	function	c
@@ -1646,6 +1650,7 @@ user	global	GetIsPaused	function	c
 user	global	GetIsSubmerged	function	c
 user	global	GetMouseScreenPos	function	c
 user	global	GetMouseWorldPos	function	c
+user	global	GetMovieDuration	function	c
 user	global	GetNumRootFrames	function	c
 user	global	GetOptions	function	c
 user	global	GetPreference	function	c
@@ -2295,6 +2300,7 @@ user	moho:blip_methods	BeenDestroyed	function	c
 user	moho:blip_methods	GetAIBrain	function	c
 user	moho:blip_methods	GetArmy	function	c
 user	moho:blip_methods	GetBlueprint	function	c
+user	moho:blip_methods	GetEntityId	function	c
 user	moho:blip_methods	GetPosition	function	c
 user	moho:blip_methods	GetSource	function	c
 user	moho:blip_methods	IsKnownFake	function	c
@@ -2993,6 +2999,7 @@ user	moho:unit_methods	SetScriptBit	function	c
 user	moho:unit_methods	SetShieldRatio	function	c
 user	moho:unit_methods	SetSpeedMult	function	c
 user	moho:unit_methods	SetStat	function	c
+user	moho:unit_methods	SetStrategicUnderlay	function	c
 user	moho:unit_methods	SetStunned	function	c
 user	moho:unit_methods	SetTurnMult	function	c
 user	moho:unit_methods	SetUnSelectable	function	c
