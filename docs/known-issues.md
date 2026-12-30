@@ -28,7 +28,7 @@ It is new, and few people have played it.
 
 - You cannot save within a mission. When you win, the next one is there from then on, also after you quit.
 - It is played with the original game's files. If you have chosen FAF, *Change...* at the lower left of the main menu leads to the
-  choice: FAF's files have no missions.
+  choice. FAF's own files have these missions switched off.
 - Nobody has compared how strong the enemy is with the original. Tell us if a mission is much too easy or too hard.
 
 ## Replays
