@@ -141,6 +141,20 @@ struct Player : MissionPlayer {
                    "')") == "true";
     }
 
+    /// The films that ran and could not be seen.
+    std::set<std::string> unseen;
+    /// From side to side or from top to bottom, whichever its shape allows.
+    bool fills_the_screen(const ui::UIControl& film) const {
+        lua_State* L = ctx.ui_lua_state.raw();
+        const auto* frame = &film;
+        while (frame->parent()) frame = frame->parent();
+        const auto size = [&](const ui::UIControl& c, const char* from, const char* to) {
+            return ui::layout_var(L, c, to) - ui::layout_var(L, c, from);
+        };
+        return size(film, "Left", "Right") >= size(*frame, "Left", "Right") - 2 ||
+               size(film, "Top", "Bottom") >= size(*frame, "Top", "Bottom") - 2;
+    }
+
     /// Until a button can be pressed. The films before it are left with a key, and their names kept.
     /// Without one no key is pressed: at the score it would be Continue.
     bool on_to(const std::string& button, std::set<std::string>* films = nullptr) {
@@ -149,8 +163,10 @@ struct Player : MissionPlayer {
             std::string film;
             for (const auto& c : ctx.ui_registry.all())
                 if (c && !c->destroyed() && c->movie_playing() &&
-                    c->movie_filename().find("menu_background") == std::string::npos)
+                    c->movie_filename().find("menu_background") == std::string::npos) {
                     film = c->movie_filename();
+                    if (!fills_the_screen(*c)) unseen.insert(film);
+                }
             if (film.empty()) return false;
             if (films) films->insert(film);
             key(GLFW_KEY_ESCAPE);
@@ -282,6 +298,9 @@ int run_campaign_flow_gate(const osc::BootContext& ctx) {
                 leave_by_the_menu(p, "X1CA_002");
         }
         finish(p);
+        std::string names;
+        for (const auto& film : p.unseen) names += film + " ";
+        g.check(p.unseen.empty(), "each film between the menus fills the screen " + names);
     }
     spdlog::info("[campaign] RESULT: {} passed, {} failed", g.pass, g.fail);
     return g.fail == 0 ? 0 : 1;
