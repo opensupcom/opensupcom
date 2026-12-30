@@ -461,6 +461,10 @@ private:
 inline f32 lod_metric(const std::array<f32, 4>& plane, f32 x, f32 y, f32 z) {
     return plane[0] * x + plane[1] * y + plane[2] * z + plane[3];
 }
+/// Camera::lod_plane() at the point the camera looks at.
+inline f32 target_width(const Camera& camera) {
+    return lod_metric(camera.lod_plane(), camera.target_x(), camera.target_y(), camera.target_z());
+}
 
 struct FogRange {
     f32 start = 0.0f, end = 0.0f;

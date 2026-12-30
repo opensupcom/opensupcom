@@ -386,6 +386,21 @@ TEST_CASE("strategic icons are there from each authored width of the view on",
         world.icons.should_draw_icon("gated", witness_only, max_zoom));
     CHECK(world.icons.should_draw_icon("gated", above_all, max_zoom));
 
+    SECTION("the same for a unit at either edge of a view that is tilted") {
+        // Nearer to the eye and farther from it than where the camera looks.
+        for (const auto [id, z] : {std::pair{gated_a, 40.0f}, std::pair{gated_b, -40.0f}})
+            world.sim.entity_registry().find(id)->set_position(
+                {IconWorld::SPOT_X, 0, IconWorld::SPOT_Z + z});
+        world.cam.set_distance(200.0f);
+        const auto plane = world.cam.lod_plane();
+        const auto width_at = [&](osc::f32 z) {
+            return osc::renderer::lod_metric(plane, IconWorld::SPOT_X, 0, IconWorld::SPOT_Z + z);
+        };
+        REQUIRE(std::abs(width_at(40.0f) - width_at(-40.0f)) > 10.0f);
+        CHECK(world.at_zoom(199.0f).first == 2); // the two witnesses
+        CHECK(world.at_zoom(201.0f).first == 4);
+    }
+
     SECTION("the predicate and the emitted quads change together") {
         const osc::f32 authored = 200.0f;
         CHECK_FALSE(world.icons.should_draw_icon("gated", authored - 0.01f, max_zoom));

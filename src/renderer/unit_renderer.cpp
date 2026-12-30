@@ -398,9 +398,10 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
     };
 
     // The cube for a missing mesh goes when the icon comes. The original has nothing there.
-    const auto icon_will_do = [&](const std::string& blueprint, f32 width) {
+    const auto icon_will_do = [&](const std::string& blueprint) {
         return strategic_icons && camera &&
-               strategic_icons->should_draw_icon(blueprint, width, camera->max_zoom());
+               strategic_icons->should_draw_icon(blueprint, target_width(*camera),
+                                                 camera->max_zoom());
     };
 
     // Puts one entity into the buffers, for both passes below. False only when there is no more
@@ -494,7 +495,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
         } else if (entity.is_unit() || entity.is_prop()) {
             // A cube stands in for a unit or a prop without a mesh. Not for shots, shields and
             // effects, which rightly have none.
-            if (entity.is_unit() && icon_will_do(entity.blueprint_id(), cam_dist)) return true;
+            if (entity.is_unit() && icon_will_do(entity.blueprint_id())) return true;
             if (cube_count >= MAX_INSTANCES) return false;
             auto& inst = cube_instances[cube_count];
             inst.x = transform.position.x;
@@ -564,7 +565,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             gd.bones.push_back({nullptr, &snap.bone_matrices, bc});
             mesh_count++;
         } else {
-            if (icon_will_do(snap.blueprint_id, cam_dist)) return true;
+            if (icon_will_do(snap.blueprint_id)) return true;
             if (cube_count >= MAX_INSTANCES) return false;
             auto& inst = cube_instances[cube_count++];
             inst.x = transform.position.x;

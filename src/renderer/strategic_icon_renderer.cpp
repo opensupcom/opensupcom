@@ -943,6 +943,9 @@ void StrategicIconRenderer::collect_view(
     const f32 camera_zoom = camera.distance();
     const auto lod_plane = camera.lod_plane();
     const f32 camera_max_zoom = camera.max_zoom();
+    // One width for all units of the view, where the camera looks and not where each of them is,
+    // so that they get their icons at once (exe 0x00861622).
+    const f32 view_width = target_width(camera);
     const f32 screen_w = static_cast<f32>(viewport_w);
     const f32 screen_h = static_cast<f32>(viewport_h);
     u32 total_units = 0;
@@ -986,11 +989,8 @@ void StrategicIconRenderer::collect_view(
             without_picture++;
             return;
         }
-        const f32 lod_metric =
-            renderer::lod_metric(lod_plane, position.x, position.y, position.z);
         const bool far_enough =
-            contact || fade_threshold_reached(lod_metric, metadata->fade_in_zoom,
-                                              camera_max_zoom);
+            contact || fade_threshold_reached(view_width, metadata->fade_in_zoom, camera_max_zoom);
         if (!far_enough && !always_icons_ && !camera.ortho()) {
             below_threshold++;
             return;
