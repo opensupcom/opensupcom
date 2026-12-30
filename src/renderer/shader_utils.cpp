@@ -1188,7 +1188,7 @@ vec4 uefSiteBox() {
                 wall.a * max(done, 0.5));
 }
 
-// ---- Surfaces with less to them ----------------------------------------------------
+)glsl" R"glsl(// ---- Surfaces with less to them ----------------------------------------------------
 
 vec4 unlitProp() {
     vec4 paint = texture(texAlbedo, fragUV) * vec4(fragColor.rgb, 1.0);
