@@ -92,9 +92,10 @@ void check_box(Newcomer& p) {
     g.check(!p.setup_asked && p.press("Change...") && p.wait(1, [&] { return p.setup_asked; }),
             "1: Change... asks for the setup screen");
     if (!next) return;
-    const char* const line[] = {"opensupcom", "--start-test", "--config", "/settings/config.json", "/nomovie"};
+    const std::string config = std::filesystem::absolute("/settings/config.json").string(); // with a drive on Windows
+    const char* const line[] = {"opensupcom", "--start-test", "--config", config.c_str(), "/nomovie"};
     osc::ask_for_setup(p.ctx, osc::cli::CommandLine(5, line));
-    g.check(next->options == std::vector<std::string>{"--setup", "--config", "/settings/config.json", "/nomovie"},
+    g.check(next->options == std::vector<std::string>{"--setup", "--config", config, "/nomovie"},
             "1: the next start has --setup, the settings that this one has, and no test");
     next->options.reset();
     g.check(box_shows(p) && p.can_press("<LOC _Skirmish>"), "1: and the menu is as it was");

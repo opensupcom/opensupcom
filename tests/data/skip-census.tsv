@@ -104,7 +104,7 @@ determinism_digest_pin	probe
 discovery_candidates_are_shown	engine,render
 divergence_pairing_gate	capstone,archives-both
 engine_globals_check	archives,faf-docs
-console_var_census	archives
+console_var_census	archives-both
 enhance_gate_faf	install-faf
 enhance_gate_vanilla	install-vanilla
 error_invariant_critical	engine,install-faf,faf-root

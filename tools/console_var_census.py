@@ -186,9 +186,11 @@ def main(argv=None):
     ap.add_argument("--min-names", type=int, default=50)
     args = ap.parse_args(argv)
 
-    if not corpora():
-        print("SKIP: neither OSC_FA_PATH nor OSC_FAF_PATH is set, so there is "
-              "nothing to measure (`set -a; . ./.opensupcom.env; set +a`)")
+    # The least numbers above are those of both games together.
+    missing = [name for name, folder, _ in corpora() if not any(folder.glob("lua.*"))]
+    if len(corpora()) < 2 or missing:
+        print("SKIP: this counts the scripts of both games, and OSC_FA_PATH or OSC_FAF_PATH is "
+              "not set or has none (`set -a; . ./.opensupcom.env; set +a`)")
         return 77
 
     entries, sites, names, dynamic = scan_corpus()

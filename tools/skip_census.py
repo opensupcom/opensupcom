@@ -233,7 +233,8 @@ def fact_archives():
 
 
 def fact_archives_both():
-    return bool(os.environ.get("OSC_FA_PATH")) and bool(os.environ.get("OSC_FAF_PATH"))
+    return all(os.path.isfile(os.path.join(os.environ.get(root_env, ""), "gamedata", name))
+               for root_env, name in (("OSC_FA_PATH", "lua.scd"), ("OSC_FAF_PATH", "lua.nx2")))
 
 
 def fact_faf_docs():

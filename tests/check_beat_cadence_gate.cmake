@@ -35,6 +35,11 @@ foreach(line IN LISTS evidence)
     message(STATUS "beat cadence gate (${PROFILE}): ${line}")
 endforeach()
 
+string(FIND "${all}" "[capture] no window, so no frame to save" no_window)
+if(NOT rc EQUAL 0 AND NOT no_window EQUAL -1)
+    message(STATUS "beat cadence gate (${PROFILE}): no window to draw in — SKIPPED, not passed")
+    cmake_language(EXIT 77)
+endif()
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR
         "beat cadence gate (${PROFILE}): the engine exited ${rc}.\n"

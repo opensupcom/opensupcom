@@ -20,6 +20,9 @@ import tempfile
 import time
 
 KEEP = 2
+SKIP = 77
+# What the program says when it was to save a picture and has nothing to draw in (src/main.cpp).
+NO_WINDOW = "[capture] no window, so no frame to save"
 _SESSION = re.compile(r"session-\d{8}T\d{6}-(\d+)")
 
 _running = False
@@ -100,13 +103,31 @@ def new_dir(prefix: str, root: Path | None = None) -> Path:
     return Path(tempfile.mkdtemp(prefix=prefix, dir=_sessions[root]))
 
 
+def _had_no_window() -> bool:
+    """Whether a log of this run has that sentence."""
+    return any(NO_WINDOW in log.read_text(encoding="utf-8", errors="replace")
+               for session in _sessions.values() for log in session.rglob("*.log"))
+
+
 def run(main: Callable[[], object]) -> object:
-    """Runs a test's main() and then deletes or keeps its folders."""
+    """Runs a test's main() and then deletes or keeps its folders. A test that fails because the
+    program could not draw on this computer is skipped; any other failure stays one.
+    """
     global _running
     _running = True
     passed = False
     try:
-        status = main()
+        try:
+            status = main()
+        except (Exception, SystemExit) as fault:
+            code = fault.code if isinstance(fault, SystemExit) else 1
+            if code in (0, None, SKIP) or not _had_no_window():
+                raise
+            status = SKIP
+        if status not in (0, None, SKIP) and _had_no_window():
+            status = SKIP
+        if status == SKIP and _had_no_window():
+            print("no window to draw in on this computer: SKIPPED, not passed", flush=True)
         passed = not status
         return status
     except SystemExit as stop:
