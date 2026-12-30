@@ -309,6 +309,7 @@ struct IconWorld {
         add_icon_states(*mount, "icon_structure1_energy");
         add_icon_states(*mount, "ship", {{{16, 12}, {16, 12}, {20, 20}, {20, 20}}});
         add_icon_states(*mount, "fighter");
+        add_icon_states(*mount, "icon_objective_primary", {{{28, 28}, {28, 28}, {28, 28}, {28, 28}}});
         vfs.mount("/", std::move(mount));
 
         // They differ in IconFadeInZoom alone.
@@ -700,6 +701,34 @@ TEST_CASE("a unit that has been seen keeps its icon on radar", "[renderer][strat
     const auto again = world.icon(tank_id);
     REQUIRE(again);
     CHECK(again->cell == world.icons.unknown_cell(UnknownKind::Land, StrategicIconState::Rest));
+}
+
+TEST_CASE("what an objective is about has a mark under its icon", "[renderer][strategic-icons][mission]") {
+    ContactWorld world;
+    constexpr auto kNone = osc::renderer::StrategicIconRenderer::kNoCell;
+    auto& tank = world.unit("witness", 1, "RULEUMT_Land");
+    world.here(*world.eyes);
+    world.here(*world.radar);
+    world.look();
+    const auto quads = [&] { return world.icons.icon_quad_count(); };
+    REQUIRE(world.icon(tank.entity_id()));
+    CHECK(world.icon(tank.entity_id())->underlay == kNone);
+    const auto bare = quads();
+
+    tank.set_strategic_underlay("icon_objective_primary");
+    const auto marked = world.icon(tank.entity_id());
+    REQUIRE(marked);
+    CHECK(marked->underlay != kNone);
+    CHECK(marked->underlay != marked->cell);
+    CHECK(quads() == bare + 1);
+
+    world.away(*world.eyes); // on radar it is marked as well
+    world.look();
+    CHECK(world.icon(tank.entity_id())->underlay == marked->underlay);
+    tank.set_strategic_underlay("icon_nobody_has_drawn");
+    CHECK(world.icon(tank.entity_id())->underlay == kNone);
+    tank.set_strategic_underlay("");
+    CHECK(world.icon(tank.entity_id())->underlay == kNone);
 }
 
 TEST_CASE("a contact nobody has looked at is grey, and one of four kinds",

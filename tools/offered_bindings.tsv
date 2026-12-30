@@ -888,6 +888,7 @@ sim	moho:unit_methods	SetScriptBit	function	c
 sim	moho:unit_methods	SetShieldRatio	function	c
 sim	moho:unit_methods	SetSpeedMult	function	c
 sim	moho:unit_methods	SetStat	function	c
+sim	moho:unit_methods	SetStrategicUnderlay	function	c
 sim	moho:unit_methods	SetStunned	function	c
 sim	moho:unit_methods	SetTurnMult	function	c
 sim	moho:unit_methods	SetUnSelectable	function	c
@@ -1869,6 +1870,7 @@ user	moho:unit_methods	SetScriptBit	function	c
 user	moho:unit_methods	SetShieldRatio	function	c
 user	moho:unit_methods	SetSpeedMult	function	c
 user	moho:unit_methods	SetStat	function	c
+user	moho:unit_methods	SetStrategicUnderlay	function	c
 user	moho:unit_methods	SetStunned	function	c
 user	moho:unit_methods	SetTurnMult	function	c
 user	moho:unit_methods	SetUnSelectable	function	c

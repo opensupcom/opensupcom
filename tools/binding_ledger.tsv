@@ -1245,7 +1245,7 @@ SetScriptBit	Sim	Sim	Unit	present	unit_methods	both	14	53	-	(bit, state)	lua.scd
 SetShieldRatio	Sim	Sim	Unit	present	unit_methods	both	2	5	-	(ratio)	lua.scd:lua/shield.lua	-
 SetSpeedMult	Sim	Sim	Unit	present	unit_methods	both	19	54	lua_global,lua_method	(mult)	units.scd:units/DEA0202/DEA0202_Script.lua	-
 SetStat	Sim	Sim	Unit	present	unit_methods	both	1	4	-	(name, value)	lua.scd:lua/sim/Unit.lua	-
-SetStrategicUnderlay	Sim	Sim	Unit	missing	-	-	3	4	-	-	lua.scd:lua/SimObjectives.lua	-
+SetStrategicUnderlay	Sim	Sim	Unit	present	unit_methods	both	3	4	-	(icon)	lua.scd:lua/SimObjectives.lua	-
 SetStunned	Sim	Sim	Unit	present	unit_methods	both	3	8	lua_global,lua_method	(time)	lua.scd:lua/sim/Unit.lua	-
 SetTurnMult	Sim	Sim	Unit	present	unit_methods	both	3	6	-	(mult)	lua.scd:lua/defaultunits.lua	-
 SetUnSelectable	Sim	Sim	Unit	present	unit_methods	both	14	25	-	(unselectable)	lua.scd:lua/ScenarioFramework.lua	-

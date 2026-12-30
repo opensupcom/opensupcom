@@ -2245,6 +2245,13 @@ static int unit_GetCommandQueue(lua_State* L) {
     return 1;
 }
 
+/// Unit:SetStrategicUnderlay(name): "" takes it away.
+static int unit_SetStrategicUnderlay(lua_State* L) {
+    const char* name = luaL_checkstring(L, 2);
+    if (auto* unit = check_unit(L)) unit->set_strategic_underlay(name);
+    return 0;
+}
+
 /// The unit's blip, or nil while the army does not have it. An army has no blips
 /// of its own units (exe 0x005c7b45). A building it has seen keeps its blip
 /// when it is gone, until somebody looks.
@@ -3405,6 +3412,8 @@ const MethodEntry unit_methods[] = {
      "(amount); sets mass consumption per second"},
     {"SetCreator", unit_SetCreator, unit_stack_count(2),
      "(unit or nil); sets or clears creator"},
+    {"SetStrategicUnderlay", unit_SetStrategicUnderlay, unit_stack_count(2),
+     "0x6cc280: unit, name of the icon"},
     {"SetCustomName", entity_SetCustomName, unit_stack_count(2),
      "(string); sets the displayed custom unit name"},
     {"SetDoNotTarget", entity_SetDoNotTarget, unit_stack_count(2),

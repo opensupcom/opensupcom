@@ -375,6 +375,11 @@ public:
     bool is_killed() const { return killed_; }
     bool mark_killed();
 
+    /// The mark under its strategic icon, by the name of the picture; empty is none
+    /// (SetStrategicUnderlay, exe 0x00681b50).
+    const std::string& strategic_underlay() const { return strategic_underlay_; }
+    void set_strategic_underlay(std::string name) { strategic_underlay_ = std::move(name); }
+
     bool unselectable() const { return unselectable_; }
     void set_unselectable(bool b) { unselectable_ = b; }
 
@@ -556,6 +561,7 @@ private:
     u64 in_cells_since_ = 0;
     std::string mesh_override_;
     bool unselectable_ = false;
+    std::string strategic_underlay_;
     bool killed_ = false;
     u32 parent_entity_id_ = 0;
     i32 parent_bone_ = -1;
