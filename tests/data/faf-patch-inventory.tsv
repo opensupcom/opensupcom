@@ -58,7 +58,7 @@ StopReclaimWhenPaused.cpp	Sends reclaim workers to StopReclaim when paused	0x61F
 Strategic.hook	Scales unit strategic icons by half-width	0x0085DDB6	not-applicable	UI/render icon drawing
 TableFuncs.hook	Redirects a Lua openlibtable call	0x0090AB1F	not-applicable	Lua VM library-table internals
 TableInsertFix.cpp	EntityCategoryFilterOut/Down (UI copies) use LuaObject::SetObject instead of Insert	0x008BA4A9, 0x008BA177	not-applicable	UI category-filter table building; our filters are bindings with our own tables
-TeamColorMode.cpp	Hooks the team-colour mode path	0x847E51	not-applicable	Render team-colour handling
+TeamColorMode.cpp	TeamColorMode also takes a text with a colour for each army, and the strategic icons go by it	0x847E51, 0x85DB68	implemented	faf_team_color_for_each_army: l_ui_TeamColorMode keeps the text, StrategicIconRenderer::icon_color takes the army's own from it. In the original's exe one byte of the session is the switch and the icon's colour its only reader (0x00863721), so nothing else goes by it. --orders-test G10 compares with what the scripts paint the score panel
 UnlockUltraPreset.cpp	Unlocks the Ultra graphics preset (4 NOPs)	0x8D0E93	not-applicable	Client graphics preset gate
 VDist3.cpp	Repoints the VDist3 Lua global to a faster implementation	0x4D0F02	implemented	Our VDist3 bindings are native implementations on every state that registers one (engine_bindings.cpp, sim_bindings.cpp) — the global is ours by construction
 WallSelection.cpp	Lets a double click on a wall select the walls in view	0x865EC2	implemented	faf_double_click_takes_walls: six NOPs over the jump after the WALL test of the double click (vanilla 0x0086baa2); in the faf@3836 exe

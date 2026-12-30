@@ -516,6 +516,22 @@ TEST_CASE("Which army may be on the screen", "[frontend][lua]") {
     }
 }
 
+TEST_CASE("The interface asks how armies stand by number or name, and an army that is not there is an error",
+          "[frontend][lua]") {
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+    osc::lua::register_moho_bindings(lua, sim);
+    osc::lua::register_ui_bindings(lua, ui_registry);
+    for (const char* name : {"ARMY_1", "ARMY_2"}) sim.add_army(name, name);
+    sim.set_alliance(0, 1, osc::sim::Alliance::Enemy);
+    CHECK(lua.do_string("assert(IsEnemy(1, 2) and not IsAlly(1, 2) and not IsNeutral(2, 1))").ok());
+    CHECK(lua.do_string("assert(IsEnemy('army_1', 'ARMY_2'))").ok());
+    // Who only looks on has the focus army -1.
+    for (const char* call : {"IsAlly(-1, 1)", "IsEnemy(1, 0)", "IsNeutral(1, 3)", "IsAlly('ARMY_9', 1)"})
+        CHECK_FALSE(lua.do_string(call).ok());
+}
+
 TEST_CASE("UI focus army preserves observer mode", "[frontend][lua]") {
     osc::lua::LuaState lua;
     osc::sim::SimState sim(lua.raw(), nullptr);

@@ -211,6 +211,7 @@ edge	diagnostics	core	diagnostics/mission_gate.cpp
 edge	diagnostics	core	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	core	diagnostics/movement_gates.cpp
 edge	diagnostics	core	diagnostics/order_path.cpp
+edge	diagnostics	core	diagnostics/orders_gate.cpp
 edge	diagnostics	core	diagnostics/panels_gate.cpp
 edge	diagnostics	core	diagnostics/path_suite.cpp
 edge	diagnostics	core	diagnostics/picture_series.hpp
@@ -321,6 +322,7 @@ edge	diagnostics	renderer	diagnostics/mission_player.hpp
 edge	diagnostics	renderer	diagnostics/mouse_gate.cpp
 edge	diagnostics	renderer	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	renderer	diagnostics/order_path.cpp
+edge	diagnostics	renderer	diagnostics/orders_gate.cpp
 edge	diagnostics	renderer	diagnostics/panels_gate.cpp
 edge	diagnostics	renderer	diagnostics/picture_series.cpp
 edge	diagnostics	renderer	diagnostics/profile_run.cpp
@@ -589,6 +591,7 @@ edge	renderer	core	renderer/growing_buffer.hpp
 edge	renderer	core	renderer/input_handler.hpp
 edge	renderer	core	renderer/mesh_cache.cpp
 edge	renderer	core	renderer/mesh_cache.hpp
+edge	renderer	core	renderer/overlay_renderer.cpp
 edge	renderer	core	renderer/overlay_renderer.hpp
 edge	renderer	core	renderer/particle_renderer.hpp
 edge	renderer	core	renderer/particle_system.hpp
@@ -608,6 +611,8 @@ edge	renderer	core	renderer/shadow_projection.hpp
 edge	renderer	core	renderer/square_renderer.hpp
 edge	renderer	core	renderer/strategic_icon_renderer.cpp
 edge	renderer	core	renderer/strategic_icon_renderer.hpp
+edge	renderer	core	renderer/team_colors.cpp
+edge	renderer	core	renderer/team_colors.hpp
 edge	renderer	core	renderer/terrain_mesh.hpp
 edge	renderer	core	renderer/terrain_preview.hpp
 edge	renderer	core	renderer/terrain_technique.hpp

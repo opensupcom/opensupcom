@@ -12,5 +12,4 @@ user	global	RenderOverlayMilitary	noop
 user	global	SessionCanRestart	false
 user	global	SessionIsBeingRecorded	false
 user	global	SessionIsObservingAllowed	false
-user	global	TeamColorMode	noop
 user	moho:entity_methods	AddManualScroller	noop

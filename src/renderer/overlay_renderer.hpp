@@ -33,8 +33,10 @@ class VisibilityGrid;
 namespace osc::renderer {
 
 class Camera;
+class FontCache;
 class TextureCache;
 class RenderTransformInterpolator;
+struct FontAtlas;
 
 /// A line on the screen: its ends in pixels, its width and its colour.
 struct LineInstance {
@@ -89,6 +91,7 @@ struct LifeBarProbe {
     f32 health_fraction = 0.0f;
     std::array<f32, 4> fill_color{};
     std::vector<LowerBar> lower;
+    std::string name; ///< that is written under it, if any
 };
 
 struct ProjectileMarkerStyle {
@@ -145,7 +148,8 @@ public:
                 const RenderTransformInterpolator* render_transforms = nullptr,
                 const PresentationSwitches& switches = {},
                 f32 framebuffer_scale = 1.0f,
-                u32 under_mouse = 0);
+                u32 under_mouse = 0,
+                FontCache* fonts = nullptr);
 
     /// The marks of shots in one more view of this frame, after update(), which does it for the
     /// main one: `pixel_scale` pixels of the screen for one of the interface, the size in the
@@ -216,6 +220,11 @@ public:
     static constexpr f32 GLOBAL_LIFE_BAR_OFFSET = 0.1f;
     static constexpr f32 GOOD_HEALTH_CUTOFF = 0.75f;
     static constexpr f32 BAD_HEALTH_CUTOFF = 0.25f;
+    // ui_CutsomNameFont, ui_CustomNameFontSize, ui_CustomNameColor (exe 0x00e95c4c, 0x00fb7a48,
+    // 0x00fb7a44), which no script sets.
+    static constexpr const char* NAME_FONT = "Arial";
+    static constexpr i32 NAME_FONT_SIZE = 12;
+    static constexpr std::array<f32, 4> NAME_COLOR{0.0f, 170 / 255.0f, 0.0f, 1.0f};
 
 private:
     std::unordered_map<std::string, ProjectileMarkerStyle> projectile_marker_styles_;
@@ -247,6 +256,13 @@ private:
 
     void emit_quad(f32 x, f32 y, f32 w, f32 h,
                    f32 r, f32 g, f32 b, f32 a);
+    /// A quad with a picture; those of one picture that follow each other are drawn together.
+    void add_quad(const UIInstance& quad, VkDescriptorSet picture);
+    /// From `x` on and standing on `baseline`, both in the interface's pixels.
+    void emit_text(FontAtlas& font, std::string_view text, f32 x, f32 baseline,
+                   const std::array<f32, 4>& color);
+    /// A unit's name in the middle under its bars (exe 0x00863c90).
+    void emit_name(FontCache* fonts, std::string_view name, f32 middle, f32 bottom);
     void emit_line(f32 x0, f32 y0, f32 x1, f32 y1, f32 thickness,
                    f32 r, f32 g, f32 b, f32 a);
     /// A line with dashes; u_scale: pixels for one tile of its texture.
@@ -266,6 +282,8 @@ private:
     u32 fi_ = 0;
 
     std::vector<UIInstance> quads_;
+    struct QuadRun { VkDescriptorSet picture; u32 first, count; };
+    std::vector<QuadRun> quad_runs_;
     std::unordered_map<std::string, LifeBarStyle> life_bar_styles_;
     std::vector<LifeBarProbe> life_bar_probes_;
     u32 quad_count_ = 0;

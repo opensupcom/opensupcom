@@ -3,16 +3,19 @@
 #include "renderer/vk_types.hpp"
 #include "renderer/ui_renderer.hpp" // UIInstance, UIDrawGroup
 #include "renderer/ui_viewport.hpp"
+#include "renderer/team_colors.hpp"
 #include "core/types.hpp"
 
 #include <array>
 #include <functional>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 struct lua_State;
@@ -263,6 +266,7 @@ public:
     /// ui_NisRenderIcons: none at all. `ui_AlwaysRenderStrategicIcons`: an icon however near.
     /// The parallel view of a minimap always has them (exe 0x00861d38, 0x007d7390).
     void set_always_icons(bool on) { always_icons_ = on; }
+    void set_team_colors(TeamColors colors) { team_colors_ = std::move(colors); }
     void set_unit_icons_enabled(bool enabled) {
         unit_icons_enabled_ = enabled;
     }
@@ -308,6 +312,10 @@ private:
                                 u32 cell_x, u32 cell_y, u32 cell_size,
                                 ProceduralIconShape shape);
 
+    /// The army's own, or by friend and foe as `viewer` sees it. Who only looks on, -1, has no
+    /// friends, and sees the armies' own (exe 0x0086371e).
+    std::array<f32, 3> icon_color(const sim::SimState& sim, i32 army, i32 viewer) const;
+
     static std::string normalize_blueprint_id(std::string_view id);
     StrategicIconUV cell_uv(u32 cell) const;
     std::array<u16, 2> cell_extent(u32 cell) const;
@@ -328,6 +336,7 @@ private:
     VkDescriptorSet atlas_ds_ = VK_NULL_HANDLE;
     bool strategic_zoom_active_ = false;
     bool always_icons_ = false;
+    TeamColors team_colors_;
     bool atlas_ready_ = false;
     bool unit_icons_enabled_ = true;
 
@@ -352,6 +361,9 @@ private:
     /// At rest and under the mouse; there is no picture of a selected one.
     std::array<std::array<u32, 2>, static_cast<size_t>(UnknownKind::COUNT)> unknown_cells_{};
     std::array<f32, 3> unknown_color_{}; // GameColors.UnidentifiedColor
+    enum Relation : u8 { Self, Neutral, Ally, Enemy, RelationCount };
+    /// GameColors.TeamColorMode; empty where the game has none.
+    std::array<std::optional<std::array<f32, 3>>, RelationCount> relation_colors_{};
     std::array<u32, 2> resource_cells_ = {
         std::numeric_limits<u32>::max(), std::numeric_limits<u32>::max()};
     std::array<bool, 2> resource_cells_ready_{};

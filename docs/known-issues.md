@@ -4,7 +4,6 @@ Multiplayer, the tutorial, saving and loading, and mods do not work yet. This pa
 
 ## Keys that do nothing yet
 
-- `Ctrl+E`: colours by friend and foe
 - `Ctrl+R`: the economy at the units
 - `Home`: two views side by side (it gives one)
 - `Shift+F8`: statistics of an army
@@ -16,7 +15,7 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 ## Options without effect yet
 
 - Primary Adapter, Secondary Adapter, Anti-Aliasing, Fidelity, Texture Detail, Render Sky, Show Waypoint ETAs
-- in FAF also Shadow Resolution and Always Show Custom Names
+- in FAF also Shadow Resolution
 - of Shadow Fidelity only *Off* makes a difference
 
 The game starts in a window, or in full screen if you have ticked that in the setup screen: *Change...*, at the lower left of the

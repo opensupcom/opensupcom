@@ -42,6 +42,7 @@ add_library(osc_renderer STATIC
     build_squares.cpp
     square_renderer.cpp
     range_overlays.cpp
+    team_colors.cpp
     range_renderer.cpp
     emitter_blueprint.cpp
     particle_system.cpp

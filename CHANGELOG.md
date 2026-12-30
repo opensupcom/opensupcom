@@ -22,6 +22,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The picture stays fluent at high game speed.
 - The buttons that mark a place for your allies work.
 - The panel for the unit under the mouse works for every unit.
+- `Ctrl+E` shows the icons in the colours of friend and foe.
+- A unit's name is under its bar. In FAF the option *Always Show Custom Names* switches it on.
 
 ## 0.1.1, 29 December 2026
 

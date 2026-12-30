@@ -3842,6 +3842,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         presentation.draws_ui() && presentation.nis_render_icons);
 
     strategic_icon_renderer_.set_always_icons(presentation.always_icons);
+    strategic_icon_renderer_.set_team_colors(TeamColors::current(L));
 
     // With ren_Oblivion there is no world and no glow, but the interface is there.
     if (!presentation.draws_world()) {
@@ -4288,7 +4289,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                                  &frustum,
                                  fog(sim),
                                  player_army_, &render_transforms_,
-                                 presentation, ui_view.pixel_scale, hovered);
+                                 presentation, ui_view.pixel_scale, hovered, &font_cache_);
     }
 
     const EmitterView effect_view{frustum, camera_.lod_plane(aspect)};
