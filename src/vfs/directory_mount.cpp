@@ -8,6 +8,46 @@ namespace osc::vfs {
 
 namespace fs = std::filesystem;
 
+namespace {
+
+std::string in_small_letters(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char c) { return std::tolower(c); });
+    return name;
+}
+
+/// The scripts are written for Windows and the virtual file system has every path in small
+/// letters, but a disk of Linux tells SCMP_009 from scmp_009. So: the path with the names that
+/// the disk has, or as it came if there is none.
+fs::path as_on_disk(const fs::path& root, const fs::path& relative) {
+#if !defined(_WIN32) && !defined(__APPLE__)
+    std::error_code ec;
+    fs::path found = root;
+    for (const auto& part : relative) {
+        if (fs::path as_is = found / part; fs::exists(as_is, ec)) {
+            found = std::move(as_is);
+            continue;
+        }
+        const std::string wanted = in_small_letters(part.string());
+        fs::path best;
+        fs::directory_iterator it(found, ec);
+        for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            // The first by name, because the order of a folder differs from disk to disk.
+            if (in_small_letters(it->path().filename().string()) == wanted &&
+                (best.empty() || it->path() < best))
+                best = it->path();
+        }
+        if (best.empty()) return root / relative;
+        found = std::move(best);
+    }
+    return found;
+#else
+    return root / relative;
+#endif
+}
+
+} // namespace
+
 DirectoryMount::DirectoryMount(fs::path root) : root_(std::move(root)) {}
 
 std::optional<fs::path> DirectoryMount::resolve(
@@ -19,7 +59,7 @@ std::optional<fs::path> DirectoryMount::resolve(
     if (relative.has_root_path()) return std::nullopt;
     for (const auto& part : relative)
         if (part == "..") return std::nullopt;
-    return root_ / relative;
+    return as_on_disk(root_, relative);
 }
 
 std::optional<std::vector<char>> DirectoryMount::read_file(

@@ -185,6 +185,30 @@ TEST_CASE("Folder mount: links are followed, and a broken one is not there",
     CHECK(text_of(vfs::DirectoryMount(dir / "vault").read_file("/real/a.lua")) == "a");
 }
 
+TEST_CASE("Folder mount: a file is found whatever its capitals", "[vfs]") {
+    // As the game's maps are on the disk, and as the scripts and the virtual file system ask.
+    const auto dir = fresh_dir("capitals");
+    write(dir / "maps/SCMP_009/SCMP_009_Save.lua", "save");
+
+    vfs::VirtualFileSystem files;
+    files.mount("/maps", std::make_unique<vfs::DirectoryMount>(dir / "maps"));
+    for (const char* path : {"/maps/SCMP_009/SCMP_009_Save.lua", "/MAPS/scmp_009/scmp_009_save.lua"}) {
+        CAPTURE(path);
+        CHECK(text_of(files.read_file(path)) == "save");
+        CHECK(files.file_exists(path));
+        CHECK(files.get_file_info(path));
+    }
+    CHECK(files.find_files("/maps/scmp_009", "*_save.lua") ==
+          std::vector<std::string>{"/maps/scmp_009/scmp_009_save.lua"});
+    CHECK_FALSE(files.file_exists("/maps/scmp_009/scmp_009.scmap"));
+    CHECK_FALSE(files.file_exists("/maps/scmp_00/scmp_009_save.lua"));
+
+    // One written after it was asked for is there at once.
+    CHECK_FALSE(vfs::DirectoryMount(dir).file_exists("/maps/new/a.lua"));
+    write(dir / "maps/New/A.lua", "new");
+    CHECK(text_of(vfs::DirectoryMount(dir).read_file("/maps/new/a.lua")) == "new");
+}
+
 TEST_CASE("Folder mount: what cannot be read as a file is not there",
           "[hostile][vfs]") {
     const auto dir = fresh_dir("odd");
