@@ -48,10 +48,11 @@ their reason in `tools/invented_triage.tsv`, and `tools/binding_ledger.py --chec
 for one without. Where shipped Lua defines a method, the engine must not install a
 fallback that shadows that policy merely to make a path appear to work.
 
-Two lists keep the structure as it is, and a check fails when the source and a list
-differ: `tests/data/include-boundary.tsv` has which layer includes which, and
+Three lists keep the structure as it is, and a check fails when the source and a list
+differ: `tests/data/include-boundary.tsv` has which layer includes which,
 `tests/data/unordered-iteration-audit.tsv` has every loop over a hash table, because an
-order that differs between computers would let a match drift apart.
+order that differs between computers would let a match drift apart, and
+`tests/data/sim-writes.tsv` has what the interface and the renderer may change in a match.
 [Verification gates](../testing/gates.md) says how to run them.
 
 ## What a picture is made of

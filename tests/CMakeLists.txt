@@ -756,6 +756,21 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 
+# Nobody outside changes the match but by the gate for a player's input.
+add_test(
+    NAME sim_writes_audit_fixtures
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tools/test_audit_sim_writes.py"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+
+add_test(
+    NAME sim_writes_audit
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tools/audit_sim_writes.py" --check
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+
 # The option table and the code that reads it agree.
 add_test(
     NAME command_line_audit_fixtures
