@@ -54,12 +54,24 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace osc;
 
 namespace {
+
+int process_id() {
+#ifdef _WIN32
+    return ::_getpid();
+#else
+    return static_cast<int>(::getpid());
+#endif
+}
 
 struct Digest {
     u64 value = 0xcbf29ce484222325ull;
@@ -102,7 +114,7 @@ bool takes_path(const std::string& type) {
 fs::path scratch_file(const Bytes& data) {
     if (!g_real_path.empty()) return g_real_path;
     static const fs::path path = fs::temp_directory_path() /
-        ("osc-parser-sweep-" + std::to_string(::getpid()) + ".bin");
+        ("osc-parser-sweep-" + std::to_string(process_id()) + ".bin");
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(data.data(), static_cast<std::streamsize>(data.size()));
     return path;
