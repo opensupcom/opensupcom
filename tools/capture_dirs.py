@@ -30,9 +30,28 @@ def _keep_all() -> bool:
     return os.environ.get("OSC_KEEP_CAPTURES", "") not in ("", "0")
 
 
+def _alive_on_windows(pid: int) -> bool:
+    """When in doubt yes: a folder too many costs nothing, and a wrong one is a running test's."""
+    import ctypes
+    synchronize, no_such_process = 0x00100000, 87
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p  # or a handle is cut to 32 bits
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel.OpenProcess(synchronize, False, pid)
+    if not handle:
+        return ctypes.get_last_error() != no_such_process
+    try:
+        # 0 is a process that has ended while somebody still holds a handle to it.
+        return kernel.WaitForSingleObject(handle, 0) != 0
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def _alive(pid: int) -> bool:
-    if os.name == "nt":     # signal 0 is Ctrl-C there; an open file blocks rmtree
-        return False
+    if os.name == "nt":     # signal 0 is Ctrl-C there
+        return _alive_on_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
