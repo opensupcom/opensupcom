@@ -8,6 +8,7 @@ These documents are for people who build, test or change the engine. The
 - [Reporting a bug](reporting-bugs.md): what to add, and what to remove from a log first.
 - [Architecture overview](architecture/README.md): runtime and subsystem
   boundaries.
+- [A match in a file](architecture/replays.md): what a replay holds, and why it is enough.
 - [Compatibility contract](compatibility-contract.md): what compatible means here,
   and what counts as proof.
 - [Building on macOS](building/macos.md): CMake, vcpkg, MoltenVK, and local game
