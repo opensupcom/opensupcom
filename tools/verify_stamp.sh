@@ -9,7 +9,7 @@ set -u
 BIN="${1:-build-rel/opensupcom}"
 cd "$(dirname "$0")/.." || exit 2
 
-if [ ! -x "$BIN" ]; then
+if [ ! -f "$BIN" ]; then
     echo "verify_stamp: no program at $BIN" >&2
     exit 2
 fi
