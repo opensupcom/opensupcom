@@ -236,6 +236,20 @@ BrowserOpener set_browser_opener(BrowserOpener opener) {
     return std::exchange(s_browser, opener);
 }
 
+/// The game's text for this key, as the scripts get it, or `text`.
+std::string game_text(lua_State* L, const char* key, const char* text) {
+    const int top = lua_gettop(L);
+    lua_pushstring(L, "LOC");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    std::string out = text;
+    if (lua_isfunction(L, -1)) {
+        lua_pushstring(L, (std::string("<LOC ") + key + ">" + text).c_str());
+        if (lua_pcall(L, 1, 1, 0) == 0 && lua_isstring(L, -1)) out = lua_tostring(L, -1);
+    }
+    lua_settop(L, top);
+    return out;
+}
+
 void show_notice(lua_State* L, const std::string& text) {
     // ShowInfoDialog with one thing more, the cover: without it vanilla's dialog, which
     // one can see through, stands on the menu's bright buttons.

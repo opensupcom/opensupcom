@@ -486,6 +486,7 @@ edge	lua	sim	lua/bindings/ui_economy.cpp
 edge	lua	sim	lua/bindings/ui_globals_orders.cpp
 edge	lua	sim	lua/bindings/ui_globals_session.cpp
 edge	lua	sim	lua/bindings/ui_globals_system.cpp
+edge	lua	sim	lua/bindings/ui_special_files.cpp
 edge	lua	sim	lua/bindings/ui_user_unit.cpp
 edge	lua	sim	lua/bindings/ui_world.cpp
 edge	lua	sim	lua/category_utils.cpp

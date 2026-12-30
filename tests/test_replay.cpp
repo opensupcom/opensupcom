@@ -297,6 +297,33 @@ TEST_CASE("A match is in its file while it is played, up to the last checksum", 
     CHECK(read.value().inputs.size() == 1);
 }
 
+TEST_CASE("A match is saved under another name while it goes on", "[replay]") {
+    const auto file = a_place("copy"), copy = file.parent_path() / "new" / "Mine.OSCReplay";
+    Match match;
+    match.sim.set_recorder(std::make_unique<ReplayRecorder>(file, a_head(), match.sim));
+    match.go(0, 0, 300, 0);
+    for (int i = 0; i < 25; ++i) match.sim.tick();
+    CHECK_FALSE(match.sim.recorder()->copy_to(file)); // not over itself
+    REQUIRE(match.sim.recorder()->copy_to(copy));
+    const auto then = read_replay(bytes_in(copy), "x");
+    REQUIRE(then);
+    CHECK(then.value().end == Replay::End::Left);
+    CHECK(then.value().last_tick == 25);
+    CHECK(then.value().inputs.size() == 1);
+
+    // The match is written on, and saved once more over the first one.
+    for (int i = 0; i < 25; ++i) match.sim.tick();
+    match.sim.set_game_ended(true);
+    match.sim.tick();
+    REQUIRE(match.sim.recorder()->copy_to(copy));
+    match.sim.set_recorder(nullptr);
+    CHECK(bytes_in(copy) == bytes_in(file));
+    const auto later = read_replay(bytes_in(copy), "x");
+    REQUIRE(later);
+    CHECK(later.value().last_tick == 51);
+    CHECK(later.value().end == Replay::End::GameOver);
+}
+
 TEST_CASE("What scripts do when the player has left is not in the file", "[replay]") {
     const auto file = a_place("left");
     Match match;

@@ -1553,6 +1553,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
     state.register_function("InternalSaveGame", l_InternalSaveGame);
     state.register_function("LoadSavedGame", l_LoadSavedGame);
     state.register_function("LaunchReplaySession", l_LaunchReplaySession);
+    state.register_function("CopyCurrentReplay", l_CopyCurrentReplay);
 
     // IsDestroyed(control): also asks whether the control is destroyed.
     state.register_function("IsDestroyed", [](lua_State* L) -> int {

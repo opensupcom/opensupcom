@@ -5,13 +5,14 @@
 /// WriteTime has the full year, months from 1 and weekdays from Sunday = 0. The path must be
 /// the one that filepicker.lua puts together itself.
 /// Types (exe 0x00849bf0): SaveGame (savegames, .SCFASaveGame), CampaignSave (savegames,
-/// .SCFACampaignSave) and Replay (replays, .SCFAReplay). The folders are beside the file with
-/// the settings.
+/// .SCFACampaignSave) and Replay (replays, in the original .SCFAReplay). The folders are beside
+/// the file with the settings.
 #include "lua/bindings/moho_internal.hpp"
 
 #include "audio/sound_manager.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
+#include "sim/sim_state.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -40,7 +41,8 @@ struct SpecialFileType {
 
 constexpr SpecialFileType kSpecialFileTypes[] = {
     {"SaveGame",     "savegames", "SCFASaveGame"},
-    {"Replay",       "replays",   "SCFAReplay"},
+    // Not the original's: its replays are another format, and no program can play the other's.
+    {"Replay",       "replays",   "OSCReplay"},
     {"CampaignSave", "savegames", "SCFACampaignSave"},
 };
 
@@ -113,7 +115,7 @@ std::string type_directory(lua_State* L, const SpecialFileType& t) {
     return dir;
 }
 
-/// Whatever the case: the original's files are .SCFAReplay, FAF's .scfareplay.
+/// Whatever the case, as on Windows.
 bool extension_matches(const fs::path& file, const char* extension) {
     std::string ext = file.extension().string();
     if (ext.empty() || ext[0] != '.') return false;
@@ -231,7 +233,11 @@ fs::path last_replay_file(lua_State* ui_L) {
         spdlog::warn("The match is not written down: '{}' is no name of a folder", profile);
         return {};
     }
-    return user_data_root(ui_L) / "replays" / profile / "LastGame.OSCReplay";
+    // In the language of the game, as in the original (exe 0x0084be2d): the scripts protect the file by
+    // this name.
+    std::string name = game_text(ui_L, "Engine0030", "LastGame");
+    if (!is_plain_name(name)) name = "LastGame";
+    return user_data_root(ui_L) / "replays" / profile / (name + "." + lookup_type("Replay")->extension);
 }
 
 /// RemoveProfileDirectories(profile) (exe 0x0084b9c0): the profile's folder among the
@@ -393,7 +399,8 @@ int l_GetSpecialFilePath(lua_State* L) {
     return 1;
 }
 
-/// RemoveSpecialFile(profile, name, type). Retail moves it to the recycle bin; ours deletes it.
+/// RemoveSpecialFile(profile, name, type): into the recycle bin, as the question before it says. Where
+/// there is none it is deleted.
 int l_RemoveSpecialFile(lua_State* L) {
     const char* profile = luaL_checkstring(L, 1);
     const char* basename = luaL_checkstring(L, 2);
@@ -408,6 +415,10 @@ int l_RemoveSpecialFile(lua_State* L) {
 
     const fs::path p = fs::path(type_directory(L, *t)) / profile /
                        (std::string(basename) + "." + t->extension);
+    if (s_trash) {
+        if (!s_trash(p)) show_notice(L, "This file could not be put into the trash and is still there: " + p.string());
+        return 0;
+    }
     std::error_code ec;
     const bool removed = fs::remove(p, ec);
     if (!removed || ec) {
@@ -435,6 +446,32 @@ int l_LaunchReplaySession(lua_State* L) {
     spdlog::warn("LaunchReplaySession({}): replays are not supported yet", luaL_checkstring(L, 1));
     lua_pushboolean(L, 0);
     return 1;
+}
+
+/// CopyCurrentReplay(profile, name): the match on the screen under a name of the player's (exe
+/// 0x0084bd50). The original takes the file of the last match. That is another one when this match is
+/// not written down, so ours asks the recorder.
+int l_CopyCurrentReplay(lua_State* L) {
+    luaL_checkstring(L, 1);
+    luaL_checkstring(L, 2);
+    const std::string profile(lua_tostring(L, 1), lua_strlen(L, 1)), name(lua_tostring(L, 2), lua_strlen(L, 2));
+    const auto* sim = get_sim(L);
+    const auto* recorder = sim ? sim->recorder() : nullptr;
+    if (!recorder) {
+        show_notice(L, "There is no replay of this match, so nothing was saved.");
+        return 0;
+    }
+    const fs::path file = user_data_root(L) / "replays" / profile / (name + "." + lookup_type("Replay")->extension);
+    std::error_code ec;
+    if (fs::equivalent(file, last_replay_file(L), ec)) {
+        // The next match would write over it. The scripts mean to forbid the name, but compare it in small
+        // letters with one that has a capital (replay.lua:84).
+        show_notice(L, "The next match is written over " + name + ". Save this one under another name.");
+        return 0;
+    }
+    if (!is_plain_name(profile) || !is_plain_name(name) || !recorder->copy_to(file))
+        show_notice(L, "The replay could not be saved as " + name + ".");
+    return 0;
 }
 
 /// LoadSavedGame(filename) -> worked, error, detail. The errors are names that saveload.lua

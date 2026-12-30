@@ -128,6 +128,23 @@ void ReplayRecorder::ticked(const sim::SimState& sim) {
     write(replay_checksum(last_tick_, sim.compute_sync_checksum()));
 }
 
+bool ReplayRecorder::copy_to(const fs::path& file) const {
+    if (!file_) return false;
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    if (fs::equivalent(file_->path, file, ec)) return false;
+    if (!fs::copy_file(file_->path, file, fs::copy_options::overwrite_existing, ec)) {
+        spdlog::warn("The match cannot be copied to {}: {}", file.string(), ec.message());
+        return false;
+    }
+    const auto end = replay_end(last_tick_, game_over_ ? Replay::End::GameOver : Replay::End::Left);
+    std::ofstream out(file, std::ios::binary | std::ios::app);
+    out.write(reinterpret_cast<const char*>(end.data()), static_cast<std::streamsize>(end.size()));
+    out.flush();
+    if (out) spdlog::info("The match up to tick {} is in {} as well", last_tick_, file.string());
+    return out.good();
+}
+
 ReplayHead head_of_match(const BootContext& ctx, const lua::SessionConfig& config, u32 players,
                          const sim::SimState& sim) {
     const auto begin = std::chrono::steady_clock::now();

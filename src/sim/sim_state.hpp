@@ -466,6 +466,8 @@ public:
 
     /// Is told of every input and every tick from now on. Its end is that of the match.
     void set_recorder(std::unique_ptr<MatchRecorder> recorder) { recorder_ = std::move(recorder); }
+    /// Null in a match that is not written down.
+    const MatchRecorder* recorder() const { return recorder_.get(); }
     /// The player leaves the match (SessionEndGame): it is over for the scripts, and one tick is left
     /// for them to see it.
     void leave();

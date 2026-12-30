@@ -50,10 +50,10 @@ BrowserOpener set_browser_opener(BrowserOpener opener);
 /// `text` in the game's own dialog, with OK, over whatever is on the screen.
 void show_notice(lua_State* ui_L, const std::string& text);
 
-/// Puts a folder into the trash; false when that did not happen, and it is still there.
+/// Puts a file or a folder into the trash; false when that did not happen, and it is still there.
 using Trash = bool (*)(const std::filesystem::path& folder);
-/// What RemoveProfileDirectories does it with. There is none until the program has
-/// set one, and then the folders stay. The one before comes back.
+/// What RemoveProfileDirectories and RemoveSpecialFile do it with. There is none until the program
+/// has set one: then the folders stay, and a file is deleted. The one before comes back.
 Trash set_trash(Trash trash);
 
 /// Where the last match is written down, for the profile that is in use: in its folder for

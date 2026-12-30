@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -272,9 +273,9 @@ TEST_CASE("GetSpecialFilePath agrees with the path filepicker builds itself",
 
     REQUIRE(f.global_string("SCRIPT_PATH") == f.global_string("ENGINE_PATH"));
     REQUIRE(f.global_string("REPLAY_SCRIPT") == f.global_string("REPLAY_ENGINE"));
-    // Retail's own for replays.
+    // Ours for replays, whose format is another than the original's.
     REQUIRE(f.global_string("REPLAY_ENGINE") ==
-            (f.root / "replays" / "Default" / "lastgame.SCFAReplay")
+            (f.root / "replays" / "Default" / "lastgame.OSCReplay")
                 .generic_string());
 }
 
@@ -317,13 +318,13 @@ TEST_CASE("GetSpecialFileInfo is the overwrite guard: nil when absent",
 TEST_CASE("RemoveSpecialFile deletes nothing outside the folder of its type",
           "[special-files][sandbox]") {
     SpecialFilesFixture f("remove");
-    f.make_file("replays", "Default", "mine", "SCFAReplay");
-    f.make_file("replays", "Default", "kept", "SCFAReplay");
-    f.make_file("elsewhere", "someone", "theirs", "SCFAReplay");
-    f.make_file("", "", "beside", "SCFAReplay");
-    const auto theirs = f.root / "elsewhere" / "someone" / "theirs.SCFAReplay";
+    f.make_file("replays", "Default", "mine", "OSCReplay");
+    f.make_file("replays", "Default", "kept", "OSCReplay");
+    f.make_file("elsewhere", "someone", "theirs", "OSCReplay");
+    f.make_file("", "", "beside", "OSCReplay");
+    const auto theirs = f.root / "elsewhere" / "someone" / "theirs.OSCReplay";
     REQUIRE(fs::exists(theirs));
-    REQUIRE(fs::exists(f.root / "beside.SCFAReplay"));
+    REQUIRE(fs::exists(f.root / "beside.OSCReplay"));
 
     f.run(("ABSOLUTE = [[" + (f.root / "elsewhere" / "someone").generic_string() + "]]").c_str());
     f.run(R"LUA(
@@ -335,19 +336,19 @@ TEST_CASE("RemoveSpecialFile deletes nothing outside the folder of its type",
         RemoveSpecialFile('..', 'beside', 'Replay')
         RemoveSpecialFile('Default', '..\\..\\beside', 'Replay')
     )LUA");
-    CHECK_FALSE(fs::exists(f.root / "replays" / "Default" / "mine.SCFAReplay"));
-    CHECK(fs::exists(f.root / "replays" / "Default" / "kept.SCFAReplay"));
+    CHECK_FALSE(fs::exists(f.root / "replays" / "Default" / "mine.OSCReplay"));
+    CHECK(fs::exists(f.root / "replays" / "Default" / "kept.OSCReplay"));
     CHECK(fs::exists(theirs));
-    CHECK(fs::exists(f.root / "beside.SCFAReplay"));
+    CHECK(fs::exists(f.root / "beside.OSCReplay"));
 }
 
 TEST_CASE("RemoveProfileDirectories puts away the folders of one profile and no other",
           "[special-files][sandbox]") {
     SpecialFilesFixture f("remove-profile");
     f.make_file("savegames", "J\xc3\xb6rg \xc3\x85kesson", "a", "SCFASaveGame");
-    f.make_file("replays", "J\xc3\xb6rg \xc3\x85kesson", "b", "SCFAReplay");
-    f.make_file("replays", "Somebody Else", "c", "SCFAReplay");
-    f.make_file("x", "", "beside", "SCFAReplay");
+    f.make_file("replays", "J\xc3\xb6rg \xc3\x85kesson", "b", "OSCReplay");
+    f.make_file("replays", "Somebody Else", "c", "OSCReplay");
+    f.make_file("x", "", "beside", "OSCReplay");
     // What it says goes to the game's dialog, which is a script.
     f.run("function GetFrame() end "
           "function import() return { QuickDialog = function(_, text) SAID = text end } end "
@@ -391,8 +392,8 @@ TEST_CASE("RemoveProfileDirectories puts away the folders of one profile and no 
     CHECK(trashed.size() == 2);
     CHECK_FALSE(fs::exists(f.root / "savegames" / fs::path("J\xc3\xb6rg \xc3\x85kesson")));
     CHECK_FALSE(fs::exists(f.root / "replays" / fs::path("J\xc3\xb6rg \xc3\x85kesson")));
-    CHECK(fs::exists(f.root / "replays" / "Somebody Else" / "c.SCFAReplay"));
-    CHECK(fs::exists(f.root / "x" / "beside.SCFAReplay"));
+    CHECK(fs::exists(f.root / "replays" / "Somebody Else" / "c.OSCReplay"));
+    CHECK(fs::exists(f.root / "x" / "beside.OSCReplay"));
 
     // Two profiles, one folder. The disk decides: "Åsa" and "åsa" are the same to macOS and
     // Windows, and the game lets both be made.
@@ -401,17 +402,17 @@ TEST_CASE("RemoveProfileDirectories puts away the folders of one profile and no 
     lua_pushstring(L, "__osc_preferences");
     lua_pushlightuserdata(L, &prefs);
     lua_rawset(L, LUA_REGISTRYINDEX);
-    f.make_file("replays", "\xc3\x85sa", "d", "SCFAReplay");
+    f.make_file("replays", "\xc3\x85sa", "d", "OSCReplay");
     trashed.clear();
     f.run("SetPreference('profile.profiles', {{Name = 'Player'}, {Name = '\xc3\xa5sa'}, {Name = 'Somebody Else'}}) "
           "SAID_SHARED = Remove('\xc3\x85sa') SAID_LIVING = Remove('Somebody Else')");
     if (fs::exists(f.root / "replays" / "\xc3\xa5sa")) {
         CHECK(f.global_string("SAID_SHARED").find("same folder") != std::string::npos);
         CHECK(trashed.empty());
-        CHECK(fs::exists(f.root / "replays" / "\xc3\x85sa" / "d.SCFAReplay"));
+        CHECK(fs::exists(f.root / "replays" / "\xc3\x85sa" / "d.OSCReplay"));
     }
     CHECK(f.global_string("SAID_LIVING").find("same folder") != std::string::npos);
-    CHECK(fs::exists(f.root / "replays" / "Somebody Else" / "c.SCFAReplay"));
+    CHECK(fs::exists(f.root / "replays" / "Somebody Else" / "c.OSCReplay"));
     f.run("SetPreference('profile.profiles', {{Name = 'Player'}})");
 
     // Without a trash nothing goes, and the player is told where it is.
@@ -419,7 +420,7 @@ TEST_CASE("RemoveProfileDirectories puts away the folders of one profile and no 
     f.run("SAID_LEFT = Remove('Somebody Else')");
     CHECK(f.global_string("SAID_LEFT").find("still there") != std::string::npos);
     CHECK(f.global_string("SAID_LEFT").find("Somebody Else") != std::string::npos);
-    CHECK(fs::exists(f.root / "replays" / "Somebody Else" / "c.SCFAReplay"));
+    CHECK(fs::exists(f.root / "replays" / "Somebody Else" / "c.OSCReplay"));
     osc::lua::set_trash(before);
 }
 
@@ -435,6 +436,88 @@ TEST_CASE("the last match goes into the folder of the profile that is in use", "
     CHECK(osc::lua::last_replay_file(L) == f.root / "replays" / "Max M" / "LastGame.OSCReplay");
     f.run("SetPreference('profile.current', 3)");
     CHECK(osc::lua::last_replay_file(L).empty());
+}
+
+TEST_CASE("the last match has the name that the scripts protect, in any language", "[special-files]") {
+    SpecialFilesFixture f("last-match-name");
+    const auto name = [&] { return osc::lua::last_replay_file(f.lua.raw()).filename().string(); };
+    f.run("function LOC(text) return text == '<LOC Engine0030>LastGame' and 'Letztes Spiel' or text end");
+    CHECK(name() == "Letztes Spiel.OSCReplay");
+    f.run("function LOC(text) return 'a/b' end"); // no name of a file
+    CHECK(name() == "LastGame.OSCReplay");
+    f.run("function LOC(text) error('no texts') end");
+    CHECK(name() == "LastGame.OSCReplay");
+}
+
+namespace {
+/// Says what the player is told, in place of the game's dialog.
+constexpr const char* kTold = R"LUA(
+    TOLD = ''
+    function GetFrame() end
+    function import() return {QuickDialog = function(_, text) TOLD = TOLD .. text end} end
+)LUA";
+
+struct Recorder final : osc::sim::MatchRecorder {
+    std::vector<fs::path>& copies;
+    bool works = true;
+    explicit Recorder(std::vector<fs::path>& to) : copies(to) {}
+    void sent(osc::u32, const osc::sim::SimInput&) override {}
+    void ticked(const osc::sim::SimState&) override {}
+    void left() override {}
+    bool copy_to(const fs::path& file) const override {
+        copies.push_back(file);
+        return works;
+    }
+};
+} // namespace
+
+TEST_CASE("the match on the screen is saved under a name of the player's", "[special-files][sandbox]") {
+    SpecialFilesFixture f("copy-replay");
+    f.run(kTold);
+    const auto told = [&] {
+        const auto text = f.global_string("TOLD");
+        f.run("TOLD = ''");
+        return text;
+    };
+    f.make_file("replays", "Player", "LastGame", "OSCReplay");
+    f.run("CopyCurrentReplay('Player', 'Mine')"); // of the match before, but not of this one
+    CHECK_FALSE(told().empty());
+
+    std::vector<fs::path> copies;
+    auto recorder = std::make_unique<Recorder>(copies);
+    auto& works = recorder->works;
+    f.sim.set_recorder(std::move(recorder));
+    f.run("CopyCurrentReplay('Player', 'Mine')");
+    CHECK(copies == std::vector{f.root / "replays" / "Player" / "Mine.OSCReplay"});
+    CHECK(told().empty());
+
+    copies.clear();
+    for (const char* call : {"CopyCurrentReplay('Player', 'LastGame')", "CopyCurrentReplay('Player', '../x')",
+                             "CopyCurrentReplay('..', 'x')", "CopyCurrentReplay('Player', '')"}) {
+        CAPTURE(call);
+        f.run(call);
+        CHECK(copies.empty());
+        CHECK_FALSE(told().empty());
+    }
+    works = false;
+    f.run("CopyCurrentReplay('Player', 'Mine')");
+    CHECK_FALSE(told().empty());
+}
+
+TEST_CASE("a file from the list goes into the trash, if there is one", "[special-files]") {
+    SpecialFilesFixture f("trash-file");
+    f.run(kTold);
+    f.make_file("replays", "Player", "old", "OSCReplay");
+    const auto file = f.root / "replays" / "Player" / "old.OSCReplay";
+    static fs::path trashed;
+    const auto before = osc::lua::set_trash([](const fs::path& what) { return trashed = what, true; });
+    f.run("RemoveSpecialFile('Player', 'old', 'Replay')");
+    CHECK(trashed == file);
+    osc::lua::set_trash([](const fs::path&) { return false; });
+    f.run("RemoveSpecialFile('Player', 'old', 'Replay')");
+    osc::lua::set_trash(before);
+    CHECK(fs::exists(file));
+    CHECK(f.global_string("TOLD").find("still there") != std::string::npos);
 }
 
 TEST_CASE("the date-sort comparator orders rows by write time",

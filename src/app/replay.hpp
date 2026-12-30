@@ -31,6 +31,8 @@ public:
     void sent(u32 tick, const sim::SimInput& input) override;
     void ticked(const sim::SimState& sim) override;
     void left() override { left_ = true; }
+    /// Not over its own file, and with an end, as if the player had left here.
+    bool copy_to(const std::filesystem::path& file) const override;
 
 private:
     struct File;
