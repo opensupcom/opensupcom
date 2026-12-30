@@ -375,7 +375,6 @@ bool run_windowed_session(const osc::BootContext& ctx,
     auto& sim_state = ctx.sim_state;
     auto& ui_lua_state = ctx.ui_lua_state;
     auto& vfs = ctx.vfs;
-    auto& game_state_mgr = ctx.game_state_mgr;
     auto& ui_frame_count = ctx.ui_frame_count;
     auto& ui_registry = ctx.ui_registry;
     auto& ui_thread_manager = ctx.ui_thread_manager;
