@@ -257,8 +257,15 @@ int bs_choose_retail_only(lua_State* L) {
 
 int bs_quit(lua_State* L) {
     BindingContext* ctx = require_context(L, "Quit");
-    ctx->quit_requested = true;
+    ctx->left = true;
     ctx->host->quit();
+    return 0;
+}
+
+int bs_back(lua_State* L) {
+    BindingContext* ctx = require_context(L, "Back");
+    ctx->left = true;
+    ctx->host->back();
     return 0;
 }
 
@@ -371,6 +378,7 @@ const luaL_reg kBootstrapFunctions[] = {
     {"Apply",            bs_apply},
     {"ChooseRetailOnly", bs_choose_retail_only},
     {"Quit",             bs_quit},
+    {"Back",             bs_back},
     {"Log",              bs_log},
     {"CaretIndex",       bs_caret_index},
     {"SubmitFrame",      bs_submit_frame},

@@ -136,6 +136,9 @@ bool SetupShell::boot(std::string& error) {
     set_number("height", options_.height);
     set_number("scale", options_.scale);
     set_string("language", options_.language);
+    lua_pushstring(L, "askedFor");
+    lua_pushboolean(L, options_.asked_for ? 1 : 0);
+    lua_rawset(L, -3);
     lua_setglobal(L, "BootstrapEnv");
 
     // In the manifest's order and in one environment. An error means that the bundle is broken,
@@ -233,7 +236,7 @@ void SetupShell::fault(const std::string& message) {
 void SetupShell::finish_if_done() {
     // Validated: it was applied. Still Configuring: it was left.
     if (host_.state() == BootState::Validated) finished_ = true;
-    if (ctx_.quit_requested) finished_ = true;
+    if (ctx_.left) finished_ = true;
 }
 
 bool SetupShell::render_frame(double dt) {

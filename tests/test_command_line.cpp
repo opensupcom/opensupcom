@@ -258,6 +258,7 @@ TEST_CASE("Command line: a window opens for a player and for --show-window", "[c
     CHECK(parse({"--camera-x", "100", "--show-window"}).errors().empty());
     CHECK(parse({"--first-run-autoapply", "/x"}).screen() == Screen::Hidden);
     CHECK(parse({"--setup"}).screen() == Screen::Shown);
+    CHECK(parse({"--setup", "--first-run-back"}).screen() == Screen::Hidden);
     CHECK(parse({"--capture-frames", "60"}).screen() == Screen::Hidden);
     CHECK(parse({"--capture-frames", "60", "--show-window"}).screen() == Screen::Shown);
 }

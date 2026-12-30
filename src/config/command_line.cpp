@@ -131,6 +131,8 @@ const std::vector<Option>& options() {
          "fill in the setup screen with this installation"},
         {"--first-run-autoapply-faf", Text, Capture, Needs::Nothing, false, "folder",
          "and with this FAF data folder"},
+        {"--first-run-back", Flag, Capture, Needs::Nothing, false, "",
+         "leave the setup screen with its button Back, with --setup"},
 
         {"--lan", Flag, Network, Needs::Nothing, false, "",
          "keep the menu's entries for multiplayer, which is not finished"},
@@ -455,7 +457,8 @@ void CommandLine::check_needs(bool ask_first) {
 Screen CommandLine::screen() const {
     if (unattended() || integer("--ticks", 0) > 0) return Screen::None;
     const bool hidden = has("--hidden-window") || has("--capture-frames") ||
-                        has("--first-run-frames") || has("--first-run-autoapply");
+                        has("--first-run-frames") || has("--first-run-autoapply") ||
+                        has("--first-run-back");
     return hidden && !has("--show-window") ? Screen::Hidden : Screen::Shown;
 }
 

@@ -83,14 +83,17 @@ bool setup_asked_for(const cli::CommandLine& args) {
            (args.screen() == cli::Screen::Shown && !args.has("--init") && platform::option_key_down());
 }
 
-std::optional<int> run_setup_screen(const cli::CommandLine& args,
+bool setup_plays_itself(const cli::CommandLine& args) {
+    return args.has("--first-run-autoapply") || args.has("--first-run-back");
+}
+
+std::optional<int> run_setup_screen(const cli::CommandLine& args, bool asked_for,
                                     const std::unique_ptr<platform::PlatformPaths>& host_paths,
-                                    const HostConfigResolution& host_resolution,
+                                    HostConfigResolution& host_resolution,
                                     const config::ValidationReport& host_report,
                                     renderer::Renderer* boot_renderer, StartNotice& start_notice,
                                     AppRuntime& app, lua::InitConfig& config,
                                     content::GameVersions& game_versions) {
-    const osc::config::HostConfig& host_config = host_resolution.config;
     if (boot_renderer == nullptr) {
         spdlog::error(kNoWindow);
         return 1;
@@ -136,10 +139,11 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args,
     };
 
     osc::bootstrap::DefaultBootstrapHost host(std::move(services),
-                                              host_config, host_report);
+                                              host_resolution.config, host_report);
 
     // The music. Silent when nobody listens.
     osc::bootstrap::SetupShell::Options shell_options;
+    shell_options.asked_for = asked_for;
     shell_options.audio = osc::bootstrap::make_bootstrap_audio(
         resources, /*gain=*/0.5f,
         /*headless=*/osc::renderer::hidden_window());
@@ -221,6 +225,11 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args,
     const std::string autoapply_faf = args.text("--first-run-autoapply-faf");
     bool autoapply_done = false;
     int autoapply_step = 0;
+    // --first-run-back: presses Back, on a screen that was asked for.
+    const bool go_back = args.has("--first-run-back");
+    const auto centre = [](const osc::bootstrap::ShellWidget* w) {
+        return osc::bootstrap::ShellPointer{w->rect.x + w->rect.w * 0.5f, w->rect.y + w->rect.h * 0.5f};
+    };
 
     int shell_frames = 0;
     while (shell->render_frame(1.0 / 60.0)) {
@@ -233,13 +242,11 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args,
         for (const auto& c : in.clicks) shell->click(c);
         in.clear();
 
+        if (go_back && shell_frames == 1)
+            if (const auto* back = shell->frame().find("button.back")) shell->click(centre(back));
+
         // One step in each frame, because what can be clicked is worked out anew each time.
         if (!autoapply.empty() && !autoapply_done && shell_frames >= 1) {
-            const auto centre = [](const osc::bootstrap::ShellWidget* w) {
-                return osc::bootstrap::ShellPointer{
-                    w->rect.x + w->rect.w * 0.5f,
-                    w->rect.y + w->rect.h * 0.5f};
-            };
             const auto& f = shell->frame();
             // Pasted, not typed: the field can be filled in already, by the path that the
             // FAF folder's fa_path.lua names.
@@ -277,7 +284,8 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args,
                     break;
             }
             ++autoapply_step;
-        } else if (autoapply_done && ++autoapply_step > 300) {
+        }
+        if (setup_plays_itself(args) && shell_frames > 300) {
             spdlog::error("first run: autoapply: the setup screen did not let go");
             break; // and a hidden one has nobody to put it right
         }
@@ -337,13 +345,16 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args,
 
     const bool applied =
         host.state() == osc::bootstrap::BootState::Validated;
-    spdlog::info("first run: setup ended in {} after {} frames ({} rasters)",
+    spdlog::info("first run: setup ended in {} after {} frames ({} rasters){}",
                  osc::bootstrap::boot_state_name(host.state()),
-                 painter.presents(), painter.rasterizations());
+                 painter.presents(), painter.rasterizations(),
+                 host.back_requested() ? ", and back into the game as it was" : "");
 
-    if (!applied) {
+    if (applied) {
+        host_resolution.config = host.config();
+    } else if (!host.back_requested()) {
         start_notice.log.clear();
-        return autoapply.empty() ? 0 : 1; // the user quit; that is not a failure
+        return setup_plays_itself(args) ? 1 : 0; // the user quit; that is not a failure
     }
 
     // Before the interface is made.
@@ -356,14 +367,13 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args,
     boot_renderer->reset_after_setup_shell();
 
     // With what was chosen.
-    config.fa_path = host.config().content.fa_path.value;
-    if (!host.config().content.faf_path.value.empty()) {
-        config.faf_data_path = host.config().content.faf_path.value;
-    }
+    const auto& content = host_resolution.config.content;
+    config.fa_path = content.fa_path.value;
+    if (!content.faf_path.value.empty()) config.faf_data_path = content.faf_path.value;
     // And the init file for it.
     {
         const auto derived =
-            osc::derive_init_file(args, host.config(),
+            osc::derive_init_file(args, host_resolution.config,
                                   host_paths->resource_dir());
         if (!derived.empty()) config.init_file = derived;
     }
@@ -376,8 +386,7 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args,
 
     if (!osc::fs::exists(config.init_file)) {
         // Which way was chosen, because the file alone would not say much.
-        const bool faf = host.config().content.profile.value ==
-                         osc::config::ContentProfile::Faf;
+        const bool faf = content.profile.value == osc::config::ContentProfile::Faf;
         spdlog::error(
             "first run: the {} route needs {}, which does not exist.{}",
             faf ? "Forged Alliance and FAF" : "Forged Alliance only",

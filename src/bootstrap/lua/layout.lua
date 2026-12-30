@@ -67,11 +67,13 @@ function BootstrapLayout.build(model)
     url.align = "centre"
     add(url)
 
+    -- Somebody who has asked for this screen needs no welcome.
+    local again = model.askedFor and ".again" or ""
     local y = MARGIN
-    add(W.heading("heading.title", left, y, inner, ROW_H, "setup.title"))
+    add(W.heading("heading.title", left, y, inner, ROW_H, "setup.title" .. again))
     y = y + ROW_H + GAP
 
-    add(W.label("label.intro", left, y, inner, HELP_H, "setup.intro"))
+    add(W.label("label.intro", left, y, inner, HELP_H, "setup.intro" .. again))
     y = y + HELP_H + (GAP * 2)
 
     -- -- Forged Alliance (required) --
@@ -159,7 +161,7 @@ function BootstrapLayout.build(model)
     add(status)
     y = y + ROW_H + GAP
 
-    add(W.label("label.hint", left, y, inner, 24, "hint.keys"))
+    add(W.label("label.hint", left, y, inner, 24, "hint.keys" .. again))
 
     -- -- Buttons --
     -- As wide as the form.
@@ -170,7 +172,8 @@ function BootstrapLayout.build(model)
     apply.enabled = model.canContinue
     add(apply)
 
-    add(W.button("button.quit", left, button_y, 160, ROW_H, "button.quit"))
+    local way = model.askedFor and "button.back" or "button.quit"
+    add(W.button(way, left, button_y, 160, ROW_H, way))
 
     return widgets
 end

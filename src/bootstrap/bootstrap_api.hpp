@@ -55,6 +55,9 @@ public:
     virtual void choose_retail_only() = 0;
 
     virtual void quit() = 0;
+
+    // Out of a screen that was asked for, into the game as it was. Nothing is saved.
+    virtual void back() = 0;
 };
 
 }  // namespace osc::bootstrap

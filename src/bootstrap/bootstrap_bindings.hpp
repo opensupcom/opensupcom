@@ -29,7 +29,7 @@ struct BindingContext {
 
     // Set by what the host has answered, not by what the Lua says.
     bool dialog_open = false;
-    bool quit_requested = false;
+    bool left = false; // by Quit or by Back
 };
 
 // `ctx` has to live longer than the state.

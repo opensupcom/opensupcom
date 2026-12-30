@@ -92,11 +92,13 @@ public:
     bool apply() override;
     void choose_retail_only() override;
     void quit() override;
+    void back() override;
+
+    // By back() and by quit(). The state alone does not tell.
+    bool back_requested() const { return back_requested_; }
+    bool quit_requested() const { return quit_requested_; }
 
     // -- For tests --
-
-    // By quit(). The state alone does not tell.
-    bool quit_requested() const { return quit_requested_; }
 
     // How often a folder was really looked at: the answers are remembered.
     int validator_calls() const { return validator_calls_; }
@@ -121,6 +123,7 @@ private:
 
     BootState state_ = BootState::Configuring;
     bool quit_requested_ = false;
+    bool back_requested_ = false;
 
     // By kind and path. Forgotten when the path changes.
     std::map<std::pair<int, std::string>, content::RootValidation> memo_;

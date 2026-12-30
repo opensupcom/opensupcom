@@ -186,6 +186,8 @@ void DefaultBootstrapHost::quit() {
     if (services_.on_quit) services_.on_quit();
 }
 
+void DefaultBootstrapHost::back() { back_requested_ = true; }
+
 bool DefaultBootstrapHost::apply() {
     rebuild_report();
     if (!report_.ok()) {

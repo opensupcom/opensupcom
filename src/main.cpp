@@ -372,7 +372,7 @@ int main(int argc, char* argv[]) {
 #endif
 
     osc::config::ValidationReport host_report;
-    const osc::HostConfigResolution host_resolution =
+    osc::HostConfigResolution host_resolution = // the setup screen may change it
         osc::resolve_host_config(argc, argv, *host_paths, host_report);
     const osc::config::HostConfig& host_config = host_resolution.config;
     config.fa_path = host_config.content.fa_path.value;
@@ -527,15 +527,14 @@ int main(int argc, char* argv[]) {
     // Or the player wants to choose anew.
     const bool setup_asked_for = !needs_first_run_setup && osc::setup_asked_for(args);
     needs_first_run_setup |= setup_asked_for;
-    // Without a window there is no setup screen, unless --first-run-autoapply fills it in.
-    const bool autoapply_requested =
-        args.has("--first-run-autoapply");
-    // Then it needs one all the same, though a hidden one.
-    const bool setup_needs_window = needs_first_run_setup && autoapply_requested;
+    // Without a window there is no setup screen, unless a test is the player. Then it needs one all
+    // the same, though a hidden one.
+    const bool plays_itself = osc::setup_plays_itself(args);
+    const bool setup_needs_window = needs_first_run_setup && plays_itself;
     // The same for a hidden window: nobody can click in it.
     const bool nobody_there = headless || (args.screen() == osc::cli::Screen::Hidden &&
                                            !args.has("--first-run-frames"));
-    if (needs_first_run_setup && nobody_there && !autoapply_requested) return run_first_run_missing_content_block(config);
+    if (needs_first_run_setup && nobody_there && !plays_itself) return run_first_run_missing_content_block(config);
     if (setup_asked_for) spdlog::info("The setup screen is asked for");
     else if (needs_first_run_setup) run_first_run_setup_log_block();
 
@@ -597,7 +596,7 @@ int main(int argc, char* argv[]) {
     // -- The setup screen --
     // Only with a window and without the game. It is gone before the interface is made.
     if (needs_first_run_setup)
-        if (const auto ended = osc::run_setup_screen(args, host_paths, host_resolution, host_report,
+        if (const auto ended = osc::run_setup_screen(args, setup_asked_for, host_paths, host_resolution, host_report,
                                                      boot_renderer, start_notice, app, config, game_versions))
             return *ended;
 

@@ -1,5 +1,5 @@
 # From an empty settings folder through the setup screen into the main menu, and there again at
-# the next start. The setup screen is filled in by --first-run-autoapply, which clicks and types
+# the next start, and with the setup screen asked for and left with Back. The setup screen is filled in by --first-run-autoapply, which clicks and types
 # as a player does.
 # Arguments: ENGINE, PROFILE (faf | vanilla), WORKDIR (a folder of its own). 77 without a window
 # or a game.
@@ -97,6 +97,18 @@ if(log MATCHES "first run: [^\n]*")
     message(FATAL_ERROR "${PROFILE}: the second start asks again: ${CMAKE_MATCH_0}\n${log}")
 endif()
 expect_menu(second)
+
+# Asked for with all in order, and left with Back: the same game, and the same settings.
+file(READ "${WORKDIR}/home/config.json" before)
+start(back --unset=OSC_FAF_PATH --setup --first-run-back --capture-frames 300 --capture-dir "${WORKDIR}/back")
+if(NOT log MATCHES "The setup screen is asked for" OR NOT log MATCHES "back into the game as it was")
+    message(FATAL_ERROR "${PROFILE}: the setup screen was not there, or has no way back\n${log}")
+endif()
+expect_menu(back)
+file(READ "${WORKDIR}/home/config.json" after)
+if(NOT after STREQUAL before)
+    message(FATAL_ERROR "${PROFILE}: Back has changed the settings\n${before}\n${after}")
+endif()
 
 if(PROFILE STREQUAL "faf")
     # FAF's folder is gone, and the game's is still there: the setup screen again.

@@ -8,13 +8,15 @@ BootstrapStrings.language = "en"
 
 BootstrapStrings.keys = {
     -- Without a name, for the picture is beside it.
-    ["setup.title"]   = "Welcome, commander!",
+    ["setup.title"]       = "Welcome, commander!",
+    ["setup.title.again"] = "OpenSupcom setup",
 
     -- The same in every language.
     ["brand.url"]     = "opensupcom.org",
 
     -- This screen is nothing unusual.
     ["setup.intro"]   = "Tell OpenSupcom where your Supreme Commander: Forged Alliance files are. To come back here later, hold the Option key while OpenSupcom starts.",
+    ["setup.intro.again"] = "What OpenSupcom plays with. You also get here when you hold the Option key while OpenSupcom starts.",
 
     ["field.fa.label"] = "Forged Alliance folder",
     ["field.fa.help"]  = "The folder your Forged Alliance installation is in. OpenSupcom reads it and never modifies it.",
@@ -36,12 +38,14 @@ BootstrapStrings.keys = {
 
     ["button.quit"]      = "Quit",
     ["button.quit.help"] = "Close OpenSupcom without saving.",
+    ["button.back"]      = "Back",
 
     ["status.ready"]   = "Ready to continue.",
     ["status.blocked"] = "Something above still needs your attention.",
     ["status.busy"]    = "Waiting for the folder chooser...",
 
-    ["hint.keys"] = "Tab moves between items, Enter chooses, Escape quits.",
+    ["hint.keys"]       = "Tab moves between items, Enter chooses, Escape quits.",
+    ["hint.keys.again"] = "Tab moves between items, Enter chooses, Escape goes back.",
 
     -- -- What was found --
     ["discovery.title"] = "Found on this computer",

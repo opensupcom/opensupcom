@@ -717,11 +717,41 @@ TEST_CASE("keyboard traversal, visible focus and Escape",
     REQUIRE(fx.shell->render_frame(0.016));
     CHECK(fx.shell->frame().focus_id == ring[ring.size() - 1]);
 
-    // Esc ends it. The state says that nothing was applied.
+    // Esc ends it, for nobody has been in the game yet. The state says that nothing was applied.
     REQUIRE(fx.shell->key(ShellKey::Escape));
     CHECK_FALSE(fx.shell->render_frame(0.016));
     CHECK(fx.shell->state() == BootState::Configuring);
     CHECK(fx.host->quit_requested());
+    CHECK_FALSE(fx.host->back_requested());
+}
+
+TEST_CASE("whoever has asked for the screen goes back, and nothing is changed", "[first-run][bootstrap]") {
+    for (const bool by_key : {true, false}) {
+        INFO((by_key ? "Escape" : "Back"));
+        Fixture fx("asked-for");
+        fx.host->set_field("content.faPath", "/games/FA");
+        fx.host->set_field("content.profile", "retail");
+        SetupShell::Options options;
+        options.asked_for = true;
+        REQUIRE(fx.start(std::move(options)));
+        REQUIRE(fx.shell->render_frame(0.016));
+        const ShellFrame& frame = fx.shell->frame();
+        CHECK(frame.find("button.quit") == nullptr);
+        for (const char* id : {"heading.title", "label.intro", "label.hint"}) {
+            INFO(id);
+            CHECK(require_widget(frame, id)->text_key.ends_with(".again"));
+        }
+        // Not even what has been typed since.
+        REQUIRE(fx.shell->text("x"));
+        REQUIRE(fx.shell->render_frame(0.016));
+        if (by_key) REQUIRE(fx.shell->key(ShellKey::Escape));
+        else click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.back"));
+        CHECK_FALSE(fx.shell->render_frame(0.016));
+        CHECK(fx.host->back_requested());
+        CHECK_FALSE(fx.host->quit_requested());
+        CHECK(fx.shell->state() == BootState::Configuring);
+        CHECK(fx.persistence.steps.empty());
+    }
 }
 
 TEST_CASE("focus never rests on a widget that has just been disabled",
