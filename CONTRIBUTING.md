@@ -28,12 +28,14 @@ list of what stopped you. Open an issue or a draft pull request and say how far 
    script and are never pasted into its text. Up to eight lines without values may stay in C++.
    `tools/audit_lua_in_cpp.py --check` looks after this. The unit tests in `tests/` keep their Lua beside what they check.
 
-Three rules decide most discussions about behaviour:
+Four rules decide most discussions about behaviour:
 
 - **The original program is the measure.** If OpenSupcom and the game differ, the game is right, unless FAF changed it on
   purpose. Say how you know what the original does.
 - **The game's scripts decide, the engine provides.** Do not write in C++ what the shipped Lua already does, and do not
   patch the shipped Lua.
+- **A player never needs the Terminal or a settings file.** What people commonly want to change is done in the setup screen,
+  if it is not among the game's own options already. An option of the command line is for whoever works on the program.
 - **Test the relation, not the number.** A test may read a value from the installed game and check what follows from it. It
   must not contain the value: another version of FAF has another one. A few older tests still compare with something that was
   recorded, the water picture above all;
