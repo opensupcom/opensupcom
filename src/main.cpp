@@ -11,6 +11,7 @@
 #include "app/match_start.hpp"
 #include "app/overlay_context.hpp"
 #include "app/preferences_dir.hpp"
+#include "app/replay.hpp"
 #include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
 #include "blueprints/blueprint_store.hpp"
@@ -401,7 +402,10 @@ int main(int argc, char* argv[]) {
 
     }
 
-    const std::string map_path = args.text("--map");
+    // A recording is played as --map plays a match, but for its start and what is sent into it.
+    std::optional<osc::Replay> replay;
+    if (!osc::replay_from(args, replay)) return 2;
+    const std::string map_path = replay ? replay->head.config.scenario : args.text("--map");
     const auto tick_count = static_cast<osc::u32>(args.integer("--ticks", 0));
     const bool baseline_mode = args.has("--baseline");
     const bool sync_digest_mode = args.has("--sync-digest");
@@ -827,7 +831,11 @@ int main(int argc, char* argv[]) {
     }
 
     // For the tests, see boot_context.hpp.
-    osc::lua::SessionConfig command_line_match = osc::command_line_match(args);
+    osc::lua::SessionConfig command_line_match =
+        replay ? replay->head.config : osc::command_line_match(args);
+    const std::string game = osc::game_profile() == osc::GameProfile::FafExe
+                                 ? "FAF " + game_versions.faf
+                                 : "Forged Alliance " + game_versions.game;
     const osc::BootContext boot_ctx{
         config, vfs, loader, store, ui_store,
         ui_lua_state, ui_registry, wld_provider, ui_thread_manager,
@@ -838,7 +846,7 @@ int main(int argc, char* argv[]) {
         args.fog_of_war(),
         args.has("--lan"),
         map_path.empty() ? nullptr : &command_line_match,
-        sound_mgr_raw,
+        sound_mgr_raw, game, osc::record_file(args),
     };
 
     // A match at once, or the menu
@@ -854,9 +862,10 @@ int main(int argc, char* argv[]) {
         osc::ui::load_user_sync(ui_lua_state.raw()); // SessionInit.lua:18
         // As from the lobby, but without a loading screen and without the interface: --map
         // shows the world alone.
-        if (auto started = osc::start_sim(boot_ctx, command_line_match); !started) {
+        if (auto started = osc::start_sim(boot_ctx, command_line_match, {}, replay ? &*replay : nullptr);
+            !started) {
             spdlog::error("The match did not start: {}", started.error().message);
-            return 1;
+            return replay ? 2 : 1;
         }
         osc::show_match(boot_ctx, command_line_match);
         osc::lua::sync_beat(sim_lua_state->raw(), ui_lua_state.raw());
@@ -996,10 +1005,7 @@ int main(int argc, char* argv[]) {
         const std::string build = osc::log::build_stamp();
         const std::string about =
             fmt::format("OpenSupcom {} ({}), {}", osc::log::version(),
-                        build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""),
-                        osc::game_profile() == osc::GameProfile::FafExe
-                            ? "FAF " + game_versions.faf
-                            : "Forged Alliance " + game_versions.game);
+                        build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""), game);
         boot_renderer->performance_overlay().set_context(
             [&] { return osc::overlay_context(boot_ctx, *boot_renderer, about); });
         osc::lua::set_engine_stats(osc::engine_stats(boot_ctx, *boot_renderer));
@@ -1016,6 +1022,8 @@ int main(int argc, char* argv[]) {
             return 1;
         }
     }
+
+    if (replay) return finish(osc::play_replay(boot_ctx, *replay));
 
     // By itself, so that the part above can stand alone.
     if (!headless && !boot_renderer) {

@@ -57,6 +57,7 @@ add_executable(osc_tests
     test_sync.cpp
     test_command_scheduler.cpp
     test_no_rush.cpp
+    test_replay.cpp  # a match in a file
     test_input_codec.cpp  # what players send, as bytes
     test_command_source.cpp
     test_stub_implementations.cpp

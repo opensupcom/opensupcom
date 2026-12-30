@@ -58,6 +58,8 @@ struct BootContext {
     /// What --map has started, for RestartSession(): it has no lobby to ask.
     const lua::SessionConfig* command_line_match = nullptr;
     audio::SoundManager* sound_manager = nullptr;
+    std::string game = {};        // whose files are played, "FAF 3836"
+    std::string record_file = {}; // --record
 };
 
 } // namespace osc

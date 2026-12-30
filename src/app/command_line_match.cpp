@@ -59,6 +59,7 @@ lua::SessionConfig command_line_match(const cli::CommandLine& args) {
 
 Result<void> make_it_a_mission(lua::SessionConfig& match, const cli::CommandLine& args,
                                lua::LuaState& ui, vfs::VirtualFileSystem& vfs) {
+    if (match.mission) return {}; // a recording of one
     const auto meta = lua::ScenarioLoader::read_scenario_metadata(vfs, match.scenario);
     if (!meta || meta.value().type != "campaign" || !match.ai_armies.empty() ||
         !match.slots.empty() || match.options.configured) {

@@ -7,6 +7,8 @@ add_library(osc_app STATIC
     overlay_context.cpp
     memory_census.cpp
     preferences_dir.cpp
+    replay.cpp
+    replay_file.cpp
     session_runtime.cpp
 )
 add_library(osc::app ALIAS osc_app)

@@ -224,11 +224,20 @@ Trash s_trash = nullptr;
 
 Trash set_trash(Trash trash) { return std::exchange(s_trash, trash); }
 
+fs::path last_replay_file(lua_State* ui_L) {
+    std::string profile = current_profile_name(ui_L);
+    if (profile.empty()) profile = "Player"; // the name of the first one that the program makes
+    if (!is_plain_name(profile)) {
+        spdlog::warn("The match is not written down: '{}' is no name of a folder", profile);
+        return {};
+    }
+    return user_data_root(ui_L) / "replays" / profile / "LastGame.OSCReplay";
+}
+
 /// RemoveProfileDirectories(profile) (exe 0x0084b9c0): the profile's folder among the
 /// replays and the one among the saved games, both into the recycle bin (0x0045a7a0,
 /// SHFileOperationW). profile.lua:149 calls it when a profile has been deleted and the
-/// player says Yes to its files as well. We write neither yet, but a player can have
-/// brought theirs along. Unlike the original, this says what came of it.
+/// player says Yes to its files as well. Unlike the original, this says what came of it.
 int l_RemoveProfileDirectories(lua_State* L) {
     const std::string profile(luaL_checkstring(L, 1), lua_strlen(L, 1));
     if (!is_plain_name(profile)) {

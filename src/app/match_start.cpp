@@ -1,5 +1,6 @@
 #include "app/match_start.hpp"
 
+#include "app/replay.hpp"
 #include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
 #include "boot_context.hpp"
@@ -10,6 +11,7 @@
 #include "lua/loader_trace.hpp"        // set_vm_instance
 #include "lua/moho_bindings.hpp"
 #include "lua/mp_net_state.hpp"
+#include "lua/sim_bindings.hpp"
 #include "lua/sim_loader.hpp"
 #include "lua/sync_channel.hpp"
 #include "renderer/input_handler.hpp"
@@ -237,18 +239,26 @@ bool leave_empty_screen(const BootContext& ctx, const MatchView& view) {
 } // namespace
 
 Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
-                       const MatchView& view) {
+                       const MatchView& view, const Replay* replay) {
     const std::string& scenario = config.scenario;
+    if (replay)
+        if (const auto missing = what_is_missing(ctx, replay->head); !missing.empty())
+            return Error("the recording cannot be played: " + missing);
     auto& state = *ctx.sim_lua_state;
     auto& sim = ctx.sim_state;
     lua_State* L = state.raw();
     sim = std::make_unique<sim::SimState>(L, &ctx.store);
-    // Before anything draws from it: simInit.lua runs before start_session, which
-    // seeds the rest. On a LAN it is the host's, on every machine.
     const auto& lan = lua::mp_net_state();
-    if (lan.transport_ready) sim->set_seed(lan.seed);
-    else if (ctx.seed) sim->set_seed(*ctx.seed);
-    if (lan.transport_ready) sim->set_local_source(lan.local_source);
+    if (replay) {
+        sim->set_replay(true);
+        sim->set_seed(replay->head.seed);
+        sim->set_ticks_between_collections(replay->head.ticks_between_collections);
+        sim->set_local_source(sim::kNoSource);
+    } else {
+        if (ctx.seed) sim->set_seed(*ctx.seed);
+        if (lan.transport_ready) sim->set_local_source(lan.local_source);
+    }
+    lua::seed_session(*sim); // simInit.lua may draw already
     sim->set_fog_presentation_enabled(ctx.fog_on);
 
     // The process's one mixer, which the user state has had since the start.
@@ -273,7 +283,9 @@ Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
     // The session's armies and no more: simInit.lua asks how many there are, and
     // for a brain for each. start_session adds the map's civilians.
     auto session = lua::make_session(config);
-    if (lan.transport_ready) session.set_players(static_cast<u32>(lan.all_sources.size()));
+    const u32 players = replay ? replay->head.players
+                        : lan.transport_ready ? static_cast<u32>(lan.all_sources.size()) : 1;
+    session.set_players(players);
     for (const auto& army : session.resolve_session_armies(ctx.scenario_meta))
         if (!army.civilian) sim->add_army(army.name, army.nickname);
     if (sim->army_count() == 0) sim->add_army("ARMY_1", "Player");
@@ -287,6 +299,7 @@ Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
     sim->collect_garbage(); // what loading has left, while there is no picture yet
     // HostGame or JoinGame made the transport in the lobby. Without one, nothing.
     lua::mp_attach_session(*sim);
+    if (!replay) record_match(ctx, config, players);
     if (view.sim_ready) view.sim_ready(state);
     progress(view);
     return {};

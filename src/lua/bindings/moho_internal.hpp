@@ -411,6 +411,8 @@ int l_LaunchSinglePlayerSession(lua_State* L);
 int l_GetPreference(lua_State* L);
 /// The names of the profiles in the settings.
 std::vector<std::string> profile_names(lua_State* L);
+/// Of the one that is in use, "" without one.
+std::string current_profile_name(lua_State* L);
 int l_DebugFacilitiesEnabled(lua_State* L);
 int l_SavePreferences(lua_State* L);
 int l_SetPreference(lua_State* L);

@@ -115,6 +115,8 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
       beam_trace_(std::getenv("OSC_BEAM_TRACE") != nullptr) {
     ++s_sim_generation_;
     hold_collector(L_);
+    if (const char* ticks = std::getenv("OSC_LUA_GC_EVERY"); ticks && std::atoi(ticks) > 0)
+        ticks_between_collections_ = static_cast<u32>(std::atoi(ticks));
     effect_registry_.set_on_remove([this](IEffect& fx) {
         if (L_ && fx.lua_table_ref() >= 0) {
             luaL_unref(L_, LUA_REGISTRYINDEX, fx.lua_table_ref());
@@ -1148,14 +1150,11 @@ void SimState::tick() {
     if (L_ && check_every > 0 && tick_count_ % check_every == 0)
         lua::log_weak_table_check(L_, tick_count_);
 
-    // Last, as in the original (exe 0x007519ad). OSC_LUA_GC_EVERY=<ticks> takes another distance.
-    static const u32 collect_every = [] {
-        const char* v = std::getenv("OSC_LUA_GC_EVERY");
-        const int ticks = v ? std::atoi(v) : 0;
-        return ticks > 0 ? static_cast<u32>(ticks) : TICKS_BETWEEN_COLLECTIONS;
-    }();
-    if (tick_count_ % collect_every == 0) collect_garbage();
+    // Last, as in the original (exe 0x007519ad).
+    if (tick_count_ % ticks_between_collections_ == 0) collect_garbage();
     hold_collector(L_); // a script or a check may have woken it
+
+    if (recorder_) recorder_->ticked(*this);
 }
 
 void SimState::collect_garbage() {
