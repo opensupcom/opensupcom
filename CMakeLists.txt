@@ -151,6 +151,7 @@ add_executable(opensupcom
     src/diagnostics/missile_gates.cpp
     src/diagnostics/campaign_flow_gate.cpp
     src/diagnostics/mission_gate.cpp
+    src/diagnostics/mission_play_gate.cpp
     src/diagnostics/mouse_gate.cpp
     src/diagnostics/mouse_order_gates.cpp
     src/diagnostics/move_census.cpp

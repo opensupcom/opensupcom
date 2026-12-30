@@ -89,10 +89,10 @@ struct MissionPlayer : MenuPlayer {
         constexpr f32 kFrame = static_cast<f32>(sim::SimState::SECONDS_PER_TICK) / kFrames;
         ctx.sim_state->tick();
         osc::lua::sync_beat(ctx.sim_lua_state->raw(), ctx.ui_lua_state.raw());
-        for (const auto& c : ctx.ui_registry.all())
-            if (c && !c->destroyed() && c->movie_playing() && c->video_decoder())
-                c->video_decoder()->advance(sim::SimState::SECONDS_PER_TICK);
         for (int i = 0; i < kFrames; ++i) {
+            for (const auto& c : ctx.ui_registry.all())
+                if (c && !c->destroyed() && c->movie_playing() && c->video_decoder())
+                    c->video_decoder()->advance(kFrame);
             open_eyes();
             ui::follow_units(ctx.ui_registry, *ctx.sim_state, {});
             camera.frame(kFrame, kFrame);
@@ -103,16 +103,19 @@ struct MissionPlayer : MenuPlayer {
         osc::lua::drain_sim_callbacks(sent, *ctx.sim_state);
     }
 
-    /// The first mission asks for the player's faction when its film is over, and waits: a click on
-    /// the UEF's sign. Its button has no words, so it is known by its sound.
+    std::string faction = "UEF"; ///< or AEON, Cybran: which sign to click
+
+    /// The first mission asks for the player's faction when its film is over, and waits. The buttons
+    /// have no words, so each is known by its sound.
     void choose_faction() {
         lua_State* L = ctx.ui_lua_state.raw();
+        const std::string sound = "UI_" + faction + "_Rollover";
         for (const auto& c : ctx.ui_registry.all()) {
             if (!c || c->destroyed() || c->lua_table_ref() < 0) continue;
             lua_rawgeti(L, LUA_REGISTRYINDEX, c->lua_table_ref());
             lua_pushstring(L, "cue");
             lua_rawget(L, -2);
-            const bool it = lua_type(L, -1) == LUA_TSTRING && std::string(lua_tostring(L, -1)) == "UI_UEF_Rollover";
+            const bool it = lua_type(L, -1) == LUA_TSTRING && lua_tostring(L, -1) == sound;
             lua_pop(L, 1);
             if (it) {
                 lua_setglobal(L, "osc_button");

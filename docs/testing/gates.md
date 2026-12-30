@@ -88,6 +88,15 @@ A test, `--ticks` and a capture never show a window; `CommandLine::screen()` dec
 it for every run. A plain start does show one, unless `OSC_NO_WINDOW=1` is set: then
 it ends with exit code 2. Every ctest row sets it, and an agent's shell should.
 
+A mission of the campaign can be played to its end by a machine that shoots at what the objectives name; it says what
+could not be fulfilled that way, and fails when a script raises an error. That takes from half a minute to several and is no part of
+`ctest`:
+
+```bash
+./build-rel/opensupcom --init "$OSC_VANILLA_INIT" --fa-path "$OSC_FA_PATH" --config /tmp/mission/config.json \
+  --map /maps/X1CA_004/X1CA_004_scenario.lua --difficulty 3 --faction 2 --mission-play-test
+```
+
 The type-aware unordered-iteration audit also needs Python libclang and the
 compile database generated during CMake configuration:
 

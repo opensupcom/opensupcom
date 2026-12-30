@@ -90,6 +90,9 @@ int run_phantom_army_test(const osc::BootContext& ctx);
 // mission_gate.cpp
 int run_mission_gate(const osc::BootContext& ctx);
 
+// mission_play_gate.cpp
+int run_mission_play_gate(const osc::BootContext& ctx);
+
 // missile_gates.cpp
 int run_silo_fire_gate(const osc::BootContext& ctx);
 int run_tmd_gate(const osc::BootContext& ctx);
