@@ -23,6 +23,7 @@ extern "C" {
 #include <lua.h>
 }
 
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -580,4 +581,28 @@ TEST_CASE("own helpers bypass recon but allied foreign helpers do not",
         end
         assert(seenOwn and seenAlly)
     )"));
+}
+
+TEST_CASE("BuildPlatoon builds the maximum of each squad, one factory for each in turn",
+          "[binding][aibrain][platoon][template]") {
+    Fixture fixture;
+    auto* first = fixture.unit("first", "factory_1", 1.0f, 1.0f, {"FACTORY"});
+    auto* second = fixture.unit("second", "factory_2", 20.0f, 1.0f, {"FACTORY"});
+    REQUIRE(fixture.run(R"(
+        -- The campaign's templates have -1 for a minimum.
+        brain:BuildPlatoon({'template', 'plan',
+                            {'uel0201', -1, 3, 'Attack', 'None'},
+                            {'uel0106', 4, 1, 'Attack', 'None'}}, {first, second}, 2)
+    )"));
+    const auto ordered = [](const osc::sim::Unit& factory, const char* what) {
+        return std::count_if(factory.command_queue().begin(), factory.command_queue().end(),
+                             [&](const osc::sim::UnitCommand& c) {
+                                 return c.type == osc::sim::CommandType::BuildFactory &&
+                                        c.blueprint_id == what;
+                             });
+    };
+    CHECK(first->command_queue().size() == 3 * 2);
+    CHECK(ordered(*first, "uel0201") == 3 * 2);
+    CHECK(second->command_queue().size() == 1 * 2);
+    CHECK(ordered(*second, "uel0106") == 1 * 2);
 }

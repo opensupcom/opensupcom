@@ -1688,7 +1688,9 @@ static int brain_CanBuildPlatoon(lua_State* L) {
     return 1;
 }
 
-// brain:BuildPlatoon(template, factories, count): each unit `count` times.
+// brain:BuildPlatoon(template, factories, count): of each squad's unit the number in its third
+// field, the maximum, `count` times (exe 0x0059316f). The second, the minimum, is only for
+// CanFormPlatoon, and the campaign has -1 there.
 static int brain_BuildPlatoon(lua_State* L) {
     auto* brain = check_brain(L);
     if (!brain || !lua_istable(L, 2) || !lua_istable(L, 3)) return 0;
@@ -1731,7 +1733,7 @@ static int brain_BuildPlatoon(lua_State* L) {
         std::string bp_id = lua_tostring(L, -1);
         lua_pop(L, 1);
 
-        lua_rawgeti(L, sub, 2);
+        lua_rawgeti(L, sub, 3);
         int num = lua_isnumber(L, -1)
                       ? static_cast<int>(lua_tonumber(L, -1)) * count
                       : count;
