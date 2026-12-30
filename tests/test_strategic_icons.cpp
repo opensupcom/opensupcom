@@ -610,7 +610,8 @@ struct ContactWorld : IconWorld {
             "Land = of('icon_land_generic'), LandHL = of('icon_land_generic', true), "
             "Naval = of('ship'), NavalHL = of('ship', true), "
             "Air = of('fighter'), AirHL = of('fighter', true) } }, "
-            "['/lua/GameColors.lua'] = { GameColors = { PlayerColors = {}, UnidentifiedColor = 'FF405060' } } } "
+            "['/lua/GameColors.lua'] = { GameColors = { PlayerColors = {}, UnidentifiedColor = 'FF405060', "
+            "TeamColorMode = { Self = 'FF010000', Ally = 'FF020000', Enemy = 'FF030000', Neutral = 'FF040000' } } } } "
             "import = function(path) return modules[path] end";
         REQUIRE(lua.do_string(scripts));
         register_unit(store, lua.raw(), "no_picture", "icon_land3_sniper", 50,
@@ -784,6 +785,58 @@ TEST_CASE("a contact nobody has looked at is grey, and one of four kinds",
     CHECK(cells.size() == contacts.size());
     REQUIRE(world.blip(nameless));
     CHECK_FALSE(world.icon(nameless)); // a unit without an icon has none on radar either
+}
+
+TEST_CASE("by friend and foe an icon has the colour of what its army is to the viewer", "[renderer][strategic-icons]") {
+    ContactWorld world;
+    world.sim.army_at(0)->set_color({0, 7, 0});
+    world.sim.army_at(1)->set_color({0, 8, 0});
+    const auto mine = world.unit("witness", 0).entity_id();
+    const auto theirs = world.unit("witness", 1, "RULEUMT_Land").entity_id();
+    world.here(*world.eyes);
+    world.here(*world.radar);
+    world.look();
+    const auto red = [&](osc::u32 id) {
+        const auto drawn = world.icon(id);
+        REQUIRE(drawn);
+        return std::lround(drawn->color[0] * 255.0f);
+    };
+    const auto own = world.icon(mine)->color, other = world.icon(theirs)->color;
+    REQUIRE(own != other);
+
+    osc::renderer::TeamColors colors{.on = true};
+    world.icons.set_team_colors(colors);
+    CHECK(red(mine) == 1);
+    CHECK(red(theirs) == 3);
+    // An alliance that changes meanwhile, as this army sees it.
+    world.sim.set_alliance(0, 1, osc::sim::Alliance::Ally);
+    CHECK(red(theirs) == 2);
+    world.sim.set_alliance(0, 1, osc::sim::Alliance::Neutral);
+    CHECK(red(theirs) == 4);
+
+    // FAF: a colour for each army, whoever is whose friend.
+    colors.by_army = {{5 / 255.0f, 0, 0}, {6 / 255.0f, 0, 0}};
+    world.icons.set_team_colors(colors);
+    CHECK(red(mine) == 5);
+    CHECK(red(theirs) == 6);
+
+    // Who only looks on has no friends.
+    world.icons.update(world.sim, world.cam, world.cam.view_proj(IconWorld::ASPECT), nullptr, world.tex_cache,
+                       IconWorld::VIEWPORT_W, IconWorld::VIEWPORT_H, world.sim.visibility_grid(), -1);
+    for (const auto& drawn : world.icons.drawn_icons())
+        if (drawn.entity_id == mine) CHECK(drawn.color == own);
+
+    // And what nobody has looked at is not given away by a colour.
+    world.away(*world.eyes);
+    world.away(*world.radar);
+    world.look();
+    world.here(*world.radar);
+    world.look();
+    REQUIRE(world.icon(theirs));
+    CHECK(world.icon(theirs)->color == world.icons.unknown_color());
+
+    world.icons.set_team_colors({});
+    CHECK(world.icon(mine)->color == own);
 }
 
 TEST_CASE("the icon of what is killed where something detects it goes at once",

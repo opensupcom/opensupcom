@@ -18,7 +18,10 @@
 
 #include "diagnostics/orders_fixture.hpp"
 
+#include "core/color.hpp"
 #include "lua/sync_channel.hpp"
+#include "renderer/strategic_icon_renderer.hpp"
+#include "renderer/texture_cache.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1715,6 +1718,58 @@ void check_follow_key(Fixture& f) {
     f.cam = before;
 }
 
+/// Ctrl-E: the icons in the colours of friend and foe, and back. Vanilla's are in GameColors.lua,
+/// for oneself, allies, enemies and neutrals; FAF's scripts choose one for each army, and paint
+/// the score panel with the same.
+void check_team_colours(Fixture& f) {
+    const osc::i32 me = f.sim().focus_army();
+    if (!f.g.check(me == 0 && f.sim().army_count() > 1 && look_at_empty_ground(f, 25), "G10 two armies and empty ground")) return;
+    const osc::f32 x = f.cam.target_x(), z = f.cam.target_z();
+    const osc::u32 own = f.put("uel0201", 1, x - 4, z), other = f.put("uel0201", 2, x + 4, z);
+    osc::renderer::TextureCache textures;
+    osc::renderer::StrategicIconRenderer icons;
+    icons.build_catalog(f.ctx.store, f.ui(), &f.ctx.vfs);
+    icons.pretend_atlas();
+    icons.set_always_icons(true);
+    const auto hex = [](osc::u32 rgb) {
+        char text[16];
+        std::snprintf(text, sizeof(text), "%06x", rgb & 0xFFFFFFu);
+        return std::string(text);
+    };
+    const auto drawn = [&](osc::u32 id) -> std::string {
+        icons.set_team_colors(osc::renderer::TeamColors::current(f.ui()));
+        icons.update(f.sim(), f.cam, f.cam.view_proj(1600.0f / 900.0f), nullptr, textures, 1600, 900, nullptr, me);
+        for (const auto& icon : icons.drawn_icons()) {
+            if (icon.entity_id != id) continue;
+            osc::u32 rgb = 0;
+            for (const osc::f32 channel : icon.color) rgb = rgb << 8 | static_cast<osc::u32>(std::lround(channel * 255));
+            return hex(rgb);
+        }
+        return "none";
+    };
+    const auto both = [&] { return drawn(own) + " " + drawn(other); };
+    const auto scripts_say = [&](const char* relation, int army) {
+        const std::string color =
+            osc::game_profile() == osc::GameProfile::FafExe
+                ? f.ui_ask(script::gate_score_colour, army).text()
+                : f.ui_eval(std::string("return import('/lua/GameColors.lua').GameColors.TeamColorMode.") + relation);
+        return hex(osc::core::decode_color(color).value_or(0));
+    };
+    const std::string before = both();
+    press_key(f, GLFW_KEY_E, GLFW_MOD_CONTROL);
+    const std::string on = both();
+    const std::string want = scripts_say("Self", 1) + " " +
+        scripts_say(f.sim().is_ally(me, 1) ? "Ally" : f.sim().is_enemy(me, 1) ? "Enemy" : "Neutral", 2);
+    press_key(f, GLFW_KEY_E, GLFW_MOD_CONTROL);
+    const std::string back = both();
+    f.g.check(before != on && on == want && back == before,
+              "G10 Ctrl-E: the icons of an own unit and another's go from " + before + " to " + on + " (the scripts say " +
+                  want + "), and back to " + back);
+    for (const osc::u32 id : {own, other})
+        f.sim_eval("GetEntityById(" + std::to_string(id) + "):Destroy()");
+    f.sim().tick();
+}
+
 /// B: the mark on the ground where a click gave an order: the one the shipped commandmeshes.lua
 /// names for it, and the flag and cross where it names none.
 void check_order_marks(Fixture& f) {
@@ -2857,6 +2912,7 @@ int run_orders_gate(const osc::BootContext& ctx) {
     check_stop_key(f);
     check_selection_keys(f);
     check_follow_key(f);
+    check_team_colours(f);
     check_order_marks(f);
     check_factory_help(f);
     check_order_lines(f);

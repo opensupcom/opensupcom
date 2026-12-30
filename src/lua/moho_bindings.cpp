@@ -1288,7 +1288,6 @@ void register_front_end_fallback_bindings(LuaState& state) {
     set_stub("RenderOverlayEconomy");   // econ overlay toggle
     set_stub("RenderOverlayMilitary");  // military overlay toggle
     set_stub("RenderOverlayIntel");     // intel overlay toggle
-    set_stub("TeamColorMode");          // team-color mode toggle
     set_stub("ClearFrame");
     set_bool_fn("SessionIsObservingAllowed", false);
     // SessionIsGameOver has a real function.
@@ -1638,6 +1637,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
     state.register_function("SetOverlayFilters", l_ui_SetOverlayFilters);
     state.register_function("MapBorderAdd", l_ui_MapBorderAdd);
     state.register_function("MapBorderClear", l_ui_MapBorderClear);
+    state.register_function("TeamColorMode", l_ui_TeamColorMode);
 
     // For states that have no module system yet.
     int top = lua_gettop(L);

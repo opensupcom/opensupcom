@@ -136,7 +136,7 @@ bool end_user_session(lua_State* L) {
     // What the engine itself holds for those scripts.
     for (const char* key :
          {kUserSession, "__osc_chat_waiting", "__osc_extra_select", "__osc_build_template",
-          "__osc_console_receivers"})
+          "__osc_console_receivers", "__osc_team_colors", "__osc_army_team_colors"})
         set_registry_nil(L, key);
     lua_settop(L, top);
     return true;

@@ -4,7 +4,6 @@ Multiplayer, the campaign, the tutorial, saving and loading, and mods do not wor
 
 ## Keys that do nothing yet
 
-- `Ctrl+E`: colours by friend and foe
 - `Ctrl+R`: the economy at the units
 - `Home`: two views side by side (it gives one)
 - `Shift+F8`: statistics of an army

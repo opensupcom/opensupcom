@@ -103,10 +103,11 @@ f32 read_icon_fade(lua_State* L, int bp) {
     return StrategicIconRenderer::DEFAULT_UNIT_FADE_IN_ZOOM;
 }
 
-/// The strings in table `name` of a shipped module, by their keys. Empty, and said so in the
-/// log, where there is no such module or table.
+/// The strings in table `name` of a shipped module, or in table `inner` of that one, by their
+/// keys. Empty, and said so in the log, where there is no such module or table.
 std::unordered_map<std::string, std::string> module_strings(lua_State* L, const char* module,
-                                                            const char* name) {
+                                                            const char* name,
+                                                            const char* inner = nullptr) {
     std::unordered_map<std::string, std::string> out;
     if (!L) return out;
     const int top = lua_gettop(L);
@@ -121,6 +122,10 @@ std::unordered_map<std::string, std::string> module_strings(lua_State* L, const 
     } else if (lua_istable(L, -1)) {
         lua_pushstring(L, name);
         lua_rawget(L, -2); // a module looks among the globals for what it has not
+        if (inner && lua_istable(L, -1)) {
+            lua_pushstring(L, inner);
+            lua_rawget(L, -2);
+        }
         if (lua_istable(L, -1)) {
             const int table = lua_gettop(L);
             for (lua_pushnil(L); lua_next(L, table) != 0; lua_pop(L, 1))
@@ -129,7 +134,7 @@ std::unordered_map<std::string, std::string> module_strings(lua_State* L, const 
         }
     }
     if (out.empty())
-        spdlog::warn("[StrategicIcon] nothing read of {} in {}: {}", name, module, why);
+        spdlog::warn("[StrategicIcon] nothing read of {} in {}: {}", inner ? inner : name, module, why);
     lua_settop(L, top);
     return out;
 }
@@ -466,6 +471,18 @@ void StrategicIconRenderer::build_catalog(
         (color != colors.end() ? core::decode_color(color->second) : std::nullopt)
             .value_or(0xFF808080));
     unknown_color_ = {rgba[0], rgba[1], rgba[2]};
+
+    // Friend and foe, exe 0x00861012.
+    const auto relations = module_strings(L, "/lua/GameColors.lua", "GameColors", "TeamColorMode");
+    static constexpr std::array<const char*, RelationCount> RELATIONS{"Self", "Neutral", "Ally", "Enemy"};
+    for (size_t i = 0; i < RELATIONS.size(); ++i) {
+        const auto named = relations.find(RELATIONS[i]);
+        const auto argb = named != relations.end() ? core::decode_color(named->second) : std::nullopt;
+        relation_colors_[i].reset();
+        if (!argb) continue;
+        const auto c = core::color_components(*argb);
+        relation_colors_[i] = {c[0], c[1], c[2]};
+    }
 
     // If the picture of a deposit is missing nothing is drawn for it.
     for (size_t i = 0; i < RESOURCE_ICON_PATHS.size(); ++i) {
@@ -936,6 +953,20 @@ bool StrategicIconRenderer::update(
     return strategic_zoom_active_;
 }
 
+std::array<f32, 3> StrategicIconRenderer::icon_color(const sim::SimState& sim, i32 army,
+                                                     i32 viewer) const {
+    if (team_colors_.on && army >= 0 && viewer >= 0) {
+        if (static_cast<size_t>(army) < team_colors_.by_army.size())
+            return team_colors_.by_army[static_cast<size_t>(army)];
+        const Relation relation = army == viewer              ? Self
+                                  : sim.is_ally(viewer, army)  ? Ally
+                                  : sim.is_enemy(viewer, army) ? Enemy
+                                                               : Neutral;
+        if (relation_colors_[relation]) return *relation_colors_[relation];
+    }
+    return army_color(sim, army, 0.7f);
+}
+
 u32 StrategicIconRenderer::add_view(
     const sim::SimState& sim, const Camera& camera,
     const std::array<f32, 16>& vp_matrix, const std::set<u32>* selected_ids,
@@ -1026,7 +1057,7 @@ void StrategicIconRenderer::collect_view(
             return;
         }
         // Nor does its colour tell whose it is, until somebody has looked (exe 0x0086370a).
-        auto [r, g, b] = unknown ? unknown_color_ : army_color(sim, army, 0.7f);
+        auto [r, g, b] = unknown ? unknown_color_ : icon_color(sim, army, player_army);
         if (blip && (blip->flags & sim::kReconMaybeDead)) // half as bright (0x008637c9)
             for (f32* channel : {&r, &g, &b})
                 *channel = std::floor(std::round(*channel * 255.0f) * 0.5f) / 255.0f;

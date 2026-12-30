@@ -63,6 +63,7 @@ bool faf_unfinished_cquemov_selectable() {
     return g_profile == GameProfile::FafExe;
 }
 bool faf_selected_ranges_once() { return g_profile == GameProfile::FafExe; }
+bool faf_team_color_for_each_army() { return g_profile == GameProfile::FafExe; }
 bool faf_double_click_takes_walls() {
     return g_profile == GameProfile::FafExe;
 }

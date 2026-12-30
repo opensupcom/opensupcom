@@ -61,6 +61,10 @@ bool faf_unfinished_cquemov_selectable();
 /// that it has them once (exe 0x007fefed, FAF 0x007f944d).
 bool faf_selected_ranges_once();
 
+/// TeamColorMode also takes a text with a colour for each army (FAF 0x00847e51, 0x0085db68);
+/// vanilla has one for oneself, allies, enemies and neutrals each, from GameColors.lua.
+bool faf_team_color_for_each_army();
+
 /// A double click on a wall selects the walls in view, as it does with any other unit; vanilla
 /// does nothing for WALL (exe 0x0086baa2, FAF 0x00865ec2).
 bool faf_double_click_takes_walls();

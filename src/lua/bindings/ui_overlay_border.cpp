@@ -1,12 +1,14 @@
-/// The circles of ranges and the border around the map, as the scripts set them up. Kept in the
-/// registry of the interface's state:
+/// The circles of ranges, the border around the map and the icons' colours by friend and foe, as
+/// the scripts set them up. Kept in the registry of the interface's state:
 ///   __osc_overlay_filters[overlay] = {categories, normal = {a,r,g,b}, select, rollover, inner = {2}, outer = {2}}
 ///   __osc_active_overlays = {"AllMilitary", ...}
 ///   __osc_map_border = {"/meshes/...", ...}
-/// RangeOverlays and WorldBorder draw them.
+///   __osc_team_colors = true, __osc_army_team_colors = "aarrggbb,aarrggbb,..."
+/// RangeOverlays, WorldBorder and StrategicIconRenderer draw by them.
 #include "lua/bindings/moho_internal.hpp"
 
 #include "core/color.hpp"
+#include "core/game_profile.hpp"
 #include "lua/lua_state.hpp"
 
 #include <cstdlib>
@@ -139,6 +141,20 @@ int l_ui_MapBorderClear(lua_State* L) {
     lua_pushnil(L);                             // [border, registry, key, nil]
     lua_rawset(L, -3);                          // registry[key] = nil
     lua_pop(L, 2);                              // border + registry
+    return 0;
+}
+
+/// TeamColorMode(on): the icons in the colours of friend and foe (exe 0x0084d960). FAF's first
+/// passes a text with a colour for each army, which alone switches nothing on (0x00847e51).
+/// Nothing without a match, whose switch it is.
+int l_ui_TeamColorMode(lua_State* L) {
+    if (lua_gettop(L) != 1) return luaL_error(L, "TeamColorMode expects one argument");
+    if (!get_sim(L)) return 0;
+    const bool colors = faf_team_color_for_each_army() && lua_type(L, 1) == LUA_TSTRING;
+    lua_pushstring(L, colors ? "__osc_army_team_colors" : "__osc_team_colors");
+    if (colors) lua_pushvalue(L, 1);
+    else lua_pushboolean(L, lua_toboolean(L, 1));
+    lua_rawset(L, LUA_REGISTRYINDEX);
     return 0;
 }
 
