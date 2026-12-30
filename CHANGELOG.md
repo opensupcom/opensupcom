@@ -13,6 +13,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - *Show the log* in the setup screen, for a bug report.
 - `Ctrl+E` shows the icons in the colours of friend and foe.
 - A unit's name is shown under its life bar. In FAF the option *Always Show Custom Names* switches it on.
+- A sky over every map, with its clouds, planets and stars. The option *Render Sky* switches it off.
 - FAF: game speed up to +50, as fast as your Mac can.
 
 **Fixed**

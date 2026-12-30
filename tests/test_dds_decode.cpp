@@ -135,3 +135,26 @@ TEST_CASE("parse_dds: 24-bit RGB expands to opaque RGBA", "[dds_decode]") {
     CHECK(d[8] == 0);   CHECK(d[9] == 0);   CHECK(d[10] == 255); CHECK(d[11] == 255);
     CHECK(d[12] == 255); CHECK(d[13] == 255); CHECK(d[14] == 255); CHECK(d[15] == 255);
 }
+
+TEST_CASE("parse_dds: a picture that is only an alpha is black with that alpha", "[dds_decode]") {
+    std::vector<char> dds(128 + 2 * 2 + 1, 0);
+    auto put32 = [&](size_t off, u32 v) { std::memcpy(dds.data() + off, &v, 4); };
+    put32(0, 0x20534444); // magic "DDS "
+    put32(12, 2);         // height
+    put32(16, 2);         // width
+    put32(28, 2);         // mip count
+    put32(80, 0x2);       // ddspf flags = DDPF_ALPHA
+    put32(88, 8);         // bit count
+    put32(104, 0xFF);     // A mask
+    const u8 px[5] = {0, 10, 200, 255, 77}; // and the smaller level
+    std::memcpy(dds.data() + 128, px, 5);
+
+    const auto tex = parse_dds(dds);
+    REQUIRE(tex.has_value());
+    REQUIRE(tex->mip_count == 2);
+    CHECK((tex->mips[0].size == 16 && tex->mips[1].size == 4));
+    for (size_t p = 0; p < 5; ++p) {
+        const auto* d = reinterpret_cast<const u8*>(p < 4 ? tex->mips[0].data + p * 4 : tex->mips[1].data);
+        CHECK((d[0] == 0 && d[1] == 0 && d[2] == 0 && d[3] == px[p]));
+    }
+}

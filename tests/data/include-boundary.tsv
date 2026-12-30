@@ -565,6 +565,7 @@ edge	map	core	map/lighting.hpp
 edge	map	core	map/pathfinder.hpp
 edge	map	core	map/pathfinding_grid.hpp
 edge	map	core	map/scmap_parser.hpp
+edge	map	core	map/sky.hpp
 edge	map	core	map/terrain_quadtree.hpp
 edge	map	core	map/visibility_grid.hpp
 edge	map	core	map/water_props.hpp
@@ -646,6 +647,8 @@ edge	renderer	map	renderer/particle_system.cpp
 edge	renderer	map	renderer/renderer.cpp
 edge	renderer	map	renderer/renderer.hpp
 edge	renderer	map	renderer/renderer_ground.cpp
+edge	renderer	map	renderer/sky_dome.hpp
+edge	renderer	map	renderer/sky_renderer.hpp
 edge	renderer	map	renderer/square_renderer.cpp
 edge	renderer	map	renderer/strategic_icon_renderer.cpp
 edge	renderer	map	renderer/terrain_mesh.hpp

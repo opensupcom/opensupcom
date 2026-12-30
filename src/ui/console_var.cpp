@@ -71,6 +71,7 @@ const std::set<std::string>& consumed_vars() {
         "ren_shadows",          // Renderer shadow-caster admission
         "ren_ui",               // Renderer UI/overlay draw admission
         "ren_playableboundary", // BoundaryRenderer
+        "ren_skydome",          // SkyRenderer
         "ui_footprintminthickness", // SquareRenderer
         "ren_viewerror",        // GroundDetail
         "ren_shoreerrorcoeff",

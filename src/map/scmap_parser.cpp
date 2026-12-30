@@ -3,7 +3,9 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -362,20 +364,55 @@ bool skip_to_props(BinaryReader& r, i32 version_minor, u32 map_width, u32 map_he
 
     // -- The sky (Moho 0x103dfec0) --
     if (version_minor >= 58) {
+        auto& sky = result.sky;
+        const auto read_floats = [&](std::span<f32> into) {
+            for (f32& f : into) f = r.read_f32();
+        };
         if (!r.has_remaining(64)) return false;
-        r.skip(64);
-        r.read_cstring();
-        r.read_cstring();
+        read_floats(sky.center);
+        for (f32* f : {&sky.base, &sky.radius, &sky.angle}) *f = r.read_f32();
+        sky.columns = r.read_i32();
+        sky.rows = r.read_i32();
+        sky.height = r.read_f32();
+        read_floats(sky.horizon);
+        read_floats(sky.zenith);
+        sky.planet_glow = r.read_f32();
+        sky.planet_picture = r.read_cstring();
+        sky.planet_glow_picture = r.read_cstring();
         if (!r.has_remaining(4)) return false;
         const u32 planet_count = r.read_u32();
-        if (!r.can_hold(planet_count, 40)) return false;
-        r.skip(static_cast<size_t>(planet_count) * 40);
+        if (!r.can_hold(planet_count, sizeof(Sky::Planet))) return false;
+        sky.planets.resize(planet_count);
+        for (auto& planet : sky.planets) {
+            read_floats(planet.position);
+            planet.turn = r.read_f32();
+            read_floats(planet.size);
+            read_floats(planet.part_at);
+            read_floats(planet.part);
+        }
+        // The pictures of a second kind of cloud, which no map has and the exe never draws: it
+        // hands over an empty list of them (0x007fdce6).
         for (int i = 0; i < 3; i++) r.read_cstring();
         if (!r.has_remaining(16)) return false;
-        r.skip(16);
-        r.read_cstring(); // cirrus texture
+        sky.cloud_strength = r.read_f32();
+        read_floats(sky.cloud_color);
+        sky.cloud_picture = r.read_cstring();
         if (!r.has_remaining(84)) return false;
-        r.skip(84); // four cirrus layers, behind their count
+        r.skip(4); // how many layers; there are four
+        for (auto& layer : sky.clouds) {
+            read_floats(layer.frequency);
+            layer.speed = r.read_f32();
+            read_floats(layer.direction);
+        }
+    } else {
+        // Over the whole of an older map, from its water or its lowest ground on (0x1046418b).
+        auto& sky = result.sky;
+        const f32 half_x = static_cast<f32>(map_width) * 0.5f, half_z = static_cast<f32>(map_height) * 0.5f;
+        sky.center = {half_x, 0, half_z};
+        sky.radius = std::hypot(half_x, half_z) / std::cos(sky.angle);
+        sky.base = has_water ? result.water_elevation
+                             : static_cast<f32>(*std::min_element(result.heightmap.begin(), result.heightmap.end())) *
+                                   result.height_scale;
     }
 
     // -- Decals of the contour map (Moho 0x1039aec0) --

@@ -26,6 +26,7 @@
 #include "renderer/particle_renderer.hpp"
 #include "renderer/beam_renderer.hpp"
 #include "renderer/boundary_renderer.hpp"
+#include "renderer/sky_renderer.hpp"
 #include "renderer/build_squares.hpp"
 #include "renderer/bloom.hpp"
 #include "renderer/decal_sight.hpp"
@@ -751,6 +752,7 @@ private:
     CartographicRenderer cartographic_renderer_;
     RangeRenderer range_renderer_;
     BoundaryRenderer boundary_renderer_;
+    SkyRenderer sky_renderer_;
     SquareRenderer square_renderer_;
     RangeOverlays range_overlays_;
     void update_range_rings(lua_State* L, const sim::SimState& sim,
