@@ -1,18 +1,28 @@
 # Trying it on Windows
 
-**We have not built or tested the present version on Windows.** The engine that this one grew out of was made there. A good
-deal has been changed since then, on a Mac alone. So this page is no guide that works, but what we know from reading the
-code, for a person or an AI assistant who wants to try.
+**The program builds, and its unit tests pass. Nobody has seen a picture of it there yet.** It was built with Visual C++ 14.51
+(Visual Studio 2026) for x64, and run on Windows for ARM, which emulates x64, on a computer without Vulkan. The small match
+of the test `determinism_digest_pin` came out the same as on a Mac.
 
-**If you get further than this page, please send it to us, even if it is only part of the way:** a library that compiles, a
-corrected line, a list of errors. [CONTRIBUTING.md](../../CONTRIBUTING.md#builds-on-windows-and-linux) says how.
+Not tried yet:
+
+- Visual Studio 2022, and a computer with an Intel or AMD processor
+- drawing, and so a match that somebody plays
+- the tests that need the files of the game
+- a build for ARM64 itself. The presets build for x64
+
+**If you try one of these, please tell us how it went,** also when it did not work.
+[CONTRIBUTING.md](../../CONTRIBUTING.md#builds-on-windows-and-linux) says how.
 
 ## What to install
 
 - Visual Studio 2022 or 2026 with *Desktop development with C++*
-- CMake 3.26 or later, Python 3 and Git
-- a graphics driver with Vulkan; those of AMD, Intel and NVIDIA have it. MoltenVK is for macOS only
-- [vcpkg](https://github.com/microsoft/vcpkg), which fetches the libraries. In PowerShell:
+- CMake 3.26 or later. The one that Visual Studio brings will do; Visual Studio 2026 needs one that knows it
+- Python 3 and Git. Open a new PowerShell after installing them, or CMake does not find Python. What Windows has by the name
+  `python3` may only be a hint to install it
+- to play, a graphics driver with Vulkan; those of AMD, Intel and NVIDIA have it. MoltenVK is for macOS only
+- [vcpkg](https://github.com/microsoft/vcpkg), which fetches the libraries. Visual Studio can bring it, in the folder
+  `VC\vcpkg` of its own; then set `VCPKG_ROOT` to that folder. Otherwise, in PowerShell:
 
 ```powershell
 git clone --filter=blob:none https://github.com/microsoft/vcpkg.git C:\vcpkg
@@ -30,9 +40,9 @@ git clone https://github.com/opensupcom/opensupcom
 cd opensupcom
 ```
 
-`CMakePresets.json` has two presets for Visual Studio. CMake takes the newest one that is installed; `-G` chooses another.
-`release` builds into `build-release`, `default` builds the Debug
-version into `build`.
+`CMakePresets.json` has two presets for Visual Studio: `release` builds into `build-release`, `default` builds the Debug
+version into `build`. CMake takes the newest Visual Studio that is installed; `-G` chooses another. The Debug version has
+not been tried.
 
 ```powershell
 cmake --preset release
@@ -41,7 +51,8 @@ cmake --build --preset release
 ```
 
 The first target is small: settings, folders, the check of the game's files and Lua, without graphics or the simulation. If it
-builds, most of the setup is right. The last line builds everything.
+builds, most of the setup is right. The last line builds everything, which takes half an hour with one compiler at a time.
+With 8 GB of memory, leave it at one: `--parallel 1`.
 
 ## Where the code differs between systems
 
@@ -52,30 +63,35 @@ builds, most of the setup is right. The last line builds everything.
   (`src/content/discovery.cpp`, `src/content/content_validation.cpp`), what the log says of the computer
   (`src/platform/system_facts.cpp`), a message to the player (`src/platform/notice.cpp`), the web browser
   (`src/lua/bindings/ui_globals_system.cpp`), the player's folders (`src/lua/bindings/ui_special_files.cpp`,
-  `src/lua/engine_bindings.cpp`), and what is noted when the program crashes (`src/main.cpp`). They were written or changed
-  without a compiler for Windows at hand.
+  `src/lua/engine_bindings.cpp`), and what is noted when the program crashes (`src/main.cpp`). They compile, but most have
+  not been tried in a match.
 - `if(MSVC)`, `if(WIN32)` and `if(APPLE)` in the CMake files. `cmake/osc_bundle.cmake` makes the macOS app and does
   nothing on Windows.
 
-## What will probably need work
-
-These we found by reading. There will be more.
+## What is still missing
 
 1. **The folder chooser.** Only macOS has one. Elsewhere a click on *Browse* says so, and the folder is typed into the setup
    screen.
-2. **`strings.h` and `strcasecmp`** in `src/lua/enum_word.hpp` and `src/lua/bindings/sim_ai.cpp`. Visual C++ has `_stricmp`
-   in `string.h` instead.
-3. **Long texts in the source.** Visual C++ takes no more than 16,380 characters in one piece
-   ([C2026](https://learn.microsoft.com/cpp/error-messages/compiler-errors-1/compiler-error-c2026)). The shader of the units in
-   `src/renderer/shader_utils.cpp` is longer. Pieces that follow each other are joined by the compiler.
-4. **`tests/parser_sweep.cpp`** includes `unistd.h`.
-5. **UTF-8.** The sources are in UTF-8, and our CMake files do not say so to Visual C++ (`/utf-8`).
-6. **What only macOS has so far:** a deleted profile's folder goes to the trash, and the performance display says whether the
+2. **What only macOS has so far:** a deleted profile's folder goes to the trash, and the performance display says whether the
    computer is hot. On Windows both do nothing. There is no installer.
+3. **Warnings.** Visual C++ gives several hundred, nearly all about a number that becomes a `lua_Number`.
 
-Two things to keep: `lua_Number` is a 32-bit float, and the compiler must not join a multiplication and an addition into one
-step, because the simulation has to calculate the same everywhere. For Visual C++ that is `/fp:precise` in `CMakeLists.txt`;
-whether it is enough, the test `determinism_digest_pin` shows.
+## What to keep in mind when you change something
+
+- `lua_Number` is a 32-bit float, and the compiler must not join a multiplication and an addition into one step, because the
+  simulation has to calculate the same everywhere. For Visual C++ that is `/fp:precise` in `CMakeLists.txt`; whether it is
+  enough, the test `determinism_digest_pin` shows.
+- **`/EHs` and not `/EHsc`.** An error of Lua leaves C++ functions by `longjmp`, and Visual C++ destroys their objects then.
+  With `/EHsc` it loses count of them, and the heap is corrupted.
+- **A fault of Visual C++ 14.51.** With `/O2` it leaves the test out of `n == -1 ? 0 : 1 << n` and calculates `1 << -1`. Lua
+  had one such line. Write `n < 0`.
+- `long` has 32 bits. A number that may be larger is an `i64`, rounded by `std::llround`.
+- `windows.h` makes `near` and `far` macros. Include it last, and only in a `.cpp` file.
+- A text in the source has no more than 16,380 characters in one piece
+  ([C2026](https://learn.microsoft.com/cpp/error-messages/compiler-errors-1/compiler-error-c2026)). Pieces that follow each
+  other are joined by the compiler.
+- In a test: a path in Lua text is a `generic_string()`, because Lua reads `\` as the beginning of something else, and a file
+  that is still open cannot be removed.
 
 ## Check the result without the game
 
@@ -87,8 +103,8 @@ python tools\include_boundary.py check
 ```
 
 These need no files of the game. The tests that draw skip when there is no Vulkan.
-`ctest --test-dir build-release -C Release` runs the rest as well: what needs the game skips without it, and some of the
-scripts need `bash`, which Git brings.
+`ctest --test-dir build-release -C Release -j 4` runs the rest as well: what needs the game skips without it, and `ctest` counts
+that as passed. Some of the tests are shell scripts, which run in the `bash` that Git brings.
 
 With the game, start `build-release\Release\opensupcom.exe`. The setup screen asks for its folder. The log is in
 `%LOCALAPPDATA%\OpenSupcom\logs`. [The first match](../../README.md#the-first-match) is the same as on a Mac.
