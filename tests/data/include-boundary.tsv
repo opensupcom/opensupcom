@@ -232,7 +232,7 @@ edge	diagnostics	lua	diagnostics/main_helpers.hpp
 edge	diagnostics	lua	diagnostics/match_gates.cpp
 edge	diagnostics	lua	diagnostics/maui_gate.cpp
 edge	diagnostics	lua	diagnostics/missile_gates.cpp
-edge	diagnostics	lua	diagnostics/mission_gate.cpp
+edge	diagnostics	lua	diagnostics/mission_player.hpp
 edge	diagnostics	lua	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	lua	diagnostics/move_census.cpp
 edge	diagnostics	lua	diagnostics/movement_gates.cpp
@@ -292,6 +292,7 @@ edge	diagnostics	renderer	diagnostics/main_helpers.hpp
 edge	diagnostics	renderer	diagnostics/maui_gate.cpp
 edge	diagnostics	renderer	diagnostics/menu_player.hpp
 edge	diagnostics	renderer	diagnostics/mesh_suite.cpp
+edge	diagnostics	renderer	diagnostics/mission_player.hpp
 edge	diagnostics	renderer	diagnostics/mouse_gate.cpp
 edge	diagnostics	renderer	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	renderer	diagnostics/order_path.cpp
@@ -305,7 +306,7 @@ edge	diagnostics	scripts	diagnostics/deshadow_gate.cpp
 edge	diagnostics	scripts	diagnostics/hud_fixture.hpp
 edge	diagnostics	scripts	diagnostics/hudui_gate.cpp
 edge	diagnostics	scripts	diagnostics/keymap_gate.cpp
-edge	diagnostics	scripts	diagnostics/mission_gate.cpp
+edge	diagnostics	scripts	diagnostics/mission_player.hpp
 edge	diagnostics	scripts	diagnostics/skirmish.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_commander_upgrade.cpp
@@ -367,6 +368,7 @@ edge	diagnostics	ui	diagnostics/keymap_gate.cpp
 edge	diagnostics	ui	diagnostics/live_units_gate.cpp
 edge	diagnostics	ui	diagnostics/main_helpers.hpp
 edge	diagnostics	ui	diagnostics/match_gates.cpp
+edge	diagnostics	ui	diagnostics/mission_player.hpp
 edge	diagnostics	ui	diagnostics/mouse_gate.cpp
 edge	diagnostics	ui	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	ui	diagnostics/order_path.cpp
