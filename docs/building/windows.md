@@ -9,7 +9,7 @@ corrected line, a list of errors. [CONTRIBUTING.md](../../CONTRIBUTING.md#builds
 
 ## What to install
 
-- Visual Studio 2022 with *Desktop development with C++*
+- Visual Studio 2022 or 2026 with *Desktop development with C++*
 - CMake 3.26 or later, Python 3 and Git
 - a graphics driver with Vulkan; those of AMD, Intel and NVIDIA have it. MoltenVK is for macOS only
 - [vcpkg](https://github.com/microsoft/vcpkg), which fetches the libraries. In PowerShell:
@@ -30,7 +30,8 @@ git clone https://github.com/opensupcom/opensupcom
 cd opensupcom
 ```
 
-`CMakePresets.json` has two presets for Visual Studio 2022: `release` builds into `build-release`, `default` builds the Debug
+`CMakePresets.json` has two presets for Visual Studio. CMake takes the newest one that is installed; `-G` chooses another.
+`release` builds into `build-release`, `default` builds the Debug
 version into `build`.
 
 ```powershell
