@@ -670,11 +670,7 @@ u8 SimState::detect(const ReconSubject& subject, u32 army) const {
 
     // Nothing is known of what leaves the playable area, and everything of an
     // ally (exe 0x005c83e6, 0x005c8414).
-    const ArmyBrain* brain = army_at(army);
-    if (has_playable_rect_ && !(brain && brain->ignores_playable_rect()) &&
-                              (x < playable_x0_ || x > playable_x1_ ||
-                               z < playable_z0_ || z > playable_z1_))
-        return 0;
+    if (confined_to_play(static_cast<i32>(army)) && !on_playable_ground(subject.at)) return 0;
     if (subject.army >= 0 && is_ally(static_cast<i32>(army), subject.army))
         return kReconNow;
 
@@ -1051,6 +1047,32 @@ std::optional<GroundRect> SimState::ground_in_play() const {
 bool SimState::on_playable_ground(const Vector3& at) const {
     const auto play = ground_in_play();
     return !play || (at.x >= play->x0 && at.z >= play->z0 && at.x <= play->x1 && at.z <= play->z1);
+}
+
+bool SimState::confined_to_play(i32 army) const {
+    const ArmyBrain* brain = army_at(static_cast<size_t>(army));
+    return has_playable_rect_ && !(brain && brain->ignores_playable_rect());
+}
+
+std::optional<GroundRect> SimState::army_ground(i32 army) const {
+    if (confined_to_play(army)) return ground_in_play();
+    if (!terrain_) return std::nullopt;
+    return GroundRect{0, 0, static_cast<f32>(terrain_->map_width()),
+                      static_cast<f32>(terrain_->map_height())};
+}
+
+bool SimState::on_army_ground(i32 army, const Vector3& at, f32 margin) const {
+    const auto ground = army_ground(army);
+    return !ground || (at.x - margin >= ground->x0 && at.z - margin >= ground->z0 &&
+                       at.x + margin <= ground->x1 && at.z + margin <= ground->z1);
+}
+
+Vector3 SimState::clamp_to_army_ground(i32 army, Vector3 at) const {
+    const auto ground = army_ground(army);
+    if (!ground) return at;
+    at.x = std::clamp(at.x, ground->x0, ground->x1);
+    at.z = std::clamp(at.z, ground->z0, ground->z1);
+    return at;
 }
 
 bool SimState::beyond_no_rush(const Unit& unit, const Vector3& target) const {
@@ -1916,7 +1938,7 @@ void SimState::update_decoy(u32 army, u32 id) {
     ArmyBrain* brain = army_at(army);
     const f32 margin = std::max(unit->footprint_size_x(), unit->footprint_size_z());
     const bool on_the_map =
-        has_playable_rect_ && !(brain && brain->ignores_playable_rect())
+        confined_to_play(static_cast<i32>(army))
             ? has_room_at(at, margin, playable_x0_, playable_z0_, playable_x1_, playable_z1_)
             : !terrain_ || has_room_at(at, margin, 0, 0, static_cast<f32>(terrain_->map_width()),
                                        static_cast<f32>(terrain_->map_height()));

@@ -445,15 +445,11 @@ bool SimState::find_valid_build_site(const std::string& blueprint_id, f32 x, f32
     const Claims claims(*site_rules_, entity_registry_, army, exclude_entity_id);
     if (rules.mobile) {
         if (step <= 0) step = std::max<i32>(8, std::max(rules.body.size_x, rules.body.size_z));
-        // That far from the edge of the ground in play (0x00633530).
+        // That far from the edge of the ground in play, or of the map for an army that may leave
+        // that ground (0x00633530, asked at 0x005813c0).
         const f32 gap = static_cast<f32>(step);
-        GroundRect play{playable_x0_, playable_z0_, playable_x1_, playable_z1_};
-        if (!has_playable_rect_ && terrain_)
-            play = {0, 0, static_cast<f32>(terrain_->map_width()), static_cast<f32>(terrain_->map_height())};
-        const bool bounded = has_playable_rect_ || terrain_;
         const auto take = [&](f32 px, f32 pz) {
-            if (bounded && (px - gap < play.x0 || pz - gap < play.z0 || px + gap > play.x1 || pz + gap > play.z1))
-                return false;
+            if (!on_army_ground(army, {px, 0, pz}, gap)) return false;
             if (refuses(rules, claims, px, pz, terrain_.get(), pathfinding_grid_.get(),
                         resource_deposits_))
                 return false;

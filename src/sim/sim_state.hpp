@@ -594,6 +594,15 @@ public:
     /// The part of the map that is played on; nothing without a map.
     std::optional<GroundRect> ground_in_play() const;
     bool on_playable_ground(const Vector3& at) const;
+    /// Whether the army has to stay on the ground in play. A mission lets its armies leave it
+    /// (SetIgnorePlayableRect).
+    bool confined_to_play(i32 army) const;
+    /// Where the army may go: the ground in play or all of the map; nothing without a map.
+    std::optional<GroundRect> army_ground(i32 army) const;
+    /// Whether the place is there, `margin` from its edge at least (exe 0x00633530).
+    bool on_army_ground(i32 army, const Vector3& at, f32 margin = 0) const;
+    /// The nearest place that is.
+    Vector3 clamp_to_army_ground(i32 army, Vector3 at) const;
     /// Whether No Rush keeps an order from naming this place (exe 0x006f6789).
     bool beyond_no_rush(const Unit& unit, const Vector3& target) const;
     void carry_out(const std::vector<u32>& unit_ids, const UnitCommand& command,
@@ -617,16 +626,6 @@ public:
     }
     void set_navigator_personal_pos_max_distance(f32 d) {
         navigator_personal_pos_max_distance_ = d;
-    }
-
-    Vector3 clamp_to_playable(const Vector3& pos) const {
-        if (!has_playable_rect_) return pos;
-        Vector3 clamped = pos;
-        if (clamped.x < playable_x0_) clamped.x = playable_x0_;
-        if (clamped.x > playable_x1_) clamped.x = playable_x1_;
-        if (clamped.z < playable_z0_) clamped.z = playable_z0_;
-        if (clamped.z > playable_z1_) clamped.z = playable_z1_;
-        return clamped;
     }
 
     /// Army of the first live unit in the list, or -1.

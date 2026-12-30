@@ -589,4 +589,13 @@ TEST_CASE("A computer's order for what can move goes to the next place in steps"
     const auto inside = find("walker", 82.5f, 60.5f);
     REQUIRE(inside);
     CHECK(inside->x >= 88);
+    // An army that may leave it, as those of a mission, keeps the place it asked for.
+    map.sim.set_playable_rect(100, 0, 128, 128);
+    const auto moved = find("walker", 90, 60);
+    REQUIRE(moved);
+    CHECK(moved->x >= 108);
+    map.sim.army_at(0)->set_ignores_playable_rect(true);
+    const auto beyond = find("walker", 90, 60);
+    REQUIRE(beyond);
+    CHECK((beyond->x == kept->x && beyond->z == kept->z));
 }

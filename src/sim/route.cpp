@@ -241,7 +241,7 @@ bool Route::clear_way_to(SimState& sim, Ogrid to) const {
 }
 
 map::PathRect Route::bounds(const SimState& sim, const Unit& unit) {
-    if (!sim.has_playable_rect()) return {};
+    if (!sim.confined_to_play(unit.army())) return {}; // +0x74 in 0x005b1150
     const map::Footprint body = unit.footprint();
     const i32 margin = std::max(body.size_x, body.size_z);
     const map::PathRect inside{static_cast<i32>(sim.playable_x0()) + margin,
@@ -468,10 +468,7 @@ bool Route::to_slot(SimState& sim) {
     if (left > kSlotLook)
         end = {at_.x + static_cast<i32>(static_cast<f32>(there.x - at_.x) * kSlotLook / left),
                at_.z + static_cast<i32>(static_cast<f32>(there.z - at_.z) * kSlotLook / left)};
-    const bool inside = !sim.has_playable_rect() ||
-        (slot.x - 1 >= sim.playable_x0() && slot.z - 1 >= sim.playable_z0() &&
-         slot.x + 1 <= sim.playable_x1() && slot.z + 1 <= sim.playable_z1());
-    if (inside && can_walk(sim, at_, end) && clear_way_to(sim, end)) {
+    if (sim.on_army_ground(unit_.army(), slot, 1) && can_walk(sim, at_, end) && clear_way_to(sim, end)) {
         progress_ = left * .5f;
         target_ = there;
         slot_ = slot;
