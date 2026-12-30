@@ -9,6 +9,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
+PYTHON="${OSC_PYTHON:-python3}" # ctest names the one of the build
+
 CONTRACT="refs/live-surface.tsv"
 
 if [ ! -f "$CONTRACT" ] || [ ! -f tools/live_bindings.tsv ]; then
@@ -24,7 +26,7 @@ COPY="$WORK/live-surface.tsv"
 CHECK_OUT="$WORK/check.out"
 
 # For the last case. By its content, because it may have changes that are not committed.
-CONTRACT_BEFORE="$(shasum "$CONTRACT" | cut -d' ' -f1)"
+CONTRACT_BEFORE="$(cksum <"$CONTRACT")"
 
 reset_copy() { cp "$CONTRACT" "$COPY"; }
 
@@ -32,7 +34,7 @@ reset_copy() { cp "$CONTRACT" "$COPY"; }
 # $2: what this is about
 # A failure for another reason does not count.
 fail_expected() {
-    if python3 tools/live_surface_contract.py \
+    if "$PYTHON" tools/live_surface_contract.py \
             --contract "$COPY" --check >"$CHECK_OUT" 2>&1; then
         echo "FAIL: gate did NOT catch: $2"
         cat "$CHECK_OUT"
@@ -52,7 +54,7 @@ fail_expected() {
 # WaitSeconds is the script's, by userInit.lua. Here the list says that it is ours.
 echo "=== Test 1: ownership flip (WaitSeconds lua -> c) ==="
 reset_copy
-python3 - "$COPY" <<'PY'
+"$PYTHON" - "$COPY" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
@@ -90,7 +92,7 @@ fail_expected REMOVED \
 # --- 4. The list as it is fits the program ---
 echo ""
 echo "=== Test 4: the committed contract describes this boot ==="
-if python3 tools/live_surface_contract.py --check; then
+if "$PYTHON" tools/live_surface_contract.py --check; then
     echo "PASS: clean contract passes"
 else
     echo "FAIL: the committed contract does not match the committed live dump."
@@ -105,8 +107,13 @@ echo ""
 echo "=== Test 5: a replayed (headerless) dump is refused ==="
 TMPDUMP="$WORK/replayed.tsv"
 grep -v '^#' tools/live_bindings.tsv > "$TMPDUMP"
-if python3 tools/live_surface_contract.py --dump "$TMPDUMP" --check 2>&1; then
+if "$PYTHON" tools/live_surface_contract.py --dump "$TMPDUMP" --check >"$CHECK_OUT" 2>&1; then
     echo "FAIL: accepted a dump with no provenance banner"
+    exit 1
+fi
+if ! grep -q "is not a live binding dump" "$CHECK_OUT"; then
+    echo "FAIL: it ended for some other reason, so this test proves nothing:"
+    cat "$CHECK_OUT"
     exit 1
 fi
 echo "PASS: refused the headerless dump"
@@ -114,7 +121,7 @@ echo "PASS: refused the headerless dump"
 # --- 6. The list itself has not been written ---
 echo ""
 echo "=== Test 6: refs/live-surface.tsv was never written ==="
-CONTRACT_AFTER="$(shasum "$CONTRACT" | cut -d' ' -f1)"
+CONTRACT_AFTER="$(cksum <"$CONTRACT")"
 if [ "$CONTRACT_BEFORE" != "$CONTRACT_AFTER" ]; then
     echo "FAIL: $CONTRACT changed while this gate ran"
     echo "      ($CONTRACT_BEFORE -> $CONTRACT_AFTER)."
