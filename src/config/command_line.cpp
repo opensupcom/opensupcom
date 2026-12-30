@@ -45,6 +45,8 @@ const std::vector<Option>& options() {
          "the FAF data folder"},
         {"--content-profile", Text, Game, Needs::Nothing, false, "retail|faf",
          "which of the two to play"},
+        {"--setup", Flag, Game, Needs::Nothing, false, "",
+         "begin with the setup screen: which folders, and with FAF or without"},
         {"--init", Text, Game, Needs::Nothing, false, "file",
          "init script, instead of the one that goes with the profile"},
         {"--config", Text, Game, Needs::Nothing, false, "file",

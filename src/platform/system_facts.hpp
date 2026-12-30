@@ -34,6 +34,10 @@ struct MachineState {
 };
 MachineState machine_state();
 
+/// Is the Option key down at this moment? It works before there is a window. Always no where the
+/// keyboard has none.
+bool option_key_down();
+
 /// What the system counts against this process, in megabytes; 0 when we do not
 /// know how to ask.
 std::uint64_t process_megabytes();

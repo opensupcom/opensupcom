@@ -215,8 +215,8 @@ bool screen_is_empty(const BootContext& ctx) {
 // -- The game's own missions with FAF's files --
 // They do not start: FAF has switched the button Launch in their briefing off, and at a profile's
 // first click on Campaign its script dies on the way there (operationbriefing.lua). Nothing says so.
-constexpr const char* kMissionsOfFaf = "FAF's files have these missions switched off. To play them, start OpenSupcom "
-                                       "with the original game's files alone.";
+constexpr const char* kMissionsOfFaf = "FAF's files have these missions switched off. To play them, quit, hold the "
+                                       "Option key while OpenSupcom starts, and choose Forged Alliance only.";
 
 /// Whether a script has opened such a briefing since the menus were built. FAF's lobby has one for
 /// FAF's own missions, but not the list to choose from.

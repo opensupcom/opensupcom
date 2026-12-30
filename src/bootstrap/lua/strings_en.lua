@@ -14,7 +14,7 @@ BootstrapStrings.keys = {
     ["brand.url"]     = "opensupcom.org",
 
     -- This screen is nothing unusual.
-    ["setup.intro"]   = "Tell OpenSupcom where your Supreme Commander: Forged Alliance files are. You only have to do this once.",
+    ["setup.intro"]   = "Tell OpenSupcom where your Supreme Commander: Forged Alliance files are. To come back here later, hold the Option key while OpenSupcom starts.",
 
     ["field.fa.label"] = "Forged Alliance folder",
     ["field.fa.help"]  = "The folder your Forged Alliance installation is in. OpenSupcom reads it and never modifies it.",

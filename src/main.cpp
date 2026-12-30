@@ -524,6 +524,12 @@ int main(int argc, char* argv[]) {
         host_config.content.profile.value == osc::config::ContentProfile::Faf &&
         !host_config.content.faf_path.value.empty())
         needs_first_run_setup = !usable(osc::content::RootKind::FafData, config.faf_data_path);
+    // Or the player wants to choose anew.
+    const bool setup_asked_for =
+        !needs_first_run_setup &&
+        (args.has("--setup") || (args.screen() == osc::cli::Screen::Shown && !args.has("--init") &&
+                                 osc::platform::option_key_down()));
+    needs_first_run_setup |= setup_asked_for;
     // Without a window there is no setup screen, unless --first-run-autoapply fills it in.
     const bool autoapply_requested =
         args.has("--first-run-autoapply");
@@ -533,7 +539,8 @@ int main(int argc, char* argv[]) {
     const bool nobody_there = headless || (args.screen() == osc::cli::Screen::Hidden &&
                                            !args.has("--first-run-frames"));
     if (needs_first_run_setup && nobody_there && !autoapply_requested) return run_first_run_missing_content_block(config);
-    if (needs_first_run_setup) run_first_run_setup_log_block();
+    if (setup_asked_for) spdlog::info("The setup screen is asked for");
+    else if (needs_first_run_setup) run_first_run_setup_log_block();
 
     // Before it is logged. Not while the setup is still to come.
     if (!needs_first_run_setup) {

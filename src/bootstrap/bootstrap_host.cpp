@@ -165,13 +165,17 @@ platform::DirectoryPicker::Result DefaultBootstrapHost::poll_browse() {
 }
 
 void DefaultBootstrapHost::choose_retail_only() {
-    // The path to FAF is cleared, so that nothing more is said about it.
     config_.content.profile.value = config::ContentProfile::RetailOnly;
     config_.content.profile.source = config::ValueSource::ConfigFile;
     config_.content.profile.origin = kProfileKey;
-    config_.content.faf_path.value.clear();
-    config_.content.faf_path.source = config::ValueSource::ConfigFile;
-    config_.content.faf_path.origin = kFafKey;
+    // A good folder of FAF's is kept, for whoever goes back to FAF. Another is cleared, so that
+    // nothing more is said about it.
+    auto& faf = config_.content.faf_path;
+    if (!faf.value.empty() && !validate(content::RootKind::FafData, std::filesystem::path(faf.value)).usable) {
+        faf.value.clear();
+        faf.source = config::ValueSource::ConfigFile;
+        faf.origin = kFafKey;
+    }
     memo_.clear();
     rebuild_report();
 }

@@ -149,6 +149,7 @@ const Machine& machine() {
 
 #if !defined(__APPLE__)
 MachineState machine_state() { return {}; } // we do not know how to ask
+bool option_key_down() { return false; }
 #endif
 
 std::uint64_t process_megabytes() {

@@ -1073,6 +1073,24 @@ TEST_CASE("the retail-only route never depends on FAF",
     CHECK_FALSE(fx.shell->render_frame(0.016));
 }
 
+TEST_CASE("whoever goes from FAF to the original finds FAF's folder again", "[first-run][bootstrap]") {
+    for (const bool good : {true, false}) {
+        INFO((good ? "a good folder" : "a folder that is not FAF's"));
+        Fixture fx("from-faf", true, no_candidates, [good](content::RootKind kind, const fs::path& path) {
+            auto v = usable_root(kind, path);
+            if (kind == content::RootKind::FafData) v.usable = good && v.usable;
+            return v;
+        });
+        fx.host->set_field("content.faPath", "/games/FA");
+        fx.host->set_field("content.fafPath", "/games/FAF");
+        fx.host->set_field("content.profile", "faf");
+        fx.host->choose_retail_only();
+        CHECK(fx.host->config().content.profile.value == cfg::ContentProfile::RetailOnly);
+        CHECK(fx.host->config().content.faf_path.value == (good ? "/games/FAF" : ""));
+        CHECK(fx.host->report().ok());
+    }
+}
+
 TEST_CASE("the FAF route persists in order: config.json, then fa_path.lua",
           "[first-run][bootstrap]") {
     Fixture fx("faf-route");
