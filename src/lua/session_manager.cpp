@@ -333,6 +333,7 @@ Result<void> SessionManager::start_session(LuaState& state,
         auto* brain = sim.get_army(static_cast<i32>(i));
         const auto* cfg = session_armies[i].civilian ? nullptr : slot_config_for_army(static_cast<int>(i));
         apply_config_to_brain(cfg, brain);
+        if (brain) brain->set_human(!session_armies[i].civilian && !is_ai_army(static_cast<int>(i)));
         if (brain)
             if (auto painted = paint(*brain, sim.game_colors(), cfg, i); !painted) return painted;
         apply_game_options_to_brain(game_options_, brain);

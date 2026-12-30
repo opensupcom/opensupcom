@@ -233,6 +233,7 @@ edge	diagnostics	lua	diagnostics/panels_gate.cpp
 edge	diagnostics	lua	diagnostics/path_suite.cpp
 edge	diagnostics	lua	diagnostics/profile_run.cpp
 edge	diagnostics	lua	diagnostics/reload_select_gate.cpp
+edge	diagnostics	lua	diagnostics/session_gate.cpp
 edge	diagnostics	lua	diagnostics/sim_script_suite.cpp
 edge	diagnostics	lua	diagnostics/skirmish.cpp
 edge	diagnostics	lua	diagnostics/skirmish_parts.hpp

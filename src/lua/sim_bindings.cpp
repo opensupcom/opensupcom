@@ -5124,27 +5124,17 @@ static int l_SetArmyFactionIndex(lua_State* L) {
     return 0;
 }
 
-// SetArmyAIPersonality(armyName, personality): in ScenarioInfo.ArmySetup, where
-// OnCreateArmyBrain reads it.
+// SetArmyAIPersonality(army, personality): nothing for an empty text. "Human" makes the army a
+// person's, any other word a computer's (exe 0x00710cd0, 0x0084980e).
 static int l_SetArmyAIPersonality(lua_State* L) {
-    const char* name = luaL_checkstring(L, 1);
-    const char* personality = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
-
-    lua_pushstring(L, "ScenarioInfo");
-    lua_rawget(L, LUA_GLOBALSINDEX);
-    if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }
-    lua_pushstring(L, "ArmySetup");
-    lua_gettable(L, -2);
-    if (!lua_istable(L, -1)) { lua_pop(L, 2); return 0; }
-    lua_pushstring(L, name);
-    lua_gettable(L, -2);
-    if (!lua_istable(L, -1)) { lua_pop(L, 3); return 0; }
-
-    lua_pushstring(L, "AIPersonality");
-    lua_pushstring(L, personality);
-    lua_rawset(L, -3);
-
-    lua_pop(L, 3); // info, ArmySetup, ScenarioInfo
+    auto* sim = get_sim(L);
+    const i32 army = resolve_army(L, 1, sim);
+    const std::string personality = luaL_checkstring(L, 2);
+    auto* brain = sim ? sim->get_army(army) : nullptr;
+    if (!brain || personality.empty()) return 0;
+    const bool human = strcasecmp(personality.c_str(), "Human") == 0;
+    brain->set_human(human);
+    brain->set_ai_personality(human ? std::string() : personality);
     return 0;
 }
 

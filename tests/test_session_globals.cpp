@@ -17,6 +17,7 @@
 #include "lua/sim_bindings.hpp"
 #include "lua/bindings/moho_internal.hpp"   // l_ui_* declarations
 #include "core/preferences.hpp"
+#include "sim/army_brain.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
 #include "sim/entity_registry.hpp"
@@ -227,6 +228,22 @@ TEST_CASE("Sim SessionIsMultiplayer follows the sim's command sink", "[session-g
         [](const std::vector<osc::u32>&, const osc::sim::UnitCommand&, bool) {});
     f.run("__probe = SessionIsMultiplayer()");
     REQUIRE(f.bool_global("__probe"));
+}
+
+TEST_CASE("SetArmyAIPersonality says who is a person, and an empty one says nothing", "[session-globals]") {
+    // As a mission's save file has them: '' for nearly everybody, 'Human' for the tutorial's player.
+    SimSessionFixture f;
+    auto& army = f.sim.add_army("Player", "Player");
+    REQUIRE(f.lua.do_string("ScenarioInfo = { ArmySetup = { Player = { AIPersonality = 'as given' } } } "
+                            "SetArmyAIPersonality('Player', '')").ok());
+    CHECK(army.is_human());
+    REQUIRE(f.lua.do_string("SetArmyAIPersonality('Player', 'rush')").ok());
+    CHECK_FALSE(army.is_human());
+    CHECK(army.ai_personality() == "rush");
+    REQUIRE(f.lua.do_string("SetArmyAIPersonality(1, 'human')").ok()); // small letters do, exe 0x00ae3ad5
+    CHECK(army.is_human());
+    CHECK(army.ai_personality().empty());
+    CHECK(f.lua.do_string("assert(ScenarioInfo.ArmySetup.Player.AIPersonality == 'as given')").ok());
 }
 
 TEST_CASE("Sim SessionIsReplay is false (engine has no replay playback)", "[session-globals]") {
