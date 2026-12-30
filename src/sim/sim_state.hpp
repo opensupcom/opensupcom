@@ -490,8 +490,9 @@ public:
     /// told, as in retail (exe 0x00707a60), and knows what follows.
     void abandon_army(i32 army);
 
-    /// Of every entity and army. Two simulations with the same inputs have the same; the peers
-    /// of a network match compare it.
+    /// Of every entity and army, of how often chance was asked, and of the next numbers. Two
+    /// simulations with the same inputs have the same: the peers of a network match compare it, and
+    /// a replay with its recording.
     u32 compute_sync_checksum() const;
 
     /// For comparing two runs: with the random numbers, orders, weapons and the scripts' tables

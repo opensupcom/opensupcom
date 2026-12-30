@@ -2075,6 +2075,9 @@ u32 SimState::compute_sync_checksum() const {
     };
 
     mix(tick_count_);
+    mix(sim_random_.draws());
+    mix(entity_registry_.next_entity_id());
+    mix(next_command_id_);
 
     for (const auto& a : armies_) {
         mix(static_cast<u64>(a->state()));
