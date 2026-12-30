@@ -97,7 +97,11 @@ endif()
 
 # By the pixels, against a match that was started at once. The log alone would also be well with
 # a black picture.
-find_program(PYTHON NAMES python3 REQUIRED)
+if(DEFINED ENV{OSC_PYTHON})
+    set(PYTHON "$ENV{OSC_PYTHON}")
+else()
+    find_program(PYTHON NAMES python3 REQUIRED)
+endif()
 execute_process(
     COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/../tools/check_lobby_world_pair.py"
             --engine "${ENGINE}" --work "${WORKDIR}" --init "${INIT}" --fa-path "${FA_PATH}"

@@ -2703,6 +2703,7 @@ foreach(osc_lan_case "mp_lan_gate|mp|47851"
         NAME ${osc_lan_name}
         COMMAND "${CMAKE_COMMAND}"
                 -DENGINE=$<TARGET_FILE:opensupcom>
+                -DSH_EXE=${OSC_BASH}
                 -DMODE=${osc_lan_mode}
                 -DPORT=${osc_lan_port}
                 -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/${osc_lan_name}
