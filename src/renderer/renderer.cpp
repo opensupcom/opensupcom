@@ -4173,8 +4173,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             const f32 py = sim.terrain()->get_terrain_height(px, pz);
             const f32 away = lod_metric(lod_plane, px, py, pz);
             const GPUMesh* m = mesh_cache_.get_lod(site.blueprint, away, L);
-            const f32 reach = mesh_cache_.lod_cull_distance(site.blueprint);
-            if (!m || (reach > 0 && away > reach)) continue;
+            const auto cutoff = mesh_cache_.last_cutoff(site.blueprint, L);
+            if (!m || (cutoff && !mesh_in_reach(*cutoff, away))) continue;
             // As the command graph draws an order to build (exe 0x0082d09b).
             const GhostTint t = build_ghost_tint(!dragged || drag.allowed);
             unit_renderer_.inject_ghost(m, px, py, pz, t.r, t.g, t.b, t.a,

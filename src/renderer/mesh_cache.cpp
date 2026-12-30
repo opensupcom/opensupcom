@@ -35,6 +35,19 @@ void MeshCache::init(VkDevice device, VmaAllocator allocator,
     store_ = store;
 }
 
+f32 mesh_dissolve(f32 last_cutoff, f32 width) {
+    // One without a limit (0 or less) does not fade.
+    if (last_cutoff <= 0.0f || width <= last_cutoff) return 1.0f;
+    return std::max(0.0f, 1.0f - (width - last_cutoff) / MESH_DISSOLVE);
+}
+
+bool mesh_in_reach(f32 last_cutoff, f32 width) {
+    // The first question also ends a mesh that has a cutoff of 0 or -1, at 20 or 19: so the
+    // original does it, although every distance is right for its only level (exe 0x007e57c2).
+    return width <= last_cutoff + MESH_DISSOLVE &&
+           mesh_dissolve(last_cutoff, width) >= MESH_DISSOLVE_CUTOFF;
+}
+
 // -- For the others --
 
 MeshCache::ProbeSource MeshCache::probe_source(const std::string& bp_id, lua_State* L) {
@@ -141,10 +154,12 @@ const LODSet* MeshCache::get_lod_set(const std::string& blueprint_id) const {
     return nullptr;
 }
 
-f32 MeshCache::lod_cull_distance(const std::string& blueprint_id) const {
-    auto it = lod_cache_.find(blueprint_id);
-    if (it == lod_cache_.end()) return 0.0f;   // not loaded — no opinion
-    return it->second.cull_distance;
+std::optional<f32> MeshCache::last_cutoff(const std::string& blueprint_id, lua_State* L) {
+    const auto it = last_cutoffs_.find(blueprint_id);
+    if (it != last_cutoffs_.end()) return it->second;
+    const std::string mesh = resolve_mesh_bp_id_or_self(blueprint_id, L);
+    return last_cutoffs_[blueprint_id] =
+               mesh.empty() ? std::nullopt : read_last_lod_cutoff(mesh, L);
 }
 
 // -- Loading --
@@ -248,8 +263,6 @@ bool MeshCache::load_lod_set(const std::string& bp_id, lua_State* L) {
     const f32 sort_order =
         blueprints::read_mesh_sort_order(mesh_bp_id, L);
     LODSet lod_set;
-    // First, because neither way below would keep it.
-    lod_set.cull_distance = read_max_lod_cutoff(mesh_bp_id, L);
 
     auto apply_material = [&](GPUMesh& gpu, i32 lod_index) {
         gpu.shader_name =
@@ -388,8 +401,8 @@ bool MeshCache::load_lod_set(const std::string& bp_id, lua_State* L) {
               });
 
     spdlog::debug("MeshCache: loaded '{}' with {} LOD level(s), scale={:.2f}, "
-                  "cull_distance={:.0f}",
-                   bp_id, lod_set.lods.size(), scale, lod_set.cull_distance);
+                  "last cutoff {:.0f}",
+                  bp_id, lod_set.lods.size(), scale, last_cutoff(bp_id, L).value_or(0.0f));
 
     lod_cache_[bp_id] = std::move(lod_set);
     return true;
@@ -457,56 +470,41 @@ bool MeshCache::read_lod_flag(const std::string& mesh_bp_id, i32 lod_index,
     return result;
 }
 
-f32 MeshCache::read_max_lod_cutoff(const std::string& mesh_bp_id,
-                                    lua_State* L) {
-    if (!L) return 0.0f;
+std::optional<f32> MeshCache::read_last_lod_cutoff(const std::string& mesh_bp_id,
+                                                   lua_State* L) {
+    if (!L) return std::nullopt;
+    // What a level without one has (RMeshBlueprintLOD, exe 0x0051eed0).
+    constexpr f32 UNSTATED = 1000.0f;
 
     const int base = lua_gettop(L);
-    auto bail = [&]() -> f32 { lua_settop(L, base); return 0.0f; };
-
+    const auto field = [&](const char* name) {
+        lua_pushstring(L, name);
+        lua_rawget(L, -2);
+        return lua_istable(L, -1);
+    };
     lua_pushstring(L, "__blueprints");
     lua_rawget(L, LUA_GLOBALSINDEX);
-    if (!lua_istable(L, -1)) return bail();
-    const int bps = lua_gettop(L);
-
-    lua_pushstring(L, mesh_bp_id.c_str());
-    lua_rawget(L, bps);
-    if (!lua_istable(L, -1)) return bail();
-    const int bp = lua_gettop(L);
-
-    // The levels of a MeshBlueprint are at its top, and those of a prop under Mesh. Both are
-    // tried.
-    lua_pushstring(L, "LODs");
-    lua_rawget(L, bp);
-    if (!lua_istable(L, -1)) {
-        lua_pop(L, 1);
-        lua_pushstring(L, "Mesh");
-        lua_rawget(L, bp);
-        if (!lua_istable(L, -1)) return bail();
-        lua_pushstring(L, "LODs");
-        lua_rawget(L, -2);
-        if (!lua_istable(L, -1)) return bail();
-    }
-    const int lods = lua_gettop(L);
-
-    f32 max_cutoff = 0.0f;
-    for (i32 i = 1; i <= 8; ++i) {
-        lua_rawgeti(L, lods, i);
-        if (!lua_istable(L, -1)) { lua_pop(L, 1); break; }
-        lua_pushstring(L, "LODCutoff");
-        lua_rawget(L, -2);
-        if (!lua_isnumber(L, -1)) {
-            // A level without a cutoff has no limit, and then the whole blueprint has none.
-            lua_settop(L, base);
-            return 0.0f;
+    std::optional<f32> last;
+    if (lua_istable(L, -1) && field(mesh_bp_id.c_str())) {
+        // The levels of a MeshBlueprint are at its top, and those of a prop under Mesh. Both
+        // are tried.
+        const int bp = lua_gettop(L);
+        bool found = field("LODs");
+        if (!found) {
+            lua_settop(L, bp);
+            found = field("Mesh") && field("LODs");
         }
-        const f32 c = static_cast<f32>(lua_tonumber(L, -1));
-        if (c > max_cutoff) max_cutoff = c;
-        lua_pop(L, 2);
+        for (i32 i = 1; found; ++i) {
+            lua_rawgeti(L, -1, i);
+            if (!lua_istable(L, -1)) break;
+            lua_pushstring(L, "LODCutoff");
+            lua_rawget(L, -2);
+            last = lua_isnumber(L, -1) ? static_cast<f32>(lua_tonumber(L, -1)) : UNSTATED;
+            lua_pop(L, 2);
+        }
     }
-
     lua_settop(L, base);
-    return max_cutoff;
+    return last;
 }
 
 f32 MeshCache::read_lod_cutoff(const std::string& mesh_bp_id, i32 lod_index,
@@ -1141,6 +1139,7 @@ void MeshCache::destroy(VkDevice device, VmaAllocator allocator) {
         }
     }
     lod_cache_.clear();
+    last_cutoffs_.clear();
     failed_.clear();
 }
 

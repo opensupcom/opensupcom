@@ -138,6 +138,14 @@ void PictureSeries::take(long frame_index) {
         if (digests && sim_state)
             spdlog::info("[capture] {}",
                          sync_digest_line(*sim_state, sim_state->tick_count()));
+        {
+            const auto& drawn = renderer.unit_draw_stats();
+            spdlog::info("[capture] drawn units={} props={} projectiles={} others={} icons={} "
+                         "too_far={} groups={} triangles={}",
+                         drawn.units, drawn.props, drawn.projectiles, drawn.presentation_meshes,
+                         renderer.strategic_icon_count(), drawn.culled_lod, drawn.mesh_groups,
+                         drawn.triangles);
+        }
         spdlog::info("[capture] reflection_draws={}",
                      renderer.reflection_draw_count());
         spdlog::info("[capture] shoreline_draw_vertices={}",

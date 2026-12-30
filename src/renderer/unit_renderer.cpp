@@ -23,6 +23,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <optional>
 #include <set>
 #include <unordered_set>
 
@@ -251,6 +252,8 @@ void UnitRenderer::push_group(const MeshDrawGroup& group, const TextureCache* ca
     if (cache)
         for (const auto* file : textures_of(*group.mesh))
             texture_waits_.stand_ins += cache->on_its_way(*file);
+    ++stats_.mesh_groups;
+    stats_.triangles += u64{group.instance_count} * (group.mesh->index_count / 3);
     mesh_groups_.push_back(group);
 }
 
@@ -394,6 +397,12 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
         return at->second;
     };
 
+    // The cube for a missing mesh goes when the icon comes. The original has nothing there.
+    const auto icon_will_do = [&](const std::string& blueprint, f32 width) {
+        return strategic_icons && camera &&
+               strategic_icons->should_draw_icon(blueprint, width, camera->max_zoom());
+    };
+
     // Puts one entity into the buffers, for both passes below. False only when there is no more
     // room.
     auto admit = [&](const sim::Entity& entity, const RenderTransform& transform,
@@ -485,6 +494,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
         } else if (entity.is_unit() || entity.is_prop()) {
             // A cube stands in for a unit or a prop without a mesh. Not for shots, shields and
             // effects, which rightly have none.
+            if (entity.is_unit() && icon_will_do(entity.blueprint_id(), cam_dist)) return true;
             if (cube_count >= MAX_INSTANCES) return false;
             auto& inst = cube_instances[cube_count];
             inst.x = transform.position.x;
@@ -554,6 +564,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             gd.bones.push_back({nullptr, &snap.bone_matrices, bc});
             mesh_count++;
         } else {
+            if (icon_will_do(snap.blueprint_id, cam_dist)) return true;
             if (cube_count >= MAX_INSTANCES) return false;
             auto& inst = cube_instances[cube_count++];
             inst.x = transform.position.x;
@@ -564,6 +575,15 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
         }
         stats_.units++;
         return true;
+    };
+
+    const auto beyond_reach = [&](const std::string& mesh_override, const std::string& blueprint,
+                                  f32 width) {
+        // By the mesh that admit() will take.
+        std::optional<f32> cutoff;
+        if (!mesh_override.empty()) cutoff = mesh_cache.last_cutoff(mesh_override, L);
+        if (!cutoff) cutoff = mesh_cache.last_cutoff(blueprint, L);
+        return cutoff && !mesh_in_reach(*cutoff, width);
     };
 
     // Whether it is to be drawn at all, the cheapest question first. It counts why not.
@@ -645,22 +665,16 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             !camera->plays_on(entity.position().x, entity.position().z))
             return false;
 
-        // From the last LODCutoff on a prop is not drawn, as in retail: that is why trees
-        // vanish from far away. Not for units, which have an icon there.
-        if (entity.is_prop() && cam_dist > 0.0f && !prop_policy_disabled()) {
-            const std::string& key = entity.mesh_override().empty()
-                                         ? entity.blueprint_id()
-                                         : entity.mesh_override();
-            const f32 cull = mesh_cache.lod_cull_distance(key);
-            if (cull > 0.0f && cam_dist > cull) {
-                stats_.culled_lod++;
-                return false;
-            }
+        // Too far away for its mesh, whatever it is. A unit may have its icon there, but that
+        // comes much nearer and hides nothing.
+        if (camera && !(entity.is_prop() && prop_policy_disabled()) &&
+            beyond_reach(entity.mesh_override(), entity.blueprint_id(), cam_dist)) {
+            stats_.culled_lod++;
+            return false;
         }
         return true;
     };
 
-    const f32 camera_max_zoom = camera ? camera->max_zoom() : 0.0f;
     // Once: it does not move within a frame, and a map has 47,000 props.
     const auto lod_plane = camera ? camera->lod_plane() : std::array<f32, 4>{};
 
@@ -702,21 +716,6 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             if (census_match &&
                 fow_submission_census_.culled_fow == census_fow_before)
                 fow_submission_census_.culled_other++;
-            return;
-        }
-
-        // The same question as for the icons, at the place where it is drawn, or a unit could
-        // be neither for a frame.
-        const auto handoff_pos = render_transforms
-                                     ? render_transforms->position(entity)
-                                     : entity.position();
-        if (entity.is_unit() && strategic_icons &&
-            strategic_icons->should_draw_icon(
-                entity.blueprint_id(),
-                lod_metric(lod_plane, handoff_pos.x, handoff_pos.y, handoff_pos.z),
-                camera_max_zoom)) {
-            stats_.culled_icon++;
-            if (census_match) fow_submission_census_.culled_other++;
             return;
         }
 
@@ -771,9 +770,8 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
                 continue;
             }
             const f32 cam_dist = lod_metric(lod_plane, pos.x, pos.y, pos.z);
-            if (strategic_icons &&
-                strategic_icons->should_draw_icon(snap->blueprint_id, cam_dist, camera_max_zoom)) {
-                stats_.culled_icon++;
+            if (beyond_reach(snap->mesh_override, snap->blueprint_id, cam_dist)) {
+                stats_.culled_lod++;
                 continue;
             }
             if (!admit_remembered(*snap, cam_dist)) stats_.dropped_units++;
@@ -816,11 +814,11 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             spdlog::warn(
                 "UnitRenderer: instance budget {} exhausted — DROPPED {} "
                 "(units {}, props {}, projectiles {}); drawn units {}, props "
-                "{}, projectiles {}; culled frustum {}, fow {}, lod {}, icon {}",
+                "{}, projectiles {}; culled frustum {}, fow {}, lod {}",
                 MAX_MESH_INSTANCES, stats_.total_dropped(), stats_.dropped_units,
                 stats_.dropped_props, stats_.dropped_projectiles, stats_.units,
                 stats_.props, stats_.projectiles, stats_.culled_frustum,
-                stats_.culled_fow, stats_.culled_lod, stats_.culled_icon);
+                stats_.culled_fow, stats_.culled_lod);
         } else {
             overflow_log_countdown_--;
         }
@@ -837,12 +835,11 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
         spdlog::debug(
             "UnitRenderer census: drawn units {}, props {}, projectiles {} "
             "({}/{} slots); dropped units {}, props {}, projectiles {}; "
-            "culled frustum {}, fow {}, lod {}, icon {}",
+            "culled frustum {}, fow {}, lod {}",
             stats_.units, stats_.props, stats_.projectiles,
             mesh_count, MAX_MESH_INSTANCES, stats_.dropped_units,
             stats_.dropped_props, stats_.dropped_projectiles,
-            stats_.culled_frustum, stats_.culled_fow, stats_.culled_lod,
-            stats_.culled_icon);
+            stats_.culled_frustum, stats_.culled_fow, stats_.culled_lod);
     }
 
     cube_instance_count_ = cube_count;

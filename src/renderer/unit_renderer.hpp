@@ -52,6 +52,8 @@ struct DrawStats {
     u32 props = 0;
     u32 projectiles = 0;
     u32 presentation_meshes = 0;  // shields and effects with a mesh
+    u32 mesh_groups = 0;   // what is drawn with one call, once for each pass and shadow
+    u64 triangles = 0;     // of all these meshes, counted once
 
     u32 dropped_units = 0; // passed every policy test, no slot left
     u32 dropped_props = 0;
@@ -59,8 +61,7 @@ struct DrawStats {
 
     u32 culled_frustum = 0; // off-screen
     u32 culled_fow = 0;     // hidden by fog of war
-    u32 culled_lod = 0;     // beyond the blueprint's last LODCutoff
-    u32 culled_icon = 0;    // replaced by its per-blueprint strategic icon
+    u32 culled_lod = 0;     // farther than mesh_in_reach()
 
     u32 total_dropped() const {
         return dropped_units + dropped_props + dropped_projectiles;

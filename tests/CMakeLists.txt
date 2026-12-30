@@ -2281,6 +2281,17 @@ add_test(NAME icon_far_zoom_capture
 set_tests_properties(icon_far_zoom_capture PROPERTIES
     SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
 
+# And the units themselves for as long as their blueprints say, under their icons.
+foreach(osc_afar_game faf vanilla)
+    add_test(NAME units_from_afar_capture_${osc_afar_game}
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/check_units_from_afar_capture.py"
+                --engine $<TARGET_FILE:opensupcom> --game ${osc_afar_game}
+                --output ${CMAKE_CURRENT_BINARY_DIR}/units-from-afar-capture)
+    set_tests_properties(units_from_afar_capture_${osc_afar_game} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 300 RUN_SERIAL TRUE)
+endforeach()
+
 # No coloured blocks in the glow. Three pictures of a beam.
 add_test(
     NAME bloom_sync_capture
