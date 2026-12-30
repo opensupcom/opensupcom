@@ -30,13 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The names are glfw3's own list for Linux, as in audit-coverage.yml.
+      # The names are glfw3's own list for Linux, as in audit-coverage.yml. The last one draws
+      # without a graphics card, and without it the tests that draw skip.
       - name: Toolchain (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build pkg-config xorg-dev \
-                libxinerama-dev libxcursor-dev libglu1-mesa-dev
+                libxinerama-dev libxcursor-dev libglu1-mesa-dev \
+                mesa-vulkan-drivers
 
       - name: Toolchain (macOS)
         if: runner.os == 'macOS'
@@ -69,6 +71,7 @@ jobs:
         run: |
           ./build-rel/tests/osc_first_run_tests --reporter compact
           ./build-rel/tests/osc_tests --order lex --reporter compact
+          python3 tools/determinism_digest.py --probe build-rel/tests/osc_determinism_probe --check
           python3 tools/audit_command_line.py
           python3 tools/check_refs.py
           python3 tools/include_boundary.py check

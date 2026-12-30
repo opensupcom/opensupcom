@@ -160,6 +160,7 @@ add_executable(osc_tests
     test_string_bindings.cpp  # characters and colours
     test_key_codes.cpp  # event.KeyCode
     test_sim_rand.cpp
+    test_float_functions.cpp  # the last bit of sin and atan2
     test_mux_transport.cpp
     test_lan_lobby.cpp
     test_video_decoder.cpp
@@ -2812,3 +2813,9 @@ set_property(TEST ${osc_all_rows} APPEND PROPERTY ENVIRONMENT "OSC_NO_WINDOW=1"
 get_filename_component(osc_cmake_folder "${CMAKE_COMMAND}" DIRECTORY)
 set_property(TEST ${osc_all_rows} APPEND PROPERTY
     ENVIRONMENT_MODIFICATION "PATH=path_list_append:${osc_cmake_folder}")
+# The scripts here skip with cmake_language(EXIT 77), which CMake has since 3.29. An older one, as
+# in Ubuntu 24.04, stops there with this error, and that would count as failed.
+if(CMAKE_VERSION VERSION_LESS 3.29)
+    set_property(TEST ${osc_all_rows} APPEND PROPERTY
+        SKIP_REGULAR_EXPRESSION "cmake_language called with unknown meta-operation")
+endif()

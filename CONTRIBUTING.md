@@ -9,9 +9,10 @@ game is reported in private, see [SECURITY.md](SECURITY.md).
 
 ## Builds on Windows and Linux
 
-Neither is known to work today. What you get working is welcome even if it is only a part: one library that compiles, or a
-list of what stopped you. Open an issue or a draft pull request and say how far you came and on which system.
-[docs/building/windows.md](docs/building/windows.md) says where to begin on Windows.
+The engine builds on both and passes the tests that need no files of the game. Nobody has played it there yet, so what you
+find out is welcome even if it is only a part: a match that runs, a picture that is wrong, or a list of what stopped you.
+Open an issue or a draft pull request and say how far you came, on which system and with which graphics card. How to build
+it: [Linux](docs/building/linux.md), [Windows](docs/building/windows.md).
 
 ## Changing the code
 
