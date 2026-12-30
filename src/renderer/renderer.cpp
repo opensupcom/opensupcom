@@ -4289,7 +4289,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                                  &frustum,
                                  fog(sim),
                                  player_army_, &render_transforms_,
-                                 presentation, ui_view.pixel_scale, hovered);
+                                 presentation, ui_view.pixel_scale, hovered, &font_cache_);
     }
 
     const EmitterView effect_view{frustum, camera_.lod_plane(aspect)};

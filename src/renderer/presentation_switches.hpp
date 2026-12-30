@@ -14,6 +14,9 @@ struct PresentationSwitches {
     f32 life_bar_lod = 200.0f;
     /// `ui_ForceLifbarsOnEnemy`, FAF's option "Always Show Enemy Lifebars".
     bool force_enemy_bars = false;
+    /// `ui_RenderCustomNames` (exe 0x00fb7a41), FAF's option "Always Show Custom Names" and an
+    /// action for a key: the name a unit was given, under its bar. FAF's options begin with it off.
+    bool custom_names = true;
     /// The player's option `show_attached_unit_lifebars`, no console variable; the renderer
     /// reads it from the profile. On in both games until switched off.
     bool attached_unit_bars = true;

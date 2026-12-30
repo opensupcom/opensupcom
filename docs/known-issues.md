@@ -15,7 +15,7 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 ## Options without effect yet
 
 - Primary Adapter, Secondary Adapter, Anti-Aliasing, Fidelity, Texture Detail, Render Sky, Show Waypoint ETAs
-- in FAF also Shadow Resolution and Always Show Custom Names
+- in FAF also Shadow Resolution
 - of Shadow Fidelity only *Off* makes a difference
 
 The game starts in a window, or in full screen if you have ticked that in the setup screen: *Change...*, at the lower left of the

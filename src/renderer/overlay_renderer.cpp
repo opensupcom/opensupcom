@@ -3,7 +3,9 @@
 #include "renderer/entity_presentation.hpp"
 #include "renderer/army_colors.hpp"
 #include "blueprints/blueprint_store.hpp"
+#include "core/utf8.hpp"
 #include "renderer/camera.hpp"
+#include "renderer/font_cache.hpp"
 #include "renderer/texture_cache.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/entity.hpp"
@@ -420,8 +422,37 @@ void OverlayRenderer::emit_quad(f32 x, f32 y, f32 w, f32 h,
     inst.rect[0] = x; inst.rect[1] = y; inst.rect[2] = w; inst.rect[3] = h;
     inst.uv[0] = 0; inst.uv[1] = 0; inst.uv[2] = 1; inst.uv[3] = 1;
     inst.color[0] = r; inst.color[1] = g; inst.color[2] = b; inst.color[3] = a;
-    quads_.push_back(inst);
-    quad_count_++;
+    add_quad(inst, white_ds_);
+}
+
+void OverlayRenderer::add_quad(const UIInstance& quad, VkDescriptorSet picture) {
+    if (quad_runs_.empty() || quad_runs_.back().picture != picture)
+        quad_runs_.push_back({picture, quad_count_, 0});
+    ++quad_runs_.back().count;
+    quads_.push_back(quad);
+    ++quad_count_;
+}
+
+void OverlayRenderer::emit_text(FontAtlas& font, std::string_view text, f32 x, f32 baseline,
+                                const std::array<f32, 4>& color) {
+    for (size_t at = 0; at < text.size();) {
+        const auto& glyph = font.glyph(utf8::next(text, at));
+        if (glyph.page) // a space is in none
+            add_quad({{x + glyph.x_offset, baseline + glyph.y_offset, glyph.width, glyph.height},
+                      {glyph.u0, glyph.v0, glyph.u1, glyph.v1},
+                      {color[0], color[1], color[2], color[3]}},
+                     glyph.page);
+        x += glyph.x_advance;
+    }
+}
+
+void OverlayRenderer::emit_name(FontCache* fonts, std::string_view name, f32 middle, f32 bottom) {
+    auto* font = fonts ? fonts->get(NAME_FONT, NAME_FONT_SIZE) : nullptr;
+    if (!font) return;
+    const f32 x = std::floor(middle - font->advance(name) * 0.5f);
+    const f32 baseline = std::floor(bottom + font->metrics.ascent + font->metrics.descent);
+    emit_text(*font, name, x + 1.0f, baseline + 1.0f, {0.0f, 0.0f, 0.0f, 1.0f});
+    emit_text(*font, name, x, baseline, NAME_COLOR);
 }
 
 void OverlayRenderer::emit_to(LineBatch& batch, f32 x0, f32 y0, f32 x1, f32 y1,
@@ -453,9 +484,10 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
                               i32 player_army,
                               const RenderTransformInterpolator* render_transforms,
                               const PresentationSwitches& switches,
-                              f32 framebuffer_scale, u32 under_mouse) {
+                              f32 framebuffer_scale, u32 under_mouse, FontCache* fonts) {
     vis = map::fog_of(vis, player_army);
     quads_.clear();
+    quad_runs_.clear();
     life_bar_probes_.clear();
     quad_count_ = 0;
     solid_batch_.lines.clear();
@@ -612,12 +644,20 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
                 auto lower = !map::has_fog(player_army) || owner == player_army
                                  ? lower_bars(static_cast<const sim::Unit&>(entity), ticks)
                                  : std::vector<LowerBar>{};
-                for (size_t n = 0; n < lower.size(); ++n) {
-                    if (lower[n].value <= 0) break;
-                    draw_bar(bar_y + (bar_h + 2.0f) * static_cast<f32>(n + 1),
-                             lower[n].value, lower[n].color);
+                f32 lowest = bar_y;
+                for (const auto& bar : lower) {
+                    if (bar.value <= 0) break;
+                    lowest += bar_h + 2.0f;
+                    draw_bar(lowest, bar.value, bar.color);
                 }
                 life_bar_probes_.back().lower = std::move(lower);
+                // The name goes with the bars: whose have none, or from too far away, has no
+                // name either (exe 0x00861c8f, 0x00862547).
+                if (const auto& name = static_cast<const sim::Unit&>(entity).custom_name();
+                    switches.custom_names && !name.empty()) {
+                    life_bar_probes_.back().name = name;
+                    emit_name(fonts, name, bar_x + bar_w * 0.5f, lowest + bar_h);
+                }
             }
         }
     });
@@ -735,14 +775,15 @@ void OverlayRenderer::render(VkCommandBuffer cmd, VkPipelineLayout layout,
     VkRect2D scissor = view.full_scissor();
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                            layout, 0, 1, &white_ds_, 0, nullptr);
-
     VkBuffer buf = instances_.buffer(fi_);
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &buf, &offset);
 
-    cmd_draw(cmd, 6, instances_.fitting(fi_, 0, quad_count_), 0, 0);
+    for (const auto& run : quad_runs_) {
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                layout, 0, 1, &run.picture, 0, nullptr);
+        cmd_draw(cmd, 6, instances_.fitting(fi_, run.first, run.count), 0, run.first);
+    }
 }
 
 void OverlayRenderer::render_projectiles(VkCommandBuffer cmd, VkPipeline base,

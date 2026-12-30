@@ -14,6 +14,7 @@ PresentationSwitches PresentationSwitches::current() {
         .render_unit_bars = ui::console_var_bool("ui_RenderUnitBars", true),
         .life_bar_lod = ui::console_var_float("ui_LifebarLOD", 200.0f),
         .force_enemy_bars = ui::console_var_bool("ui_ForceLifbarsOnEnemy", false),
+        .custom_names = ui::console_var_bool("ui_RenderCustomNames", true),
         .oblivion = ui::console_var_bool("ren_Oblivion", false),
         .render_ui = ui::console_var_bool("ren_Ui", true),
         .render_ranges = ui::console_var_bool("ren_Ranges", true),

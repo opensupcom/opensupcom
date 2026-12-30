@@ -20,6 +20,7 @@
 
 #include "core/color.hpp"
 #include "lua/sync_channel.hpp"
+#include "renderer/overlay_renderer.hpp"
 #include "renderer/strategic_icon_renderer.hpp"
 #include "renderer/texture_cache.hpp"
 
@@ -1770,6 +1771,44 @@ void check_team_colours(Fixture& f) {
     f.sim().tick();
 }
 
+/// The name of a unit is under its bar, as long as the game's switch for it is on, which FAF has
+/// among its options.
+void check_unit_names(Fixture& f) {
+    if (!f.g.check(look_at_empty_ground(f, 25), "G11 empty ground")) return;
+    const osc::f32 x = f.cam.target_x(), z = f.cam.target_z();
+    const osc::u32 own = f.put("uel0201", 1, x - 4, z), other = f.put("uel0201", 2, x + 4, z);
+    osc::renderer::TextureCache textures;
+    osc::renderer::OverlayRenderer bars;
+    bars.build_life_bar_catalog(f.ctx.store, f.sim_lua());
+    const auto name = [&](osc::u32 id) -> std::string {
+        bars.update(f.sim(), f.cam, f.cam.view_proj(1600.0f / 900.0f), textures, 1600, 900, 0, nullptr, nullptr, 0, nullptr,
+                    osc::renderer::PresentationSwitches::current(), 1, /*under_mouse=*/other);
+        for (const auto& bar : bars.life_bar_probes())
+            if (bar.entity_id == id) return bar.name.empty() ? "no name" : bar.name;
+        return "no bar";
+    };
+    const auto both = [&] { return name(own) + ", " + name(other); };
+    const auto show = [&](const char* on) {
+        f.ui_eval(osc::game_profile() == osc::GameProfile::FafExe
+                      ? std::string("local key = 'gui_render_custom_names' "
+                                    "import('/lua/options/optionslogic.lua').FindOptionItem(key).set(key, ") + on + ", false)"
+                      : std::string("ConExecute('ui_RenderCustomNames ") + on + "')");
+    };
+    show("1");
+    const std::string nameless = both();
+    f.unit(own)->set_custom_name("Ann");
+    f.unit(other)->set_custom_name("Bob");
+    const std::string named = both();
+    show("0");
+    const std::string hidden = both();
+    show("1");
+    f.g.check(nameless == "no name, no name" && named == "Ann, Bob" && hidden == nameless,
+              "G11 under the bars of an own unit and the one the mouse is on: " + named + ", and with the option off: " + hidden);
+    for (const osc::u32 id : {own, other})
+        f.sim_eval("GetEntityById(" + std::to_string(id) + "):Destroy()");
+    f.sim().tick();
+}
+
 /// B: the mark on the ground where a click gave an order: the one the shipped commandmeshes.lua
 /// names for it, and the flag and cross where it names none.
 void check_order_marks(Fixture& f) {
@@ -2913,6 +2952,7 @@ int run_orders_gate(const osc::BootContext& ctx) {
     check_selection_keys(f);
     check_follow_key(f);
     check_team_colours(f);
+    check_unit_names(f);
     check_order_marks(f);
     check_factory_help(f);
     check_order_lines(f);

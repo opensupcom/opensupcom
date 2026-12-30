@@ -591,6 +591,7 @@ edge	renderer	core	renderer/growing_buffer.hpp
 edge	renderer	core	renderer/input_handler.hpp
 edge	renderer	core	renderer/mesh_cache.cpp
 edge	renderer	core	renderer/mesh_cache.hpp
+edge	renderer	core	renderer/overlay_renderer.cpp
 edge	renderer	core	renderer/overlay_renderer.hpp
 edge	renderer	core	renderer/particle_renderer.hpp
 edge	renderer	core	renderer/particle_system.hpp

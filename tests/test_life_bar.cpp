@@ -12,6 +12,7 @@
 #include "sim/projectile.hpp"
 #include "map/terrain.hpp"
 #include "map/visibility_grid.hpp"
+#include "one_font.hpp"
 #include "real_window.hpp"
 #include "ui/ui_control.hpp"
 #include "ui/world_view.hpp"
@@ -533,6 +534,47 @@ TEST_CASE("retail life bars use blueprint world extents and ui_LifebarLOD",
         world.at_zoom(limit + 1, switches);
         CHECK(world.overlay.life_bar_probes().empty());
     }
+}
+
+TEST_CASE("the name of a unit goes with its bars", "[renderer][life-bar]") {
+    LifeBarWorld world;
+    auto& unit = static_cast<osc::sim::Unit&>(*world.sim.entity_registry().find(world.spawn("shown")));
+    osc::renderer::PresentationSwitches switches;
+    const auto name = [&](osc::f32 zoom) -> std::optional<std::string> {
+        world.at_zoom(zoom, switches);
+        const auto& bars = world.overlay.life_bar_probes();
+        return bars.empty() ? std::nullopt : std::optional(bars.front().name);
+    };
+    CHECK(name(130) == "");
+    unit.set_custom_name("Ann");
+    CHECK(name(130) == "Ann"); // as the program begins; FAF's option switches it off
+    CHECK_FALSE(name(switches.life_bar_lod + 1));
+    switches.custom_names = false;
+    CHECK(name(130) == "");
+    switches.custom_names = true;
+    switches.render_unit_bars = false;
+    CHECK_FALSE(name(130));
+}
+
+TEST_CASE("a name is black and then green, a quad for each letter", "[renderer][life-bar][gpu]") {
+    if (!osc::test::GpuProbe::instance()) SKIP(osc::test::GpuProbe::reason());
+    LifeBarWorld world;
+    osc::test::SomeFonts game;
+    osc::test::RealWindow window(320, 200);
+    window.renderer().init_ui_caches(&game.files);
+    auto& unit = static_cast<osc::sim::Unit&>(*world.sim.entity_registry().find(world.spawn("shown")));
+    const auto quads = [&](const char* name) {
+        unit.set_custom_name(name);
+        world.camera.set_distance(130);
+        world.overlay.update(world.sim, world.camera, world.camera.view_proj(LifeBarWorld::ASPECT), world.textures,
+                             LifeBarWorld::W, LifeBarWorld::H, 0, nullptr, nullptr, 0, nullptr, {}, 1, 0,
+                             &window.renderer().font_cache());
+        return world.overlay.quad_count();
+    };
+    const auto bars = quads("");
+    CHECK(quads("Ann") == bars + 2 * 3);
+    CHECK(quads("A n") == bars + 2 * 2); // a space has no picture
+    window.renderer().font_cache().set_vfs(nullptr);
 }
 
 TEST_CASE("a building out of sight has no bar, and that does not tell whether it is gone", "[renderer][life-bar]") {
