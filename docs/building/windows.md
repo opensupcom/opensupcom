@@ -2,7 +2,8 @@
 
 **The program builds, and its unit tests pass. Nobody has seen a picture of it there yet.** It was built with Visual C++ 14.51
 (Visual Studio 2026) for x64, and run on Windows for ARM, which emulates x64, on a computer without Vulkan. The small match
-of the test `determinism_digest_pin` came out the same as on a Mac.
+of the test `determinism_digest_pin` came out the same as on a Mac. A real match of computer players did not: it was equal
+after 50 steps and no longer after 100, and we do not know yet why.
 
 Not tried yet:
 
