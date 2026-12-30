@@ -138,8 +138,11 @@ def build(out_root: Path) -> None:
     readonly_lua = (
         out_root / "faf_root_with_readonly_fa_path_lua" / "fa_path.lua"
     )
-    # Removed first, because it could not be overwritten the next time.
-    readonly_lua.unlink(missing_ok=True)
+    # Removed first, because it could not be overwritten the next time. Windows does not even
+    # remove a file that nobody may write to.
+    if readonly_lua.exists():
+        os.chmod(readonly_lua, 0o644)
+        readonly_lua.unlink()
     readonly_lua.write_text(
         'fa_path = "/nonexistent"\nGameType = "faf"\n'
     , encoding="utf-8")
