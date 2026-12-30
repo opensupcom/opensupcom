@@ -163,11 +163,13 @@ TEST_CASE("Lockstep: a damaged frame is ignored, whatever it claims",
     const size_t count_at = 4 + 4 + 4 + 1 + 4 + 4;
     const size_t units_at = good.size() - 8;
 
-    std::vector<std::vector<u8>> bad(4, good);
+    std::vector<std::vector<u8>> bad(6, good);
     poke<u32>(bad[0], count_at, 0xFFFFFFFF);
     poke<u32>(bad[1], units_at, 0xFFFFFFFF);
     poke<u8>(bad[2], count_at + 4 + 9, 200);
     bad[3].resize(good.size() - 1);
+    poke<u32>(bad[4], count_at + 4 + 4, 1); // an order in B's name
+    poke<u32>(bad[5], 4, 1);                // all of it in B's name
 
     LogLines log;
     p.sb.send_frame();

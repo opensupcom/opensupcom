@@ -120,7 +120,9 @@ void LockstepSession::receive_and_advance(
         std::vector<ScheduledCommand> commands;
         bool good = r.ok() && r.can_hold(count, kSmallestCommand);
         if (good) commands.resize(count);
-        for (auto& command : commands) good = good && read_command(r, command);
+        // Nobody gives orders in the name of another.
+        good = good && source != local_source_;
+        for (auto& command : commands) good = good && read_command(r, command) && command.source == source;
         if (!good) { // ignore the frame: this peer will time out
             if (!warned_malformed_)
                 spdlog::warn("[lockstep] malformed frame {} from source {}; "
