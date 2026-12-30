@@ -20,7 +20,8 @@ Neither is ever written into a file of this repository.
 
 ## Each time
 
-1. **The version:** `project(OpenSupcom VERSION ...)` in `CMakeLists.txt`. It stands nowhere else. Merge that into `main`.
+1. **The version:** `project(OpenSupcom VERSION ...)` in `CMakeLists.txt`. It stands nowhere else. In
+   [CHANGELOG.md](../../CHANGELOG.md) the date takes the place of "not released yet". Merge that into `main`.
 2. **The tag** is `v` and the version, on that commit: `git tag -a v0.1.1 -m "OpenSupcom 0.1.1"`, and push it.
 3. **Build,** in a new clone on any Mac with Apple Silicon:
 
@@ -46,7 +47,8 @@ Neither is ever written into a file of this repository.
    as the first.
 5. **Try it** as a stranger would, on a Mac that has never built it: download it with a browser, drag the app to *Applications*,
    open it from there, and choose a game folder in *Documents*, *Downloads* or on an external disk.
-6. **Offer it:** a release on GitHub at the tag, with the three files. The website and the README lead to
+6. **Offer it:** a release on GitHub at the tag, with the three files. Its text begins with the part of CHANGELOG.md for this
+   version. The website and the README lead to
    `releases/latest/download/OpenSupcom.dmg`, which works only if that name is there and the release is no *pre-release*.
 
 ## What the script refuses

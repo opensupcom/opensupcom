@@ -19,7 +19,8 @@ list of what stopped you. Open an issue or a draft pull request and say how far 
 2. Run what [docs/testing/gates.md](docs/testing/gates.md) lists. Without the game a part of the tests skips; say so in the
    pull request.
 3. A fix comes with a test that fails without it.
-4. One subject per pull request, and match the style of the code around it.
+4. One subject per pull request, and match the style of the code around it. If a player notices the change, it has one line in
+   [CHANGELOG.md](CHANGELOG.md), in a player's words.
 5. Let the code speak for itself. A comment says in one to three sentences what a reader cannot see: why an odd way is
    right, a unit, an order that matters, a danger, one address in the original program as proof. How something came to be
    belongs into the commit message, and no comment names a task, a date or a person.

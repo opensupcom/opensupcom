@@ -1,0 +1,29 @@
+# Changelog
+
+What is new for players, the newest version first. The [known issues](docs/known-issues.md) say what does not work yet.
+
+## 0.2.0, not released yet
+
+**New**
+
+- Campaign: the six missions of Forged Alliance, with films, objectives and score. Early: you cannot save within a mission.
+- Replays: your last skirmish is recorded. Watch it again from any side and at any speed.
+- A box in the main menu to change the game's folders, or to switch between FAF and the original game.
+- Start in full screen, if you want to.
+- FAF: game speed up to +50, as fast as your Mac can.
+
+**Fixed**
+
+- The unit limit that you choose in the lobby counts.
+- Computer allies in FAF listen to orders in the chat.
+- Computer players upgrade their shields.
+- *End Game* ends the match. It went on behind the score.
+- The picture stays fluent at high game speed.
+
+## 0.1.1, 29 December 2026
+
+- An app for Mac to download, signed and checked by Apple.
+
+## 0.1.0, 29 December 2026
+
+- The first public version: skirmish against the computer, with the original game files or with FAF's.
