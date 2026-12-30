@@ -92,15 +92,6 @@ int beats_for_frame(double& accumulator, double dt) {
     return beats;
 }
 
-int beat_while_paused(double& accumulator, double dt, lua_State* sim_L,
-                      lua_State* ui_L) {
-    if (!sim_L || !ui_L) return 0;
-    // How many are due only beats_for_frame decides.
-    const int beats = beats_for_frame(accumulator, dt);
-    for (int i = 0; i < beats; ++i) sync_beat(sim_L, ui_L);
-    return beats;
-}
-
 void sync_beat(lua_State* sim_L, lua_State* ui_L) {
     if (!sim_L || !ui_L) return;
 

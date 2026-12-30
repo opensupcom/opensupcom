@@ -70,9 +70,10 @@ struct FrameLoop {
     GameStateManager& game_state_mgr;
 
     double sim_accumulator = 0.0;
-    /// The beat while the game is paused, see beat_while_paused. Not sim_accumulator, which goes by the
-    /// game's speed.
+    /// The beat while the game stands. Not sim_accumulator, which goes by the game's speed.
     double paused_beat_accumulator = 0.0;
+    /// What the scripts have been told is selected.
+    std::set<osc::u32> prev_selection;
     double title_update_timer = 0.0;
     double fps_accum = 0.0;
     int fps_frames = 0;
@@ -84,8 +85,11 @@ struct FrameLoop {
     u64 paused_beat_count = 0;
 
     void count_frame(double dt);
+    void begin_match();
     void announce_end();
-    int advance_match(double dt);
+    void advance_match(double dt);
+    void beat();
+    void drop_dead_selection();
     void place_ear();
     void update_title(double dt, size_t selected);
     void report_profile(double dt);
@@ -103,114 +107,119 @@ void FrameLoop::count_frame(double dt) {
     }
 }
 
+/// Another match, or none, is on the screen from now on.
+void FrameLoop::begin_match() {
+    sim_accumulator = 0.0;
+    prev_selection.clear();
+    session_end_notified = false;
+}
+
 /// The scripts find out who has lost, show the result and then call EndGame().
 /// NoteGameOver comes only after that, because the result goes by the watched army.
 void FrameLoop::announce_end() {
-    if (sim_state && sim_state->game_ended() && !session_end_notified) {
-        session_end_notified = true;
-        game_state_mgr.set_game_over(true);
-        lua_State* uiL = ui_lua_state.raw();
-        const osc::i32 player = sim_state->focus_army();
-        // To an observer, and the scripts hear of it.
-        osc::lua::set_focus_army(uiL, -1);
-        lua_pushstring(uiL, "NoteGameOver");
-        lua_rawget(uiL, LUA_GLOBALSINDEX);
-        if (lua_isfunction(uiL, -1)) {
-            if (lua_pcall(uiL, 0, 0, 0) != 0) {
-                spdlog::warn("NoteGameOver error: {}", lua_tostring(uiL, -1));
-                lua_pop(uiL, 1);
-            }
-        } else {
+    if (!sim_state || session_end_notified || !sim_state->game_ended()) return;
+    session_end_notified = true;
+    game_state_mgr.set_game_over(true);
+    lua_State* uiL = ui_lua_state.raw();
+    const osc::i32 player = sim_state->focus_army();
+    // To an observer, and the scripts hear of it.
+    osc::lua::set_focus_army(uiL, -1);
+    lua_pushstring(uiL, "NoteGameOver");
+    lua_rawget(uiL, LUA_GLOBALSINDEX);
+    if (lua_isfunction(uiL, -1)) {
+        if (lua_pcall(uiL, 0, 0, 0) != 0) {
+            spdlog::warn("NoteGameOver error: {}", lua_tostring(uiL, -1));
             lua_pop(uiL, 1);
         }
-        game_state_mgr.set_paused(true, uiL);
-        game_state_mgr.transition_to(osc::GameState::SCORE, uiL);
-        const osc::i32 result = sim_state->result_of(player);
-        spdlog::info("Session ended by the shipped victory condition "
-                     "({}) — NoteGameOver delivered, sim paused",
-                     result == 1   ? "victory"
-                     : result == 2 ? "defeat"
-                                   : "draw");
+    } else {
+        lua_pop(uiL, 1);
     }
+    game_state_mgr.set_paused(true, uiL);
+    game_state_mgr.transition_to(osc::GameState::SCORE, uiL);
+    const osc::i32 result = sim_state->result_of(player);
+    spdlog::info("Session ended by the shipped victory condition "
+                 "({}) — NoteGameOver delivered, sim paused",
+                 result == 1   ? "victory"
+                 : result == 2 ? "defeat"
+                               : "draw");
 }
 
-/// The ticks, in fixed steps and by the speed of the game. Returns how many beats came with this frame:
-/// mostly none, and OnBeat has to run exactly that often.
-int FrameLoop::advance_match(double dt) {
-    int beats_this_frame = 0;
+/// A unit that died leaves the selection before a script of the interface asks for it. See
+/// selection_events.hpp.
+void FrameLoop::drop_dead_selection() {
+    input_handler.prune_hidden_selection(*sim_state);
+    osc::ui::announce_selection(ui_lua_state.raw(), input_handler.selected(), false, prev_selection);
+}
+
+/// What the interface does for each beat of the match: the scripts' table and OnSync, and then OnBeat,
+/// one beat after another and never two tables before the first OnBeat (exe 0x0089b50a, 0x0089b51e).
+/// So a panel hears that another army is on the screen before it asks for that army's units.
+void FrameLoop::beat() {
+    {
+        PROFILE_ZONE("Frame::sync_beat");
+        osc::lua::sync_beat(sim_lua_state->raw(), ui_lua_state.raw());
+    }
+    drop_dead_selection();
+    ++beats;
+    PROFILE_ZONE("Frame::on_beat");
+    osc::core::call_on_beat(ui_lua_state.raw(), osc::sim::SimState::SECONDS_PER_TICK);
+}
+
+/// The ticks, in fixed steps and by the speed of the game.
+void FrameLoop::advance_match(double dt) {
+    // EndGame() stops the match for good, also when somebody presses the button of the pause.
+    const bool stands = game_state_mgr.paused() || game_state_mgr.game_over() ||
+                        (sim_state && sim_state->game_ended());
     if (osc::FrameMeter::on()) {
         osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
-        osc::FrameMeter::instance().set_speed(
-            game_state_mgr.speed(), game_state_mgr.paused() || !sim_state);
+        osc::FrameMeter::instance().set_speed(game_state_mgr.speed(), stands || !sim_state);
     }
-    if (!game_state_mgr.paused() && sim_state) {
-        if (osc::lua::mp_net_state().active()) {
-            // A network match: a frame for the others at each tick, and the simulation
-            // goes on when all have confirmed the next one.
-            sim_accumulator += dt * game_state_mgr.speed();
-            auto* session = osc::lua::mp_net_state().session.get();
-            int guard = 0;
-            while (sim_accumulator >=
-                       osc::sim::SimState::SECONDS_PER_TICK &&
-                   guard++ < 4) {
-                sim_accumulator -=
-                    osc::sim::SimState::SECONDS_PER_TICK;
-                osc::lua::mp_pump(); // drain mux game channel + peers
-                session->send_frame();
-                osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
-                session->receive_and_advance([&] {
-                    osc::FrameMeter::ticked(
-                        sim_state->thread_manager().lua_resume_us_total());
-                    renderer.capture_sim_transforms(*sim_state);
-                });
-                osc::FrameMeter::lap(osc::FrameMeter::Part::Game);
-                // Whoever is gone leaves the match, or everybody would wait for them.
-                for (osc::u32 src : session->take_dropped()) {
-                    spdlog::warn("[mp] peer {} dropped — its army is "
-                                 "abandoned",
-                                 src);
-                    sim_state->take_input({src, {}, osc::sim::SimInput::Departure{}});
-                }
-                // The simulation's table goes to the interface after each tick.
-                ++sim_ticks;
-                if (sim_lua_state) {
-                    osc::lua::sync_beat(sim_lua_state->raw(),
-                                        ui_lua_state.raw());
-                    ++beats_this_frame;
-                }
-            }
-        } else {
-            sim_accumulator += dt * game_state_mgr.speed();
-            while (sim_accumulator >=
-                   osc::sim::SimState::SECONDS_PER_TICK) {
-                sim_state->tick();
-                osc::FrameMeter::ticked(
-                    sim_state->thread_manager().lua_resume_us_total());
+    if (!sim_state || !sim_lua_state) return;
+    if (stands) {
+        // The beat goes on in a pause, for the scripts count on it.
+        const int due = osc::lua::beats_for_frame(paused_beat_accumulator, dt);
+        for (int i = 0; i < due; ++i) beat();
+        paused_beat_count += static_cast<osc::u64>(due);
+        return;
+    }
+    sim_accumulator += dt * game_state_mgr.speed();
+    if (osc::lua::mp_net_state().active()) {
+        // A network match: a frame for the others at each tick, and the simulation
+        // goes on when all have confirmed the next one.
+        auto* session = osc::lua::mp_net_state().session.get();
+        int guard = 0;
+        while (sim_accumulator >= osc::sim::SimState::SECONDS_PER_TICK && guard++ < 4) {
+            sim_accumulator -= osc::sim::SimState::SECONDS_PER_TICK;
+            osc::lua::mp_pump(); // drain mux game channel + peers
+            session->send_frame();
+            osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
+            session->receive_and_advance([&] {
+                osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
                 renderer.capture_sim_transforms(*sim_state);
-                sim_accumulator -= osc::sim::SimState::SECONDS_PER_TICK;
-                ++sim_ticks;
-                // First the ticks, then the sync table and OnSync, the interface's
-                // callbacks, OnBeat, input, and the picture.
-                if (sim_lua_state) {
-                    PROFILE_ZONE("Frame::sync_beat");
-                    osc::lua::sync_beat(sim_lua_state->raw(),
-                                        ui_lua_state.raw());
-                    ++beats_this_frame;
-                }
-                osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
+            });
+            osc::FrameMeter::lap(osc::FrameMeter::Part::Game);
+            // Whoever is gone leaves the match, or everybody would wait for them.
+            for (osc::u32 src : session->take_dropped()) {
+                spdlog::warn("[mp] peer {} dropped — its army is "
+                             "abandoned",
+                             src);
+                sim_state->take_input({src, {}, osc::sim::SimInput::Departure{}});
             }
+            ++sim_ticks;
+            beat();
         }
-        paused_beat_accumulator = sim_accumulator;
-    } else if (sim_state && sim_lua_state) {
-        // The beat goes on in a pause. Before OnBeat, so that the scripts have the
-        // table by then.
-        const int paused_beats = osc::lua::beat_while_paused(
-            paused_beat_accumulator, dt, sim_lua_state->raw(),
-            ui_lua_state.raw());
-        beats_this_frame += paused_beats;
-        paused_beat_count += static_cast<osc::u64>(paused_beats);
+    } else {
+        while (sim_accumulator >= osc::sim::SimState::SECONDS_PER_TICK) {
+            sim_accumulator -= osc::sim::SimState::SECONDS_PER_TICK;
+            sim_state->tick();
+            osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
+            renderer.capture_sim_transforms(*sim_state);
+            ++sim_ticks;
+            beat();
+            osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
+        }
     }
-    return beats_this_frame;
+    paused_beat_accumulator = sim_accumulator;
 }
 
 /// The ear is above the point that the camera looks at, by its zoom (exe
@@ -418,8 +427,8 @@ bool run_windowed_session(const osc::BootContext& ctx,
             renderer.set_water_enabled(false);
 
         FrameLoop loop{ctx, renderer, input_handler};
+        auto& prev_selection = loop.prev_selection;
         auto prev_time = std::chrono::high_resolution_clock::now();
-        std::set<osc::u32> prev_selection;
 
         osc::diagnostics::PictureSeries pictures(ctx, renderer, args);
         osc::diagnostics::CaptureCamera capture_camera(ctx, renderer, args);
@@ -488,7 +497,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
             loop.announce_end();
 
-            const int beats_this_frame = loop.advance_match(dt);
+            loop.advance_match(dt);
 
             osc::log_memory_while_playing(ctx, &renderer);
 
@@ -496,14 +505,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
                 osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state);
             }
 
-            // A unit that died leaves the selection before any script of the
-            // interface runs. See selection_events.hpp.
-            if (sim_state) {
-                input_handler.prune_hidden_selection(*sim_state);
-                osc::ui::announce_selection(ui_lua_state.raw(),
-                                            input_handler.selected(), false,
-                                            prev_selection);
-            }
+            if (sim_state) loop.drop_dead_selection();
 
             // The scripts call OnFirstUpdate themselves, with the first frame.
 
@@ -522,16 +524,6 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
             // The view is made by those threads, so FAF's shapes can be drawn from now on.
             capture_map_paint.stage();
-
-            // OnBeat once for each beat, as in retail (exe 0x00843810), and not once for each
-            // frame. What has to happen in every frame has its own way (OnFrame).
-            for (int b = 0; b < beats_this_frame; ++b) {
-                // Counted where it is called.
-                ++loop.beats;
-                PROFILE_ZONE("Frame::on_beat");
-                osc::core::call_on_beat(ui_lua_state.raw(),
-                                        osc::sim::SimState::SECONDS_PER_TICK);
-            }
 
             // Player input: selection + commands
             if (sim_state) {
@@ -618,18 +610,10 @@ bool run_windowed_session(const osc::BootContext& ctx,
             osc::serve_lan_lobby(ctx);
 
             // The lobby's launch, RestartSession(), a LAN host's.
-            if (osc::serve_launch_request(ctx, match_view)) {
-                loop.sim_accumulator = 0.0;
-                prev_selection.clear();
-                loop.session_end_notified = false;
-            }
+            if (osc::serve_launch_request(ctx, match_view)) loop.begin_match();
 
             // ExitGame(): the score screen's Continue, the menu's End Game.
-            if (osc::serve_exit_request(ctx, &renderer, &input_handler)) {
-                loop.sim_accumulator = 0.0;
-                prev_selection.clear();
-                loop.session_end_notified = false;
-            }
+            if (osc::serve_exit_request(ctx, &renderer, &input_handler)) loop.begin_match();
 
             osc::Profiler::instance().end_frame();
 

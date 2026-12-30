@@ -373,8 +373,10 @@ int run_gameover_beat_gate(const osc::BootContext& ctx) {
         FrameResult fr{0, false, ""};
         if (dt > 0.0)
             std::this_thread::sleep_for(std::chrono::duration<double>(dt));
-        if (run_pump)
-            fr.beats = osc::lua::beat_while_paused(beat_accum, dt, gL, uL);
+        if (run_pump) {
+            fr.beats = osc::lua::beats_for_frame(beat_accum, dt);
+            for (int i = 0; i < fr.beats; ++i) osc::lua::sync_beat(gL, uL);
+        }
         if (beat_only && fr.beats == 0) return fr;
         fr.dispatched = true;
         auto r = ui_lua_state.do_string(
