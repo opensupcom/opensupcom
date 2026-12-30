@@ -1986,12 +1986,14 @@ endforeach()
 # A mission from its briefing, and all six with what their own files say of them; and the way
 # from the menu through a mission, its films and its end into the next.
 foreach(osc_mission_test mission campaign_flow)
+    string(REPLACE "_" "-" osc_mission_flag "--${osc_mission_test}-test")
     add_test(
         NAME ${osc_mission_test}_gate_vanilla
         COMMAND "${CMAKE_COMMAND}"
                 -DENGINE=$<TARGET_FILE:opensupcom>
                 -DPROFILE=vanilla
                 -DTEST=${osc_mission_test}
+                -DFLAG=${osc_mission_flag}
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_mission_gate.cmake)
     set_tests_properties(${osc_mission_test}_gate_vanilla PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)

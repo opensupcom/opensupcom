@@ -97,6 +97,9 @@ could not be fulfilled that way, and fails when a script raises an error. That t
   --map /maps/X1CA_004/X1CA_004_scenario.lua --difficulty 3 --faction 2 --mission-play-test
 ```
 
+The machine shoots 20 seconds after it has been told what to shoot at. With `OSC_MISSION_PATIENCE=900` it waits a quarter of
+an hour each time, so that the enemy builds and attacks as long as with a player.
+
 The type-aware unordered-iteration audit also needs Python libclang and the
 compile database generated during CMake configuration:
 

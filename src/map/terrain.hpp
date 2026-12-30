@@ -28,9 +28,9 @@ struct DecalInfo {
     /// The second picture of a decal. With type 1 its alpha says how much the ground shines
     /// there.
     std::string texture2_path;
-    f32 position_x, position_y, position_z;
-    f32 scale_x, scale_y, scale_z;
-    f32 rotation_x, rotation_y, rotation_z;
+    f32 position_x = 0, position_y = 0, position_z = 0;
+    f32 scale_x = 0, scale_y = 0, scale_z = 0;
+    f32 rotation_x = 0, rotation_y = 0, rotation_z = 0;
     f32 cut_off_lod = 1000.0f;
     f32 near_cut_off_lod = 0.0f;
     u32 remove_tick = ~u32{0};
@@ -41,9 +41,9 @@ struct NormalDecalInfo {
     u32 decal_type = 2;
     std::string texture_path;
     std::string texture2_path;
-    f32 position_x, position_y, position_z; // World-space centre
-    f32 scale_x, scale_z;        // World-space footprint
-    f32 rotation_y;              // Y-axis rotation in radians
+    f32 position_x = 0, position_y = 0, position_z = 0; // World-space centre
+    f32 scale_x = 0, scale_z = 0;        // World-space footprint
+    f32 rotation_y = 0;              // Y-axis rotation in radians
     f32 cut_off_lod = 1000.0f;
     f32 near_cut_off_lod = 0.0f;
     u32 remove_tick = ~u32{0};

@@ -3,15 +3,38 @@
 /// destroyed, and nobody who builds, defends or attacks. It fails when a script raises something,
 /// when an objective does not count what was shot, or when there is no end.
 ///
-/// One mission takes from half a minute to several. It is no part of ctest.
+/// One mission takes from half a minute to several. It is no part of ctest. With
+/// OSC_MISSION_PATIENCE=<seconds> each objective stands so long before the first shot, and the
+/// enemy has the time to build and to attack that a player gives them. Every ten minutes it says
+/// what each army has.
 
 #include "diagnostics/gates.hpp"
 #include "diagnostics/mission_player.hpp"
+#include "sim/army_brain.hpp"
+
+#include <algorithm>
+#include <cstdlib>
 
 namespace osc::diagnostics {
+namespace {
+
+std::string armies_now(const sim::SimState& sim) {
+    std::string all;
+    for (size_t i = 0; i < sim.army_count(); ++i) {
+        const auto& army = *sim.army_at(i);
+        const f64 made = army.get_stat("Units_History", 0.0);
+        if (made > 0)
+            all += fmt::format("; {} has {}, made {:.0f}, lost {:.0f}", army.name(),
+                               army.live_unit_count(sim.entity_registry()), made, army.get_stat("Units_Killed", 0.0));
+    }
+    return all;
+}
+
+} // namespace
 
 int run_mission_play_gate(const osc::BootContext& ctx) {
-    constexpr int kPatience = 20;              // seconds from an objective's order to the first shot
+    const char* asked = std::getenv("OSC_MISSION_PATIENCE");
+    const int patience = asked ? std::max(std::atoi(asked), 1) : 20; // seconds from an objective's order to the first shot
     constexpr int kLongest = 3 * 60 * 60 * 10; // ticks
     UiGate g{.name = "mission"};
     {
@@ -27,7 +50,7 @@ int run_mission_play_gate(const osc::BootContext& ctx) {
                 p.beat();
                 if (tick % 10 != 0) continue;
                 p.choose_faction();
-                const Answer said = ask(ctx.sim_lua_state->raw(), script::gate_mission_play, "play", kPatience);
+                const Answer said = ask(ctx.sim_lua_state->raw(), script::gate_mission_play, "play", patience);
                 if (!said) p.no_faults({said.error}, name);
                 for (const auto& line : pieces(said.text(), '\n')) {
                     spdlog::info("[mission] NOTE: {}: {}", name, line);
@@ -35,8 +58,8 @@ int run_mission_play_gate(const osc::BootContext& ctx) {
                 }
                 p.no_faults(name);
                 if (tick % 6000 == 0)
-                    spdlog::info("[mission] NOTE: {}: {} min, {} things on the map", name, tick / 600,
-                                 ctx.sim_state->entity_registry().count());
+                    spdlog::info("[mission] NOTE: {}: {} min, {} things on the map{}", name, tick / 600,
+                                 ctx.sim_state->entity_registry().count(), armies_now(*ctx.sim_state));
                 over = p.can_press("<LOC _Ok>"); // under the result
             }
             g.check(over, fmt::format("{}: it ends, after {} minutes of the match", name,
