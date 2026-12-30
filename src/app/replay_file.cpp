@@ -4,6 +4,8 @@
 #include "core/byte_writer.hpp"
 #include "sim/command_codec.hpp"
 
+#include <spdlog/fmt/fmt.h>
+
 #include <algorithm>
 #include <utility>
 
