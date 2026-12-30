@@ -9,7 +9,7 @@
     "invented"
   ],
   "global": {
-    "missing": 246,
+    "missing": 239,
     "misplaced": 2,
     "stubbed": 13,
     "shadowed": 1,
@@ -101,13 +101,6 @@
       "invented": 0
     },
     "-|CUnitScriptTask": {
-      "missing": 1,
-      "misplaced": 0,
-      "stubbed": 0,
-      "shadowed": 0,
-      "invented": 0
-    },
-    "-|CameraImpl": {
       "missing": 1,
       "misplaced": 0,
       "stubbed": 0,
@@ -535,7 +528,7 @@
       "invented": 0
     },
     "User|CameraImpl": {
-      "missing": 8,
+      "missing": 2,
       "misplaced": 0,
       "stubbed": 0,
       "shadowed": 0,
