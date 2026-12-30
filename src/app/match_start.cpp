@@ -6,6 +6,7 @@
 #include "boot_context.hpp"
 #include "core/app_clock.hpp"
 #include "core/front_end_data.hpp"
+#include "core/game_profile.hpp"
 #include "lua/deprecated_bindings.hpp" // set_vm_name
 #include "lua/lan_lobby.hpp"
 #include "lua/loader_trace.hpp"        // set_vm_instance
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <optional>
 #include <random>
+#include <utility>
 
 extern "C" {
 #include <lua.h>
@@ -152,9 +154,8 @@ void tell_about_mods(lua::LuaState& ui) {
                                "You play this match without: " + names);
 }
 
-/// The scripts have asked for a mission, the tutorial for one, or for other players,
-/// and most have left their menu for it. Back there, with the reason. False when they
-/// have not.
+/// The scripts have asked for the tutorial, or for other players, and most have left their
+/// menu for it. Back there, with the reason. False when they have not.
 bool refuse_unsupported(const BootContext& ctx, const MatchView& view) {
     lua_State* L = ctx.ui_lua_state.raw();
     lua_pushstring(L, "__osc_unsupported");
@@ -172,8 +173,7 @@ bool refuse_unsupported(const BootContext& ctx, const MatchView& view) {
     begin_user_session(L);
     end_session(ctx, view.renderer, view.input);
     lua::show_notice(L, std::string(multiplayer ? "OpenSupcom has no multiplayer yet."
-                                                : "OpenSupcom does not play missions yet, and "
-                                                  "the tutorial is one of them.") +
+                                                : "OpenSupcom does not have the tutorial yet.") +
                             " Choose Skirmish to play against the computer.");
     return true;
 }
@@ -212,12 +212,59 @@ bool screen_is_empty(const BootContext& ctx) {
     return true;
 }
 
+// -- The game's own missions with FAF's files --
+// They do not start: FAF has switched the button Launch in their briefing off, and at a profile's
+// first click on Campaign its script dies on the way there (operationbriefing.lua). Nothing says so.
+constexpr const char* kMissionsOfFaf = "FAF's files have these missions switched off. To play them, start OpenSupcom "
+                                       "with the original game's files alone.";
+
+/// Whether a script has opened such a briefing since the menus were built. FAF's lobby has one for
+/// FAF's own missions, but not the list to choose from.
+bool opened_a_briefing_of_faf(const BootContext& ctx) {
+    if (game_profile() != GameProfile::FafExe || ctx.game_state_mgr.current() != GameState::FRONT_END) return false;
+    lua_State* L = ctx.ui_lua_state.raw();
+    const int top = lua_gettop(L);
+    lua_pushstring(L, "__modules");
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    bool opened = lua_istable(L, -1);
+    for (const char* module : {"/lua/ui/campaign/selectcampaign.lua", "/lua/ui/campaign/operationbriefing.lua"}) {
+        if (!opened) break;
+        lua_pushstring(L, module);
+        lua_rawget(L, top + 1);
+        opened = lua_istable(L, -1);
+    }
+    lua_settop(L, top);
+    return opened;
+}
+
+/// Tells the player at the briefing. True as long as the screen has been empty since one was
+/// opened: then leave_empty_screen has to tell it.
+bool missions_of_faf_died(const BootContext& ctx) {
+    static bool opened = false, died = false, told = false;
+    const bool before = std::exchange(opened, opened_a_briefing_of_faf(ctx));
+    if (!opened) return died = told = false;
+    died = (died || !before) && screen_is_empty(ctx);
+    lua_State* L = ctx.ui_lua_state.raw();
+    const int top = lua_gettop(L);
+    const auto label = ctx.ui_lua_state.do_string("return LOC('<LOC opbrief_0003>Launch')");
+    const std::string launch = label && lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+    lua_settop(L, top);
+    const auto& all = ctx.ui_registry.all();
+    const bool briefing = std::any_of(all.begin(), all.end(), [&](const auto& c) {
+        return c && !c->destroyed() && !c->hidden() && !launch.empty() && c->text_content() == launch;
+    });
+    if (briefing && !told) lua::show_notice(L, kMissionsOfFaf);
+    told = briefing;
+    return died;
+}
+
 /// A script has taken its screen away and died before it put up the next, as FAF's do at a
 /// profile's first click on Campaign: black, and nothing to click. After three seconds of it,
 /// the main menu.
 bool leave_empty_screen(const BootContext& ctx, const MatchView& view) {
     static std::optional<double> since;
     static bool tried = false; // once: a menu that cannot be built is not built for ever
+    const bool missions = missions_of_faf_died(ctx);
     if (!screen_is_empty(ctx)) {
         since.reset();
         tried = false;
@@ -231,8 +278,9 @@ bool leave_empty_screen(const BootContext& ctx, const MatchView& view) {
     begin_user_session(ctx.ui_lua_state.raw());
     end_session(ctx, view.renderer, view.input);
     lua::show_notice(ctx.ui_lua_state.raw(),
-                     "The game's scripts ended in an error and left the screen empty. This is the "
-                     "main menu again; what went wrong is in the log.");
+                     missions ? kMissionsOfFaf
+                              : "The game's scripts ended in an error and left the screen empty. This is the "
+                                "main menu again; what went wrong is in the log.");
     return true;
 }
 

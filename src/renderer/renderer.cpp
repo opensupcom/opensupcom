@@ -6346,7 +6346,7 @@ void Renderer::pace_frame(f32 at_least_ms) {
     last_poll_ = steady_clock::now();
 }
 
-void Renderer::poll_events(f64 dt) {
+void Renderer::poll_events(f64 dt, f64 match_dt) {
     if (!window_) return;
     pace_frame(PresentationSwitches::current().frame_time_clamp);
     ui_dispatch_.advance_input_time(dt);
@@ -6378,7 +6378,7 @@ void Renderer::poll_events(f64 dt) {
     }
 
     camera_.set_viewport(static_cast<f32>(window_width_), static_cast<f32>(window_height_));
-    camera_.frame(static_cast<f32>(dt));
+    camera_.frame(static_cast<f32>(dt), static_cast<f32>(match_dt));
 }
 
 void Renderer::recreate_swapchain() {

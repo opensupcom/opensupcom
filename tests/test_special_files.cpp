@@ -483,6 +483,9 @@ TEST_CASE("the save and load paths answer through the shipped error strings",
             MSG = errmsg
         end)
 
+        -- The player reads the reason, and in a mission what is not lost.
+        InternalSaveGame('/tmp/x.SCFACampaignSave', 'x', function(worked, errmsg) MISSION_MSG = errmsg end)
+
         -- The names that saveload.lua knows.
         local SaveErrors = {
             WrongVersion = 'x', CantOpen = 'x',
@@ -502,6 +505,7 @@ TEST_CASE("the save and load paths answer through the shipped error strings",
     REQUIRE(lua_toboolean(L, -1) == 0);
     lua_pop(L, 1);
     REQUIRE(!f.global_string("MSG").empty());
+    CHECK(f.global_string("MISSION_MSG").find("mission") != std::string::npos);
 
     REQUIRE(f.global_number("LOADED") == 0);
     // The message is one that saveload.lua knows.

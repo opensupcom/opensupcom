@@ -418,14 +418,17 @@ int l_RemoveSpecialFile(lua_State* L) {
 }
 
 /// InternalSaveGame(filename, friendlyname, oncompletion): saving is not there yet, so it
-/// always answers that it failed.
+/// always answers that it failed. The scripts show the reason to the player.
 int l_InternalSaveGame(lua_State* L) {
     const char* filename = luaL_checkstring(L, 1);
     spdlog::info("InternalSaveGame({}): session serialization is not "
                  "implemented; reporting failure to the script",
                  filename);
+    const bool mission = std::string_view(filename).ends_with(lookup_type("CampaignSave")->extension);
     fire_save_completion(L, 3, false,
-                         "Saving a session is not implemented in this build.");
+                         mission ? "OpenSupcom cannot save in the middle of a mission yet. The missions that you "
+                                   "have finished are kept."
+                                 : "OpenSupcom cannot save a match yet.");
     return 0;
 }
 

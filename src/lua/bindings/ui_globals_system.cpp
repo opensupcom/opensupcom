@@ -146,16 +146,17 @@ int l_ui_KillThread(lua_State* L) {
 
 // WaitSeconds is the scripts' own (userInit.lua) and goes by the clock.
 
-/// WaitFor(waitable) for the interface. For an object the thread sleeps until it is done; for a
-/// sound, half a second if it is still playing.
+/// WaitFor(waitable) for the interface. For an object the thread sleeps until it is done, for a
+/// camera until it has arrived; for a sound, half a second if it is still playing.
 int l_ui_WaitFor(lua_State* L) {
     if (lua_istable(L, 1)) {
-        lua_pushstring(L, "_c_object");
-        lua_rawget(L, 1);
-        auto* waitable = lua_isuserdata(L, -1)
-                             ? static_cast<sim::Waitable*>(lua_touserdata(L, -1))
-                             : nullptr;
-        lua_pop(L, 1);
+        auto* waitable = camera_arrival(L);
+        if (!waitable) {
+            lua_pushstring(L, "_c_object");
+            lua_rawget(L, 1);
+            if (lua_isuserdata(L, -1)) waitable = static_cast<sim::Waitable*>(lua_touserdata(L, -1));
+            lua_pop(L, 1);
+        }
         // Asked first: the table may be older than the object.
         if (sim::Waitable::is_live(waitable) && !waitable->is_cancelled() &&
             !waitable->is_done()) {

@@ -2,7 +2,7 @@
 # states-built=sim,user
 # init=init_supcom1.lua
 # map=/maps/SCMP_009/SCMP_009_scenario.lua
-# engine=170e2f8e6a6cbd7fe51204dc611197fc7999b64e
+# engine=5b349249f73e02bcc8c2c42acc5e39abb5dbe461
 # columns: state<TAB>kind<TAB>name<TAB>luatype<TAB>origin(c|lua|other), with -wrapped if the watch is round it
 sim	global	AIPersonality	table	other
 sim	global	AIPersonalityTemplate	table	other
@@ -783,6 +783,8 @@ sim	moho:border_methods	SetSolidColor	function	c
 sim	moho:border_methods	__bases	table	other
 sim	moho:border_methods	__index	table	other
 sim	moho:border_methods	__spec	table	other
+sim	moho:camera_methods	DisableEaseInOut	function	c
+sim	moho:camera_methods	EnableEaseInOut	function	c
 sim	moho:camera_methods	GetFocusPosition	function	c
 sim	moho:camera_methods	GetMaxZoom	function	c
 sim	moho:camera_methods	GetMinZoom	function	c
@@ -795,10 +797,15 @@ sim	moho:camera_methods	Reset	function	c
 sim	moho:camera_methods	RestoreSettings	function	c
 sim	moho:camera_methods	RevertRotation	function	c
 sim	moho:camera_methods	SaveSettings	function	c
+sim	moho:camera_methods	SetAccMode	function	c
 sim	moho:camera_methods	SetMaxZoomMult	function	c
 sim	moho:camera_methods	SetTargetZoom	function	c
 sim	moho:camera_methods	SetZoom	function	c
 sim	moho:camera_methods	SnapTo	function	c
+sim	moho:camera_methods	Spin	function	c
+sim	moho:camera_methods	TrackEntities	function	c
+sim	moho:camera_methods	UseGameClock	function	c
+sim	moho:camera_methods	UseSystemClock	function	c
 sim	moho:camera_methods	__bases	table	other
 sim	moho:camera_methods	__index	table	other
 sim	moho:camera_methods	__spec	table	other
@@ -2318,6 +2325,8 @@ user	moho:border_methods	SetSolidColor	function	c
 user	moho:border_methods	__bases	table	other
 user	moho:border_methods	__index	table	other
 user	moho:border_methods	__spec	table	other
+user	moho:camera_methods	DisableEaseInOut	function	c
+user	moho:camera_methods	EnableEaseInOut	function	c
 user	moho:camera_methods	GetFocusPosition	function	c
 user	moho:camera_methods	GetMaxZoom	function	c
 user	moho:camera_methods	GetMinZoom	function	c
@@ -2330,10 +2339,15 @@ user	moho:camera_methods	Reset	function	c
 user	moho:camera_methods	RestoreSettings	function	c
 user	moho:camera_methods	RevertRotation	function	c
 user	moho:camera_methods	SaveSettings	function	c
+user	moho:camera_methods	SetAccMode	function	c
 user	moho:camera_methods	SetMaxZoomMult	function	c
 user	moho:camera_methods	SetTargetZoom	function	c
 user	moho:camera_methods	SetZoom	function	c
 user	moho:camera_methods	SnapTo	function	c
+user	moho:camera_methods	Spin	function	c
+user	moho:camera_methods	TrackEntities	function	c
+user	moho:camera_methods	UseGameClock	function	c
+user	moho:camera_methods	UseSystemClock	function	c
 user	moho:camera_methods	__bases	table	other
 user	moho:camera_methods	__index	table	other
 user	moho:camera_methods	__spec	table	other

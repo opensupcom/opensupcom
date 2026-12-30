@@ -73,6 +73,7 @@ struct FrameLoop {
     /// The beat while the game is paused, see beat_while_paused. Not sim_accumulator, which goes by the
     /// game's speed.
     double paused_beat_accumulator = 0.0;
+    double match_time = 0.0;
     double title_update_timer = 0.0;
     double fps_accum = 0.0;
     int fps_frames = 0;
@@ -86,6 +87,7 @@ struct FrameLoop {
     void count_frame(double dt);
     void announce_end();
     int advance_match(double dt);
+    double match_time_passed();
     void place_ear();
     void update_title(double dt, size_t selected);
     void report_profile(double dt);
@@ -211,6 +213,13 @@ int FrameLoop::advance_match(double dt) {
         paused_beat_count += static_cast<osc::u64>(paused_beats);
     }
     return beats_this_frame;
+}
+
+/// How far the match has come since this was last asked, in its own seconds (exe 0x007adc30).
+double FrameLoop::match_time_passed() {
+    const double before = match_time;
+    match_time = sim_state ? sim_state->tick_count() * sim::SimState::SECONDS_PER_TICK + sim_accumulator : 0.0;
+    return std::max(match_time - before, 0.0); // less than nothing when a new one has begun
 }
 
 /// The ear is above the point that the camera looks at, by its zoom (exe
@@ -507,7 +516,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
             // The scripts call OnFirstUpdate themselves, with the first frame.
 
-            renderer.poll_events(dt);
+            renderer.poll_events(dt, loop.match_time_passed());
             osc::ui::follow_window_size(ui_lua_state.raw(), renderer.ui_width(),
                                         renderer.ui_height());
 

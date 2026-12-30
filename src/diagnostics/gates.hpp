@@ -57,6 +57,9 @@ int run_flatten_gate(const osc::BootContext& ctx);
 int run_placement_validity_gate(const osc::BootContext& ctx);
 int run_tarmac_gate(const osc::BootContext& ctx);
 
+// campaign_flow_gate.cpp
+int run_campaign_flow_gate(const osc::BootContext& ctx);
+
 // clicks_gate.cpp
 int run_clicks_gate(const osc::BootContext& ctx);
 
@@ -86,6 +89,9 @@ int run_phantom_army_test(const osc::BootContext& ctx);
 
 // mission_gate.cpp
 int run_mission_gate(const osc::BootContext& ctx);
+
+// mission_play_gate.cpp
+int run_mission_play_gate(const osc::BootContext& ctx);
 
 // missile_gates.cpp
 int run_silo_fire_gate(const osc::BootContext& ctx);

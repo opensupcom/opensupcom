@@ -235,6 +235,8 @@ const std::vector<Option>& options() {
         test("--orders-test", Needs::NoMap, "order keys, selection keys, order buttons"),
         test("--start-test", Needs::NoMap, "a new player's way from the menu into a match"),
         test("--mission-test", Needs::NoMap, "a mission from its briefing, and all six as asked for"),
+        test("--campaign-flow-test", Needs::NoMap, "from the menu through a mission and into the next"),
+        test("--mission-play-test", Needs::Map, "the mission of --map to its end, by its objectives"),
         test("--session-test", Needs::NoMap, "what a session may touch and what it leaves"),
         test("--linebuild-test", Needs::NoMap, "dragging places a line of buildings"),
         test("--uipanels-test", Needs::NoMap, "build queue and economy bars"),

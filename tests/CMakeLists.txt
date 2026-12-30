@@ -69,6 +69,7 @@ add_executable(osc_tests
     test_session_globals.cpp  # and GetEconData
     test_scroller_overlay_bindings.cpp
     test_frame_capture.cpp  # PNG and signature
+    test_camera_films.cpp  # the camera of the missions' films
     test_camera_zoom_curve.cpp  # from the zoom to pitch and field of view
     test_camera_zoom_anchor.cpp
     test_camera_clamp.cpp  # how far the point looked at may go
@@ -1982,15 +1983,19 @@ foreach(osc_session_profile faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 600 RUN_SERIAL TRUE)
 endforeach()
 
-# A mission from its briefing, and all six with what their own files say of them.
-add_test(
-    NAME mission_gate_vanilla
-    COMMAND "${CMAKE_COMMAND}"
-            -DENGINE=$<TARGET_FILE:opensupcom>
-            -DPROFILE=vanilla
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_mission_gate.cmake)
-set_tests_properties(mission_gate_vanilla PROPERTIES
-    SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
+# A mission from its briefing, and all six with what their own files say of them; and the way
+# from the menu through a mission, its films and its end into the next.
+foreach(osc_mission_test mission campaign_flow)
+    add_test(
+        NAME ${osc_mission_test}_gate_vanilla
+        COMMAND "${CMAKE_COMMAND}"
+                -DENGINE=$<TARGET_FILE:opensupcom>
+                -DPROFILE=vanilla
+                -DTEST=${osc_mission_test}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check_mission_gate.cmake)
+    set_tests_properties(${osc_mission_test}_gate_vanilla PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
+endforeach()
 
 # A new player's first minutes, both games: a profile, every button of the menu, the
 # tutorial that is offered once, the lobby, the match. src/diagnostics/start_gate.cpp.

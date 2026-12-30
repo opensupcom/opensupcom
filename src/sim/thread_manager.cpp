@@ -431,6 +431,7 @@ i32 ThreadManager::execute_thread(ThreadEntry& t, u64& lua_us_total) {
             waitable->set_waiting_thread_ref(static_cast<int>(t.id));
             lua_settop(t.coroutine, 0);
             t.suspended = t.parked = true;
+            if (waitable->polled()) t.until = waitable;
             return 1;
         }
         // The first yielded value is the tick count, truncated. Nothing
@@ -557,6 +558,11 @@ void ThreadManager::resume_all(u32 current_tick) {
     for (; i < threads_.size(); i++) {
         auto& t = threads_[i];
         if (!t.dead) ++live_this_tick;
+        if (t.until && (!Waitable::is_live(t.until) || t.until->is_done())) {
+            t.until = nullptr;
+            t.suspended = t.parked = false;
+            t.wait_until_tick = 0;
+        }
         if (t.dead || t.wait_until_tick > static_cast<i32>(current_tick))
             continue;
         take_turn(t, current_tick, lua_us_this_tick);

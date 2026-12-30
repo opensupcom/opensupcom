@@ -214,6 +214,7 @@ edge	diagnostics	core	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	core	diagnostics/skirmish_parts.hpp
 edge	diagnostics	core	diagnostics/skirmish_report.cpp
 edge	diagnostics	core	diagnostics/sound_suite.cpp
+edge	diagnostics	core	diagnostics/start_gate.cpp
 edge	diagnostics	core	diagnostics/suite_tools.hpp
 edge	diagnostics	core	diagnostics/ui_combo_suite.cpp
 edge	diagnostics	core	diagnostics/ui_events_suite.cpp
@@ -245,7 +246,7 @@ edge	diagnostics	lua	diagnostics/main_helpers.hpp
 edge	diagnostics	lua	diagnostics/match_gates.cpp
 edge	diagnostics	lua	diagnostics/maui_gate.cpp
 edge	diagnostics	lua	diagnostics/missile_gates.cpp
-edge	diagnostics	lua	diagnostics/mission_gate.cpp
+edge	diagnostics	lua	diagnostics/mission_player.hpp
 edge	diagnostics	lua	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	lua	diagnostics/move_census.cpp
 edge	diagnostics	lua	diagnostics/movement_gates.cpp
@@ -305,6 +306,7 @@ edge	diagnostics	renderer	diagnostics/main_helpers.hpp
 edge	diagnostics	renderer	diagnostics/maui_gate.cpp
 edge	diagnostics	renderer	diagnostics/menu_player.hpp
 edge	diagnostics	renderer	diagnostics/mesh_suite.cpp
+edge	diagnostics	renderer	diagnostics/mission_player.hpp
 edge	diagnostics	renderer	diagnostics/mouse_gate.cpp
 edge	diagnostics	renderer	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	renderer	diagnostics/order_path.cpp
@@ -318,7 +320,7 @@ edge	diagnostics	scripts	diagnostics/deshadow_gate.cpp
 edge	diagnostics	scripts	diagnostics/hud_fixture.hpp
 edge	diagnostics	scripts	diagnostics/hudui_gate.cpp
 edge	diagnostics	scripts	diagnostics/keymap_gate.cpp
-edge	diagnostics	scripts	diagnostics/mission_gate.cpp
+edge	diagnostics	scripts	diagnostics/mission_player.hpp
 edge	diagnostics	scripts	diagnostics/skirmish.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_commander_upgrade.cpp
@@ -371,6 +373,7 @@ edge	diagnostics	sim	diagnostics/upgrade_gates.cpp
 edge	diagnostics	sim	diagnostics/vision_gate.cpp
 edge	diagnostics	sim	diagnostics/weapon_gates.cpp
 edge	diagnostics	ui	diagnostics/binding_report.cpp
+edge	diagnostics	ui	diagnostics/campaign_flow_gate.cpp
 edge	diagnostics	ui	diagnostics/clicks_gate.cpp
 edge	diagnostics	ui	diagnostics/clock_gates.cpp
 edge	diagnostics	ui	diagnostics/deshadow_gate.cpp
@@ -380,6 +383,7 @@ edge	diagnostics	ui	diagnostics/keymap_gate.cpp
 edge	diagnostics	ui	diagnostics/live_units_gate.cpp
 edge	diagnostics	ui	diagnostics/main_helpers.hpp
 edge	diagnostics	ui	diagnostics/match_gates.cpp
+edge	diagnostics	ui	diagnostics/mission_player.hpp
 edge	diagnostics	ui	diagnostics/mouse_gate.cpp
 edge	diagnostics	ui	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	ui	diagnostics/order_path.cpp
@@ -623,6 +627,7 @@ edge	renderer	map	renderer/water_renderer.cpp
 edge	renderer	sim	renderer/army_colors.hpp
 edge	renderer	sim	renderer/beam_renderer.cpp
 edge	renderer	sim	renderer/build_squares.hpp
+edge	renderer	sim	renderer/camera.hpp
 edge	renderer	sim	renderer/command_renderer.cpp
 edge	renderer	sim	renderer/decal_sight.cpp
 edge	renderer	sim	renderer/effect_visibility.hpp
