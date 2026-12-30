@@ -228,7 +228,10 @@ TEST_CASE("path search agrees with Dijkstra on made-up maps", "[path_search]") {
         Rng rng{seed * 2654435761u};
         const i32 size = 40 + rng.below(100);
         const i32 fx = 1 + rng.below(3);
-        Field field(size, 40 + rng.below(100), fx, 1 + rng.below(3));
+        // One statement for each: the order of arguments is the compiler's choice.
+        const i32 height = 40 + rng.below(100);
+        const i32 fz = 1 + rng.below(3);
+        Field field(size, height, fx, fz);
         scatter(field, rng, static_cast<int>(seed % 3));
         ClusterCache cache;
         ClusterMap map(field, cache);
@@ -416,7 +419,9 @@ TEST_CASE("a goal that is taken: the same answer without looking everywhere", "[
 TEST_CASE("a search cut into pieces is the same search", "[path_search]") {
     for (u32 seed = 1; seed <= 24; ++seed) {
         Rng rng{seed * 7919u};
-        Field field(128, 96, 1 + rng.below(2), 1 + rng.below(2));
+        const i32 fx = 1 + rng.below(2);
+        const i32 fz = 1 + rng.below(2);
+        Field field(128, 96, fx, fz);
         scatter(field, rng, static_cast<int>(seed % 3));
         const PathCell from = open_cell(field, rng);
         const PathCell goal = open_cell(field, rng);

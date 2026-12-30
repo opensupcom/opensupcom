@@ -263,12 +263,12 @@ def main() -> int:
     chunk = "".join(f"if osc_stage_run == {i} then {lua} end\n" for i, (_, lua, _) in enumerate(steps, 1))
     env = os.environ | {"OSC_MUTE_AUDIO": "1", "OSC_STAGE_LUA": STAGE, "OSC_STAGE_UI_LUA": chunk,
                         "OSC_STAGE_UI_FRAME": ",".join(str(step[0]) for step in steps)}
-    with (out / "run.log").open("w") as log:
+    with (out / "run.log").open("w", encoding="utf-8") as log:
         done = subprocess.run(
             [str(args.engine), "--init", init, "--fa-path", fa, "--width", str(WIDTH), "--height", "900", "--capture-frames",
              ",".join(str(frame + 1) for frame, _, name in steps if name), "--capture-dir", str(out)],
             env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=600)
-    text = (out / "run.log").read_text(errors="replace")
+    text = (out / "run.log").read_text(errors="replace", encoding="utf-8")
     if "windowing_extensions_not_present" in text or "Failed to create Vulkan instance" in text:
         print("score screen: no Vulkan surface: SKIPPED, not passed")
         return SKIP

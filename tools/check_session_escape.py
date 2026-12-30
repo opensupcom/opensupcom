@@ -69,11 +69,11 @@ def main():
            '--capture-lobby-launch', '--capture-frames', '690,790',
            '--capture-dir', str(work)]
     print(f'session-escape: artifacts={work}', flush=True)
-    with (work/'run.log').open('w') as log_file:
+    with (work/'run.log').open('w', encoding="utf-8") as log_file:
         result = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=log_file, stderr=subprocess.STDOUT,
                                 timeout=300)
-    log = (work/'run.log').read_text(errors='replace')
+    log = (work/'run.log').read_text(errors='replace', encoding="utf-8")
     assert result.returncode == 0, f'engine exit {result.returncode}'
     assert '[error]' not in log, 'engine/stage error; inspect run.log'
     for marker in ('GameState: loading -> game', '[705] in-game cancelled',

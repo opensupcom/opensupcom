@@ -193,7 +193,9 @@ static void computesizes  (int nums[], int ntotal, int *narray, int *nhash) {
   }
   lua_assert(na <= *narray && *narray <= ntotal);
   *nhash = ntotal - na;
-  *narray = (n == -1) ? 0 : twoto(n);
+  /* `n < 0' and not `n == -1': a fault of Visual C++ 14.51, which with /O2 leaves
+  ** that test out and calculates 1 << -1 */
+  *narray = (n < 0) ? 0 : twoto(n);
   lua_assert(na <= *narray && na >= *narray/2);
 }
 

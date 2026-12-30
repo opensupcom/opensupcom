@@ -89,7 +89,7 @@ def run(engine: Path, root: Path, game: str) -> tuple[Path, str]:
     done = subprocess.run(argv, env=env, capture_output=True, text=True, errors='replace',
                           timeout=240)
     log = done.stdout + done.stderr
-    (out / 'run.log').write_text(log)
+    (out / 'run.log').write_text(log, encoding='utf-8')
     if done.returncode or 'raised' in log:
         raise RuntimeError(f'the run failed: {out}/run.log')
     return out, log

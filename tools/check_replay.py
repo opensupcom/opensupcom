@@ -69,7 +69,7 @@ def run(engine: Path, log: Path, options: list[str], variables: dict[str, str] |
     with log.open("w") as out:
         code = subprocess.run([str(engine), *options], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                               env=os.environ | {"OSC_MUTE_AUDIO": "1"} | (variables or {}), timeout=500).returncode
-    return code, log.read_text(errors="replace"), time.monotonic() - begin
+    return code, log.read_text(encoding="utf-8", errors="replace"), time.monotonic() - begin
 
 
 def main() -> int:
@@ -88,7 +88,7 @@ def main() -> int:
     code, log, took = run(engine, out / "played.log", game + [
         "--config", str(out / "config.json"), "--seed", "7", "--width", "1280", "--height", "720",
         "--capture-frames", ",".join(map(str, PICTURES)), "--capture-dir", str(out)], {
-            "OSC_LUA_GC_EVERY": str(COLLECT), "OSC_STAGE_UI_LUA": PLAYER.read_text(), "OSC_STAGE_UI_FRAME": ",".join(map(str, FRAMES)),
+            "OSC_LUA_GC_EVERY": str(COLLECT), "OSC_STAGE_UI_LUA": PLAYER.read_text(encoding="utf-8"), "OSC_STAGE_UI_FRAME": ",".join(map(str, FRAMES)),
             "OSC_PROFILE_STOPS": ",".join(f"{tick}@40" for tick in STOPS)})
     assert code == 0, f"the match ended with exit code {code}"
     assert "[stage-ui] OSC_STAGE_UI_LUA raised" not in log, "the player's script raised"

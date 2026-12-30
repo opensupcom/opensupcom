@@ -136,7 +136,7 @@ def scan_corpus():
 
 
 def our_tables():
-    cpp = (ROOT / "src/ui/console_command.cpp").read_text(errors="replace")
+    cpp = (ROOT / "src/ui/console_command.cpp").read_text(errors="replace", encoding="utf-8")
     verbs = set(re.findall(r'\{"([A-Za-z_][A-Za-z0-9_]*)",\s*R::', cpp))
     # Both tables, because console_var.cpp has both: the one that is made from retail's program,
     # and the one for what FAF adds.
@@ -149,7 +149,7 @@ def our_tables():
             print("WARNING: %s is missing -- its names will read as UNHEARD"
                   % rel)
             continue
-        inc = path.read_text(errors="replace")
+        inc = path.read_text(errors="replace", encoding="utf-8")
         cvars |= set(re.findall(r'OSC_CVAR\("([A-Za-z_][A-Za-z0-9_]*)"', inc))
     return verbs, cvars
 

@@ -80,7 +80,7 @@ def main() -> int:
         for run in started.values():
             run.kill()
 
-    texts = {name: path.read_text(errors="replace") for name, path in logs.items()}
+    texts = {name: path.read_text(encoding="utf-8", errors="replace") for name, path in logs.items()}
     assert "OSC_STAGE_LUA ran" in texts["watched"], "nobody watched"
     alone, watched = hashes(texts["alone"]), hashes(texts["watched"])
     both = sorted(alone.keys() & watched.keys())

@@ -143,7 +143,7 @@ int impacts(osc::lua::LuaState& lua) {
 
 } // namespace
 
-TEST_CASE("zeroed C++ damage fields — Lua DamageData still lands",
+TEST_CASE("zeroed C++ damage fields, Lua DamageData still lands",
           "[projectile][damage][contract]") {
     osc::lua::LuaState lua;
     osc::sim::SimState sim(lua.raw(), nullptr);

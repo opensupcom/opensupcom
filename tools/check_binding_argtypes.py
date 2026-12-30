@@ -233,7 +233,7 @@ def extract_cpp():
     for path in sorted(list((SRC / "src" / "lua").rglob("*.cpp"))
                        + [SRC / "src" / "main.cpp"]):
         try:
-            text = path.read_text(errors="replace")
+            text = path.read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         for tm in METHOD_TABLE.finditer(text):
@@ -417,7 +417,7 @@ def coverage_report(sites, cpp, names):
               f"checked bindings have >=1 expr-typed argument"]
     try:
         UNCHECKED.parent.mkdir(exist_ok=True)
-        UNCHECKED.write_text("".join(f"{n}\n" for n in sorted(unchecked)))
+        UNCHECKED.write_text("".join(f"{n}\n" for n in sorted(unchecked)), encoding="utf-8")
     except OSError:
         report.append("could not write the unchecked list")
     for line in report:

@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 # The real path, because on macOS the temporary folder of the tests is a link, and one file
 # would have two names.
@@ -53,7 +54,7 @@ INTERPRETERS = {"bash", "sh", "zsh", "python", "python3", "pe_python.sh"}
 
 
 
-def registered_tests(build_dir, report, tests_json=None):
+def registered_tests(build_dir, report, tests_json=None, config=None):
     """Every test, from ctest itself, because the unit tests are only known after the build."""
     if tests_json:
         # Only for this tool's own test, and it says so.
@@ -67,8 +68,10 @@ def registered_tests(build_dir, report, tests_json=None):
     report.append("DENOMINATOR SOURCE: ctest --show-only=json-v1")
     try:
         out = subprocess.run(
-            ["ctest", "--test-dir", build_dir, "--show-only=json-v1"],
-            capture_output=True, text=True, timeout=300)
+            ["ctest", "--test-dir", build_dir, "--show-only=json-v1"]
+            # Without it ctest leaves out most tests of a build folder for Debug and Release.
+            + (["-C", config] if config else []),
+            capture_output=True, encoding="utf-8", timeout=300)
     except (OSError, subprocess.SubprocessError) as exc:
         report.append(f"FAIL: could not run ctest --show-only in {build_dir}: {exc}")
         return None
@@ -84,6 +87,11 @@ def registered_tests(build_dir, report, tests_json=None):
 
 
 
+def program_name(path):
+    """On Windows it ends in .exe."""
+    return os.path.basename(path).removesuffix(".exe")
+
+
 def input_paths(cmd):
     """(path, what for) for every file that a test reads. Not those that it makes, and not
     those that must not exist.
@@ -95,13 +103,13 @@ def input_paths(cmd):
     for i, arg in enumerate(cmd):
         if arg == "-P" and i + 1 < n:
             yield cmd[i + 1], "-P script"
-        elif os.path.basename(arg) in INTERPRETERS:
+        elif program_name(arg) in INTERPRETERS:
             for follow in cmd[i + 1:]:
                 if follow.startswith("-"):
                     continue
                 if "=" in follow and not follow.startswith("/"):
                     continue          # `cmake -E env VAR=value bash script.sh`
-                yield follow, f"script for {os.path.basename(arg)}"
+                yield follow, f"script for {program_name(arg)}"
                 break
 
 
@@ -170,7 +178,7 @@ def check_c2a(tests, report):
     report.append(f"C2a gate scripts in tests/ (*.cmake, *.sh): {len(on_disk)}; "
                   f"reachable from a registration (incl. transitive include()): "
                   f"{len(on_disk & reachable)}; offenders: {len(offenders)}")
-    return [(os.path.relpath(p, REPO),
+    return [(Path(p).relative_to(os.path.realpath(REPO)).as_posix(),
              "no registered test runs it and nothing registered includes it")
             for p in offenders]
 
@@ -669,7 +677,7 @@ def report_c3_c4(tests, report):
             after = any(j in hits for j in range(i + 1, min(len(lines), i + 8)))
             before = any(j in hits for j in range(max(0, i - 10), i))
             if after and before:
-                both_branches.append(f"{os.path.relpath(path, REPO)}:{i + 1}")
+                both_branches.append(f"{Path(path).relative_to(REPO).as_posix()}:{i + 1}")
     report.append(f"C4 (heuristic, NOT enforced) printed-verdict sites in "
                   f"gate-reachable code: {sites}; of those, `else` branches "
                   f"that print a verdict when the `if` branch printed one too: "
@@ -690,6 +698,8 @@ def main():
     ap.add_argument("--build-dir", default=os.path.join(REPO, "build-rel"),
                     help="configured build dir whose ctest list is the "
                          "denominator (default <repo>/build-rel)")
+    ap.add_argument("--config", default=None,
+                    help="which build of a folder that has several, such as Release")
     ap.add_argument("--check", action="store_true",
                     help="enforce C1/C2a/C2b/C2c (the gate form)")
     ap.add_argument("--report", action="store_true",
@@ -704,7 +714,7 @@ def main():
     LEDGER = args.ledger
 
     report, errors = [], []
-    tests = registered_tests(args.build_dir, report, args.tests_json)
+    tests = registered_tests(args.build_dir, report, args.tests_json, args.config)
     if tests is None:
         print("\n".join(report))
         print("gate census: FAILED (no denominator — see above). A census "

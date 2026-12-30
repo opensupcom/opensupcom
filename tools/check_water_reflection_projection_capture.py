@@ -40,7 +40,7 @@ def capture(engine, root, ship):
     env['OSC_STAGE_UI_LUA'] = "ConExecute('ui_NisRenderIcons false')"
     run = subprocess.run(args, env=env, capture_output=True, text=True, timeout=240)
     log = run.stdout + run.stderr
-    (out / 'run.log').write_text(log)
+    (out / 'run.log').write_text(log, encoding="utf-8")
     if run.returncode or ('Shader compile error' in log):
         raise RuntimeError(f'capture failed: {out}')
     if '[stage-ui] OSC_STAGE_UI_LUA ran at frame 1 ' not in log:
@@ -105,7 +105,7 @@ def main():
     ratio = rx/dx
     result = dict(ship=str(ship), empty=str(empty), frames=rows,
                   ship_dx=dx, reflection_dx=rx, motion_ratio=ratio)
-    (args.output / 'measurement.json').write_text(json.dumps(result, indent=2)+'\n')
+    (args.output / 'measurement.json').write_text(json.dumps(result, indent=2)+'\n', encoding="utf-8")
     print(json.dumps(result, indent=2))
     # They need not move exactly alike, because of the distance and of the waves: 0.7 to 1.2.
     # With the wrong lens it is about 1.46, and below 0 if it goes the other way.

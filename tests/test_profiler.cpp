@@ -103,6 +103,7 @@ TEST_CASE("Profiler: every frame is a row of the file", "[profiler]") {
     CHECK(all.find(" In a row\n") != std::string::npos);
     CHECK(all.find(" rows\n") != std::string::npos);
     CHECK(all.find("F 7 ") < all.find("F 8 "));
+    file.close();
     std::filesystem::remove(path);
 }
 

@@ -46,7 +46,7 @@ def capture(engine, output, enabled, named=False, glow=False):
                "--capture-frames", "700", "--capture-dir", str(directory)]
     result = subprocess.run(command, env=env, capture_output=True, timeout=180)
     log = (result.stdout + result.stderr).decode("utf-8", errors="replace")
-    (directory / "run.log").write_text(log)
+    (directory / "run.log").write_text(log, encoding="utf-8")
     assert result.returncode == 0, f"engine failed: {directory}"
     for marker in ("Session started", "GameState: loading -> game", "[ProjectileMarker] corpus"):
         assert marker in log, f"missing {marker}: {directory}"
@@ -86,7 +86,7 @@ def main():
                     changed.remove(neighbor)
                     todo.append(neighbor)
         areas.append(area)
-    log = (on_dir / "run.log").read_text()
+    log = (on_dir / "run.log").read_text(encoding="utf-8")
     sizes = [float(s) for s in re.findall(r"\[692\] projectile=\d+ size=([\d.]+)", log)]
     # The size counts pixels of the interface; the log names a scale that is not 1.
     scale = re.search(r"UI scale: content scale ([\d.]+)", log)
@@ -105,7 +105,7 @@ def main():
     gw,gh,glow = read_rgba8_png(glow_dir / "frame_700.png")
     assert (nw,nh) == (hw,hh) == (gw,gh) == (w,h)
     census = re.search(r"named-blueprints=(\d+)/(\d+) distinct-textures=(\d+)/(\d+)",
-                       (named_dir / "run.log").read_text())
+                       (named_dir / "run.log").read_text(encoding="utf-8"))
     assert census, "named texture loader did not report its population"
     resolved,total,files,paths = map(int, census.groups())
     assert total > 0 and paths > 0 and resolved == total and files == paths, census.group()

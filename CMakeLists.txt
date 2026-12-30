@@ -36,6 +36,10 @@ if(MSVC)
     # This is the default already. On ARM64 it may still join the two operations, which nobody
     # has checked, so look at the test before a match between such a computer and others.
     add_compile_options(/fp:precise)
+    # An error of Lua leaves C++ functions by longjmp, which destroys their objects here. With
+    # CMake's /EHsc the compiler takes it that no C function does so, loses count of the objects
+    # and corrupts the heap. The test [unwind] looks after this.
+    string(REPLACE "/EHsc" "/EHs" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 else()
     add_compile_options(-ffp-contract=off)
     # A printf with a value too few reads whatever lies in memory.
@@ -85,6 +89,8 @@ add_subdirectory(third_party/lua-5.0)
 # purpose (Vulkan's).
 if(MSVC)
     add_compile_options(/W4)
+    # The sources are UTF-8; without this Visual C++ reads them in the code page of the computer.
+    add_compile_options(/utf-8)
     # windows.h defines min and max as macros, and drags the old winsock in.
     add_compile_definitions(NOMINMAX= WIN32_LEAN_AND_MEAN=)
 else()

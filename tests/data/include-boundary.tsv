@@ -432,7 +432,9 @@ edge	lua	blueprints	lua/lua_state.cpp
 edge	lua	blueprints	lua/moho_bindings.cpp
 edge	lua	blueprints	lua/sim_bindings.cpp
 edge	lua	core	lua/bindings/moho_internal.hpp
+edge	lua	core	lua/bindings/sim_ai.cpp
 edge	lua	core	lua/bindings/sim_unit.cpp
+edge	lua	core	lua/bindings/ui_camera.cpp
 edge	lua	core	lua/bindings/ui_control.cpp
 edge	lua	core	lua/bindings/ui_globals_orders.cpp
 edge	lua	core	lua/bindings/ui_globals_session.cpp

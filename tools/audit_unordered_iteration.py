@@ -98,7 +98,7 @@ def collect_unordered_names() -> set[str]:
     for path in (REPO / "src").rglob("*"):
         if path.suffix not in (".cpp", ".hpp") or not path.is_file():
             continue
-        text = path.read_text(errors="ignore")
+        text = path.read_text(errors="ignore", encoding="utf-8")
         for m in DECL_RE.finditer(text):
             names.add(m.group(1))
         for m in ALIAS_RE.finditer(text):
@@ -110,7 +110,7 @@ def collect_unordered_names() -> set[str]:
         for path in (REPO / "src").rglob("*"):
             if path.suffix not in (".cpp", ".hpp") or not path.is_file():
                 continue
-            for m in alias_decl.finditer(path.read_text(errors="ignore")):
+            for m in alias_decl.finditer(path.read_text(errors="ignore", encoding="utf-8")):
                 names.add(m.group(1))
     names.discard("")
     return names
@@ -197,7 +197,7 @@ def scan() -> tuple[list[tuple], int]:
         if path.suffix not in (".cpp", ".hpp") or not path.is_file():
             continue
         rel = path.relative_to(REPO).as_posix()
-        lines = path.read_text(errors="ignore").splitlines()
+        lines = path.read_text(errors="ignore", encoding="utf-8").splitlines()
 
         for i, line in enumerate(lines):
             # Some lines together, because a loop can be spread over them.
@@ -261,7 +261,7 @@ def load_audit() -> dict[tuple[str, str], list[str]]:
     rows: dict[tuple[str, str, str], list[str]] = {}
     if not AUDIT.exists():
         return rows
-    for raw in AUDIT.read_text().splitlines():
+    for raw in AUDIT.read_text(encoding="utf-8").splitlines():
         if not raw.strip() or raw.startswith("#"):
             continue
         cols = raw.split("\t")

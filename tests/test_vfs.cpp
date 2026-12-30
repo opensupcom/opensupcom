@@ -96,6 +96,7 @@ TEST_CASE("ZipMount lookup is case-insensitive (NTFS semantics)", "[vfs]") {
         zipClose(zf, nullptr);
     }
 
+    {
     ZipMount zm(tmp);
     // The scripts write small letters, and the archives have both.
     CHECK(zm.file_exists("/effects/emitters/mixed_case_file.bp"));
@@ -111,6 +112,7 @@ TEST_CASE("ZipMount lookup is case-insensitive (NTFS semantics)", "[vfs]") {
     REQUIRE(zm.checksum("/effects/emitters/mixed_case_file.bp").has_value());
     CHECK(zm.checksum("/effects/emitters/mixed_case_file.bp") == other.checksum("/mixed_case_file.bp"));
     CHECK_FALSE(zm.checksum("/effects/emitters/other.bp").has_value());
+    } // Windows removes no file that is open
 
     fs::remove(tmp);
 }
@@ -145,6 +147,7 @@ TEST_CASE("ZipMount reads the RIGHT file after the O(1) directory seek",
         zipClose(zf, nullptr);
     }
 
+    {
     ZipMount zm(tmp);
 
     auto expect = [&](int i) {
@@ -173,6 +176,7 @@ TEST_CASE("ZipMount reads the RIGHT file after the O(1) directory seek",
     }
 
     CHECK_FALSE(zm.read_file("/units/unit999.bp").has_value());
+    }
 
     fs::remove(tmp);
 }

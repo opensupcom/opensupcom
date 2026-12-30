@@ -114,9 +114,9 @@ def main() -> int:
                  "--width", "1280", "--height", "720", "--capture-frames", frames, "--capture-dir", str(home / part)],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=400,
                 env=os.environ | {"OSC_MUTE_AUDIO": "1", "OSC_STAGE_TICK_MS": str(tick_ms),
-                                  "OSC_STAGE_UI_LUA": f"local FAF, PART = {str(faf).lower()}, '{part}'\n" + WATCHER.read_text(),
+                                  "OSC_STAGE_UI_LUA": f"local FAF, PART = {str(faf).lower()}, '{part}'\n" + WATCHER.read_text(encoding="utf-8"),
                                   "OSC_STAGE_UI_FRAME": ",".join(map(str, range(300, FRAMES, EVERY)))}).returncode
-        log = Log((home / f"{part}.log").read_text(errors="replace"))
+        log = Log((home / f"{part}.log").read_text(encoding="utf-8", errors="replace"))
         assert "[watcher] done" in log.text and code >= 0, \
             f"'{part}' ended with exit code {code} after: {re.findall(r'.watcher. (.*)', log.text)[-2:]}"
         for fault in ("OSC_STAGE_UI_LUA raised", "[stage-ui] there is no", "OnBeat error", "OnSync error"):

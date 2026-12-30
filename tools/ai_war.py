@@ -224,7 +224,7 @@ def run(args):
                             stderr=subprocess.STDOUT, text=True,
                             bufsize=1, env=env)
     killed = False
-    with open(args.log, "w") as logf:
+    with open(args.log, "w", encoding="utf-8") as logf:
         try:
             for line in proc.stdout:
                 logf.write(line)
@@ -393,7 +393,7 @@ def report(war, args):
 
     hr()
     if args.json:
-        with open(args.json, "w") as f:
+        with open(args.json, "w", encoding="utf-8") as f:
             json.dump({
                 "map": args.map, "ai_personality": args.ai,
                 "ticks_run": war.ticks,

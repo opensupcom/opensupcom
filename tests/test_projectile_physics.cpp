@@ -644,7 +644,7 @@ TEST_CASE("SetScaleVelocity scales per axis when given three",
 }
 
 // There is no drag: nothing but MaxSpeed ever takes speed away.
-TEST_CASE("no drag — velocity is unchanged over 100 ticks",
+TEST_CASE("no drag, velocity is unchanged over 100 ticks",
           "[projectile][physics][contract]") {
     Fixture f;
     flat_terrain(f.sim);
@@ -2040,7 +2040,7 @@ TEST_CASE("executable DamageArea reaches submerged primitives from above water",
 }
 
 // DamageRing does not ask for the water either.
-TEST_CASE("DamageRing has no water check — it reaches a submerged unit",
+TEST_CASE("DamageRing has no water check, it reaches a submerged unit",
           "[damage][contract]") {
     Fixture f;
     water_terrain(f.sim, 20.0f);
@@ -2101,7 +2101,7 @@ TEST_CASE("DamageRing rejects minRadius 0 and min >= max",
 }
 
 // The same at the edge as in the middle.
-TEST_CASE("area damage is flat — no falloff with distance",
+TEST_CASE("area damage is flat, no falloff with distance",
           "[damage][contract]") {
     Fixture f;
     flat_terrain(f.sim);

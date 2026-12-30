@@ -812,3 +812,39 @@ TEST_CASE("GetVersion is the version of this program, three numbers as retail's"
     CHECK(lua_isnumber(state.raw(), -1));
     lua_pop(state.raw(), 2);
 }
+
+namespace {
+/// How many of it are alive, and whether one was destroyed twice.
+struct Counted {
+    static inline int alive = 0;
+    static inline int twice = 0;
+    std::string text; // on the heap, so that a second destruction does harm
+    bool here = true;
+    explicit Counted(const char* t) : text(t) { ++alive; }
+    Counted(const Counted&) = delete;
+    Counted& operator=(const Counted&) = delete;
+    ~Counted() {
+        if (!here) ++twice;
+        here = false;
+        --alive;
+    }
+};
+
+int l_raises_beside_an_object(lua_State* L) {
+    const Counted name("a text that is too long to be kept inside the string itself");
+    lua_pushnumber(L, static_cast<lua_Number>(name.text.size()));
+    return lua_error(L);
+}
+} // namespace
+
+TEST_CASE("An error of Lua leaves a function that has an object, and breaks nothing", "[lua][unwind]") {
+    osc::lua::LuaState state;
+    state.register_function("raises", l_raises_beside_an_object);
+    Counted::alive = Counted::twice = 0;
+    REQUIRE(state.do_string("for i = 1, 100 do assert(not pcall(raises)) end").ok());
+    CHECK(Counted::twice == 0);
+#ifdef _MSC_VER
+    // Only here does longjmp destroy them, and only with /EHs, see CMakeLists.txt.
+    CHECK(Counted::alive == 0);
+#endif
+}

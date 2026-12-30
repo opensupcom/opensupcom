@@ -44,7 +44,7 @@ def build(root: str, files: dict[str, str]) -> None:
     for rel, body in files.items():
         path = os.path.join(root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as fh:
+        with open(path, "w", encoding="utf-8") as fh:
             fh.write(body)
 
 
@@ -73,7 +73,7 @@ def case(name: str, edit: dict[str, str] | None, *,
                 os.remove(path)
             else:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "w") as fh:
+                with open(path, "w", encoding="utf-8") as fh:
                     fh.write(body)
 
         got = run(root, base, "check")

@@ -1,1 +1,3 @@
+# The same bytes on every system: tools compare files with lists.
+* text=auto eol=lf
 *.inc linguist-language=C++
