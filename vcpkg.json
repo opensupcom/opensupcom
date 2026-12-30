@@ -9,7 +9,13 @@
     "fmt",
     "glfw3",
     "vulkan-headers",
-    "vulkan-loader",
+    {
+      "name": "vulkan-loader",
+      "features": [
+        { "name": "xcb", "platform": "linux" },
+        { "name": "xlib", "platform": "linux" }
+      ]
+    },
     "vulkan-memory-allocator",
     "vk-bootstrap",
     "shaderc",
