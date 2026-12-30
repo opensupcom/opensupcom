@@ -33,7 +33,7 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string text_of(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
+    std::ifstream in(file); // as text: on Windows the lines end in "\r\n"
     return {std::istreambuf_iterator<char>(in), {}};
 }
 

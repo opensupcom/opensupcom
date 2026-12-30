@@ -1345,6 +1345,10 @@ TEST_CASE("an unreadable existing fa_path.lua is a diagnosis, not a clobber",
     std::error_code ec;
     fs::permissions(lua, fs::perms::none, fs::perm_options::replace, ec);
     REQUIRE(!ec);
+    if (std::ifstream(lua)) {
+        fs::permissions(lua, fs::perms::all, fs::perm_options::replace, ec);
+        SKIP("host does not enforce permission bits (Windows, or running as root)");
+    }
 
     const auto outcome = bs::record_fa_path_file(faf_root, "/games/FA");
     CHECK_FALSE(outcome.ok);

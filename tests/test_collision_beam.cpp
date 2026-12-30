@@ -391,7 +391,7 @@ struct AuthoredBeam {
         : f(fixture) {
         path = (std::filesystem::temp_directory_path() /
                 ("osc_787_" + std::to_string(std::random_device{}()) + ".bp"))
-                   .string();
+                   .generic_string();
         std::ofstream(path)
             << "BeamBlueprint { TextureName = 'laser.dds', LODCutoff = 120, "
                "Blendmode = 3, StartColor = { x=1, y=0, z=0, w=0.5 }, "

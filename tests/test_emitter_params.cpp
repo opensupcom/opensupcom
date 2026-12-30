@@ -68,7 +68,7 @@ struct EmitterFixture {
         blueprint = (std::filesystem::temp_directory_path() /
                      ("osc_785_" + std::to_string(std::random_device{}()) + "_" +
                       std::to_string(serial++) + ".bp"))
-                        .string();
+                        .generic_string();
         FILE* f = std::fopen(blueprint.c_str(), "w");
         REQUIRE(f != nullptr);
         std::fputs(("EmitterBlueprint {\n" + body + "}\n").c_str(), f);
