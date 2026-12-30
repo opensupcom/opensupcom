@@ -14,11 +14,14 @@ What is new for players, the newest version first. The [known issues](docs/known
 
 **Fixed**
 
+- Units and buildings stay visible under their icons when you zoom out, as in the original.
 - The unit limit that you choose in the lobby counts.
 - Computer allies in FAF listen to orders in the chat.
 - Computer players upgrade their shields.
 - *End Game* ends the match. It went on behind the score.
 - The picture stays fluent at high game speed.
+- The buttons that mark a place for your allies work.
+- The panel for the unit under the mouse works for every unit.
 
 ## 0.1.1, 29 December 2026
 
