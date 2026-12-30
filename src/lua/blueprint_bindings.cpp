@@ -582,6 +582,10 @@ static void apply_unit_blueprint_defaults(lua_State* L, int bp) {
         }
     }
 
+    // Empty and not missing: the original writes its structure back into the table (exe
+    // 0x00514a78), and the panel for the unit under the mouse adds to this name without asking.
+    default_string_field(L, bp, "StrategicIconName", "");
+
     // -- Display.MovementEffects --
     // The scripts index it without asking.
     {
@@ -630,31 +634,6 @@ static void apply_unit_blueprint_defaults(lua_State* L, int bp) {
                 lua_rawset(L, display); // Display.IconName = BlueprintId
             }
             lua_pop(L, 1); // BlueprintId (or nil)
-        }
-
-        // The game's own icon for units without one, by whether the unit moves.
-        lua_pushstring(L, "StrategicIconName");
-        lua_rawget(L, display);
-        const bool has_strat = lua_isstring(L, -1);
-        lua_pop(L, 1);
-        if (!has_strat) {
-            bool is_structure = true;
-            lua_pushstring(L, "Physics");
-            lua_rawget(L, bp);
-            if (lua_istable(L, -1)) {
-                lua_pushstring(L, "MotionType");
-                lua_rawget(L, -2);
-                if (lua_type(L, -1) == LUA_TSTRING) {
-                    const std::string mt = lua_tostring(L, -1);
-                    is_structure = mt.empty() || mt == "RULEUMT_None";
-                }
-                lua_pop(L, 1);
-            }
-            lua_pop(L, 1); // Physics
-            lua_pushstring(L, "StrategicIconName");
-            lua_pushstring(L, is_structure ? "icon_structure_generic"
-                                           : "icon_land_generic");
-            lua_rawset(L, display);
         }
         lua_pop(L, 1); // Display
     }
