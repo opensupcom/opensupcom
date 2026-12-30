@@ -466,6 +466,7 @@ sim	moho:blip_methods	BeenDestroyed	function	c
 sim	moho:blip_methods	GetAIBrain	function	c
 sim	moho:blip_methods	GetArmy	function	c
 sim	moho:blip_methods	GetBlueprint	function	c
+sim	moho:blip_methods	GetEntityId	function	c
 sim	moho:blip_methods	GetPosition	function	c
 sim	moho:blip_methods	GetSource	function	c
 sim	moho:blip_methods	IsKnownFake	function	c
@@ -1446,6 +1447,7 @@ user	moho:blip_methods	BeenDestroyed	function	c
 user	moho:blip_methods	GetAIBrain	function	c
 user	moho:blip_methods	GetArmy	function	c
 user	moho:blip_methods	GetBlueprint	function	c
+user	moho:blip_methods	GetEntityId	function	c
 user	moho:blip_methods	GetPosition	function	c
 user	moho:blip_methods	GetSource	function	c
 user	moho:blip_methods	IsKnownFake	function	c

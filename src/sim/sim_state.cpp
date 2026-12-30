@@ -135,6 +135,12 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
         take_away_intel(e);
         if (e.is_unit()) remove_economy_events_of(e.entity_id());
         if (L_) sever_lua_handles(L_, e);
+        // A blip that no army has any more is told nothing of its unit's end (exe 0x006ada40).
+        if (e.is_unit() && !any_blip_snapshot(e.entity_id()))
+            if (const auto blip = blip_tables_.find(e.entity_id()); blip != blip_tables_.end()) {
+                luaL_unref(L_, LUA_REGISTRYINDEX, blip->second);
+                blip_tables_.erase(blip);
+            }
         if (L_ && e.lua_position_ref() >= 0) {
             luaL_unref(L_, LUA_REGISTRYINDEX, e.lua_position_ref());
             e.set_lua_position_ref(-2);
@@ -162,6 +168,8 @@ SimState::~SimState() {
     drain_destruction();
     while (!economy_events_.empty()) erase_economy_event(economy_events_.begin());
     effect_registry_.clear(); // Lua VM outlives the session; release live handles too.
+    for (const auto& [id, ref] : blip_tables_) luaL_unref(L_, LUA_REGISTRYINDEX, ref);
+    blip_tables_.clear();
     // The Lua state may outlive the match, so the position tables are released here too.
     if (L_) for (const auto id : entity_registry_.ordered_ids()) {
         auto* e = entity_registry_.find(id);
@@ -559,6 +567,12 @@ void SimState::build_spatial_grid() {
 }
 
 // --- What each army knows ---
+
+const BlipSnapshot* SimState::any_blip_snapshot(u32 entity_id) const {
+    for (const auto& known : blips_)
+        if (const auto it = known.find(entity_id); it != known.end()) return &it->second;
+    return nullptr;
+}
 
 const BlipSnapshot* SimState::get_blip_snapshot(u32 entity_id,
                                                  u32 army) const {
@@ -1282,14 +1296,70 @@ void SimState::add_bounded_prop(const Entity& prop, i32 priority) {
 void SimState::drain_destruction() {
     // Until it is empty, with what an OnDestroy adds (FAF 0x0074a491). The vector may grow
     // meanwhile, so no reference into it is kept.
-    for (size_t i = 0; i < pending_destruction_.size(); ++i) {
-        const auto id = pending_destruction_[i];
+    for (size_t i = 0, blip = 0; i < pending_destruction_.size() || blip < ended_blips_.size();) {
+        if (i == pending_destruction_.size()) {
+            retire_blip(ended_blips_[blip++]);
+            continue;
+        }
+        const auto id = pending_destruction_[i++];
         auto* e = entity_registry_.find(id);
         if (!e) continue;
         if (L_) lua::finalize_destruction(L_, *this, *e);
         else entity_registry_.unregister_entity(id);
     }
     pending_destruction_.clear();
+    ended_blips_.clear();
+}
+
+void SimState::push_blip(lua_State* L, u32 entity_id) {
+    const auto [it, made] = blip_tables_.try_emplace(entity_id, LUA_NOREF);
+    if (!made) {
+        lua_rawgeti(L, LUA_REGISTRYINDEX, it->second);
+        return;
+    }
+    lua_newtable(L);
+    const int blip = lua_gettop(L);
+    if (auto* entity = entity_registry_.find(entity_id)) {
+        lua_pushstring(L, "_c_object");
+        lua_pushlightuserdata(L, entity);
+        lua_rawset(L, blip);
+    }
+    lua_pushstring(L, "_c_entity_id");
+    lua_pushnumber(L, static_cast<lua_Number>(entity_id));
+    lua_rawset(L, blip);
+    lua_pushstring(L, "_c_blip");
+    lua_pushboolean(L, 1);
+    lua_rawset(L, blip);
+    lua::set_instance_metatable(L, blip, "blip_methods", "__blip_class");
+    lua_pushvalue(L, blip);
+    it->second = luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+/// No army has it any more, and its unit is dead or it was a false one. From now on it counts as
+/// destroyed, and hears of it when the tick is over, as any entity does (exe 0x005c62c9).
+void SimState::end_blip(u32 entity_id) {
+    const auto it = blip_tables_.find(entity_id);
+    if (it == blip_tables_.end()) return;
+    lua_rawgeti(L_, LUA_REGISTRYINDEX, it->second);
+    lua_pushstring(L_, "_c_blip");
+    lua_pushboolean(L_, 0);
+    lua_rawset(L_, -3);
+    lua_pop(L_, 1);
+    ended_blips_.push_back(it->second);
+    blip_tables_.erase(it);
+}
+
+void SimState::retire_blip(int ref) {
+    lua_rawgeti(L_, LUA_REGISTRYINDEX, ref);
+    const int blip = lua_gettop(L_);
+    lua_pushstring(L_, "OnDestroy");
+    lua_gettable(L_, blip);
+    if (lua_isfunction(L_, -1)) {
+        lua_pushvalue(L_, blip);
+        if (lua_pcall(L_, 1, 0, 0) != 0) spdlog::warn("blip OnDestroy error: {}", lua_tostring(L_, -1));
+    }
+    lua_settop(L_, blip - 1);
+    retire_table(L_, ref);
 }
 
 // Tells the scripts of a stat that has crossed a trigger's value. FAF's AI switches consumers
@@ -1975,6 +2045,9 @@ void SimState::drop_blip(u32 army, u32 entity_id) {
     fire_recon_events(army, entity_id, it->second.flags, 0);
     blips_[army].erase(entity_id);
     auto* entity = entity_registry_.find(entity_id);
+    // A unit that lives keeps its blip, though nobody sees it (exe 0x005c61ed).
+    const bool lives = entity && entity->is_unit() && !entity->destroyed() && !entity->is_killed();
+    if (!lives && !any_blip_snapshot(entity_id)) end_blip(entity_id);
     if (!entity) return;
     if (entity->is_unit()) static_cast<Unit*>(entity)->set_recon(army, 0);
     if (!entity->is_decoy()) return;
@@ -2038,8 +2111,6 @@ void SimState::fire_on_intel_change(u32 entity_id, u32 army_idx,
     auto* brain = get_army(static_cast<i32>(army_idx));
     if (!brain || brain->lua_table_ref() < 0) return;
 
-    auto* entity = entity_registry_.find(entity_id);
-
     lua_rawgeti(L_, LUA_REGISTRYINDEX, brain->lua_table_ref());
     int brain_tbl = lua_gettop(L_);
 
@@ -2053,23 +2124,7 @@ void SimState::fire_on_intel_change(u32 entity_id, u32 army_idx,
 
     lua_pushvalue(L_, brain_tbl); // self (brain)
 
-    // Build blip table: {_c_object, _c_entity_id, _c_req_army}
-    lua_newtable(L_);
-    int blip_tbl = lua_gettop(L_);
-    if (entity && !entity->destroyed()) {
-        lua_pushstring(L_, "_c_object");
-        lua_pushlightuserdata(L_, entity);
-        lua_rawset(L_, blip_tbl);
-    }
-    lua_pushstring(L_, "_c_entity_id");
-    lua_pushnumber(L_, static_cast<lua_Number>(entity_id));
-    lua_rawset(L_, blip_tbl);
-    lua_pushstring(L_, "_c_req_army");
-    lua_pushnumber(L_, static_cast<lua_Number>(army_idx));
-    lua_rawset(L_, blip_tbl);
-
-    lua::set_instance_metatable(L_, blip_tbl, "blip_methods", nullptr);
-
+    push_blip(L_, entity_id);
     lua_pushstring(L_, recon_type);
     lua_pushboolean(L_, val ? 1 : 0);
 

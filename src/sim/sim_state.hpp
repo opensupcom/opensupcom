@@ -713,6 +713,8 @@ private:
     u8 detect(const ReconSubject& subject, u32 army) const;
     void update_blip(u32 army, Unit& unit, u8 now);
     void drop_blip(u32 army, u32 entity_id);
+    void end_blip(u32 entity_id);
+    void retire_blip(int ref);
     void update_decoys(u32 army, u32 unit_id);
     void update_decoy(u32 army, u32 id);
     void drop_decoys(u32 army, u32 unit_id);
@@ -797,6 +799,8 @@ private:
     /// a unit that is still there are also on the unit, see Unit::recon.
     static constexpr u32 MAX_VIS_ARMIES = 32;
     std::array<std::map<u32, BlipSnapshot>, MAX_VIS_ARMIES> blips_;
+    std::map<u32, int> blip_tables_; ///< push_blip's, by entity
+    std::vector<int> ended_blips_;   ///< those that are to hear OnDestroy when the tick is over
     /// The Decoy entities of each unit that has any.
     std::map<u32, std::vector<u32>> decoys_;
     struct BoundedProp {
@@ -833,6 +837,12 @@ public:
 
     /// The army's blip of an entity, or nullptr while it has none.
     const BlipSnapshot* get_blip_snapshot(u32 entity_id, u32 army) const;
+    /// That of the first army which has one; null when none has.
+    const BlipSnapshot* any_blip_snapshot(u32 entity_id) const;
+    /// Pushes the table that the scripts know a unit's blip by, or a jammer's false one: of the
+    /// class in /lua/sim/Blip.lua, and the same for all armies and for as long as the blip lives
+    /// (exe 0x005c5303, 0x005c7450). `L`: the thread that asks.
+    void push_blip(lua_State* L, u32 entity_id);
 
     /// Is there anything `army` knows of this unit? What scripts and weapons
     /// find must pass here: detected now, or a building it remembers. Before

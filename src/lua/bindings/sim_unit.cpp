@@ -2245,36 +2245,11 @@ static int unit_GetCommandQueue(lua_State* L) {
     return 1;
 }
 
-// The metatable of moho.blip_methods.
-static void set_blip_metatable(lua_State* L, int blip_tbl) {
-    osc::lua::set_instance_metatable(L, blip_tbl, "blip_methods", nullptr);
-}
-
-static void push_blip_table(lua_State* L, sim::Entity* e, osc::u32 entity_id,
-                             osc::i32 req_army) {
-    lua_newtable(L);
-    int blip_tbl = lua_gettop(L);
-
-    if (e) {
-        lua_pushstring(L, "_c_object");
-        lua_pushlightuserdata(L, e);
-        lua_rawset(L, blip_tbl);
-    }
-    lua_pushstring(L, "_c_entity_id");
-    lua_pushnumber(L, static_cast<lua_Number>(entity_id));
-    lua_rawset(L, blip_tbl);
-    lua_pushstring(L, "_c_req_army");
-    lua_pushnumber(L, static_cast<lua_Number>(req_army));
-    lua_rawset(L, blip_tbl);
-
-    set_blip_metatable(L, blip_tbl);
-}
-
-/// The army's blip of this unit, or nil while it has none. An army has no blips
+/// The unit's blip, or nil while the army does not have it. An army has no blips
 /// of its own units (exe 0x005c7b45). A building it has seen keeps its blip
 /// when it is gone, until somebody looks.
 static int unit_GetBlip(lua_State* L) {
-    const auto* sim = get_sim(L);
+    auto* sim = get_sim(L);
     const int army = lua_isnumber(L, 2)
                          ? static_cast<int>(lua_tonumber(L, 2)) - 1
                          : -1;
@@ -2286,7 +2261,7 @@ static int unit_GetBlip(lua_State* L) {
         lua_pushnil(L);
         return 1;
     }
-    push_blip_table(L, e, id, army);
+    sim->push_blip(L, id);
     return 1;
 }
 

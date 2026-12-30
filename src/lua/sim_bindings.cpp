@@ -4825,7 +4825,7 @@ static int l_CheatsEnabled(lua_State* L) {
 static int l_IsBlip(lua_State* L) {
     bool is_blip = false;
     if (lua_istable(L, 1)) {
-        lua_pushstring(L, "_c_req_army");
+        lua_pushstring(L, "_c_blip");
         lua_rawget(L, 1);
         is_blip = !lua_isnil(L, -1);
         lua_pop(L, 1);

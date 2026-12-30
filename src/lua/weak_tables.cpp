@@ -141,10 +141,11 @@ Handle handle_on_top(lua_State* L, sim::SimState& sim) {
         const TObject* v = raw_field(L, t, name);
         return v && ttisnumber(v) ? static_cast<f64>(nvalue(v)) : -1.0;
     };
-    if (const f64 army = number("_c_req_army"); army >= 0) {
+    if (const TObject* blip = raw_field(L, t, "_c_blip")) {
         h.engine = true;
         h.id = static_cast<u32>(number("_c_entity_id"));
-        if (sim.get_blip_snapshot(h.id, static_cast<u32>(army))) h.living = "blips";
+        if (!l_isfalse(blip) && (sim.entity_registry().find(h.id) || sim.any_blip_snapshot(h.id)))
+            h.living = "blips";
         return h;
     }
     if (const f64 id = number("_c_id"); id >= 0) {

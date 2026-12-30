@@ -8,7 +8,7 @@ src/lua/bindings/moho_internal.hpp	b8eae8dc4811	correct	bone indices 0-based bot
 src/lua/bindings/sim_ai.cpp	8ebf73fef2af	correct	brain_GetArmyIndex: index()+1 for Lua
 src/lua/bindings/sim_ai.cpp	eeac6a77c1a6	correct	brain_GetArmyIndex: index()+1 for Lua
 src/lua/bindings/sim_manipulator.cpp	e6508074d747	correct	bone indices 0-based both sides
-src/lua/bindings/sim_shield_blip.cpp	e62739437ba1	correct	push_recon_bit: the army a script names, one-based, to the zero-based index of its blips
+src/lua/bindings/sim_shield_blip.cpp	0e7a40c902a6	correct	blip_GetArmy: the army of its unit, zero-based, as the scripts count it, and -1 for none
 src/lua/bindings/sim_unit.cpp	aa0c3c7a1442	correct	bone indices 0-based both sides
 src/lua/bindings/sim_unit.cpp	7d50336dc7ff	correct	GetBoneDirection: resolve_bone_index and BoneData use 0-based indices on both sides
 src/lua/bindings/sim_unit.cpp	d34a8b7913ef	correct	GetPosition optional bone: resolve_bone_index and BoneData use 0-based indices on both sides
@@ -20,7 +20,7 @@ src/lua/bindings/sim_unit.cpp	b6b23316e105	correct	bone indices 0-based both sid
 src/lua/bindings/sim_unit.cpp	0b38159ac50b	correct	bone indices 0-based both sides
 src/lua/bindings/sim_unit.cpp	ed48b40d28c9	correct	bone indices 0-based both sides
 src/lua/bindings/sim_unit.cpp	7dcf9eebc814	correct	CreatePropAtBone: resolve_bone_index and BoneData use 0-based indices on both sides
-src/lua/bindings/sim_unit.cpp	358c8bc32336	correct	unit_GetBlip: the army a script names, one-based, to the zero-based index of its blips
+src/lua/bindings/sim_unit.cpp	26ed64dd10bd	correct	unit_GetBlip: the army a script names, one-based, to the zero-based index of its blips
 src/lua/bindings/sim_unit.cpp	d844e5f8e14b	correct	unit_GetWeapon: 1-based Lua index -> 0-based via -1
 src/lua/bindings/sim_unit.cpp	7cf1f3b1de8a	correct	AttachBoneToEntityBone self bone: resolve_bone_index uses retail/Lua 0-based bone indices
 src/lua/bindings/sim_unit.cpp	20fb7c53086e	correct	AttachBoneToEntityBone other bone: resolve_bone_index uses retail/Lua 0-based bone indices

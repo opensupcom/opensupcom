@@ -102,7 +102,7 @@ TEST_CASE(
   REQUIRE(fixture.run(R"(
 assert(CheatsEnabled() == false)
 assert(IsBlip({_c_entity_id=7}) == false)
-assert(IsBlip({_c_entity_id=7,_c_req_army=1}) == true)
+assert(IsBlip({_c_entity_id=7,_c_blip=true}) == true)
 DrawLine({1,2,3},{4,5,6},'112233')
 DrawCircle({7,8,9},5.0,'80402010')
 DrawLinePop({10,11,12},{13,14,15},'abcdef')
