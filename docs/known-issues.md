@@ -1,6 +1,6 @@
 # Known issues
 
-Multiplayer, the campaign, the tutorial, saving and loading, and mods do not work yet. This page lists the smaller things.
+Multiplayer, the tutorial, saving and loading, and mods do not work yet. This page lists the smaller things.
 
 ## Keys that do nothing yet
 
@@ -21,6 +21,15 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 
 The game starts in a window, or in full screen if you have ticked that in the setup screen: *Change...*, at the lower left of the
 main menu. The green button and `Ctrl+Cmd+F` go back and forth. Bloom is off until you switch it on.
+
+## The campaign
+
+It is new, and few people have played it.
+
+- You cannot save within a mission. When you win, the next one is there from then on, also after you quit.
+- It is played with the original game's files. If you have chosen FAF, *Change...* at the lower left of the main menu leads to the
+  choice: FAF's files have no missions.
+- Nobody has compared how strong the enemy is with the original. Tell us if a mission is much too easy or too hard.
 
 ## Replays
 

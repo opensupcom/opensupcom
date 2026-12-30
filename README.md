@@ -25,13 +25,15 @@ The beta is made for **skirmish matches against the computer**, with the origina
 | Works | Not yet |
 |---|---|
 | Menu and skirmish lobby | Multiplayer |
-| The game's maps, and maps downloaded with FAF | Campaign and tutorial |
+| The game's maps, and maps downloaded with FAF | Tutorial |
 | [Every unit you can build](tests/sim_scripts/every_unit.lua), with its weapons and upgrades | Saving and loading |
 | The computer players of the game and of FAF | Mods |
 | Fog of war, radar, shields, transports, strategic zoom | |
 | Replays: watch your last match again, from any side and at any speed | |
+| The campaign of Forged Alliance, still early: you cannot save within a mission | |
 
-It plays like the original, but not every detail is the same. See the [known issues](docs/known-issues.md).
+It plays like the original, but not every detail is the same. See the [known issues](docs/known-issues.md), and the
+[plan](PLAN.md) for what comes next.
 
 ## What you need
 
