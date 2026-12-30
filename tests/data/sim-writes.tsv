@@ -6,6 +6,7 @@ src/app/match_start.cpp	collect_garbage	the start: what loading has left
 src/app/match_start.cpp	set_anim_cache	the start; files that have been read
 src/app/match_start.cpp	set_bone_cache	the start; files that have been read
 src/app/match_start.cpp	set_fog_presentation_enabled	what the player can see and select, not what an army knows
+src/app/match_start.cpp	set_focus_army	the start of a replay: which army is on the screen
 src/app/match_start.cpp	set_local_source	whose machine this is; nothing in the match asks for it
 src/app/match_start.cpp	set_replay	the start of a match that is played from a recording
 src/app/match_start.cpp	set_seed	the start of a match

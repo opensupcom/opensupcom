@@ -471,6 +471,30 @@ struct Recorder final : osc::sim::MatchRecorder {
 };
 } // namespace
 
+TEST_CASE("a replay that cannot be played says why, and only once", "[special-files]") {
+    SpecialFilesFixture f("launch-replay");
+    f.run(kTold);
+    // As replay.lua:66, which has a dialog of its own for a no.
+    const char* click = "THEIRS = LaunchReplaySession('x/Mine.OSCReplay') == true and 'played' or 'their dialog'";
+
+    f.run(click); // nobody there to start a match
+    CHECK(f.global_string("THEIRS") == "their dialog");
+
+    std::string asked;
+    osc::lua::set_replay_opener([&](const std::string& file) { return asked = file, std::string(); });
+    f.run(click);
+    CHECK(asked == "x/Mine.OSCReplay");
+    CHECK(f.global_string("THEIRS") == "played");
+    CHECK(f.global_string("TOLD").empty());
+
+    f.run("THEIRS = 'nothing'");
+    osc::lua::set_replay_opener([](const std::string&) { return std::string("Mine is damaged."); });
+    CHECK(f.run_expect_error(click).find("Mine is damaged.") != std::string::npos);
+    CHECK(f.global_string("THEIRS") == "nothing");
+    CHECK(f.global_string("TOLD") == "Mine is damaged.");
+    osc::lua::set_replay_opener({});
+}
+
 TEST_CASE("the match on the screen is saved under a name of the player's", "[special-files][sandbox]") {
     SpecialFilesFixture f("copy-replay");
     f.run(kTold);

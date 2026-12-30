@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <optional>
 #include <random>
+#include <utility>
 
 extern "C" {
 #include <lua.h>
@@ -254,6 +255,7 @@ Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
         sim->set_seed(replay->head.seed);
         sim->set_ticks_between_collections(replay->head.ticks_between_collections);
         sim->set_local_source(sim::kNoSource);
+        sim->set_focus_army(-1); // who watches begins with all of them (exe 0x0087c79a, 0x00899264)
     } else {
         if (ctx.seed) sim->set_seed(*ctx.seed);
         if (lan.transport_ready) sim->set_local_source(lan.local_source);
@@ -318,7 +320,8 @@ void show_match(const BootContext& ctx, const lua::SessionConfig& config,
 
     // The player is not always ARMY_1: what can be picked, whose fog is drawn and
     // whose interface it is go by the same army.
-    const int army = local_army(config);
+    const bool replay = ctx.sim_state->replay();
+    const int army = replay ? lua::focus_army(L) : local_army(config);
     lua::set_focus_army(L, army);
     if (view.input) view.input->set_player_army(army);
     if (view.renderer) {
@@ -334,8 +337,9 @@ void show_match(const BootContext& ctx, const lua::SessionConfig& config,
         ctx.game_state_mgr.transition_to(GameState::LOADING, L);
     ctx.game_state_mgr.transition_to(GameState::GAME, nullptr);
     ctx.game_state_mgr.transition_to(GameState::GAME, L); // tells the user state, no more
+    // A replay goes as fast as whoever watches likes, whatever its players had agreed on.
     for (const auto& [key, option] : config.options.values)
-        if (key == "GameSpeed") ctx.game_state_mgr.set_speed_option(option.string_value);
+        if (key == "GameSpeed" && !replay) ctx.game_state_mgr.set_speed_option(option.string_value);
 
     // uiutil.lua sets the world's border when the skin is chosen, but only if a
     // session is active, and it was not. Retail's launch broadcast asks again.
@@ -360,7 +364,7 @@ Result<void> launch_match(const BootContext& ctx, const std::string& scenario,
 }
 
 Result<void> launch_match(const BootContext& ctx, const lua::SessionConfig& config,
-                          const MatchView& view) {
+                          const MatchView& view, const Replay* replay) {
     lua_State* ui = ctx.ui_lua_state.raw();
     // Who hosted a LAN game and then plays another waits for nobody.
     if (const auto* lan = lua::mp_lobby(); lan && !lan->launch_ready()) lua::mp_teardown();
@@ -382,7 +386,7 @@ Result<void> launch_match(const BootContext& ctx, const lua::SessionConfig& conf
     ctx.store.rebind(state.raw());
     if (auto loaded = ctx.loader.load_blueprints(state, ctx.vfs, ctx.store); !loaded)
         return Error("the blueprints do not load: " + loaded.error().message);
-    if (auto started = start_sim(ctx, config, view); !started) return started;
+    if (auto started = start_sim(ctx, config, view, replay); !started) return started;
     show_match(ctx, config, view);
     return {};
 }
@@ -410,6 +414,12 @@ void serve_lan_lobby(const BootContext& ctx) {
 bool serve_launch_request(const BootContext& ctx, const MatchView& view) {
     lua_State* L = ctx.ui_lua_state.raw();
     if (refuse_unsupported(ctx, view) || leave_empty_screen(ctx, view)) return true;
+    if (ctx.replays && ctx.replays->asked) {
+        Replay replay = std::move(*std::exchange(ctx.replays->asked, std::nullopt));
+        if (enter_match(ctx, replay.head.config, view, &replay))
+            ctx.replays->player = std::make_unique<ReplayPlayer>(std::move(replay));
+        return true;
+    }
     lua_pushstring(L, "__osc_launch_requested");
     lua_rawget(L, LUA_REGISTRYINDEX);
     lua_pushstring(L, "__osc_launch_scenario");
@@ -428,7 +438,8 @@ bool serve_launch_request(const BootContext& ctx, const MatchView& view) {
     return true;
 }
 
-bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const MatchView& view) {
+bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const MatchView& view,
+                 const Replay* replay) {
     lua_State* L = ctx.ui_lua_state.raw();
     // Retail tears the previous match down before anything of the next one exists.
     // From the lobby there is none, and what goes is the menu.
@@ -439,7 +450,7 @@ bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const
     ctx.wld_provider.start_session_ui(L); // UserSync, StartGameUI, the loading film
     progress(view);
 
-    if (auto started = launch_match(ctx, config, view); !started) {
+    if (auto started = launch_match(ctx, config, view, replay); !started) {
         spdlog::error("The match did not start: {}", started.error().message);
         end_session(ctx, view.renderer, view.input);
         lua::show_notice(L, "The game could not be started: " + started.error().message);
@@ -448,8 +459,8 @@ bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const
     // The first Sync comes before the interface is built (exe 0x00892117, 0x008921dd): its
     // one-shot OnFrame reads what the scenario has put there.
     lua::sync_beat(ctx.sim_lua_state->raw(), L);
-    ctx.wld_provider.create_game_interface(L, false); // ends the loading film too
-    tell_about_mods(ctx.ui_lua_state);
+    ctx.wld_provider.create_game_interface(L, replay != nullptr); // ends the loading film too
+    if (!replay) tell_about_mods(ctx.ui_lua_state);
     return true;
 }
 

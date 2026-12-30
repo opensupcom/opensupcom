@@ -1674,6 +1674,15 @@ foreach(osc_replay_profile faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 
+# Replays in the menu: found in the list, watched, meddled with, and what cannot be played.
+foreach(osc_replay_profile faf vanilla)
+    add_test(NAME replay_menu_gate_${osc_replay_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_replay_menu.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
+    set_tests_properties(replay_menu_gate_${osc_replay_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
 # A garbage collection takes nothing that is alive out of FAF's weak tables.
 add_test(
     NAME weak_tables_gate_faf

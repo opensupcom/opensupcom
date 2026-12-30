@@ -39,23 +39,25 @@ Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
 void show_match(const BootContext& ctx, const lua::SessionConfig& config,
                 const MatchView& view = {});
 
-/// A new match in a new sim Lua state, after the old one is gone: both halves.
+/// A new match in a new sim Lua state, after the old one is gone: both halves. `replay` as for
+/// start_sim.
 Result<void> launch_match(const BootContext& ctx, const lua::SessionConfig& config,
-                          const MatchView& view = {});
+                          const MatchView& view = {}, const Replay* replay = nullptr);
 /// The same on this map, with what a script has asked for last (LaunchSinglePlayerSession).
 Result<void> launch_match(const BootContext& ctx, const std::string& scenario,
                           const MatchView& view = {});
 
 /// From what is on the screen into this match, as a player sees it: that goes, the loading
 /// screen, the match, its interface. If it does not start, the main menu, with the reason, and
-/// false.
-bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const MatchView& view = {});
+/// false. `replay` as for start_sim.
+bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const MatchView& view = {},
+                 const Replay* replay = nullptr);
 
 /// The frame loop's half of a LAN lobby, before the match: the handshake with the
 /// other side and, when both are ready, the launch. Without a lobby, nothing.
 void serve_lan_lobby(const BootContext& ctx);
 
-/// The frame loop's half of LaunchSinglePlayerSession and RestartSession: tear
+/// The frame loop's half of LaunchSinglePlayerSession, RestartSession and LaunchReplaySession: tear
 /// down what is there, start the match, build its interface. If that fails, or they
 /// asked for a mission or for multiplayer, or have left the screen empty, the main menu,
 /// with the reason. True when something was done.

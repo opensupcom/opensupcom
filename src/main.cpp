@@ -836,6 +836,7 @@ int main(int argc, char* argv[]) {
     const std::string game = osc::game_profile() == osc::GameProfile::FafExe
                                  ? "FAF " + game_versions.faf
                                  : "Forged Alliance " + game_versions.game;
+    osc::ReplayScreen replay_screen;
     const osc::BootContext boot_ctx{
         config, vfs, loader, store, ui_store,
         ui_lua_state, ui_registry, wld_provider, ui_thread_manager,
@@ -846,7 +847,7 @@ int main(int argc, char* argv[]) {
         args.fog_of_war(),
         args.has("--lan"),
         map_path.empty() ? nullptr : &command_line_match,
-        sound_mgr_raw, game, osc::record_file(args),
+        sound_mgr_raw, game, osc::record_file(args), &replay_screen,
     };
 
     // A match at once, or the menu

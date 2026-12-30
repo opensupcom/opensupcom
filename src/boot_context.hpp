@@ -22,6 +22,8 @@ namespace osc::audio { class SoundManager; }
 
 namespace osc {
 
+struct ReplayScreen;
+
 struct BootContext {
     // -- As long as the program --
     const lua::InitConfig& config;
@@ -60,6 +62,7 @@ struct BootContext {
     audio::SoundManager* sound_manager = nullptr;
     std::string game = {};        // whose files are played, "FAF 3836"
     std::string record_file = {}; // --record
+    ReplayScreen* replays = nullptr; // what a window plays from files (app/replay.hpp)
 };
 
 } // namespace osc

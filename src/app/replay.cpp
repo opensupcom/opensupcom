@@ -204,6 +204,22 @@ void ReplayPlayer::tick(sim::SimState& sim) {
 
 bool ReplayPlayer::over(const sim::SimState& sim) const { return sim.tick_count() >= replay_.last_tick; }
 
+void ReplayPlayer::log_end(const sim::SimState& sim) const {
+    if (parted_)
+        spdlog::error("From tick {} on ({}) this is not the match that was recorded", *parted_, time_of(*parted_));
+    else if (over(sim))
+        spdlog::info("The replay is the match that was recorded, to its last tick {} ({}): {} inputs, {} "
+                     "checksums. {}",
+                     replay_.last_tick, time_of(replay_.last_tick), replay_.inputs.size(),
+                     replay_.checksums.size(),
+                     replay_.end == Replay::End::GameOver ? "The game was over."
+                     : replay_.end == Replay::End::Left   ? "The player left."
+                                                          : "The recording breaks off there.");
+    else
+        spdlog::info("The replay is the match that was recorded, and ends at tick {} of {}", sim.tick_count(),
+                     replay_.last_tick);
+}
+
 std::string what_is_missing(const BootContext& ctx, const ReplayHead& recorded) {
     if (recorded.faf != (game_profile() == GameProfile::FafExe))
         return fmt::format("it was played with {}, and this is {}", recorded.game, ctx.game);
@@ -224,22 +240,48 @@ std::string what_is_different(const ReplayHead& recorded, const ReplayHead& here
     return what;
 }
 
+/// `name` is what the errors call it.
+static Result<Replay> open_replay(const fs::path& file, const std::string& name) {
+    std::ifstream in(file, std::ios::binary);
+    const std::vector<u8> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (!in) return Error(name + " cannot be opened");
+    return read_replay(bytes, name);
+}
+
 bool replay_from(const cli::CommandLine& args, std::optional<Replay>& replay) {
     const std::string file = args.text("--replay");
     if (file.empty()) return true;
-    std::ifstream in(file, std::ios::binary);
-    const std::vector<u8> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    if (!in) {
-        spdlog::error("The replay {} cannot be opened", file);
-        return false;
-    }
-    auto read = read_replay(bytes, file);
+    auto read = open_replay(file, file);
     if (!read) {
         spdlog::error("The replay cannot be played: {}", read.error().message);
         return false;
     }
     replay = std::move(read.value());
     return true;
+}
+
+ReplayPlayer* replay_on_screen(const BootContext& ctx) {
+    return ctx.replays ? ctx.replays->player.get() : nullptr;
+}
+
+std::string ask_for_replay(const BootContext& ctx, const std::string& file) {
+    if (!ctx.replays) return "Without a window there are no replays";
+    const std::string name = fs::path(file).stem().string();
+    auto read = open_replay(file, name);
+    if (!read) return read.error().message + ".";
+    if (const auto missing = what_is_missing(ctx, read.value().head); !missing.empty())
+        return fmt::format("{} cannot be played: {}.", name, missing);
+    spdlog::info("The replay {} is asked for", file);
+    ctx.replays->asked = std::move(read.value());
+    return "";
+}
+
+std::string why_it_parted(const BootContext& ctx, const ReplayPlayer& player) {
+    const auto different = what_is_different(
+        player.head(), head_of_match(ctx, player.head().config, player.head().players, *ctx.sim_state));
+    return fmt::format("The replay stops here, at {}, because from now on it would be another match.{}",
+                       time_of(player.parted().value_or(0)),
+                       different.empty() ? " That is a fault of OpenSupcom." : different);
 }
 
 int play_replay(const BootContext& ctx, const Replay& replay) {
@@ -254,19 +296,10 @@ int play_replay(const BootContext& ctx, const Replay& replay) {
         // Nobody looks, but the scripts' table for the interface has to be emptied.
         lua::reset_sync(ctx.sim_lua_state->raw());
     }
-    if (player.parted()) {
-        spdlog::error("From tick {} on ({}) this is not the match that was recorded.{}", *player.parted(),
-                      time_of(*player.parted()),
-                      different.empty() ? " Nothing it was recorded with is different here: a fault of OpenSupcom's."
-                                        : different);
-        return 1;
-    }
-    spdlog::info("The replay is the match that was recorded, to its last tick {} ({}): {} inputs, {} checksums. {}",
-                 replay.last_tick, time_of(replay.last_tick), replay.inputs.size(), replay.checksums.size(),
-                 replay.end == Replay::End::GameOver ? "The game was over."
-                 : replay.end == Replay::End::Left   ? "The player left."
-                                                     : "The recording breaks off there.");
-    return 0;
+    player.log_end(sim);
+    if (!player.parted()) return 0;
+    spdlog::error("{}", why_it_parted(ctx, player));
+    return 1;
 }
 
 } // namespace osc

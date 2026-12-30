@@ -2032,11 +2032,12 @@ int l_SessionIsActive(lua_State* L) {
     return 1;
 }
 
-/// SessionIsGameOver(): the scripts have called EndGame(). Saving and the like are refused
-/// then. False without a simulation.
+/// SessionIsGameOver(): the scripts have called EndGame(), or a replay has come to its end. Saving
+/// and the like are refused then. False without a simulation.
 int l_SessionIsGameOver(lua_State* L) {
-    auto* sim = get_sim(L);
-    lua_pushboolean(L, sim && sim->game_ended() ? 1 : 0);
+    const auto* sim = get_sim(L);
+    const auto* mgr = get_game_state_mgr(L);
+    lua_pushboolean(L, sim && (sim->game_ended() || (mgr && mgr->game_over())));
     return 1;
 }
 

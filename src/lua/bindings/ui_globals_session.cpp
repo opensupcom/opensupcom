@@ -883,6 +883,7 @@ int l_GetArmiesTable(lua_State* L) {
 std::string local_client_name(lua_State* L) {
     auto* sim = get_sim(L);
     if (!sim) return "Player";
+    if (sim->replay()) return game_text(L, "Engine0031", "Local"); // exe 0x0087c855
 
     const int focus = osc::lua::focus_army(L);
 

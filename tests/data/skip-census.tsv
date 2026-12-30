@@ -242,6 +242,8 @@ watched_match_gate_faf	install-faf
 watched_match_gate_vanilla	install-vanilla
 replay_gate_faf	install-faf
 replay_gate_vanilla	install-vanilla
+replay_menu_gate_faf	install-faf
+replay_menu_gate_vanilla	install-vanilla
 suspend_thread_gate_faf	install-faf
 suspend_thread_gate_vanilla	install-vanilla
 wait_ticks_gate_faf	install-faf

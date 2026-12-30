@@ -3,6 +3,7 @@
 #include "app/engine_stats.hpp"
 #include "app/match_start.hpp"
 #include "app/memory_census.hpp"
+#include "app/replay.hpp"
 #include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
 #include "boot_context.hpp"
@@ -64,9 +65,10 @@ constexpr double kTimeForTicks = 0.012;
 /// What goes on from frame to frame, and the longer steps of a frame.
 struct FrameLoop {
     FrameLoop(const BootContext& ctx, renderer::Renderer& renderer, renderer::InputHandler& input_handler)
-        : renderer(renderer), input_handler(input_handler), sim_state(ctx.sim_state),
+        : ctx(ctx), renderer(renderer), input_handler(input_handler), sim_state(ctx.sim_state),
           sim_lua_state(ctx.sim_lua_state), ui_lua_state(ctx.ui_lua_state), game_state_mgr(ctx.game_state_mgr) {}
 
+    const BootContext& ctx;
     renderer::Renderer& renderer;
     renderer::InputHandler& input_handler;
     std::unique_ptr<sim::SimState>& sim_state;
@@ -121,28 +123,38 @@ void FrameLoop::begin_match() {
     session_end_notified = false;
 }
 
-/// The scripts find out who has lost, show the result and then call EndGame().
-/// NoteGameOver comes only after that, because the result goes by the watched army.
+/// The scripts find out who has lost, show the result and then call EndGame(), and a recording comes
+/// to its end or is another match from here on. NoteGameOver comes only after that, because the result
+/// goes by the watched army.
 void FrameLoop::announce_end() {
-    if (!sim_state || session_end_notified || !sim_state->game_ended()) return;
+    if (!sim_state || session_end_notified) return;
+    const auto* replay = replay_on_screen(ctx);
+    if (!sim_state->game_ended() && !(replay && replay->finished(*sim_state))) return;
     session_end_notified = true;
     game_state_mgr.set_game_over(true);
     lua_State* uiL = ui_lua_state.raw();
     const osc::i32 player = sim_state->focus_army();
-    // To an observer, and the scripts hear of it.
-    osc::lua::set_focus_army(uiL, -1);
-    lua_pushstring(uiL, "NoteGameOver");
-    lua_rawget(uiL, LUA_GLOBALSINDEX);
-    if (lua_isfunction(uiL, -1)) {
-        if (lua_pcall(uiL, 0, 0, 0) != 0) {
-            spdlog::warn("NoteGameOver error: {}", lua_tostring(uiL, -1));
+    if (replay && replay->parted()) {
+        const std::string why = why_it_parted(ctx, *replay);
+        spdlog::warn("{}", why);
+        osc::lua::show_notice(uiL, why);
+    } else {
+        // To an observer, and the scripts hear of it.
+        osc::lua::set_focus_army(uiL, -1);
+        lua_pushstring(uiL, "NoteGameOver");
+        lua_rawget(uiL, LUA_GLOBALSINDEX);
+        if (lua_isfunction(uiL, -1)) {
+            if (lua_pcall(uiL, 0, 0, 0) != 0) {
+                spdlog::warn("NoteGameOver error: {}", lua_tostring(uiL, -1));
+                lua_pop(uiL, 1);
+            }
+        } else {
             lua_pop(uiL, 1);
         }
-    } else {
-        lua_pop(uiL, 1);
     }
     game_state_mgr.set_paused(true, uiL);
     game_state_mgr.transition_to(osc::GameState::SCORE, uiL);
+    if (replay) return replay->log_end(*sim_state);
     const osc::i32 result = sim_state->result_of(player);
     spdlog::info("Session ended by the shipped victory condition "
                  "({}) — NoteGameOver delivered, sim paused",
@@ -222,6 +234,7 @@ void FrameLoop::advance_match(double dt) {
             beat();
         }
     } else {
+        auto* replay = replay_on_screen(ctx);
         // A test says what a tick costs, where no clock counts.
         static const char* const cost = std::getenv("OSC_STAGE_TICK_MS");
         static const double tick_costs = cost ? std::atof(cost) / 1000 : 0;
@@ -233,14 +246,16 @@ void FrameLoop::advance_match(double dt) {
         };
         const auto ticks = osc::play_due_ticks(
             sim_accumulator, osc::sim::SimState::SECONDS_PER_TICK, kTimeForTicks, now, [&] {
-                sim_state->tick();
+                if (replay) replay->tick(*sim_state);
+                else sim_state->tick();
                 ++played;
                 osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
                 renderer.capture_sim_transforms(*sim_state);
                 ++sim_ticks;
                 beat();
                 osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
-                return !game_state_mgr.paused() && !sim_state->game_ended();
+                return !game_state_mgr.paused() && !sim_state->game_ended() &&
+                       !(replay && replay->finished(*sim_state));
             });
         game_state_mgr.note_ticks(dt, ticks.played, ticks.dropped);
     }
@@ -490,6 +505,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
                 instrument_harness->install_all_method_interceptors(sim.raw());
             }};
 
+        osc::lua::set_replay_opener([&](const std::string& file) { return osc::ask_for_replay(ctx, file); });
         while (!renderer.should_close() && !renderer.device_lost()) {
             osc::Profiler::instance().begin_frame();
             osc::FrameMeter::next_frame();
@@ -646,6 +662,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
             if (profile_enabled) loop.report_profile(dt);
         }
 
+        osc::lua::set_replay_opener({});
         loop.log_cadence(frame_index, loop_wall_t0);
 
         const bool all_captured = pictures.close(frame_index);

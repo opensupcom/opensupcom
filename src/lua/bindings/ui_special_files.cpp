@@ -221,10 +221,12 @@ std::string profile_living_in(lua_State* L, const fs::path& folder) {
 }
 
 Trash s_trash = nullptr;
+ReplayOpener s_open_replay;
 
 } // namespace
 
 Trash set_trash(Trash trash) { return std::exchange(s_trash, trash); }
+void set_replay_opener(ReplayOpener open) { s_open_replay = std::move(open); }
 
 fs::path last_replay_file(lua_State* ui_L) {
     std::string profile = current_profile_name(ui_L);
@@ -440,11 +442,23 @@ int l_InternalSaveGame(lua_State* L) {
     return 0;
 }
 
-/// LaunchReplaySession(filename) -> bool (exe 0x0087c9d0). No, always: there are no
-/// replays yet. replay.lua:66 then names the file in a dialog of its own.
+/// LaunchReplaySession(filename) -> bool (exe 0x0087c9d0). The frame loop starts it, as every match. For
+/// a file that cannot be played the original says no, and the script then shows a dialog without a reason
+/// (replay.lua:66). Here the player reads the reason, and the error ends the click, so that the script
+/// does not put its dialog on top of that and the list stays.
 int l_LaunchReplaySession(lua_State* L) {
-    spdlog::warn("LaunchReplaySession({}): replays are not supported yet", luaL_checkstring(L, 1));
-    lua_pushboolean(L, 0);
+    luaL_checkstring(L, 1);
+    bool played = false;
+    if (s_open_replay) {
+        const std::string why_not = s_open_replay(lua_tostring(L, 1));
+        played = why_not.empty();
+        if (!played) {
+            show_notice(L, why_not);
+            lua_pushstring(L, ("LaunchReplaySession: " + why_not).c_str());
+        }
+    }
+    if (s_open_replay && !played) return lua_error(L); // here, where no C++ object is left
+    lua_pushboolean(L, played);
     return 1;
 }
 
