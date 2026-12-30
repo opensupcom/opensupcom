@@ -1,7 +1,7 @@
 # The tests that play missions of the campaign. What is compared with what stands in
 # src/diagnostics/mission_gate.cpp and campaign_flow_gate.cpp.
 # Arguments: ENGINE, PROFILE (vanilla; FAF's own script keeps its Launch button off),
-# TEST (mission or campaign_flow).
+# TEST (mission or campaign_flow), FLAG (the option that starts it).
 cmake_minimum_required(VERSION 3.26)
 
 if(NOT DEFINED ENGINE OR NOT EXISTS "${ENGINE}")
@@ -14,7 +14,6 @@ osc_resolve_fa_path(FA_PATH)
 osc_resolve_init(INIT "${PROFILE}")
 osc_require_game_install("${TEST} (${PROFILE})" "${FA_PATH}" "${INIT}")
 
-string(REPLACE "_" "-" option "--${TEST}-test")
 string(REGEX REPLACE "_.*" "" tag "${TEST}")
 
 # A player who has not seen the campaign yet.
@@ -25,7 +24,7 @@ execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env "OSC_MUTE_AUDIO=1"
             "${ENGINE}" --init "${INIT}" --fa-path "${FA_PATH}"
             --config "${settings}/config.json"
-            ${option} --log-level info
+            ${FLAG} --log-level info
     RESULT_VARIABLE rc
     OUTPUT_VARIABLE out
     ERROR_VARIABLE err
