@@ -358,7 +358,22 @@ static int brain_FindUnit(lua_State* L) {
     return 1;
 }
 
-// brain:GetAvailableFactories([position [, radius]])
+/// Its first order builds something, or is one of a script (exe 0x005a5f50). One that only helps
+/// another factory is free.
+static bool factory_at_work(const sim::Unit& factory) {
+    if (factory.command_queue().empty()) return false;
+    switch (factory.command_queue().front().type) {
+    case sim::CommandType::BuildFactory:
+    case sim::CommandType::BuildMobile:
+    case sim::CommandType::Upgrade:
+    case sim::CommandType::Enhance:
+    case sim::CommandType::Script: return true;
+    default: return false;
+    }
+}
+
+// brain:GetAvailableFactories([position, radius]): the finished ones that stand and have nothing
+// to build (exe 0x00581990). A radius of 0 is the whole map.
 static int brain_GetAvailableFactories(lua_State* L) {
     auto* brain = check_brain(L);
     auto* sim = get_sim(L);
@@ -377,8 +392,10 @@ static int brain_GetAvailableFactories(lua_State* L) {
             entity->lua_table_ref() < 0)
             continue;
         auto* unit = static_cast<sim::Unit*>(entity);
-        if (!unit->has_category("FACTORY") || unit->is_being_built()) continue;
-        if (spatial) {
+        if (!unit->has_category("FACTORY") || unit->has_category("MOBILE") ||
+            unit->is_being_built() || factory_at_work(*unit))
+            continue;
+        if (radius > 0) {
             const f32 dx = unit->position().x - centre.x;
             const f32 dz = unit->position().z - centre.z;
             if (dx * dx + dz * dz > radius_sq) continue;
@@ -1688,7 +1705,9 @@ static int brain_CanBuildPlatoon(lua_State* L) {
     return 1;
 }
 
-// brain:BuildPlatoon(template, factories, count): each unit `count` times.
+// brain:BuildPlatoon(template, factories, count): of each squad's unit the number in its third
+// field, the maximum, `count` times (exe 0x0059316f). The second, the minimum, is only for
+// CanFormPlatoon, and the campaign has -1 there.
 static int brain_BuildPlatoon(lua_State* L) {
     auto* brain = check_brain(L);
     if (!brain || !lua_istable(L, 2) || !lua_istable(L, 3)) return 0;
@@ -1731,7 +1750,7 @@ static int brain_BuildPlatoon(lua_State* L) {
         std::string bp_id = lua_tostring(L, -1);
         lua_pop(L, 1);
 
-        lua_rawgeti(L, sub, 2);
+        lua_rawgeti(L, sub, 3);
         int num = lua_isnumber(L, -1)
                       ? static_cast<int>(lua_tonumber(L, -1)) * count
                       : count;
@@ -3055,9 +3074,31 @@ static int platoon_CalculatePlatoonThreatAroundPosition(lua_State* L) {
     return 1;
 }
 
+namespace {
+
+/// Whom a squad of a template takes: a category, or one kind of unit by its name (exe
+/// 0x00733d11), in upper or lower case (0x0072ad04).
+struct SquadKind {
+    int category = 0; ///< its place on the stack
+    std::string name;
+
+    SquadKind(lua_State* L, int index) {
+        if (lua_type(L, index) == LUA_TSTRING) name = lua_tostring(L, index);
+        else if (osc::lua::is_category(L, index)) category = index;
+    }
+    bool valid() const { return category != 0 || !name.empty(); }
+    bool takes(lua_State* L, const sim::Unit& unit) const {
+        return category != 0
+                   ? osc::lua::unit_matches_category(L, category, unit.categories())
+                   : strcasecmp(name.c_str(), unit.blueprint_id().c_str()) == 0;
+    }
+};
+
+} // namespace
+
 // platoon:CanFormPlatoon(template, count, location, radius) -> boolean. template = {name, plan,
-// {category, min, max, squad, formation}, ...}; min and max count `count` times; location and
-// radius may be left out.
+// {category or unit, min, max, squad, formation}, ...}; min and max count `count` times;
+// location and radius may be left out. Not without anybody, whatever the minima (exe 0x00734087).
 // For the log: name and plan of a template.
 static std::string tmpl_label(lua_State* L, int tmpl) {
     std::string out;
@@ -3098,6 +3139,7 @@ static int platoon_CanFormPlatoon(lua_State* L) {
         radius_sq = r * r;
     }
 
+    int anybody = 0;
     for (int i = 3; ; i++) {
         lua_rawgeti(L, tmpl, i);
         if (lua_isnil(L, -1)) { lua_pop(L, 1); break; }
@@ -3105,9 +3147,9 @@ static int platoon_CanFormPlatoon(lua_State* L) {
         int sub = lua_gettop(L);
 
         lua_rawgeti(L, sub, 1);
-        int cat_idx = lua_gettop(L);
-        if (!osc::lua::is_category(L, cat_idx)) {
-            lua_pop(L, 2); // cat + sub
+        const SquadKind kind(L, lua_gettop(L));
+        if (!kind.valid()) {
+            lua_pop(L, 2); // kind + sub
             continue;
         }
 
@@ -3123,8 +3165,7 @@ static int platoon_CanFormPlatoon(lua_State* L) {
             if (!e || e->dead_or_going() || !e->is_unit()) continue;
             auto* unit = static_cast<sim::Unit*>(e);
 
-            if (!osc::lua::unit_matches_category(L, cat_idx, unit->categories()))
-                continue;
+            if (!kind.takes(L, *unit)) continue;
 
             if (has_location) {
                 auto pos = unit->position();
@@ -3136,16 +3177,17 @@ static int platoon_CanFormPlatoon(lua_State* L) {
             matched++;
         }
 
-        lua_pop(L, 1); // cat_idx
+        lua_pop(L, 1); // kind
         lua_pop(L, 1); // sub
 
+        anybody += matched;
         if (matched < min_count) {
             lua_pushboolean(L, 0);
             return 1;
         }
     }
 
-    lua_pushboolean(L, 1);
+    lua_pushboolean(L, anybody > 0);
     return 1;
 }
 
@@ -3204,9 +3246,9 @@ static int platoon_FormPlatoon(lua_State* L) {
         int sub = lua_gettop(L);
 
         lua_rawgeti(L, sub, 1);
-        int cat_idx = lua_gettop(L);
-        if (!osc::lua::is_category(L, cat_idx)) {
-            lua_pop(L, 2); // cat + sub
+        const SquadKind kind(L, lua_gettop(L));
+        if (!kind.valid()) {
+            lua_pop(L, 2); // kind + sub
             continue;
         }
 
@@ -3241,8 +3283,7 @@ static int platoon_FormPlatoon(lua_State* L) {
             if (!e || e->dead_or_going() || !e->is_unit()) continue;
             auto* unit = static_cast<sim::Unit*>(e);
 
-            if (!osc::lua::unit_matches_category(L, cat_idx, unit->categories()))
-                continue;
+            if (!kind.takes(L, *unit)) continue;
 
             if (has_location) {
                 auto pos = unit->position();
@@ -3261,7 +3302,7 @@ static int platoon_FormPlatoon(lua_State* L) {
             taken++;
         }
 
-        lua_pop(L, 1); // cat_idx
+        lua_pop(L, 1); // kind
         lua_pop(L, 1); // sub
     }
 
