@@ -40,6 +40,11 @@ struct SessionConfig {
 /// and PlayerOptions, or that of SinglePlayerLaunch.lua, with scenarioInfo and teamInfo.
 SessionConfig read_session_config(lua_State* L, int index);
 
+/// The mission on this map as its briefing starts it, from the game's own
+/// SinglePlayerLaunch.lua in the interface's state. Difficulty and faction count from 1.
+Result<SessionConfig> mission_session(lua_State* ui, const std::string& scenario, int difficulty,
+                                      int faction);
+
 /// The army of the `place`th player, from 0: on a LAN every machine has the same
 /// description, and the host comes first. The first player's if there are fewer.
 int army_of_player(const SessionConfig& config, int place);

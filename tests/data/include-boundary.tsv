@@ -12,6 +12,7 @@ edge	app	blueprints	boot_context.hpp
 edge	app	blueprints	main.cpp
 edge	app	bootstrap	app/host_settings.cpp
 edge	app	bootstrap	setup_screen.cpp
+edge	app	config	app/command_line_match.cpp
 edge	app	config	app/host_settings.cpp
 edge	app	config	app/host_settings.hpp
 edge	app	config	main.cpp
@@ -21,6 +22,7 @@ edge	app	content	main.cpp
 edge	app	content	setup_screen.cpp
 edge	app	content	setup_screen.hpp
 edge	app	core	app/app_runtime.hpp
+edge	app	core	app/command_line_match.hpp
 edge	app	core	app/engine_stats.cpp
 edge	app	core	app/engine_stats.hpp
 edge	app	core	app/match_start.cpp
@@ -35,6 +37,8 @@ edge	app	core	windowed_session.cpp
 edge	app	diagnostics	main.cpp
 edge	app	diagnostics	windowed_session.cpp
 edge	app	lua	app/app_runtime.hpp
+edge	app	lua	app/command_line_match.cpp
+edge	app	lua	app/command_line_match.hpp
 edge	app	lua	app/host_settings.hpp
 edge	app	lua	app/match_start.cpp
 edge	app	lua	app/match_start.hpp
@@ -78,6 +82,7 @@ edge	app	ui	boot_context.hpp
 edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
 edge	app	vfs	app/app_runtime.hpp
+edge	app	vfs	app/command_line_match.cpp
 edge	app	vfs	boot_context.hpp
 edge	app	vfs	main.cpp
 edge	audio	core	audio/sound_manager.hpp
@@ -447,6 +452,7 @@ edge	lua	scripts	lua/contract_runner.cpp
 edge	lua	scripts	lua/init_loader.cpp
 edge	lua	scripts	lua/loader_trace.cpp
 edge	lua	scripts	lua/moho_bindings.cpp
+edge	lua	scripts	lua/session_config.cpp
 edge	lua	scripts	lua/sim_loader.cpp
 edge	lua	sim	lua/bindings/faf_extensions.cpp
 edge	lua	sim	lua/bindings/sim_ai.cpp

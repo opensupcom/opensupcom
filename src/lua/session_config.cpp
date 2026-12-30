@@ -1,5 +1,8 @@
 #include "lua/session_config.hpp"
 
+#include "scripts/embedded_script.hpp"
+#include "scripts/game.hpp"
+
 #include <algorithm>
 #include <initializer_list>
 #include <map>
@@ -110,6 +113,18 @@ SessionConfig read_session_config(lua_State* L, int index) {
     if (const int list = part(table, players)) read_players(L, list, config);
     lua_settop(L, top);
     config.max_armies = static_cast<int>(config.slots.size());
+    return config;
+}
+
+Result<SessionConfig> mission_session(lua_State* ui, const std::string& scenario, int difficulty,
+                                      int faction) {
+    const int top = lua_gettop(ui);
+    const auto error = scripts::call(ui, scripts::game::mission_session, 1, scenario, difficulty, faction);
+    if (error) return Error("the mission " + scenario + " has no session: " + *error);
+    auto config = read_session_config(ui, -1);
+    lua_settop(ui, top);
+    if (!config.mission || config.slots.empty())
+        return Error("the mission " + scenario + " has no armies");
     return config;
 }
 

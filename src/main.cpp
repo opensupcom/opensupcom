@@ -5,6 +5,7 @@
 #endif
 
 #include "app/app_runtime.hpp"
+#include "app/command_line_match.hpp"
 #include "app/engine_stats.hpp"
 #include "app/host_settings.hpp"
 #include "app/match_start.hpp"
@@ -248,52 +249,6 @@ static const Suite kSuites[] = {
     {"--meshscale-test", osc::test::test_meshscale},
     {"--unitsound-test", osc::test::test_unitsound},
 };
-
-/// What --map starts: every army of the map a player's, or as many AIs as asked.
-static osc::lua::SessionConfig command_line_session(const osc::cli::CommandLine& args,
-                                                    bool ai_skirmish, int ai_armies,
-                                                    const std::string& ai_personality) {
-    osc::lua::SessionConfig config;
-    config.scenario = args.text("--map");
-    if (ai_skirmish) {
-        for (int i = 0; i < ai_armies; ++i) config.ai_armies.push_back(i);
-        config.max_armies = ai_armies;
-        config.ai_personality = ai_personality;
-    }
-    // It takes the commanders away, so nobody may be beaten for that. The option has to be there
-    // before the scripts look.
-    if (args.has("--artillery-test")) {
-        config.options.configured = true;
-        config.options.set_string("Victory", "sandbox");
-        spdlog::info("[diagnostic-session] Victory=sandbox (isolated firing fixture)");
-    }
-    // --army-factions: without a lobby everybody is UEF.
-    if (args.has("--army-factions")) {
-        for (const int faction : args.list("--army-factions")) {
-            osc::lua::ArmySlotConfig army;
-            army.configured = true;
-            army.faction = faction;
-            army.team = army.slot = static_cast<int>(config.slots.size()) + 1;
-            config.slots.push_back(army);
-        }
-        spdlog::info("Capture faction override: {} configured slot(s)", config.slots.size());
-    }
-    if (args.has("--army-teams")) {
-        const auto& teams = args.list("--army-teams");
-        while (config.slots.size() < teams.size()) {
-            osc::lua::ArmySlotConfig army;
-            army.configured = true;
-            army.slot = static_cast<int>(config.slots.size()) + 1;
-            config.slots.push_back(army);
-        }
-        for (size_t i = 0; i < teams.size(); ++i) config.slots[i].team = teams[i];
-    }
-    if (args.has("--victory")) {
-        config.options.configured = true;
-        config.options.set_string("Victory", args.text("--victory"));
-    }
-    return config;
-}
 
 int main(int argc, char* argv[]) {
     osc::StartNotice start_notice; // first, so last: the log is closed when it speaks
@@ -871,9 +826,7 @@ int main(int argc, char* argv[]) {
     }
 
     // For the tests, see boot_context.hpp.
-    const osc::lua::SessionConfig command_line_match =
-        command_line_session(args, ai_skirmish || args.has("--ai-armies"), ai_army_count,
-                             ai_personality);
+    osc::lua::SessionConfig command_line_match = osc::command_line_match(args);
     const osc::BootContext boot_ctx{
         config, vfs, loader, store, ui_store,
         ui_lua_state, ui_registry, wld_provider, ui_thread_manager,
@@ -892,6 +845,10 @@ int main(int argc, char* argv[]) {
         // What the interface is told of the match, before any of its scripts asks.
         osc::lua::prepare_ui_scenario_info(ui_lua_state.raw(), vfs, command_line_match);
         load_user_init(ui_lua_state, vfs);
+        if (auto asked = osc::make_it_a_mission(command_line_match, args, ui_lua_state, vfs); !asked) {
+            spdlog::error("The match did not start: {}", asked.error().message);
+            return 2;
+        }
         osc::begin_user_session(ui_lua_state.raw());
         osc::ui::load_user_sync(ui_lua_state.raw()); // SessionInit.lua:18
         // As from the lobby, but without a loading screen and without the interface: --map
