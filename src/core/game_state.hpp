@@ -99,9 +99,9 @@ namespace osc::core {
 // engine calls them there.
 inline constexpr const char* kGameMainModule = "/lua/ui/game/gamemain.lua";
 
-// __modules[module_path][name]. False and nothing pushed if it is no function.
-inline bool push_module_fn(lua_State* L, const char* module_path,
-                           const char* name) {
+// __modules[module_path][name]. False and nothing pushed without that module.
+inline bool push_module_value(lua_State* L, const char* module_path,
+                              const char* name) {
     lua_pushstring(L, "__modules");
     lua_rawget(L, LUA_GLOBALSINDEX);          // __modules (or nil)
     if (!lua_istable(L, -1)) { lua_pop(L, 1); return false; }
@@ -112,6 +112,13 @@ inline bool push_module_fn(lua_State* L, const char* module_path,
     lua_pushstring(L, name);
     lua_rawget(L, -2);                         // module[name]
     lua_remove(L, -2);                         // drop module env
+    return true;
+}
+
+// The same, and false as well if it is no function.
+inline bool push_module_fn(lua_State* L, const char* module_path,
+                           const char* name) {
+    if (!push_module_value(L, module_path, name)) return false;
     if (lua_isfunction(L, -1)) return true;
     lua_pop(L, 1);
     return false;

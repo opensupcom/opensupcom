@@ -8,6 +8,7 @@ local waited = GetFrontEndData('osc_waited') or 0 -- so many runs since the last
 local function say(text) LOG('[watcher] ' .. text) end
 local function click(what) osc_stage_click = what end -- on a text, or at a place
 local function look(name) osc_stage_texts = name end
+local function type_over(text) osc_stage_keys = string.rep('\b\127', 40) .. text end
 local function speed(steps) ConExecute('WLD_GameSpeed ' .. steps) end
 local function after(runs) return function() return waited >= runs end end
 local function playing() return SessionIsActive() and WorldIsPlaying() end
@@ -133,7 +134,19 @@ if PART == 'play' then
         {'ends the match', function() return GameTick() >= 300 end, function() import('/lua/ui/game/tabs.lua').EndGame() end},
         {'reads the score', after(40), function() state('left') look('left') end},
     })
-    if not FAF then
+    if FAF then
+        add({
+            {'takes the name in our box', after(1), function() click(MAP_AND_DAY) end},
+            {'thinks better of it', after(2), function() osc_stage_keys = '\27' end},
+            {'and is still there', after(6), function() look('escape') click(MAP_AND_DAY) end},
+            {'types the name of the last one', after(2), function() type_over('LastGame\n') end},
+            {'which is there', after(2), function() look('taken') osc_stage_keys = '\n' end},
+            {'reads why not', after(2), function() look('protected') end},
+            {'types another name', after(1), function() type_over('Mi/ne\n') end},
+            {'has saved it', after(2), function() look('saved') osc_stage_keys = '\n' end},
+            {'and Enter leaves the score', in_menu, function() end},
+        })
+    else
         add({
             {'saves it', after(1), function() click('Save Replay') end},
             {'under the name of the last one', function() return rawget(_G, 'osc_picker') and waited > 10 end,

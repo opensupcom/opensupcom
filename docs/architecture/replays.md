@@ -16,7 +16,8 @@ The menu's list, its dialog and the interface of a replay are the game's scripts
 - The speed can always be changed.
 - At the last recorded tick the match stands still and the scripts say "Replay over". It stops as well at the first checksum
   that is not the recorded one, and then the player reads what is different here (`ReplayPlayer`, `why_it_parted`).
-- `CopyCurrentReplay` saves the match on the screen under another name.
+- `CopyCurrentReplay` saves the match on the screen under another name. FAF's score screen has no button for that, so there is a
+  box of ours on it (`src/app/score_corner.hpp`). It takes only names that the game's list can open again.
 
 A frame plays ticks for 12 ms at the most and is then drawn (`src/core/due_ticks.hpp`). Ticks that the speed asks for on top
 are dropped and not owed, so the picture stays fluent at any speed. The same holds for a match that is played. FAF allows a

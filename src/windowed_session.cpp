@@ -5,6 +5,7 @@
 #include "app/memory_census.hpp"
 #include "app/menu_corner.hpp"
 #include "app/replay.hpp"
+#include "app/score_corner.hpp"
 #include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
 #include "boot_context.hpp"
@@ -665,6 +666,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
                 break;
             }
 
+            osc::serve_score_corner(ctx);
             osc::serve_lan_lobby(ctx);
 
             // The lobby's launch, RestartSession(), a LAN host's.

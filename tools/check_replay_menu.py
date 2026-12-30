@@ -3,9 +3,9 @@
 
 The first program plays a match for half a minute of the game: the player builds, may neither look at another army nor change
 the speed. A click on the button of the pause holds the match, and "Game Paused" stands on the screen; another one lets it go on.
-Then the player presses End Game: the match stands still, and there is the score. In the original the match is saved there, which
-FAF's screen has no button for; not under the name of the last match, though the scripts let that through. The second program
-comes another day (tests/data/replay-watcher.lua):
+Then the player presses End Game: the match stands still, and there is the score. The match is saved there, in FAF in a box of
+ours, where the name is typed; not under the name of the last match, though the scripts let that through. The second program comes
+another day (tests/data/replay-watcher.lua):
 
   - Replays, by the menu's own button, and the list. A damaged file, one of the other game and one whose map is not there each
     give one dialog with the reason, not the scripts' own on top, and the list stays. One file is deleted.
@@ -37,6 +37,7 @@ WATCHER = Path(__file__).resolve().parent.parent / "tests" / "data" / "replay-wa
 EVERY, FRAMES = 10, 15000  # the script runs so often, and one that has got stuck ends there
 TICK_MS, TICKS_A_FRAME = 7, 2
 A_DAY_IN_2001 = 1_000_000_000
+NAME = f"Ambush Pass {time.strftime('%Y-%m-%d')}"  # what our box proposes: SCMP_038 and the date
 
 
 class Log:
@@ -115,7 +116,8 @@ def main() -> int:
                  "--width", "1280", "--height", "720", "--capture-frames", frames, "--capture-dir", str(home / part)],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=400,
                 env=os.environ | {"OSC_MUTE_AUDIO": "1", "OSC_STAGE_TICK_MS": str(tick_ms),
-                                  "OSC_STAGE_UI_LUA": f"local FAF, PART = {str(faf).lower()}, '{part}'\n" + WATCHER.read_text(),
+                                  "OSC_STAGE_UI_LUA": f"local FAF, PART, MAP_AND_DAY = {str(faf).lower()}, '{part}', '{NAME}'\n"
+                                                      + WATCHER.read_text(),
                                   "OSC_STAGE_UI_FRAME": ",".join(map(str, range(300, FRAMES, EVERY)))}).returncode
         log = Log((home / f"{part}.log").read_text(errors="replace"))
         assert "[watcher] done" in log.text and code >= 0, \
@@ -138,11 +140,14 @@ def main() -> int:
     folder = next((home / "replays").iterdir())
     last = folder / "LastGame.OSCReplay"
     content = last.read_bytes()
+    ours = "Only your last match is kept"
+    assert (ours in played.seen("left")) == faf, "the box to save the replay belongs on FAF's score screen, and on no other"
     if faf:
-        (folder / "Mine.OSCReplay").write_bytes(content)
-    else:
-        assert "The next match is written over LastGame" in played.seen("protected"), "LastGame is not protected"
-        assert sorted(f.name for f in folder.iterdir()) == ["LastGame.OSCReplay", "Mine.OSCReplay"]
+        assert NAME in played.seen("left") and "Continue" in played.seen("escape"), "Escape in the box has left the score screen"
+        assert "There is a replay with this name" in played.seen("taken"), "LastGame would be written over without a question"
+        assert "Saved." in played.seen("saved"), f"after saving the player reads {played.seen('saved')}"
+    assert "The next match is written over LastGame" in played.seen("protected"), "LastGame is not protected"
+    assert sorted(f.name for f in folder.iterdir()) == ["LastGame.OSCReplay", "Mine.OSCReplay"]
     recorded = last_tick(folder / "Mine.OSCReplay")
     assert 200 < recorded <= last_tick(last), f"Mine ends at tick {recorded}"
     changed = damaged_ones(folder, content)
@@ -169,6 +174,8 @@ def main() -> int:
     assert stands["paused"] and still["tick"] == stands["tick"] < log.state("on")["tick"], f"a pause: {log.states['paused']}"
     assert "Game Paused" not in log.seen("paused"), "a pause of the watcher's is announced as a player's"
     assert log.state("again")["tick"] < stands["tick"] and log.state("again")["replay"], "Restart Replay"
+
+    assert ours not in log.seen("score"), "a replay that is watched can be saved again"
 
     units = [int(n) for n in re.findall(r"has (\d+) units in hand", log.text)]
     assert log.state("army 1")["army"] == 1 and units and units[0] > 0, f"the watcher had nothing to order: {units}"

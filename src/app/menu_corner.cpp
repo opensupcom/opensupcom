@@ -1,24 +1,21 @@
 #include "app/menu_corner.hpp"
 
 #include "app/next_start.hpp"
+#include "app/own_box.hpp"
 #include "boot_context.hpp"
 #include "config/command_line.hpp"
 #include "core/game_profile.hpp"
 #include "core/log.hpp"
-#include "scripts/app.hpp"
-#include "scripts/embedded_script.hpp"
 #include "vfs/directory_mount.hpp"
 
 #include <algorithm>
 #include <initializer_list>
 #include <memory>
 #include <spdlog/spdlog.h>
-#include <string_view>
 
 namespace osc {
 namespace {
 
-constexpr const char* kBox = "OpenSupcom"; // menu_corner.lua gives it this name
 constexpr const char* kAsked = "__osc_setup_requested";
 
 /// What a click on Change... calls. The frame loop does the rest, because the button is still at work.
@@ -27,14 +24,6 @@ int l_change(lua_State* L) {
     lua_pushboolean(L, 1);
     lua_rawset(L, LUA_REGISTRYINDEX);
     return 0;
-}
-
-const ui::UIControl* child(const ui::UIControl* of, std::string_view name) {
-    if (!of) return nullptr;
-    const auto& all = of->children();
-    const auto it = std::find_if(all.begin(), all.end(),
-                                 [&](const auto* c) { return c && !c->destroyed() && c->name() == name; });
-    return it == all.end() ? nullptr : *it;
 }
 
 /// The group that has the menu's buttons, by the names that main.lua gives it in both games. It is hidden
@@ -71,11 +60,11 @@ bool serve_menu_corner(const BootContext& ctx) {
     static bool failed = false; // once: what does not work is not tried in every frame
     if (failed || ctx.game_state_mgr.current() != GameState::FRONT_END) return false;
     const auto* menu = main_menu(ctx);
-    if (!menu || menu->hidden() || menu->lua_table_ref() < 0 || child(menu, kBox)) return false;
+    if (!menu || menu->hidden() || menu->lua_table_ref() < 0 || child(menu, kOwnBox)) return false;
     const std::string playing = game_profile() == GameProfile::FafExe ? "Playing with " + ctx.game
                                                                       : "Playing Forged Alliance only";
-    if (auto error = scripts::call(L, scripts::app::menu_corner, 0, scripts::InRegistry{menu->lua_table_ref()},
-                                   std::string(kBox) + " " + log::version(), playing, &l_change)) {
+    if (auto error = put_own_box(L, scripts::app::menu_corner, scripts::InRegistry{menu->lua_table_ref()},
+                                 std::string("OpenSupcom ") + log::version(), playing, &l_change)) {
         spdlog::warn("The main menu goes without OpenSupcom's box: {}", *error);
         failed = true;
     }

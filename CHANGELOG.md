@@ -8,6 +8,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 
 - Campaign: the six missions of Forged Alliance, with films, objectives and score. Early: you cannot save within a mission.
 - Replays: your last skirmish is recorded. Watch it again from any side and at any speed.
+- FAF: save a replay under a name of your own on the score screen.
 - A box in the main menu to change the game's folders, or to switch between FAF and the original game.
 - Start in full screen, if you want to.
 - FAF: game speed up to +50, as fast as your Mac can.

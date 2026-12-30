@@ -1,6 +1,7 @@
 // The tests that run inside the program and need the menu, the lobby or a network.
 
 #include "diagnostics/lobby_gates.hpp"
+#include "core/utf8.hpp"
 #include "diagnostics/answer.hpp"
 #include "diagnostics/main_helpers.hpp"
 
@@ -1608,7 +1609,7 @@ static void take_global(lua_State* L, const char* name) {
     lua_rawset(L, LUA_GLOBALSINDEX);
 }
 
-/// `osc_stage_texts` and `osc_stage_click`, see the header.
+/// `osc_stage_texts`, `osc_stage_keys` and `osc_stage_click`, see the header.
 static bool stage_after(lua_State* L, osc::ui::UIDispatch& ui) {
     lua_pushstring(L, "osc_ui_registry");
     lua_rawget(L, LUA_REGISTRYINDEX);
@@ -1645,6 +1646,23 @@ static bool stage_after(lua_State* L, osc::ui::UIDispatch& ui) {
         for (const auto& [colour, fill] : fills)
             spdlog::info("[stage-ui] {} fill {:.0f},{:.0f},{:.0f},{:.0f} {:08x} x{}", what, fill.at.left,
                          fill.at.top, fill.at.right, fill.at.bottom, colour, fill.n);
+    }
+    take_global(L, "osc_stage_keys");
+    if (lua_isstring(L, -1)) {
+        const std::string keys = lua_tostring(L, -1);
+        for (size_t at = 0; at < keys.size();) {
+            const osc::u32 sign = osc::utf8::next(keys, at);
+            const int key = sign == '\n'   ? GLFW_KEY_ENTER
+                            : sign == '\b' ? GLFW_KEY_BACKSPACE
+                            : sign == 127  ? GLFW_KEY_DELETE
+                                           : GLFW_KEY_ESCAPE;
+            if (sign >= ' ' && sign != 127) {
+                ui.on_char(sign);
+            } else {
+                ui.on_key(key, GLFW_PRESS, 0);
+                ui.on_key(key, GLFW_RELEASE, 0);
+            }
+        }
     }
     take_global(L, "osc_stage_click");
     double x = 0, y = 0;
