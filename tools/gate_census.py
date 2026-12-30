@@ -85,6 +85,11 @@ def registered_tests(build_dir, report, tests_json=None):
 
 
 
+def program_name(path):
+    """On Windows it ends in .exe."""
+    return os.path.basename(path).removesuffix(".exe")
+
+
 def input_paths(cmd):
     """(path, what for) for every file that a test reads. Not those that it makes, and not
     those that must not exist.
@@ -96,13 +101,13 @@ def input_paths(cmd):
     for i, arg in enumerate(cmd):
         if arg == "-P" and i + 1 < n:
             yield cmd[i + 1], "-P script"
-        elif os.path.basename(arg) in INTERPRETERS:
+        elif program_name(arg) in INTERPRETERS:
             for follow in cmd[i + 1:]:
                 if follow.startswith("-"):
                     continue
                 if "=" in follow and not follow.startswith("/"):
                     continue          # `cmake -E env VAR=value bash script.sh`
-                yield follow, f"script for {os.path.basename(arg)}"
+                yield follow, f"script for {program_name(arg)}"
                 break
 
 
