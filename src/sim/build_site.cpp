@@ -6,6 +6,7 @@
 #include "sim/army_brain.hpp"
 #include "sim/blueprint_bool.hpp"
 #include "sim/sim_state.hpp"
+#include "sim/surface_contact.hpp"
 #include "sim/unit.hpp"
 
 #include <algorithm>
@@ -128,6 +129,23 @@ GroundRect skirt_of(const Unit& u) {
     return Skirt{{u.footprint_size_x(), u.skirt_size_x(), u.skirt_offset_x()},
                  {u.footprint_size_z(), u.skirt_size_z(), u.skirt_offset_z()}}
         .at(u.position().x, u.position().z);
+}
+
+/// Whether the box around its body, along the axes of the map, touches the rectangle.
+bool body_touches(const Unit& u, const GroundRect& r) {
+    const auto& shape = u.collision_shape();
+    if (shape.type == CollisionShapeType::NONE) return false;
+    const ContactBox box = world_collision_box(u);
+    f32 x = shape.sx, z = shape.sx; // a ball
+    if (shape.type == CollisionShapeType::BOX) {
+        x = z = 0;
+        for (size_t i = 0; i < box.axis.size(); ++i) {
+            x += std::abs(box.axis[i].x) * box.extent[i];
+            z += std::abs(box.axis[i].z) * box.extent[i];
+        }
+    }
+    return box.center.x - x <= r.x1 && box.center.x + x >= r.x0 && box.center.z - z <= r.z1 &&
+           box.center.z + z >= r.z0;
 }
 
 /// The layers left of the blueprint's once the ground under the skirt has been
@@ -261,11 +279,13 @@ public:
     Claims(SiteRuleBook& book, const EntityRegistry& registry, i32 army, u32 except)
         : book_(book), registry_(registry), army_(army), except_(except) {}
 
-    bool building_on(const GroundRect& skirt) const {
+    /// `in_reach`: only a building whose body touches the skirt as well.
+    bool building_on(const GroundRect& skirt, bool in_reach = false) const {
         return registry_.any_site_near(
             skirt.x0, skirt.z0, skirt.x1, skirt.z1, [&](const Entity& e) {
                 const auto& u = static_cast<const Unit&>(e);
-                return e.entity_id() != except_ && !u.is_mobile() && overlap(skirt_of(u), skirt);
+                return e.entity_id() != except_ && !u.is_mobile() && overlap(skirt_of(u), skirt) &&
+                       (!in_reach || body_touches(u, skirt));
             });
     }
     const std::vector<GroundRect>& orders() const {
@@ -308,13 +328,14 @@ const char* refuses(const SiteRules& r, const Claims& claims, f32 x, f32 z,
 }
 
 /// A computer that looks for a place (exe 0x00583680) keeps every skirt clear of the
-/// buildings, also that of what can move, and of what it has ordered.
+/// buildings, also that of what can move, and of what it has ordered. Those in the way of what
+/// can move it finds by their bodies (0x00583957): two skirts that only overlap are no matter.
 const char* refuses_who_looks(const SiteRules& r, const Claims& claims, f32 x, f32 z,
                               const map::Terrain* terrain, const map::PathfindingGrid* grid,
                               const std::vector<ResourceDeposit>& deposits) {
     if (const char* why = refuses(r, claims, x, z, terrain, grid, deposits)) return why;
     const GroundRect skirt = r.skirt.at(x, z);
-    if (r.mobile && claims.building_on(skirt)) return "building";
+    if (r.mobile && claims.building_on(skirt, /*in_reach=*/true)) return "building";
     // Ours: what the army has ordered. Retail's brain keeps a list of what `BuildStructure`
     // ordered.
     if (any_overlap(claims.orders(), skirt)) return "pending-build";

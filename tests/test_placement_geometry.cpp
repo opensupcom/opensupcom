@@ -459,10 +459,15 @@ struct LakeAndPlain {
                  {"flyer", body(6, osc::map::kLayerAir, 0, 0, 0)}};
     }
 
-    /// Something four by four with a skirt of twelve.
+    /// Something four by four, body and all, with a skirt of twelve.
     void build(float x, float z) {
         const auto id = place_finished_structure(sim, 0, x, z);
-        static_cast<osc::sim::Unit*>(sim.entity_registry().find(id))->set_skirt(12, 12, -4, -4);
+        auto& unit = static_cast<osc::sim::Unit&>(*sim.entity_registry().find(id));
+        unit.set_skirt(12, 12, -4, -4);
+        osc::sim::CollisionShape body;
+        body.type = osc::sim::CollisionShapeType::BOX;
+        body.sx = body.sy = body.sz = 2;
+        unit.set_collision_shape(body);
     }
     std::string why_not(const char* bp, float x, float z, osc::i32 army) const {
         std::string why;
@@ -515,6 +520,9 @@ TEST_CASE("Beside a building, what can move is begun up to its foot and ordered 
     CHECK(map.why_not("walker", 93.5f, 60.5f, -1).empty());
     CHECK(map.why_not("walker", 93.5f, 60.5f, 0) == "building");
     CHECK(map.why_no_order("walker", 93.5f, 60.5f) == "building");
+    // Further off the two skirts overlap, but the body of the building is not in reach.
+    CHECK(map.why_not("walker", 96.5f, 60.5f, 0).empty());
+    CHECK(map.why_no_order("walker", 96.5f, 60.5f) == "building");
     CHECK(map.why_not("walker", 99.5f, 60.5f, 0).empty());
     CHECK(map.why_no_order("walker", 99.5f, 60.5f).empty());
     // Nothing on the ground keeps what flies from being begun over it.
