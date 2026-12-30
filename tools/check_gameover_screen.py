@@ -201,12 +201,12 @@ def main() -> int:
     env["OSC_STAGE_UI_FRAME"] = str(STAGE_FRAME)
     env["OSC_MUTE_AUDIO"] = "1"
     print(f"gameover-screen: init={init} faf={faf} log={log_path}", flush=True)
-    with log_path.open("w") as output:
+    with log_path.open("w", encoding="utf-8") as output:
         result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output,
                                 stderr=subprocess.STDOUT, timeout=300, env=env)
     if result.returncode != 0:
         raise RuntimeError(f'engine exit {result.returncode}: {log_path}')
-    log = log_path.read_text(errors="replace")
+    log = log_path.read_text(errors="replace", encoding="utf-8")
     return score(log, work / f"frame_{BEFORE_FRAME}.png",
                  work / f"frame_{AFTER_FRAME}.png")
 

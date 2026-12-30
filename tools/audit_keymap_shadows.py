@@ -34,7 +34,7 @@ def glfw_headers():
         cache = os.path.join(REPO, build, "CMakeCache.txt")
         if os.path.isfile(cache):
             m = re.search(r"^glfw3_DIR:PATH=(.+)/share/glfw3$",
-                          open(cache, errors="replace").read(), re.M)
+                          open(cache, errors="replace", encoding="utf-8").read(), re.M)
             if m:
                 yield os.path.join(m.group(1), *GLFW_HEADER)
         yield os.path.join(REPO, build, "vcpkg_installed", "arm64-osx", *GLFW_HEADER)
@@ -62,7 +62,7 @@ def glfw_constants():
         if os.path.isfile(path):
             out = {}
             for m in re.finditer(r"#define\s+GLFW_KEY_(\w+)\s+(0x[0-9A-Fa-f]+|\d+)",
-                                 open(path).read()):
+                                 open(path, encoding="utf-8").read()):
                 out[m.group(1)] = int(m.group(2), 0)
             if len(out) < 100:
                 raise Broken(f"parsed only {len(out)} GLFW_KEY_ defines from "

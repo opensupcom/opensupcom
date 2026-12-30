@@ -265,7 +265,7 @@ def emit_inc(union, path):
         note = NOTES.get(r["name"], "")
         lines.append('OSC_CVAR("%s", %s, %s,\n         "%s")' %
                      (r["name"], r["type"], r["route"], note.replace('"', '\\"')))
-    pathlib.Path(path).write_text("\n".join(lines) + "\n")
+    pathlib.Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return len(union)
 
 
@@ -312,7 +312,7 @@ def main(argv=None):
     print("   0 type conflicts across the binaries that share a name")
 
     if args.json:
-        json.dump(rows, open(args.json, "w"), indent=1)
+        json.dump(rows, open(args.json, "w", encoding="utf-8"), indent=1)
         print("   json -> %s" % args.json)
     if args.emit_inc:
         n = emit_inc(vars_, args.emit_inc)

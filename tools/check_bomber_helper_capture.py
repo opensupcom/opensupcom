@@ -34,7 +34,7 @@ def capture(engine, output, visible):
                "--capture-frames", "790,820", "--capture-dir", str(folder)]
     result = subprocess.run(command, env=env, capture_output=True, timeout=180)
     log = (result.stdout + result.stderr).decode("utf-8", errors="replace")
-    (folder / "run.log").write_text(log)
+    (folder / "run.log").write_text(log, encoding="utf-8")
     assert result.returncode == 0, f"engine failed: {folder}/run.log"
     for marker in ("Session started", "GameState: loading -> game",
                    "[693] live bomber collider="):

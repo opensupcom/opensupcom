@@ -45,7 +45,7 @@ def main() -> int:
 
         # 1. A small file passes.
         good = os.path.join(td, "good.cpp")
-        open(good, "w").write(synth())
+        open(good, "w", encoding="utf-8").write(synth())
         rc, out = run(good)
         ok = rc == 0 and "ratchet holds" in out
         print(f"[{'PASS' if ok else 'FAIL'}] compliant file is green")
@@ -53,7 +53,7 @@ def main() -> int:
 
         # 2. Too many lines.
         big = os.path.join(td, "big.cpp")
-        open(big, "w").write(synth(extra_lines=mod.MAIN_LINES_SEALED))
+        open(big, "w", encoding="utf-8").write(synth(extra_lines=mod.MAIN_LINES_SEALED))
         rc, out = run(big)
         ok = rc == 1 and re.search(r"lines\s+\d+\s*/\s*\d+\s+FAIL", out) is not None
         print(f"[{'PASS' if ok else 'FAIL'}] oversize trips line seal: "
@@ -62,7 +62,7 @@ def main() -> int:
 
         # 3. One option too many.
         flg = os.path.join(td, "flags.cpp")
-        open(flg, "w").write(
+        open(flg, "w", encoding="utf-8").write(
             synth(extra_flags=mod.MAIN_FLAG_LITERALS_SEALED))
         rc, out = run(flg)
         ok = rc == 1 and "flag literals" in out and "FAIL" in out
@@ -77,7 +77,7 @@ def main() -> int:
         for i in range(body_blocks):
             parts.append(f"    if (argv[1]) {{ // block {i}\n        {i};\n"
                          "    }")
-        open(blk, "w").write("\n".join(parts) + "}\n")
+        open(blk, "w", encoding="utf-8").write("\n".join(parts) + "}\n")
         m = mod.measure(blk)
         ok = m["blocks"] > mod.MAIN_DEPTH1_BLOCKS_SEALED
         print(f"[{'PASS' if ok else 'FAIL'}] block counter exceeds seal on "

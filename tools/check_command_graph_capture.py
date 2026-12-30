@@ -52,7 +52,7 @@ def many(engine, root):
          '--capture-frames','690,700','--capture-dir',str(out)],
          env=env,capture_output=True,text=True,errors='replace',timeout=240)
     text=run.stdout+run.stderr
-    (out/'run.log').write_text(text)
+    (out/'run.log').write_text(text, encoding="utf-8")
     whole=[int(n) for n,total in re.findall(r'resolved-segments=(\d+)/(\d+) ',text) if n==total]
     assert whole and max(whole)>=2000, f'not every line is drawn: {re.findall("resolved-segments=[0-9/]+",text)}: {out}'
     zooms=[float(z) for z in re.findall(r'zoom-curve frame=(?:690|700) zoom=([\d.]+)',text)]
@@ -80,9 +80,9 @@ def capture(engine, root, enabled, shift=True):
          '--camera-x','652','--camera-z','380','--camera-dist','120',
          '--camera-pitch','1.55','--camera-yaw','0','--camera-fov','0.785398',
          '--capture-frames','700','--capture-dir',str(out)]
-    with (out/'run.log').open('w') as log:
+    with (out/'run.log').open('w', encoding="utf-8") as log:
         result=subprocess.run(cmd,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=240)
-    text=(out/'run.log').read_text(errors='replace')
+    text=(out/'run.log').read_text(errors='replace', encoding="utf-8")
     assert result.returncode==0, f'engine exit {result.returncode}: {out}'
     for marker in ('Session started','GameState: loading -> game','[command739] selected=4'):
         assert marker in text,f'missing {marker}: {out}'

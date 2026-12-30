@@ -55,7 +55,7 @@ def environment():
     """.opensupcom.env of this tree, unless the shell has it already."""
     env = dict(os.environ)
     root = pathlib.Path(__file__).resolve().parent.parent
-    text = (root / '.opensupcom.env').read_text() if (root / '.opensupcom.env').exists() else ''
+    text = (root / '.opensupcom.env').read_text(encoding="utf-8") if (root / '.opensupcom.env').exists() else ''
     for line in text.splitlines():
         m = re.match(r'(\w+)="?([^"\n]*)"?\s*$', line)
         if m and m[1] not in env:
@@ -90,11 +90,11 @@ def run(a):
         cmd.append('--profile')
         env['OSC_PROFILE_ROWS'] = str(out / 'rows.txt')
         if a.lua: env['OSC_LUA_SAMPLE'] = str(a.lua)
-    (out / 'command.txt').write_text(' '.join(cmd) + '\n')
+    (out / 'command.txt').write_text(' '.join(cmd) + '\n', encoding="utf-8")
     began = time.time()
     marks = [p + (WINDOW if not a.frames else 0) for p in points]
     samplers = []
-    with open(out / 'log.txt', 'w') as log:
+    with open(out / 'log.txt', 'w', encoding="utf-8") as log:
         p = subprocess.Popen(['nice', '-n', '5'] + cmd, cwd=root, env=env, text=True,
                              errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         for line in p.stdout:
@@ -117,7 +117,7 @@ def rows_of(folder):
     """(zone names, counter names, [(tick, frame us, {zone: (us, self, calls)}, {counter: n})])"""
     path = pathlib.Path(folder)
     zones, counters, rows = {}, {}, []
-    for line in open(path / 'rows.txt' if path.is_dir() else path):
+    for line in open(path / 'rows.txt' if path.is_dir() else path, encoding="utf-8"):
         part = line.split()
         if part[0] == 'Z': zones[int(part[1])] = part[3]
         elif part[0] == 'N': counters[int(part[1])] = ' '.join(part[2:])
@@ -211,7 +211,7 @@ def report(a):
     all_ticks(a.folder)
     log = pathlib.Path(a.folder) / 'log.txt'
     if log.exists():
-        for line in open(log, errors='replace'):
+        for line in open(log, errors='replace', encoding="utf-8"):
             if '[LUASAMPLE]' in line or 'SLOWEST TICKS' in line or '[THREADS]' in line or 'profile @' in line:
                 print(line.rstrip()[:200])
     for f in sorted(pathlib.Path(a.folder).glob('native_*.txt')):
@@ -242,7 +242,7 @@ def compare(a):
 
 def same(a):
     def lines(folder, want):
-        return [l for l in open(pathlib.Path(folder) / 'log.txt', errors='replace') if want(l)]
+        return [l for l in open(pathlib.Path(folder) / 'log.txt', errors='replace', encoding="utf-8") if want(l)]
     # An older program also counts "vetted" units in these lines.
     strip = lambda l: re.sub(r'^\[[^\]]*\] (\[[^\]]*\] )*| \| \d+ vetted', '', l).strip()
     ok = True
@@ -271,7 +271,7 @@ def native_file(path, top):
     once for a stack, however often it is in it.
     """
     stack, threads = [], []
-    for line in open(path, errors='replace'):
+    for line in open(path, errors='replace', encoding="utf-8"):
         if line.startswith('Total number in stack'): break
         m = re.match(r'^([ +!:|]*)(\d+) (.+?)(?:  \(in ([^)]*)\).*)?$', line.rstrip())
         if not m or not m[1]: continue

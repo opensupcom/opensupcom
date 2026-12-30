@@ -71,14 +71,14 @@ def main():
            '--camera-x','660','--camera-z','380','--camera-dist','120',
            '--camera-fov','0.785398']
     print(f'refuel-723: artifacts {out}', flush=True)
-    with (out/'run.log').open('w') as log:
+    with (out/'run.log').open('w', encoding="utf-8") as log:
         result = subprocess.run(cmd,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=600)
     if result.returncode:
         raise RuntimeError(f'engine exit {result.returncode}')
     w,h,p = read_rgba8_png(out/'frame_7200.png')
     lit = sum(max(p[i:i+3])>8 for i in range(0,len(p),4))
     assert lit>w*h//2, f'world image mostly black: {lit}/{w*h}'
-    log = (out/'run.log').read_text(errors='replace')
+    log = (out/'run.log').read_text(errors='replace', encoding="utf-8")
     passed = [line for line in log.splitlines() if '[refuel-723] PASS' in line]
     for line in passed:
         print(line)

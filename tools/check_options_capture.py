@@ -68,10 +68,10 @@ def main() -> int:
                "--no-fow", "--camera-dist", "40", "--camera-pitch", "0.9",
                "--capture-frames", ",".join(map(str, [frames[0] - 3, *frames])),
                "--capture-dir", str(run)]
-    with (run / "run.log").open("w") as log_file:
+    with (run / "run.log").open("w", encoding="utf-8") as log_file:
         code = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=log_file,
                               stderr=subprocess.STDOUT, timeout=300).returncode
-    log = (run / "run.log").read_text(errors="replace")
+    log = (run / "run.log").read_text(errors="replace", encoding="utf-8")
     if "windowing_extensions_not_present" in log or "Failed to create Vulkan instance" in log:
         print("options-capture: no Vulkan surface, SKIPPED, not passed")
         return SKIP

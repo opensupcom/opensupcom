@@ -93,7 +93,7 @@ def orange(p, i):
 
 
 def score(work):
-    log = (work/'run.log').read_text(errors='replace')
+    log = (work/'run.log').read_text(errors='replace', encoding="utf-8")
     assert 'Session started.' in log and 'GameState: loading -> game' in log, \
         'population: the lobby never launched a game'
     assert '[hud737] staged' in log, 'population: paired controls never ran'
@@ -154,7 +154,7 @@ def main():
            '--faf-data', faf, '--capture-lobby-launch', '--capture-frames',
            '900,1500,1560', '--capture-dir', str(work)]
     print(f'hud737: captures and log in {work}', flush=True)
-    with (work/'run.log').open('w') as output:
+    with (work/'run.log').open('w', encoding="utf-8") as output:
         result = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, stdout=output,
                                 stderr=subprocess.STDOUT, timeout=300)
     assert result.returncode == 0, f'engine exit {result.returncode}; {work}/run.log'

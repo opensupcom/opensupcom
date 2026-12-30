@@ -45,7 +45,7 @@ end)
            "--capture-frames", "180,360,480", "--capture-dir", str(folder)]
     result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=240)
     log = result.stdout + result.stderr
-    (folder / "run.log").write_text(log)
+    (folder / "run.log").write_text(log, encoding="utf-8")
     assert result.returncode == 0, f"capture failed: {folder}/run.log"
     assert "BEAM_FIXTURE authored=4" in log and "BEAM_FIXTURE destroyed=4" in log, folder
     rows = re.findall(r'\[capture\] beams matched=(\d+).*?submitted=(\d+) waiting=(\d+)', log)

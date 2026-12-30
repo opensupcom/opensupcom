@@ -27,21 +27,21 @@ def run(a):
         shard, of, only, round(a.seconds * 10), a.at, a.slope, flags)
     os.makedirs(a.folder, exist_ok=True)
     name = os.path.join(a.folder, "range_%s" % (("only_" + a.only.replace(",", "_"))[:60] if a.only else str(shard)))
-    with open(name + ".lua", "w") as f:
-        f.write(head + open(os.path.join(HERE, "..", "tests", "sim_scripts", "firing_range.lua")).read())
+    with open(name + ".lua", "w", encoding="utf-8") as f:
+        f.write(head + open(os.path.join(HERE, "..", "tests", "sim_scripts", "firing_range.lua"), encoding="utf-8").read())
     env = dict(os.environ, OSC_SIM_SCRIPT=name + ".lua", OSC_NO_WINDOW="1")
     init = env["OSC_FAF_INIT" if a.game == "faf" else "OSC_VANILLA_INIT"]
-    with open(name + ".log", "w") as log:
+    with open(name + ".log", "w", encoding="utf-8") as log:
         r = subprocess.run([a.binary, "--init", init, "--fa-path", env["OSC_FA_PATH"],
                             "--map", "/maps/SCMP_009/SCMP_009_scenario.lua", "--path-test"], env=env, stdout=log, stderr=log)
-    text = open(name + ".log", errors="replace").read()
+    text = open(name + ".log", errors="replace", encoding="utf-8").read()
     print(name, "rc", r.returncode, "rows", text.count("RANGE row|"), "ended", "RANGE finished|" in text)
 
 
 def read(folder):
     rows, skipped = [], {}
     for path in sorted(glob.glob(os.path.join(folder, "range_*.log"))):
-        for line in open(path, errors="replace"):
+        for line in open(path, errors="replace", encoding="utf-8"):
             m = re.search(r"RANGE (row|not)\|(.*)", line)
             if not m:
                 continue

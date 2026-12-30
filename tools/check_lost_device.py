@@ -20,7 +20,7 @@ def run(name: str, engine: Path, root: Path, at: int, arguments: list[str], env:
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, errors="replace", timeout=240)
     log = done.stdout
-    (root / f"{name}.log").write_text(log)
+    (root / f"{name}.log").write_text(log, encoding="utf-8")
     if re.search("windowing_extensions_not_present|Failed to create Vulkan instance|No window could be", log):
         print("lost-device: no Vulkan surface, SKIPPED, not passed")
         raise SystemExit(SKIP)

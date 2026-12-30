@@ -46,7 +46,7 @@ def capture(engine, root, zoom):
             '--capture-dir', str(out)]
     run = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=240)
     log = run.stdout + run.stderr
-    (out / 'run.log').write_text(log)
+    (out / 'run.log').write_text(log, encoding="utf-8")
     if run.returncode or 'Shader compile error' in log:
         raise RuntimeError(f'capture failed: {out}')
     for marker in ('GameState: loading -> game', '[722-fixture] staged=8',
@@ -106,7 +106,7 @@ def main():
             return 77
     args.output.mkdir(parents=True, exist_ok=True)
     rows = [capture(args.engine, args.output, zoom) for zoom in (300,700,99999)]
-    (args.output/'measurement.json').write_text(json.dumps(rows,indent=2)+'\n')
+    (args.output/'measurement.json').write_text(json.dumps(rows,indent=2)+'\n', encoding="utf-8")
     for row in rows:
         print(f"icon-far-zoom: zoom={row['zoom']} max={row['maximum']} "
               f"pixels={row['pixel_confirmed']}/{row['submitted']} "

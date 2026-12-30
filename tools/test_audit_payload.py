@@ -34,7 +34,7 @@ def check(name, change, missing=(), unexpected=(), forbidden=()):
         for path, text in {**FILES, **change}.items():
             if text is not None:
                 (app / path).parent.mkdir(parents=True, exist_ok=True)
-                (app / path).write_text(text)
+                (app / path).write_text(text, encoding="utf-8")
         r = audit.classify(app)
     got = (r.missing_from_bundle, r.unexpected, [path for path, _why in r.forbidden])
     want = (list(missing), list(unexpected), list(forbidden))

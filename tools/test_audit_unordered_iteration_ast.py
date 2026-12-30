@@ -43,9 +43,9 @@ def scan_source(body: str, extra_headers: dict[str, str] | None = None):
         for rel, text in (extra_headers or {}).items():
             p = src_dir / rel
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(text)
+            p.write_text(text, encoding="utf-8")
         main = src_dir / "fixture.cpp"
-        main.write_text(PRELUDE + body)
+        main.write_text(PRELUDE + body, encoding="utf-8")
 
         sdk, res = A.find_toolchain()
         entry = {

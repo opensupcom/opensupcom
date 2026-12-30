@@ -112,10 +112,10 @@ def main() -> int:
     env["OSC_STAGE_LUA"] = STAGE
     env["OSC_BLIP_TRACE"] = "1"
     env["OSC_MUTE_AUDIO"] = "1"
-    with log_path.open("w") as output:
+    with log_path.open("w", encoding="utf-8") as output:
         subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output,
                        stderr=subprocess.STDOUT, timeout=300, env=env)
-    return score(log_path.read_text(errors="replace"))
+    return score(log_path.read_text(errors="replace", encoding="utf-8"))
 
 
 if __name__ == "__main__":
