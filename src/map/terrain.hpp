@@ -4,10 +4,12 @@
 #include "map/heightmap.hpp"
 #include "map/lighting.hpp"
 #include "map/scmap_parser.hpp"
+#include "map/sky.hpp"
 #include "map/water_props.hpp"
 
 #include <array>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace osc::map {
@@ -136,6 +138,10 @@ public:
     const ContourMap& contour_map() const { return contour_; }
     f32 deep_elevation() const { return deep_elevation_; }
 
+    /// What is over the map and around it.
+    void set_sky(Sky sky) { sky_ = std::move(sky); }
+    const Sky& sky() const { return sky_; }
+
     /// Color and waves of the water.
     void set_water_props(const ScmapWaterProps& props) { water_props_ = props; }
     const ScmapWaterProps& water_props() const { return water_props_; }
@@ -196,6 +202,7 @@ private:
     ContourMap contour_;
     f32 deep_elevation_ = 0.0f;
     ScmapWaterProps water_props_;
+    Sky sky_;
     std::vector<u8> water_foam_;
     std::vector<u8> water_flatness_;
     std::vector<u8> water_depth_bias_;

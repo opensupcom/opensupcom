@@ -261,6 +261,7 @@ Result<ScenarioMetadata> ScenarioLoader::load_scenario(
     // Sun, shadow, ambient light and fog.
     terrain->set_lighting(scmap.lighting);
     terrain->set_contour_map(scmap.contour, scmap.water_deep_elevation);
+    terrain->set_sky(std::move(scmap.sky));
 
     // See map/water_props.hpp.
     terrain->set_water_props(scmap.water_props);

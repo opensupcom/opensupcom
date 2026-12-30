@@ -557,6 +557,7 @@ edge	map	core	map/lighting.hpp
 edge	map	core	map/pathfinder.hpp
 edge	map	core	map/pathfinding_grid.hpp
 edge	map	core	map/scmap_parser.hpp
+edge	map	core	map/sky.hpp
 edge	map	core	map/terrain_quadtree.hpp
 edge	map	core	map/visibility_grid.hpp
 edge	map	core	map/water_props.hpp

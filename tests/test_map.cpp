@@ -8,6 +8,9 @@
 #include "map/terrain.hpp"
 #include "map/scmap_parser.hpp"
 
+#include <bit>
+#include <cmath>
+
 using namespace osc;
 using namespace osc::map;
 using Catch::Matchers::WithinAbs;
@@ -441,10 +444,14 @@ std::vector<u8> whole_scmap(i32 version) {
     zeros(3);                                      // foam, flatness, depth
     for (u8 code = 1; code <= 4; code++) out.push_back(code); // terrain types
     if (version < 53) { text("one"); text("two"); }
-    if (version >= 58) {                           // sky dome
-        zeros(64); text("decal"); text("glow"); word(1); zeros(40);
-        text("a"); text("b"); text("c"); zeros(16);
-        text("cirrus"); word(4); zeros(80);
+    if (version >= 58) {                           // the sky, with every number another one
+        f32 last = 0;
+        const auto number = [&](int count) {
+            while (count-- > 0) word(std::bit_cast<u32>(last += 1));
+        };
+        number(6); word(20); word(7); number(8); text("decal"); text("glow"); word(1); number(10);
+        text("a"); text("b"); text("c"); number(4);
+        text("cirrus"); word(4); number(20);
     }
     if (version >= 59) {                           // decals of the contour map
         word(1); text("batch"); word(1); zeros(36);
@@ -475,6 +482,25 @@ TEST_CASE("SCMAP: every version the game reads is read to its last byte",
         // Before 54 there is one mask, and it is used twice.
         CHECK(std::string(m.blend_dds_1.begin(), m.blend_dds_1.end()) ==
               (version >= 54 ? "mask b" : "mask a"));
+
+        const auto& sky = m.sky;
+        if (version >= 58) {
+            CHECK(sky.center == std::array<f32, 3>{1, 2, 3});
+            CHECK((sky.base == 4 && sky.radius == 5 && sky.angle == 6 && sky.columns == 20 && sky.rows == 7));
+            CHECK(sky.height == 7);
+            CHECK(sky.horizon == std::array<f32, 3>{8, 9, 10});
+            CHECK(sky.zenith == std::array<f32, 3>{11, 12, 13});
+            CHECK((sky.planet_glow == 14 && sky.planet_picture == "decal" && sky.planet_glow_picture == "glow"));
+            REQUIRE(sky.planets.size() == 1);
+            CHECK((sky.planets[0].position[0] == 15 && sky.planets[0].turn == 18 && sky.planets[0].part[1] == 24));
+            CHECK((sky.cloud_strength == 25 && sky.cloud_color[2] == 28 && sky.cloud_picture == "cirrus"));
+            CHECK((sky.clouds[0].frequency[0] == 29 && sky.clouds[3].direction[1] == 48));
+        } else {
+            // The original's own, over all of the map.
+            CHECK(sky.center == std::array<f32, 3>{1, 0, 1});
+            CHECK_THAT(sky.radius * std::cos(sky.angle), WithinAbs(std::sqrt(2.0), 0.001));
+            CHECK((sky.planets.empty() && !sky.cloud_picture.empty()));
+        }
     }
     CHECK_FALSE(parse_scmap(whole_scmap(50)));
 }
