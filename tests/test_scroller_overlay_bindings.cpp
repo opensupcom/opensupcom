@@ -600,7 +600,6 @@ TEST_CASE("RequestRefreshUI also runs on the sim state", "[refresh-ui]") {
     f.make_unit_from_lua();
     auto* unit = f.unit_under_test();
     REQUIRE(unit != nullptr);
-    lua_State* L = f.lua.raw();
 
     ih.set_selected({unit->entity_id()});
     ih.take_selection_refresh(f.sim, told);
