@@ -71,6 +71,7 @@ src/lua/sim_bindings.cpp	d72c8740db2a	correct	resolve_army wrapper handles 1->0 
 src/lua/sim_bindings.cpp	0e18243c63d4	correct	resolve_army wrapper handles 1->0 conversion
 src/lua/sim_bindings.cpp	38f606af0142	correct	resolve_army wrapper handles 1->0 conversion
 src/lua/sim_bindings.cpp	55ece2d42eba	correct	l_SetArmyFactionIndex: resolve_army takes the name or the number from 1; the faction is another matter, the scripts count it from 0
+src/lua/sim_bindings.cpp	8bfb2eba8912	correct	l_SetArmyShowScore: resolve_army takes the name or the number from 1; a test asks with both
 src/lua/sim_bindings.cpp	6e6b42988312	correct	l_SetArmyStart: resolve_army wrapper handles 1->0 conversion.
 src/sim/unit.cpp	b096ac9f2424	correct	unit::start_build: army()+1 for Lua
 src/sim/weapon.cpp	87046d24923a	correct	weapon CameraInfo: army()+1 for Lua

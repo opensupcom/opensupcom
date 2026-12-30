@@ -5137,6 +5137,15 @@ static int l_SetArmyAIPersonality(lua_State* L) {
     return 0;
 }
 
+/// SetArmyShowScore(army, shown): whether the lists of the score have a row for it.
+static int l_SetArmyShowScore(lua_State* L) {
+    auto* sim = get_sim(L);
+    const i32 army = resolve_army(L, 1, sim);
+    if (auto* brain = sim ? sim->get_army(army) : nullptr)
+        brain->set_shows_score(lua_toboolean(L, 2) != 0);
+    return 0;
+}
+
 // SetArmyPlans(armyName, plan): kept in the brain's table for InitializeArmyAI.
 static int l_SetArmyPlans(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
@@ -6983,6 +6992,7 @@ void register_sim_bindings(LuaState& state, sim::SimState& sim) {
     state.register_function("GenerateArmyStart", l_GenerateArmyStart);
     state.register_function("SetArmyPlans", l_SetArmyPlans);
     state.register_function("SetArmyFactionIndex", l_SetArmyFactionIndex);
+    state.register_function("SetArmyShowScore", l_SetArmyShowScore);
     state.register_function("SetArmyColorIndex", l_SetArmyColorIndex);
     state.register_function("SetArmyAIPersonality", l_SetArmyAIPersonality);
     state.register_function("SetIgnoreArmyUnitCap", l_Sim_SetIgnoreArmyUnitCap);

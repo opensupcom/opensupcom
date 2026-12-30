@@ -850,7 +850,7 @@ int l_GetArmiesTable(lua_State* L) {
             color("iconColor", brain->icon_color());
 
             lua_pushstring(L, "showScore");
-            lua_pushboolean(L, brain->is_civilian() ? 0 : 1);
+            lua_pushboolean(L, brain->shows_score() ? 1 : 0);
             lua_rawset(L, -3);
 
             // Who may give this army orders. Every army needs the field, if only empty: a

@@ -388,7 +388,7 @@ SetArmyEconomy	Sim	Sim	<global>	present	<global>	sim	2	5	-	(army, mass, energy)	
 SetArmyFactionIndex	Sim	Sim	<global>	present	<global>	sim	2	4	-	(army, index)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
 SetArmyOutOfGame	Sim	Sim	<global>	present	<global>	sim	1	5	-	(army)	lua.scd:lua/aibrain.lua	-
 SetArmyPlans	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, plans)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
-SetArmyShowScore	Sim	Sim	<global>	missing	-	-	0	0	-	(army, show)	-	-
+SetArmyShowScore	Sim	Sim	<global>	present	<global>	sim	0	0	-	(army, show)	-	-
 SetArmyStart	Sim	Sim	<global>	present	<global>	sim	1	2	-	(army, x, z)	mohodata.scd:lua/sim/ScenarioUtilities.lua	-
 SetArmyStatsSyncArmy	Sim	Sim	<global>	missing	-	-	0	0	-	(army)	-	-
 SetArmyUnitCap	Sim	Sim	<global>	present	<global>	sim	2	3	-	(army, unitCap)	lua.scd:lua/SimUtils.lua	-

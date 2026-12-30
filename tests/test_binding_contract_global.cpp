@@ -85,7 +85,7 @@ local implemented = {
     'CheatsEnabled','IsBlip',
 }
 for _, name in implemented do assert(type(rawget(_G,name)) == 'function') end
-local deleted = {'IssuePause','SetArmyShowScore','SimConExecute'}
+local deleted = {'IssuePause','SimConExecute'}
 for _, name in deleted do assert(rawget(_G,name) == nil) end
 )"));
 }

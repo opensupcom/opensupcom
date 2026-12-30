@@ -455,6 +455,7 @@ ArmyBrain& SimState::add_army(const std::string& name,
     // From the setup table's "Civilian" field, never from the name of the army (exe
     // 0x00705368).
     brain->set_civilian(civilian);
+    brain->set_shows_score(!civilian);
     armies_.push_back(std::move(brain));
     return *armies_.back();
 }
