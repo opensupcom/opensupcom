@@ -358,7 +358,22 @@ static int brain_FindUnit(lua_State* L) {
     return 1;
 }
 
-// brain:GetAvailableFactories([position [, radius]])
+/// Its first order builds something, or is one of a script (exe 0x005a5f50). One that only helps
+/// another factory is free.
+static bool factory_at_work(const sim::Unit& factory) {
+    if (factory.command_queue().empty()) return false;
+    switch (factory.command_queue().front().type) {
+    case sim::CommandType::BuildFactory:
+    case sim::CommandType::BuildMobile:
+    case sim::CommandType::Upgrade:
+    case sim::CommandType::Enhance:
+    case sim::CommandType::Script: return true;
+    default: return false;
+    }
+}
+
+// brain:GetAvailableFactories([position, radius]): the finished ones that stand and have nothing
+// to build (exe 0x00581990). A radius of 0 is the whole map.
 static int brain_GetAvailableFactories(lua_State* L) {
     auto* brain = check_brain(L);
     auto* sim = get_sim(L);
@@ -377,8 +392,10 @@ static int brain_GetAvailableFactories(lua_State* L) {
             entity->lua_table_ref() < 0)
             continue;
         auto* unit = static_cast<sim::Unit*>(entity);
-        if (!unit->has_category("FACTORY") || unit->is_being_built()) continue;
-        if (spatial) {
+        if (!unit->has_category("FACTORY") || unit->has_category("MOBILE") ||
+            unit->is_being_built() || factory_at_work(*unit))
+            continue;
+        if (radius > 0) {
             const f32 dx = unit->position().x - centre.x;
             const f32 dz = unit->position().z - centre.z;
             if (dx * dx + dz * dz > radius_sq) continue;

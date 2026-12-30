@@ -606,3 +606,36 @@ TEST_CASE("BuildPlatoon builds the maximum of each squad, one factory for each i
     CHECK(second->command_queue().size() == 1 * 2);
     CHECK(ordered(*second, "uel0106") == 1 * 2);
 }
+
+TEST_CASE("a factory is available that stands, is finished and has nothing to build",
+          "[binding][aibrain][platoon]") {
+    using osc::sim::CommandType;
+    Fixture fixture;
+    fixture.unit("idle", "factory", 10.0f, 10.0f, {"FACTORY"});
+    fixture.unit("helper", "factory", 20.0f, 10.0f, {"FACTORY"});
+    fixture.unit("builder", "factory", 30.0f, 10.0f, {"FACTORY"});
+    fixture.unit("upgrading", "factory", 40.0f, 10.0f, {"FACTORY"});
+    fixture.unit("carrier", "carrier", 50.0f, 10.0f, {"FACTORY", "MOBILE"});
+    fixture.unit("unfinished", "factory", 60.0f, 10.0f, {"FACTORY"})->set_is_being_built(true);
+    const auto order = [&](const char* who, CommandType type) {
+        osc::sim::UnitCommand command;
+        command.type = type;
+        command.blueprint_id = "uel0201";
+        fixture.global_unit(who)->push_command(command, false);
+    };
+    order("helper", CommandType::Guard);
+    order("builder", CommandType::BuildFactory);
+    order("upgrading", CommandType::Upgrade);
+    CHECK(fixture.run(R"(
+        local function names(factories)
+            local s = ''
+            for _, f in factories do
+                s = s .. (f == idle and 'idle ' or f == helper and 'helper ' or 'another ')
+            end
+            return s
+        end
+        assert(names(brain:GetAvailableFactories()) == 'idle helper ')
+        assert(names(brain:GetAvailableFactories({10, 0, 10}, 5)) == 'idle ')
+        assert(names(brain:GetAvailableFactories({500, 0, 500}, 0)) == 'idle helper ', 'no radius')
+    )"));
+}
