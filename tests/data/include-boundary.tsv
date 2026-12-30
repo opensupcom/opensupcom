@@ -15,6 +15,7 @@ edge	app	bootstrap	setup_screen.cpp
 edge	app	config	app/command_line_match.cpp
 edge	app	config	app/host_settings.cpp
 edge	app	config	app/host_settings.hpp
+edge	app	config	app/replay.cpp
 edge	app	config	main.cpp
 edge	app	config	setup_screen.cpp
 edge	app	config	windowed_session.cpp
@@ -28,6 +29,10 @@ edge	app	core	app/engine_stats.hpp
 edge	app	core	app/match_start.cpp
 edge	app	core	app/match_start.hpp
 edge	app	core	app/overlay_context.cpp
+edge	app	core	app/replay.cpp
+edge	app	core	app/replay.hpp
+edge	app	core	app/replay_file.cpp
+edge	app	core	app/replay_file.hpp
 edge	app	core	app/session_runtime.hpp
 edge	app	core	boot_context.hpp
 edge	app	core	main.cpp
@@ -43,6 +48,8 @@ edge	app	lua	app/host_settings.hpp
 edge	app	lua	app/match_start.cpp
 edge	app	lua	app/match_start.hpp
 edge	app	lua	app/overlay_context.cpp
+edge	app	lua	app/replay.cpp
+edge	app	lua	app/replay_file.hpp
 edge	app	lua	app/session_runtime.cpp
 edge	app	lua	app/session_runtime.hpp
 edge	app	lua	boot_context.hpp
@@ -62,6 +69,7 @@ edge	app	renderer	app/match_start.cpp
 edge	app	renderer	app/memory_census.cpp
 edge	app	renderer	app/overlay_context.cpp
 edge	app	renderer	app/overlay_context.hpp
+edge	app	renderer	app/replay.cpp
 edge	app	renderer	main.cpp
 edge	app	renderer	setup_screen.cpp
 edge	app	renderer	windowed_session.cpp
@@ -71,6 +79,10 @@ edge	app	sim	app/engine_stats.cpp
 edge	app	sim	app/match_start.cpp
 edge	app	sim	app/memory_census.cpp
 edge	app	sim	app/overlay_context.cpp
+edge	app	sim	app/replay.cpp
+edge	app	sim	app/replay.hpp
+edge	app	sim	app/replay_file.cpp
+edge	app	sim	app/replay_file.hpp
 edge	app	sim	app/session_runtime.cpp
 edge	app	sim	app/session_runtime.hpp
 edge	app	sim	boot_context.hpp
@@ -83,6 +95,7 @@ edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
 edge	app	vfs	app/app_runtime.hpp
 edge	app	vfs	app/command_line_match.cpp
+edge	app	vfs	app/replay.cpp
 edge	app	vfs	boot_context.hpp
 edge	app	vfs	main.cpp
 edge	audio	core	audio/sound_manager.hpp
@@ -417,6 +430,7 @@ edge	lua	core	lua/init_loader.cpp
 edge	lua	core	lua/init_loader.hpp
 edge	lua	core	lua/lan_lobby.hpp
 edge	lua	core	lua/lua_state.hpp
+edge	lua	core	lua/lua_value.cpp
 edge	lua	core	lua/lua_value.hpp
 edge	lua	core	lua/moho_bindings.cpp
 edge	lua	core	lua/moho_bindings.hpp
@@ -670,13 +684,13 @@ edge	sim	core	sim/influence_map.hpp
 edge	sim	core	sim/lockstep_session.hpp
 edge	sim	core	sim/manipulator.hpp
 edge	sim	core	sim/mat4.hpp
+edge	sim	core	sim/match_recorder.hpp
 edge	sim	core	sim/navigator.cpp
 edge	sim	core	sim/navigator.hpp
 edge	sim	core	sim/net_transport.hpp
 edge	sim	core	sim/platoon.hpp
 edge	sim	core	sim/projectile.cpp
 edge	sim	core	sim/prop_ledger.hpp
-edge	sim	core	sim/replay.hpp
 edge	sim	core	sim/resource_request.hpp
 edge	sim	core	sim/route.hpp
 edge	sim	core	sim/sca_parser.cpp

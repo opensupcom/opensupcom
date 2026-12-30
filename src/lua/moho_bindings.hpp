@@ -56,6 +56,10 @@ using Trash = bool (*)(const std::filesystem::path& folder);
 /// set one, and then the folders stay. The one before comes back.
 Trash set_trash(Trash trash);
 
+/// Where the last match is written down, for the profile that is in use: in its folder for
+/// replays, as in the original. Empty when the profile's name is no name of a folder.
+std::filesystem::path last_replay_file(lua_State* ui_L);
+
 /// At a new match or when one ends: what scripts have added must not get into the next one.
 void reset_ui_scenario_info(lua_State* L, bool forget_sim = false);
 void prepare_ui_scenario_info(lua_State* L, vfs::VirtualFileSystem& vfs,

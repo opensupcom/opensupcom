@@ -4715,7 +4715,9 @@ static int l_Random(lua_State* L) {
 
 void seed_session(sim::SimState& sim) {
     const char* source = "fixed default";
-    if (mp_net_state().transport_ready) {
+    if (sim.replay()) {
+        source = "the recording";
+    } else if (mp_net_state().transport_ready) {
         sim.set_seed(mp_net_state().seed);
         source = "LAN host";
     } else if (sim.seeded()) {
@@ -5228,9 +5230,10 @@ static int l_sim_SessionIsMultiplayer(lua_State* L) {
     return 1;
 }
 
-// SessionIsReplay(): never, since replays cannot be played yet.
+// SessionIsReplay(): only FAF has it here (FA-Binary-Patches, section/SimIsReplay.cpp).
 static int l_sim_SessionIsReplay(lua_State* L) {
-    lua_pushboolean(L, 0);
+    const auto* sim = get_sim(L);
+    lua_pushboolean(L, sim && sim->replay());
     return 1;
 }
 

@@ -115,6 +115,8 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
       beam_trace_(std::getenv("OSC_BEAM_TRACE") != nullptr) {
     ++s_sim_generation_;
     hold_collector(L_);
+    if (const char* ticks = std::getenv("OSC_LUA_GC_EVERY"); ticks && std::atoi(ticks) > 0)
+        ticks_between_collections_ = static_cast<u32>(std::atoi(ticks));
     effect_registry_.set_on_remove([this](IEffect& fx) {
         if (L_ && fx.lua_table_ref() >= 0) {
             luaL_unref(L_, LUA_REGISTRYINDEX, fx.lua_table_ref());
@@ -752,13 +754,6 @@ u32 SimState::schedule_command(u32 source, const std::vector<u32>& unit_ids,
     sc.command = command;
     sc.unit_ids = unit_ids;
     sc.clear_existing = clear_existing;
-    if (recording_) {
-        recorded_replay_.commands.push_back(sc);
-        if (exec_tick > recorded_replay_.final_tick)
-            recorded_replay_.final_tick = exec_tick;
-        recorded_replay_.command_delay = command_delay_;
-        recorded_replay_.victory_condition = victory_condition_;
-    }
     command_scheduler_.submit(std::move(sc));
     return exec_tick;
 }
@@ -986,13 +981,6 @@ void SimState::give_order(Unit& unit, const UnitCommand& order) {
     unit.push_command(applied, /*clear_existing=*/false);
 }
 
-void SimState::queue_replay(const Replay& replay) {
-    command_delay_ = replay.command_delay;
-    if (!replay.victory_condition.empty())
-        set_victory_condition(replay.victory_condition);
-    for (const auto& c : replay.commands) command_scheduler_.submit(c);
-}
-
 void SimState::dispatch_due_commands() {
     PROFILE_ZONE("Sim::commands");
     command_scheduler_.dispatch_due(tick_count_, [&](const ScheduledCommand& sc) {
@@ -1199,14 +1187,11 @@ void SimState::tick() {
     if (L_ && check_every > 0 && tick_count_ % check_every == 0)
         lua::log_weak_table_check(L_, tick_count_);
 
-    // Last, as in the original (exe 0x007519ad). OSC_LUA_GC_EVERY=<ticks> takes another distance.
-    static const u32 collect_every = [] {
-        const char* v = std::getenv("OSC_LUA_GC_EVERY");
-        const int ticks = v ? std::atoi(v) : 0;
-        return ticks > 0 ? static_cast<u32>(ticks) : TICKS_BETWEEN_COLLECTIONS;
-    }();
-    if (tick_count_ % collect_every == 0) collect_garbage();
+    // Last, as in the original (exe 0x007519ad).
+    if (tick_count_ % ticks_between_collections_ == 0) collect_garbage();
     hold_collector(L_); // a script or a check may have woken it
+
+    if (recorder_) recorder_->ticked(*this);
 }
 
 void SimState::collect_garbage() {
@@ -2167,6 +2152,9 @@ u32 SimState::compute_sync_checksum() const {
     };
 
     mix(tick_count_);
+    mix(sim_random_.draws());
+    mix(entity_registry_.next_entity_id());
+    mix(next_command_id_);
 
     for (const auto& a : armies_) {
         mix(static_cast<u64>(a->state()));

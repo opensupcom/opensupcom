@@ -7,9 +7,13 @@ src/app/match_start.cpp	set_anim_cache	the start; files that have been read
 src/app/match_start.cpp	set_bone_cache	the start; files that have been read
 src/app/match_start.cpp	set_fog_presentation_enabled	what the player can see and select, not what an army knows
 src/app/match_start.cpp	set_local_source	whose machine this is; nothing in the match asks for it
+src/app/match_start.cpp	set_replay	the start of a match that is played from a recording
 src/app/match_start.cpp	set_seed	the start of a match
 src/app/match_start.cpp	set_sound_manager	who hears it
+src/app/match_start.cpp	set_ticks_between_collections	the start; a recording has the distance in its head
 src/app/memory_census.cpp	thread_manager	counts the threads for the log
+src/app/replay.cpp	set_recorder	only listens
+src/app/replay.cpp	tick	a recorded match goes on, with its inputs by the gate
 src/app/session_runtime.cpp	kill_forked_since	the interface's own threads
 src/lua/bindings/ui_globals_orders.cpp	clear_build_ghost	the building at the cursor, for the renderer
 src/lua/bindings/ui_globals_orders.cpp	request_ui_refresh	tells the panels to look at a unit again

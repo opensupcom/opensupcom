@@ -67,6 +67,8 @@ const std::vector<Option>& options() {
          "when --map is a mission: play as 1 UEF (default), 2 Aeon, 3 Cybran", 1, 3},
         {"--victory", Text, Game, Needs::Map, false, "name",
          "how --map is won: demoralization (default), domination, eradication or sandbox"},
+        {"--record", Text, Game, Needs::Nothing, false, "file",
+         "write the match into this file, for --replay"},
         {"--no-fow", Flag, Game, Needs::Nothing, false, "", "show the whole map"},
         {"--no-fog", Flag, Game, Needs::Nothing, false, "", "the same as --no-fow"},
         {"--no-decals", Flag, Game, Needs::Nothing, false, "", "do not draw decals"},
@@ -142,6 +144,8 @@ const std::vector<Option>& options() {
         {"--mp-drop-at", Int, Report, Needs::Nothing, true, "n", "leave at frame n", 0, kFrames},
         report("--mp-desync", Flag, Needs::Nothing, "", "make the two differ"),
 
+        report("--replay", Text, Needs::Nothing, "file",
+               "play a recorded match again without a window and compare: 0 the same, 1 not, 2 cannot be played"),
         report("--ai-skirmish", Flag, Needs::Map, "", "AI armies play --map without a window"),
         {"--ai-armies", Int, Report, Needs::Map, false, "n",
          "play --map as a match of n armies, all of them computers (with --ai-skirmish: 2)", 2, 8},
@@ -428,6 +432,8 @@ void CommandLine::check_needs(bool ask_first) {
                 break;
         }
     }
+    if (has("--replay") && has("--map"))
+        errors_.push_back("--replay has its own map: leave out --map");
     if (has("--capture-frames") && (unattended() || integer("--ticks", 0) > 0))
         errors_.push_back("--capture-frames needs a window to draw in: leave out "
                           "--ticks and the tests");

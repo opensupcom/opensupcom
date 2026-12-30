@@ -24,6 +24,8 @@ public:
     float get_float(const std::string& key, float default_val) const;
     bool get_bool(const std::string& key, bool default_val) const;
     int get_int(const std::string& key, int default_val) const;
+    /// The name of the profile that is in use, "" without one.
+    std::string profile_name() const;
     /// One of the player's options, of the profile that is in use (prefs.lua GetOption).
     bool get_option(const std::string& key, bool default_val) const;
 
@@ -41,6 +43,8 @@ public:
 
 private:
     void write(const std::string& path);
+    /// "profile.profiles.2", the one that is in use.
+    std::string profile_key() const;
 
     /// Null if there is nothing. Numbers count from 1, as in Lua.
     const nlohmann::json* resolve(const std::string& key) const;

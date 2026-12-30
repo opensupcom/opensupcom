@@ -35,7 +35,6 @@ add_library(osc_sim STATIC
     entity_registry.cpp
     thread_manager.cpp
     command_codec.cpp
-    replay.cpp
     lockstep_session.cpp
     order_rules.cpp
     net_transport.cpp

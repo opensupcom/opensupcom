@@ -8,7 +8,7 @@
 #include "sim/economy_event.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/ieffect.hpp"
-#include "sim/replay.hpp"
+#include "sim/match_recorder.hpp"
 #include "sim/sim_input.hpp"
 #include "sim/thread_manager.hpp"
 
@@ -223,6 +223,9 @@ public:
     /// The original has 70 beats between two collections, and a thread for them that no picture
     /// waits for. Here each stops the match, for 60 to 120 ms late in it, so there are fewer.
     static constexpr u32 TICKS_BETWEEN_COLLECTIONS = 300;
+    /// Another distance makes another match of FAF's, so a replay has that of its recording.
+    void set_ticks_between_collections(u32 ticks) { ticks_between_collections_ = ticks; }
+    u32 ticks_between_collections() const { return ticks_between_collections_; }
     /// All garbage of the scripts goes. FAF counts dead units in weak tables until then, so it is
     /// done at fixed moments and never by Lua itself, whose own moment is one of the heap's size.
     void collect_garbage();
@@ -456,14 +459,11 @@ public:
     void route_command(const std::vector<u32>& unit_ids,
                        const UnitCommand& command, bool clear_existing);
 
-    // Every scheduled command, from which the match can be played again.
-    void set_recording(bool on) { recording_ = on; }
-    bool recording() const { return recording_; }
-    const Replay& recorded_replay() const { return recorded_replay_; }
-
-    /// Its commands have their own ticks. Also restores the command delay and the victory
-    /// condition.
-    void queue_replay(const Replay& replay);
+    /// Is told of every input and every tick from now on. Its end is that of the match.
+    void set_recorder(std::unique_ptr<MatchRecorder> recorder) { recorder_ = std::move(recorder); }
+    /// The match is played from a recording, and nobody commands anything (SessionIsReplay).
+    void set_replay(bool on) { replay_ = on; }
+    bool replay() const { return replay_; }
 
     // The scripts decide who has lost: each game has a module for it, which calls `EndGame()`
     // at the end. The engine has no opinion of its own, as in retail.
@@ -471,7 +471,7 @@ public:
     /// The scripts have called `EndGame()`.
     bool game_ended() const { return game_ended_; }
     void set_game_ended(bool v) { game_ended_ = v; }
-    /// The `Victory` and `Share` options, for the replay and for the interface.
+    /// The `Victory` and `Share` options, for the interface.
     const std::string& victory_condition() const { return victory_condition_; }
     void set_victory_condition(std::string mode) { victory_condition_ = std::move(mode); }
     const std::string& share_condition() const { return share_condition_; }
@@ -500,8 +500,9 @@ public:
     /// told, as in retail (exe 0x00707a60), and knows what follows.
     void abandon_army(i32 army);
 
-    /// Of every entity and army. Two simulations with the same inputs have the same; the peers
-    /// of a network match compare it.
+    /// Of every entity and army, of how often chance was asked, and of the next numbers. Two
+    /// simulations with the same inputs have the same: the peers of a network match compare it, and
+    /// a replay with its recording.
     u32 compute_sync_checksum() const;
 
     /// For comparing two runs: with the random numbers, orders, weapons and the scripts' tables
@@ -510,6 +511,7 @@ public:
 
     void set_seed(u64 s) { sim_random_.seed(s); seeded_ = true; }
     bool seeded() const { return seeded_; }
+    u32 seed() const { return sim_random_.seed_value(); }
     SimRandom& sim_random() { return sim_random_; }
     u32 sim_rand() { return sim_random_.next_u32(); }
     f32 sim_rand_range(f32 lo, f32 hi) { return sim_random_.range(lo, hi); }
@@ -794,8 +796,9 @@ private:
     bool relaying_ = false; // see send_input
     bool ticking_ = false;
     bool fog_presentation_ = false;  // see selectable_by
-    Replay recorded_replay_;
-    bool recording_ = false;
+    std::unique_ptr<MatchRecorder> recorder_;
+    bool replay_ = false;
+    u32 ticks_between_collections_ = TICKS_BETWEEN_COLLECTIONS;
 
     u32 next_command_id_ = 0;
     u64 orders_made_ = 0; // UnitCommand::made

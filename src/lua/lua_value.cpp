@@ -1,8 +1,12 @@
 #include "lua/lua_value.hpp"
 
+#include "core/byte_reader.hpp"
+#include "core/byte_writer.hpp"
+
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cmath>
 
 extern "C" {
 #include <lua.h>
@@ -49,6 +53,40 @@ std::optional<LuaValue> read_at(lua_State* L, int idx, int depth) {
     default:
         return std::nullopt; // function/userdata/thread never cross
     }
+}
+
+enum class Kind : u8 { Nil = 0, False = 1, True = 2, Number = 3, Text = 4, Table = 5 };
+
+bool is_key(const LuaValue& v) {
+    const f64* number = v.as_number();
+    return v.as_string() || (number && !std::isnan(*number));
+}
+
+bool read_bytes(ByteReader& r, LuaValue& v, int depth) {
+    switch (static_cast<Kind>(r.read_u8())) {
+    case Kind::Nil: v = {}; return r.ok();
+    case Kind::False: v = false; return true;
+    case Kind::True: v = true; return true;
+    case Kind::Number: v = r.read_f64(); return r.ok();
+    case Kind::Text: v = r.read_text(r.read_u32()); return r.ok();
+    case Kind::Table: {
+        if (depth >= kMaxLuaValueDepth) return false;
+        LuaValue::Table table;
+        const u32 count = r.read_u32();
+        // An empty text as the key, and nil.
+        if (!r.can_hold(count, 1 + 4 + 1)) return false;
+        for (u32 i = 0; i < count; ++i) {
+            LuaPair pair;
+            if (!read_bytes(r, pair.key, depth + 1) || !is_key(pair.key) ||
+                !read_bytes(r, pair.value, depth + 1))
+                return false;
+            table.push_back(std::move(pair));
+        }
+        v = std::move(table);
+        return r.ok();
+    }
+    }
+    return false;
 }
 
 } // namespace
@@ -119,5 +157,29 @@ void push_lua_value(lua_State* L, const LuaValue& v) {
         },
         v.value);
 }
+
+void write_lua_value(std::vector<u8>& bytes, const LuaValue& v) {
+    const auto kind = [&](Kind k) { put_u8(bytes, static_cast<u8>(k)); };
+    if (const bool* on = v.as_bool()) {
+        kind(*on ? Kind::True : Kind::False);
+    } else if (const f64* number = v.as_number()) {
+        kind(Kind::Number);
+        put_f64(bytes, *number);
+    } else if (const std::string* text = v.as_string()) {
+        kind(Kind::Text);
+        put_str(bytes, *text);
+    } else if (const auto* table = v.as_table()) {
+        kind(Kind::Table);
+        put_u32(bytes, static_cast<u32>(table->size()));
+        for (const auto& pair : *table) {
+            write_lua_value(bytes, pair.key);
+            write_lua_value(bytes, pair.value);
+        }
+    } else {
+        kind(Kind::Nil);
+    }
+}
+
+bool read_lua_value(ByteReader& bytes, LuaValue& v) { return read_bytes(bytes, v, 0); }
 
 } // namespace osc::lua

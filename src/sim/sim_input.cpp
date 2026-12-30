@@ -95,6 +95,8 @@ void SimState::send_input(SimInput input) {
 }
 
 void SimState::take_input(const SimInput& input) {
+    // Within a tick are only the orders of a network match, which are for a certain one.
+    if (recorder_ && !ticking_) recorder_->sent(tick_count_, input);
     current_source_ = input.source;
     const size_t waiting = pending_destruction_.size();
     std::visit([&](const auto& what) { do_input(input, what); }, input.what);

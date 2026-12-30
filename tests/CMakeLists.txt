@@ -3,7 +3,7 @@ add_executable(osc_tests
     test_vfs.cpp
     test_hostile_files.cpp  # lengths and counts that lie, for every reader
     test_hostile_mounts.cpp  # archives and folders that try to get out
-    test_hostile_packets.cpp  # replays and LAN messages that lie
+    test_hostile_packets.cpp  # LAN messages that lie
     alloc_probe.cpp
     test_camera.cpp
     test_worldview_input.cpp
@@ -58,7 +58,8 @@ add_executable(osc_tests
     test_sync.cpp
     test_command_scheduler.cpp
     test_no_rush.cpp
-    test_replay.cpp
+    test_replay.cpp  # a match in a file
+    test_input_codec.cpp  # what players send, as bytes
     test_command_source.cpp
     test_stub_implementations.cpp
     test_rect_queries.cpp
@@ -1661,6 +1662,15 @@ foreach(osc_watched_profile faf vanilla)
                 --engine $<TARGET_FILE:opensupcom> --profile ${osc_watched_profile})
     set_tests_properties(watched_match_gate_${osc_watched_profile} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 600 PROCESSORS 2)
+endforeach()
+
+# A match with a player, written into its file and played again from it.
+foreach(osc_replay_profile faf vanilla)
+    add_test(NAME replay_gate_${osc_replay_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_replay.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
+    set_tests_properties(replay_gate_${osc_replay_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 
 # A garbage collection takes nothing that is alive out of FAF's weak tables.

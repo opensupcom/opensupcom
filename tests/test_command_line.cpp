@@ -153,6 +153,7 @@ TEST_CASE("Command line: a test that cannot run is refused", "[cli]") {
     CHECK(error({"--aa-test"}) == "--aa-test needs --map <path>");
     CHECK(error({"--combo-test", "--map", kMap}) ==
           "--combo-test starts from the main menu: leave out --map");
+    CHECK(error({"--map", kMap, "--replay", "x"}) == "--replay has its own map: leave out --map");
     CHECK(error({"--map", kMap, "--acu-path-test"}) == "--acu-path-test needs --ai-skirmish");
     CHECK(error({"--ai-armies", "4", "--ticks", "5"}) == "--ai-armies needs --map <path>");
     CHECK(error({"--map", kMap, "--capture-unit", "uel0001"}) ==

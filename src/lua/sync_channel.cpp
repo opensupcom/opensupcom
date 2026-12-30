@@ -146,7 +146,10 @@ void sync_beat(lua_State* sim_L, lua_State* ui_L) {
         lua_pop(ui_L, 1); // not loaded yet
     }
 
-    // Empties the simulation's own table.
+    reset_sync(sim_L);
+}
+
+void reset_sync(lua_State* sim_L) {
     lua_pushstring(sim_L, "ResetSyncTable");
     lua_rawget(sim_L, LUA_GLOBALSINDEX);
     if (lua_isfunction(sim_L, -1)) {

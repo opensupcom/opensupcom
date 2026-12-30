@@ -3,8 +3,16 @@
 #include <algorithm>
 #include <set>
 #include <spdlog/spdlog.h>
+#include <zlib.h>
 
 namespace osc::vfs {
+
+std::optional<u32> MountPoint::checksum(std::string_view relative_path) const {
+    const auto data = read_file(relative_path);
+    if (!data) return std::nullopt;
+    return static_cast<u32>(crc32(0, reinterpret_cast<const Bytef*>(data->data()),
+                                  static_cast<uInt>(data->size())));
+}
 
 std::string VirtualFileSystem::normalize(std::string_view path) {
     // Rebuilt one component at a time, so that ".." can only take back a folder
@@ -82,6 +90,14 @@ std::optional<std::vector<char>> VirtualFileSystem::read(
         }
     }
 
+    return std::nullopt;
+}
+
+std::optional<u32> VirtualFileSystem::checksum(std::string_view path) const {
+    const auto norm = normalize(path);
+    for (const auto& entry : mounts_)
+        if (const auto remainder = strip_mountpoint(norm, entry.mountpoint))
+            if (const auto crc = entry.source->checksum(*remainder)) return crc;
     return std::nullopt;
 }
 

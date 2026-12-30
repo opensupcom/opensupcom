@@ -173,12 +173,17 @@ bool Preferences::get_bool(const std::string& key, bool def) const {
 }
 
 bool Preferences::get_option(const std::string& key, bool def) const {
+    return get_bool(profile_key() + ".options." + key, def);
+}
+
+std::string Preferences::profile_name() const { return get_string(profile_key() + ".Name", ""); }
+
+std::string Preferences::profile_key() const {
     const auto* current = resolve("profile.current");
-    if (!current) return def;
-    const std::string profile = current->is_string() ? current->get<std::string>()
-                                : current->is_number() ? std::to_string(current->get<int>())
-                                                       : std::string();
-    return get_bool("profile.profiles." + profile + ".options." + key, def);
+    std::string which;
+    if (current && current->is_string()) which = current->get<std::string>();
+    if (current && current->is_number()) which = std::to_string(current->get<int>());
+    return "profile.profiles." + which;
 }
 
 int Preferences::get_int(const std::string& key, int def) const {

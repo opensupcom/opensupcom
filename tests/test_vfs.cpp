@@ -105,6 +105,12 @@ TEST_CASE("ZipMount lookup is case-insensitive (NTFS semantics)", "[vfs]") {
     REQUIRE(data.has_value());
     CHECK(std::string(data->begin(), data->end()) == "return { ok = 42 }");
     CHECK_FALSE(zm.file_exists("/effects/emitters/other.bp"));
+    // From the archive's list, and the same for a file that is read for it.
+    MemoryMount other;
+    other.add("/mixed_case_file.bp", "return { ok = 42 }");
+    REQUIRE(zm.checksum("/effects/emitters/mixed_case_file.bp").has_value());
+    CHECK(zm.checksum("/effects/emitters/mixed_case_file.bp") == other.checksum("/mixed_case_file.bp"));
+    CHECK_FALSE(zm.checksum("/effects/emitters/other.bp").has_value());
 
     fs::remove(tmp);
 }

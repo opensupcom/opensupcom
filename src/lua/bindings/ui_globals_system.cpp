@@ -67,6 +67,11 @@ std::vector<std::string> profile_names(lua_State* L) {
     return names;
 }
 
+std::string current_profile_name(lua_State* L) {
+    const auto* prefs = get_prefs(L);
+    return prefs ? prefs->profile_name() : "";
+}
+
 /// A preference like any other, off unless it is set (exe 0x008d0a00).
 int l_DebugFacilitiesEnabled(lua_State* L) {
     const auto* prefs = get_prefs(L);

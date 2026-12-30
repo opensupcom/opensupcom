@@ -12,6 +12,7 @@
 namespace osc {
 
 struct BootContext;
+struct Replay;
 namespace renderer {
 class InputHandler;
 class Renderer;
@@ -29,8 +30,10 @@ struct MatchView {
 
 /// The sim half: a SimState in ctx.sim_lua_state, which has the blueprints and
 /// nothing else, the map, the armies, the shipped simInit.lua and the session.
+/// With `replay` it is the match of that recording, whose head has `config` too: it has its
+/// seed, whoever sits here only watches, and it is not recorded once more (app/replay.hpp).
 Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
-                       const MatchView& view = {});
+                       const MatchView& view = {}, const Replay* replay = nullptr);
 
 /// What the interface and the window have to know about the sim that has started.
 void show_match(const BootContext& ctx, const lua::SessionConfig& config,

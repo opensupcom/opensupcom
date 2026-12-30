@@ -423,6 +423,20 @@ TEST_CASE("RemoveProfileDirectories puts away the folders of one profile and no 
     osc::lua::set_trash(before);
 }
 
+TEST_CASE("the last match goes into the folder of the profile that is in use", "[special-files]") {
+    SpecialFilesFixture f("last-match");
+    osc::core::Preferences prefs;
+    lua_State* L = f.lua.raw();
+    CHECK(osc::lua::last_replay_file(L) == f.root / "replays" / "Player" / "LastGame.OSCReplay");
+    lua_pushstring(L, "__osc_preferences");
+    lua_pushlightuserdata(L, &prefs);
+    lua_rawset(L, LUA_REGISTRYINDEX);
+    f.run("SetPreference('profile', {current = 2, profiles = {{Name = 'One'}, {Name = 'Max M'}, {Name = '../x'}}})");
+    CHECK(osc::lua::last_replay_file(L) == f.root / "replays" / "Max M" / "LastGame.OSCReplay");
+    f.run("SetPreference('profile.current', 3)");
+    CHECK(osc::lua::last_replay_file(L).empty());
+}
+
 TEST_CASE("the date-sort comparator orders rows by write time",
           "[special-files][ui]") {
     // Sorted by date, as the browser does it.

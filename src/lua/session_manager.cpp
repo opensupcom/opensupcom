@@ -315,7 +315,6 @@ Result<void> SessionManager::start_session(LuaState& state,
                                             const ScenarioMetadata& meta) {
     spdlog::info("Starting session...");
     lua_State* L = state.raw();
-    seed_session(sim);
     if (auto colors = read_game_colors(LuaState::get_vfs(L))) sim.set_game_colors(std::move(colors.value()));
     else spdlog::warn("The armies stay white: {}", colors.error().message);
 

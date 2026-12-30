@@ -32,6 +32,9 @@ public:
 
     std::optional<FileInfo> get_file_info(std::string_view path) const;
 
+    /// CRC-32 of the file that read_file would give.
+    std::optional<u32> checksum(std::string_view path) const;
+
     /// For the log of loads: which one the file came from, and how many have it.
     struct Resolution {
         std::string provider;   // provider_id() of the winning mount

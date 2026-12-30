@@ -124,8 +124,8 @@ to repeat only that. Leak checking is not available with AppleClang.
 ## Hostile files and packets
 
 Maps and mods are downloaded, and LAN messages come from other machines. The
-readers for them are tested in `tests/test_hostile_{files,mounts,packets}.cpp`
-with inputs built in the test; run them under AddressSanitizer, where most of
+readers for them are tested in `tests/test_hostile_{files,mounts,packets}.cpp`, and that of
+replays in `tests/test_replay.cpp` and `tests/test_input_codec.cpp`, with inputs built in the test; run them under AddressSanitizer, where most of
 the original errors show:
 
 ```bash

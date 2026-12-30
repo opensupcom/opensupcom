@@ -972,9 +972,10 @@ int l_ui_SessionIsMultiplayer(lua_State* L) {
     return 1;
 }
 
-// SessionIsReplay(): never, since replays cannot be played yet.
+// SessionIsReplay()
 int l_ui_SessionIsReplay(lua_State* L) {
-    lua_pushboolean(L, 0);
+    const auto* sim = get_sim(L);
+    lua_pushboolean(L, sim && sim->replay());
     return 1;
 }
 

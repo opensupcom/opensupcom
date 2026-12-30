@@ -9,6 +9,9 @@ namespace osc::lua {
 /// simulation's ResetSyncTable() empties the table. Errors are logged.
 void sync_beat(lua_State* sim_L, lua_State* ui_L);
 
+/// The last part of it alone, for a match that nobody looks at.
+void reset_sync(lua_State* sim_L);
+
 /// The beats while the game is paused: the scripts count on them. `accumulator` is the caller's
 /// clock in seconds. Returns how many there were.
 int beat_while_paused(double& accumulator, double dt, lua_State* sim_L,

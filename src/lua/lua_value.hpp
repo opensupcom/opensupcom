@@ -10,6 +10,10 @@
 
 struct lua_State;
 
+namespace osc {
+class ByteReader;
+}
+
 namespace osc::lua {
 
 /// Against tables inside themselves. Scripts of the game nest two or three deep.
@@ -86,5 +90,11 @@ std::optional<LuaValue> read_lua_value(lua_State* L, int idx);
 
 /// With lua_rawset, so no metamethod is called.
 void push_lua_value(lua_State* L, const LuaValue& v);
+
+/// As bytes. A table keeps its order, for lua_next goes by it in the table that is made from it.
+void write_lua_value(std::vector<u8>& bytes, const LuaValue& v);
+/// False when it is cut off or nested too deep, or when a table has a key that is neither a
+/// number nor a text: Lua would end the program over some of them.
+bool read_lua_value(ByteReader& bytes, LuaValue& v);
 
 } // namespace osc::lua

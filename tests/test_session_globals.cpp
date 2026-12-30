@@ -139,10 +139,13 @@ TEST_CASE("UI SessionIsMultiplayer follows the sim's network sink", "[session-gl
     REQUIRE_FALSE(f.bool_global("__probe"));
 }
 
-TEST_CASE("UI SessionIsReplay is false (engine has no replay playback)", "[session-globals]") {
+TEST_CASE("UI SessionIsReplay says whether the match is played from a recording", "[session-globals]") {
     UiSessionFixture f;
     f.run("__probe = SessionIsReplay()");
-    REQUIRE_FALSE(f.bool_global("__probe"));
+    CHECK_FALSE(f.bool_global("__probe"));
+    f.sim.set_replay(true);
+    f.run("__probe = SessionIsReplay()");
+    CHECK(f.bool_global("__probe"));
 }
 
 TEST_CASE("UI SessionEndGame is registered for real and returns without raising", "[session-globals]") {
@@ -244,10 +247,13 @@ TEST_CASE("SetArmyAIPersonality says who is a person, and an empty one says noth
     CHECK(f.lua.do_string("assert(ScenarioInfo.ArmySetup.Player.AIPersonality == 'as given')").ok());
 }
 
-TEST_CASE("Sim SessionIsReplay is false (engine has no replay playback)", "[session-globals]") {
+TEST_CASE("Sim SessionIsReplay says whether the match is played from a recording", "[session-globals]") {
     SimSessionFixture f;
     f.run("__probe = SessionIsReplay()");
-    REQUIRE_FALSE(f.bool_global("__probe"));
+    CHECK_FALSE(f.bool_global("__probe"));
+    f.sim.set_replay(true);
+    f.run("__probe = SessionIsReplay()");
+    CHECK(f.bool_global("__probe"));
 }
 
 TEST_CASE("GetEconData answers the six keys selectedinfo.lua reads", "[session-globals]") {
