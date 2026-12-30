@@ -241,6 +241,8 @@ int l_ui_FormatTime(lua_State* L);
 int l_ui_SessionGetScenarioInfo(lua_State* L);
 osc::FrontEndData* get_front_end_data(lua_State* L);
 osc::GameStateManager* get_game_state_mgr(lua_State* L);
+/// The game's text for this key in the language of the interface, or `text`.
+std::string game_text(lua_State* L, const char* key, const char* text);
 
 int l_AudioSetLanguage(lua_State* L);
 int l_DisableWorldSounds(lua_State* L);
@@ -291,6 +293,7 @@ int l_GetSpecialFilePath(lua_State* L);
 int l_RemoveSpecialFile(lua_State* L);
 int l_InternalSaveGame(lua_State* L);
 int l_LaunchReplaySession(lua_State* L);
+int l_CopyCurrentReplay(lua_State* L);
 int l_RemoveProfileDirectories(lua_State* L);
 int l_LoadSavedGame(lua_State* L);
 

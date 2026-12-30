@@ -2,6 +2,8 @@
 
 #include "core/types.hpp"
 
+#include <filesystem>
+
 namespace osc::sim {
 
 class SimState;
@@ -16,6 +18,10 @@ public:
     virtual void sent(u32 tick, const SimInput& input) = 0;
     /// A tick is over.
     virtual void ticked(const SimState& sim) = 0;
+    /// The player leaves. What the scripts still do then is not the match any more.
+    virtual void left() = 0;
+    /// Puts what there is of the match so far into another file as well. False when that did not work.
+    virtual bool copy_to(const std::filesystem::path& file) const = 0;
 };
 
 } // namespace osc::sim

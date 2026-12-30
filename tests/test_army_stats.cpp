@@ -421,9 +421,11 @@ TEST_CASE("Front-end fallback bindings preserve real UI globals", "[frontend][lu
     osc::lua::register_ui_bindings(lua, ui_registry);
 
     lua_State* L = lua.raw();
-    // By the function, because the watched army is kept in SimState. SetFocusArmy counts from
-    // 0.
-    REQUIRE(lua.do_string("SetFocusArmy(1)").ok());
+    // By the function, because the watched army is kept in SimState.
+    sim.add_army("ARMY_1", "One");
+    sim.add_army("ARMY_2", "Two");
+    sim.set_cheats_enabled(true);
+    REQUIRE(lua.do_string("SetFocusArmy(2)").ok());
 
     osc::lua::register_front_end_fallback_bindings(lua);
 
@@ -446,10 +448,10 @@ TEST_CASE("UI SetFocusArmy updates focus army registry state", "[frontend][lua]"
     osc::lua::register_ui_bindings(lua, ui_registry);
     osc::lua::register_front_end_fallback_bindings(lua);
 
-    // SetFocusArmy counts from 0 and GetFocusArmy from 1, so 2 is the third army and comes back
-    // as 3.
+    for (const char* name : {"ARMY_1", "ARMY_2", "ARMY_3"}) sim.add_army(name, name);
+    sim.set_cheats_enabled(true);
     auto result = lua.do_string(R"(
-        SetFocusArmy(2)
+        SetFocusArmy(3)
         focus_army = GetFocusArmy()
     )");
     REQUIRE(result.ok());
@@ -462,9 +464,62 @@ TEST_CASE("UI SetFocusArmy updates focus army registry state", "[frontend][lua]"
     REQUIRE(focus_army == 3.0);
 }
 
+TEST_CASE("Which army may be on the screen", "[frontend][lua]") {
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+    osc::lua::register_moho_bindings(lua, sim);
+    osc::lua::register_ui_bindings(lua, ui_registry);
+    for (const char* name : {"ARMY_1", "ARMY_2", "ARMY_3"}) sim.add_army(name, name);
+    sim.set_players(1); // ARMY_1 is the player's, and the others are computers
+    for (size_t i = 0; i < 3; ++i) sim.army_at(i)->set_command_sources(i == 0 ? 1 : 0);
+
+    // By the console, from 0, as the score panel does it, and by the function, from 1. What is on the
+    // screen then, from 1.
+    const auto after = [&](const std::string& call) {
+        REQUIRE(lua.do_string(call).ok());
+        lua_State* L = lua.raw();
+        REQUIRE(lua.do_string("return GetFocusArmy()").ok());
+        const int army = static_cast<int>(lua_tonumber(L, -1));
+        lua_settop(L, 0);
+        return army;
+    };
+    REQUIRE(after("") == 1);
+    SECTION("a player looks at their own only") {
+        CHECK(after("ConExecute('SetFocusArmy 1')") == 1);
+        CHECK(after("ConExecute('SetFocusArmy -1')") == 1);
+        CHECK(after("SetFocusArmy(3)") == 1);
+        CHECK(after("SetFocusArmy(-1)") == 1);
+    }
+    const auto anybody = [&] {
+        CHECK(after("ConExecute('SetFocusArmy 1')") == 2);
+        CHECK(after("ConExecute('SetFocusArmy -1')") == -1);
+        CHECK(after("SetFocusArmy(3)") == 3);
+        CHECK(after("SetFocusArmy(-1)") == -1);
+        CHECK(after("ConExecute('SetFocusArmy 0')") == 1);
+        CHECK(after("ConExecute('SetFocusArmy 3')") == 1); // there are three
+        CHECK(after("ConExecute('SetFocusArmy')") == 1);
+        CHECK_FALSE(lua.do_string("SetFocusArmy(0)").ok());
+        CHECK_FALSE(lua.do_string("SetFocusArmy(4)").ok());
+    };
+    SECTION("who watches a replay, at any") {
+        sim.set_local_source(osc::sim::kNoSource);
+        anybody();
+    }
+    SECTION("so with cheats") {
+        sim.set_cheats_enabled(true);
+        anybody();
+    }
+    SECTION("and when the game is over") {
+        sim.set_game_ended(true);
+        anybody();
+    }
+}
+
 TEST_CASE("UI focus army preserves observer mode", "[frontend][lua]") {
     osc::lua::LuaState lua;
     osc::sim::SimState sim(lua.raw(), nullptr);
+    sim.set_cheats_enabled(true);
     osc::ui::UIControlRegistry ui_registry;
 
     osc::lua::register_moho_bindings(lua, sim);

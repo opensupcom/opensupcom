@@ -251,6 +251,7 @@ edge	diagnostics	lua	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	lua	diagnostics/move_census.cpp
 edge	diagnostics	lua	diagnostics/movement_gates.cpp
 edge	diagnostics	lua	diagnostics/order_path.cpp
+edge	diagnostics	lua	diagnostics/orders_gate.cpp
 edge	diagnostics	lua	diagnostics/panels_gate.cpp
 edge	diagnostics	lua	diagnostics/path_suite.cpp
 edge	diagnostics	lua	diagnostics/profile_run.cpp
@@ -349,6 +350,7 @@ edge	diagnostics	sim	diagnostics/match_gates.cpp
 edge	diagnostics	sim	diagnostics/mesh_suite.cpp
 edge	diagnostics	sim	diagnostics/minimap_gate.cpp
 edge	diagnostics	sim	diagnostics/missile_gates.cpp
+edge	diagnostics	sim	diagnostics/mission_play_gate.cpp
 edge	diagnostics	sim	diagnostics/mouse_gate.cpp
 edge	diagnostics	sim	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	sim	diagnostics/move_census.cpp
@@ -489,6 +491,7 @@ edge	lua	sim	lua/bindings/ui_economy.cpp
 edge	lua	sim	lua/bindings/ui_globals_orders.cpp
 edge	lua	sim	lua/bindings/ui_globals_session.cpp
 edge	lua	sim	lua/bindings/ui_globals_system.cpp
+edge	lua	sim	lua/bindings/ui_special_files.cpp
 edge	lua	sim	lua/bindings/ui_user_unit.cpp
 edge	lua	sim	lua/bindings/ui_world.cpp
 edge	lua	sim	lua/category_utils.cpp

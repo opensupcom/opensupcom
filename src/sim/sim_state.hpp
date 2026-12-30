@@ -445,6 +445,11 @@ public:
     /// May the current source command this army? An army that is out of the game nobody, and
     /// every other one anybody when cheats are on (exe 0x00711420, 0x0074e6c0).
     bool source_commands(i32 army) const;
+    /// May whoever sits here have this army on the screen, or with -1 all of them? Who plays only
+    /// their own, until the game is over or with cheats; who only watches, any (exe 0x0089c450).
+    /// The original also lets a player look round who has lost, if the lobby allows observers. Ours
+    /// has no such option (SessionIsObservingAllowed).
+    bool may_watch(i32 army) const;
 
     /// In a network match what the player here has ordered goes to this sink, which sends it to
     /// everybody for a common tick.
@@ -461,6 +466,11 @@ public:
 
     /// Is told of every input and every tick from now on. Its end is that of the match.
     void set_recorder(std::unique_ptr<MatchRecorder> recorder) { recorder_ = std::move(recorder); }
+    /// Null in a match that is not written down.
+    const MatchRecorder* recorder() const { return recorder_.get(); }
+    /// The player leaves the match (SessionEndGame): it is over for the scripts, and one tick is left
+    /// for them to see it.
+    void leave();
     /// The match is played from a recording, and nobody commands anything (SessionIsReplay).
     void set_replay(bool on) { replay_ = on; }
     bool replay() const { return replay_; }

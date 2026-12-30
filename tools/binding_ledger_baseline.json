@@ -9,7 +9,7 @@
     "invented"
   ],
   "global": {
-    "missing": 239,
+    "missing": 238,
     "misplaced": 2,
     "stubbed": 13,
     "shadowed": 1,
@@ -367,7 +367,7 @@
       "invented": 0
     },
     "User|<global>": {
-      "missing": 28,
+      "missing": 27,
       "misplaced": 0,
       "stubbed": 10,
       "shadowed": 0,

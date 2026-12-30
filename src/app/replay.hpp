@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace osc::cli {
 class CommandLine;
@@ -30,6 +31,9 @@ public:
 
     void sent(u32 tick, const sim::SimInput& input) override;
     void ticked(const sim::SimState& sim) override;
+    void left() override { left_ = true; }
+    /// Not over its own file, and with an end, as if the player had left here.
+    bool copy_to(const std::filesystem::path& file) const override;
 
 private:
     struct File;
@@ -38,12 +42,14 @@ private:
     std::unique_ptr<File> file_;
     u32 last_tick_ = 0;
     bool game_over_ = false;
+    bool left_ = false;
 };
 
 /// Plays a match from its recording. The match has been started by start_sim, from the same.
 class ReplayPlayer {
 public:
-    explicit ReplayPlayer(const Replay& replay) : replay_(replay) {}
+    explicit ReplayPlayer(Replay replay) : replay_(std::move(replay)) {}
+    const ReplayHead& head() const { return replay_.head; }
 
     /// What the players had sent before the next tick, and that tick.
     void tick(sim::SimState& sim);
@@ -52,14 +58,33 @@ public:
     /// The first tick with another checksum: from there, or up to nine ticks before, it is not the
     /// match any more that was recorded.
     std::optional<u32> parted() const { return parted_; }
+    /// One or the other: there is no further tick.
+    bool finished(const sim::SimState& sim) const { return parted_ || over(sim); }
+    /// How it ended, for the log.
+    void log_end(const sim::SimState& sim) const;
 
 private:
     void compare(const sim::SimState& sim);
 
-    const Replay& replay_;
+    const Replay replay_;
     size_t next_input_ = 0;
     std::optional<u32> parted_;
 };
+
+/// The recordings that a window plays.
+struct ReplayScreen {
+    std::optional<Replay> asked;          ///< by LaunchReplaySession; the frame loop starts it
+    std::unique_ptr<ReplayPlayer> player; ///< of the match on the screen, null when that is no replay
+};
+/// That of the match on the screen, or null.
+ReplayPlayer* replay_on_screen(const BootContext& ctx);
+
+/// LaunchReplaySession: reads the file, for the frame loop to start. What the player reads if it
+/// cannot be played, and "" if it can.
+std::string ask_for_replay(const BootContext& ctx, const std::string& file);
+
+/// What the player reads when the match on the screen has become another one than the recorded.
+std::string why_it_parted(const BootContext& ctx, const ReplayPlayer& player);
 
 /// How a match begins that is to be recorded; the seed is that of `sim`.
 ReplayHead head_of_match(const BootContext& ctx, const lua::SessionConfig& config, u32 players,

@@ -1,8 +1,31 @@
 # A match in a file
 
 Every skirmish that is played in the window is written into `replays/<profile>/LastGame.OSCReplay`, beside the
-player's settings, over the one before. The file stays on the computer. It cannot be opened from the menu yet. On the
-command line `--record <file>` writes any match, also one without a window, and `--replay <file>` plays it again without
+player's settings, over the one before. The file stays on the computer. The name is the game's own text for it, so it is
+another one in another language: by that name the scripts keep the player from saving over it.
+
+## Watching one
+
+The menu's list, its dialog and the interface of a replay are the game's scripts. What the engine does for them:
+
+- `LaunchReplaySession(file)` reads the file, and the frame loop starts the match as it starts every other
+  (`enter_match`). A file that cannot be played gives the player a sentence with the reason, and the list stays.
+- Whoever watches begins with every army on the screen and may choose any (`SimState::may_watch`; a player may look at their
+  own only). They are nobody's player, so `SimState::send_input` lets nothing of theirs through, and the match stays the
+  recorded one whatever they click.
+- The speed can always be changed.
+- At the last recorded tick the match stands still and the scripts say "Replay over". It stops as well at the first checksum
+  that is not the recorded one, and then the player reads what is different here (`ReplayPlayer`, `why_it_parted`).
+- `CopyCurrentReplay` saves the match on the screen under another name.
+
+A frame plays ticks for 12 ms at the most and is then drawn (`src/core/due_ticks.hpp`). Ticks that the speed asks for on top
+are dropped and not owed, so the picture stays fluent at any speed. The same holds for a match that is played. FAF allows a
+speed of +50, which no machine keeps: that is as fast as it can. `GetSimRate` says what was kept, and FAF's score panel shows
+it beside the speed that was asked for.
+
+## On the command line
+
+`--record <file>` writes any match, also one without a window, and `--replay <file>` plays it again without
 a window and compares:
 
 | Exit code | The match |
@@ -47,6 +70,7 @@ has it too.
 - The orders of computer players and scripts. They give them again.
 - Anything that tells who somebody is, but for the names of the players and what they wrote to each other in FAF, whose
   chat goes through the simulation.
+- What the scripts still do once the player has pressed *End Game* and reads the score.
 - What the scripts themselves hold, in the checksum: FAF keeps the time of the computer's clock there.
 - Mods, which the engine does not support yet, and any file of the game or of the map.
 
@@ -60,4 +84,5 @@ has it too.
 
 `SessionIsReplay()` says yes in a match that is played from a file, in FAF also to the simulation's scripts, and the
 player at the computer commands nothing. FAF then counts more for the watcher; the match is the same.
-`replay_gate_*` in the tests checks that, with both games.
+`replay_gate_*` in the tests checks that, with both games, and `replay_menu_gate_*` watches one with the interface, from the
+menu's button to the end, and tries to change it.

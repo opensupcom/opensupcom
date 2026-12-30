@@ -79,9 +79,9 @@ src/lua/sim_bindings.cpp	7ccb67ba0a10	correct	resolve_army wrapper handles 1->0 
 src/lua/sim_bindings.cpp	7f44baa4bf36	correct	AddBuildRestriction: resolve_army wrapper handles 1->0 conversion
 src/lua/sim_bindings.cpp	87543c44fe0a	correct	RemoveBuildRestriction: resolve_army wrapper handles 1->0 conversion
 src/lua/bindings/ui_globals_orders.cpp	370cef653c0c	correct	GetFocusArmy: the shared 0-based focus army +1 for Lua; observer -1 passes through
-src/lua/bindings/ui_globals_orders.cpp	7d6a4f138476	correct	SetFocusArmy: the argument is already 0-based per retail's own syntax string
+src/lua/bindings/ui_globals_orders.cpp	aa077f0b2fbd	correct	SetFocusArmy: from 1, as GetFocusArmy answers, or -1 (exe 0x00848b0c); only the console command counts from 0
 src/lua/sim_bindings.cpp	25e32271b460	correct	GetFocusArmy: the shared 0-based focus army +1 for Lua; observer -1 passes through
-src/lua/sim_bindings.cpp	5674f04aea18	correct	SetFocusArmy: the argument is already 0-based per retail's own syntax string
+src/lua/sim_bindings.cpp	5674f04aea18	correct	SetFocusArmy in the simulation, which only FAF calls: from 0 (simInit.lua, MergeArmyPair)
 src/lua/sim_bindings.cpp	6a5fdf85c00c	correct	l_CreateUnit: army resolved via resolve_army
 src/lua/sim_bindings.cpp	844494eaab72	correct	l_CreateUnitHPR: army resolved via resolve_army
 src/lua/sim_bindings.cpp	85a7fd0cb53e	correct	l_GenerateArmyStart: resolve_army wrapper handles 1->0 conversion; ScenarioUtilities.InitializeStartLocation passes the name of the army, and a number is converted as in l_SetArmyStart

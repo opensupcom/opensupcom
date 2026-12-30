@@ -876,12 +876,14 @@ int l_GetFocusArmy(lua_State* L) {
     return 1;
 }
 
+/// SetFocusArmy(army), from 1 as GetFocusArmy answers, or -1 for all of them (exe 0x00848a30). The
+/// console's command of that name counts from 0.
 int l_SetFocusArmy(lua_State* L) {
-    int army = static_cast<int>(luaL_checknumber(L, 1));
-    // Counts from 0, though GetFocusArmy answers from 1: the scripts subtract 1 before they
-    // call it. -1 is the observer. Also tells the simulation's scripts, see sync_channel.hpp.
-    osc::lua::set_focus_army(L, army);
-    spdlog::debug("UI SetFocusArmy: {}", army);
+    const int army = static_cast<int>(luaL_checknumber(L, 1));
+    const auto* sim = get_sim(L);
+    if (army != -1 && (army < 1 || (sim && static_cast<size_t>(army) > sim->army_count())))
+        return luaL_error(L, "SetFocusArmy: there is no army %d", army);
+    osc::lua::ask_focus_army(L, army == -1 ? -1 : army - 1);
     return 0;
 }
 
@@ -2030,11 +2032,12 @@ int l_SessionIsActive(lua_State* L) {
     return 1;
 }
 
-/// SessionIsGameOver(): the scripts have called EndGame(). Saving and the like are refused
-/// then. False without a simulation.
+/// SessionIsGameOver(): the scripts have called EndGame(), or a replay has come to its end. Saving
+/// and the like are refused then. False without a simulation.
 int l_SessionIsGameOver(lua_State* L) {
-    auto* sim = get_sim(L);
-    lua_pushboolean(L, sim && sim->game_ended() ? 1 : 0);
+    const auto* sim = get_sim(L);
+    const auto* mgr = get_game_state_mgr(L);
+    lua_pushboolean(L, sim && (sim->game_ended() || (mgr && mgr->game_over())));
     return 1;
 }
 

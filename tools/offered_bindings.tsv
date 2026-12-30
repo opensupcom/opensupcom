@@ -982,6 +982,7 @@ user	global	ClearSessionExtraSelectList	function	c
 user	global	ConExecute	function	c
 user	global	ConExecuteSave	function	c
 user	global	ConTextMatches	function	c
+user	global	CopyCurrentReplay	function	c
 user	global	CreatePrefetchSet	function	c
 user	global	CurrentThread	function	c
 user	global	CurrentTime	function	c

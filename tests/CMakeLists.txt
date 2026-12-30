@@ -59,6 +59,7 @@ add_executable(osc_tests
     test_command_scheduler.cpp
     test_no_rush.cpp
     test_replay.cpp  # a match in a file
+    test_due_ticks.cpp  # how many a frame plays
     test_input_codec.cpp  # what players send, as bytes
     test_command_source.cpp
     test_stub_implementations.cpp
@@ -1671,6 +1672,15 @@ foreach(osc_replay_profile faf vanilla)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_replay.py"
                 --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
     set_tests_properties(replay_gate_${osc_replay_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
+# Replays in the menu: found in the list, watched, meddled with, and what cannot be played.
+foreach(osc_replay_profile faf vanilla)
+    add_test(NAME replay_menu_gate_${osc_replay_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_replay_menu.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
+    set_tests_properties(replay_menu_gate_${osc_replay_profile} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 

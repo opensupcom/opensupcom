@@ -1606,6 +1606,7 @@ user	global	ConExecute	function	c	retail-engine	LUADOC: User
 user	global	ConExecuteSave	function	c	retail-engine	LUADOC: User
 user	global	ConTextMatches	function	c	retail-engine	LUADOC: User
 user	global	ConvertCClassToLuaClass	function	lua	shipped-lua	defined by the shipped Lua
+user	global	CopyCurrentReplay	function	c	retail-engine	LUADOC: User
 user	global	CreatePrefetchSet	function	c	retail-engine	LUADOC: Both
 user	global	CurrentThread	function	c	retail-engine	LUADOC: Both
 user	global	CurrentTime	function	c	retail-engine	LUADOC: User

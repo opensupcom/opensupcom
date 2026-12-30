@@ -79,12 +79,11 @@ int l_GetGameTime(lua_State* L) {
 
 /// GetSimRate() → number: the game speed the machines really keep, counted like
 /// GetGameSpeed's. The client manager's slot +0x38 (exe 0x005451d0): the one asked
-/// for, or less if a client cannot keep it, which ours does not find out. FAF's
-/// score panel shows both, and gamemain.lua holds its beat functions back only
-/// while this is above 0.
+/// for, or less if a client cannot keep it. FAF's score panel shows both, and
+/// gamemain.lua holds its beat functions back only while this is above 0.
 int l_GetSimRate(lua_State* L) {
     const auto* mgr = get_game_state_mgr(L);
-    lua_pushnumber(L, mgr ? mgr->game_speed() : 0);
+    lua_pushnumber(L, mgr ? mgr->kept_speed() : 0);
     return 1;
 }
 
@@ -884,6 +883,7 @@ int l_GetArmiesTable(lua_State* L) {
 std::string local_client_name(lua_State* L) {
     auto* sim = get_sim(L);
     if (!sim) return "Player";
+    if (sim->replay()) return game_text(L, "Engine0031", "Local"); // exe 0x0087c855
 
     const int focus = osc::lua::focus_army(L);
 
@@ -979,9 +979,10 @@ int l_ui_SessionIsReplay(lua_State* L) {
     return 1;
 }
 
-// SessionEndGame(): leave the match. Nothing to do here: what comes after it in the scripts
-// ends the program or shows the score.
+// SessionEndGame(): the player leaves the match, and it stands still from then on, but its scripts see
+// that it is over (exe 0x0089e2d8, 0x007524c0): FAF's score screen waits for what they say then.
 int l_ui_SessionEndGame(lua_State* L) {
+    if (auto* mgr = get_game_state_mgr(L)) mgr->ask_to_end();
     return 0;
 }
 

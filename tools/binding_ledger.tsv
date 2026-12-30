@@ -36,7 +36,7 @@ ConExecute	User	User	<global>	present	<global>	user	58	152	lua_global	(command)	
 ConExecuteSave	User	User	<global>	present	<global>	user	3	6	lua_global	(command)	lua.scd:lua/ui/dialogs/createunit.lua	-
 ConTextMatches	User	User	<global>	present	<global>	user	1	1	-	(text) -> string[]	lua.scd:lua/ui/dialogs/console.lua	-
 CoordinateAttacks	Sim	Sim	<global>	missing	-	-	0	0	-	()	-	-
-CopyCurrentReplay	User	User	<global>	missing	-	-	1	1	-	(profile, newFilename)	lua.scd:lua/ui/dialogs/replay.lua	-
+CopyCurrentReplay	User	User	<global>	present	<global>	user	1	1	-	(profile, newFilename)	lua.scd:lua/ui/dialogs/replay.lua	-
 CreateAimController	Sim	Sim	<global>	present	<global>	sim	4	10	-	(weapon, label, yawBone, pitchBone, muzzleBone) -> moho.AimManipulator	mohodata.scd:lua/sim/weapon.lua	-
 CreateAnimator	Sim	Sim	<global>	present	<global>	sim	76	128	-	(object, alignWithSpeed) -> moho.AnimationManipulator	lua.scd:lua/cybranunits.lua	-
 CreateAttachedBeam	Sim	Sim	<global>	present	<global>	sim	0	0	-	(object, bone, army, length, thickness, blueprint) -> moho.IEffect	-	-
