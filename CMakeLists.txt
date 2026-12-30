@@ -85,6 +85,8 @@ add_subdirectory(third_party/lua-5.0)
 # purpose (Vulkan's).
 if(MSVC)
     add_compile_options(/W4)
+    # The sources are UTF-8; without this Visual C++ reads them in the code page of the computer.
+    add_compile_options(/utf-8)
     # windows.h defines min and max as macros, and drags the old winsock in.
     add_compile_definitions(NOMINMAX= WIN32_LEAN_AND_MEAN=)
 else()
