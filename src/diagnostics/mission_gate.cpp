@@ -41,7 +41,6 @@ struct KnownFault {
     bool in_interface = false;
 };
 constexpr KnownFault kKnownFaults[] = {
-    {"GetMovieDuration", "\"GetMovieDuration\"", "return rawget(_G, 'GetMovieDuration') == nil"},
     {"the clocks of the camera", "/lua/usercamera.lua:15:",
      "return rawget(moho.camera_methods, 'UseGameClock') == nil", true},
 };

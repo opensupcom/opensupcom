@@ -8,7 +8,9 @@
 
 #include <spdlog/spdlog.h>
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
+#include <string_view>
 
 namespace osc::video {
 
@@ -161,6 +163,20 @@ void VideoDecoder::set_loop(bool loop) {
 void VideoDecoder::rewind() {
     if (plm_) plm_rewind(plm_);
     ended_ = false;
+}
+
+f64 sfd_seconds(const u8* data, size_t size) {
+    // The packet that begins with this name comes before the picture. At 0x9c in it are the
+    // milliseconds, and behind them the number of pictures.
+    static constexpr std::string_view kName = "SofdecStream";
+    constexpr size_t kLength = 0x9c;
+    if (!data) return 0.0;
+    const u8* end = data + std::min<size_t>(size, 0x10000);
+    const u8* head = std::search(data, end, kName.begin(), kName.end());
+    if (end - head < static_cast<std::ptrdiff_t>(kLength + 4)) return 0.0;
+    const u8* at = head + kLength;
+    const u32 ms = u32{at[0]} | u32{at[1]} << 8 | u32{at[2]} << 16 | u32{at[3]} << 24;
+    return ms / 1000.0;
 }
 
 std::vector<u8> demux_sfd(const u8* data, size_t size) {

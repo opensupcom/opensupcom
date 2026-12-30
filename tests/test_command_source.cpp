@@ -182,6 +182,10 @@ TEST_CASE("the interface shows of an army what a mission has set for it", "[sess
         REQUIRE(lua.do_string("SetArmyShowScore(2, true)").ok());
         CHECK(eval_bool(lua, "GetArmiesTable().armiesTable[2].showScore"));
     }
+
+    SECTION("a film that is not there lasts no time") {
+        CHECK(eval_number(lua, "GetMovieDuration('/movies/nobody_has_filmed_this.sfd')") == 0.0);
+    }
 }
 
 TEST_CASE("the sim stamps queries with the source the UI recognises",

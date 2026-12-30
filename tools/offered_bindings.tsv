@@ -89,6 +89,7 @@ sim	global	GetFocusArmy	function	c
 sim	global	GetGameTick	function	c
 sim	global	GetGameTimeSeconds	function	c
 sim	global	GetMapSize	function	c
+sim	global	GetMovieDuration	function	c
 sim	global	GetReclaimablesInRect	function	c
 sim	global	GetSurfaceHeight	function	c
 sim	global	GetSystemTimeSecondsOnlyForProfileUse	function	c
@@ -1030,6 +1031,7 @@ user	global	GetIsPaused	function	c
 user	global	GetIsSubmerged	function	c
 user	global	GetMouseScreenPos	function	c
 user	global	GetMouseWorldPos	function	c
+user	global	GetMovieDuration	function	c
 user	global	GetNumRootFrames	function	c
 user	global	GetOptions	function	c
 user	global	GetPreference	function	c

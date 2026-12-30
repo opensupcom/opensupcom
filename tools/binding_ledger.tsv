@@ -165,7 +165,7 @@ GetIsSubmerged	User	User	<global>	present	<global>	user	1	3	-	(units) -> Submerg
 GetMapSize	Sim	Sim	<global>	present	<global>	sim	6	38	-	() -> number,number	lua.scd:lua/AI/AIBaseTemplates/RushMainAir.lua	-
 GetMouseScreenPos	User	User	<global>	present	<global>	user	0	0	-	() -> Vector2	-	-
 GetMouseWorldPos	User	User	<global>	present	<global>	user	7	30	-	() -> Vector	lua.scd:lua/debug/PathDebugger.lua	-
-GetMovieDuration	User	Core	<global>	missing	-	-	1	4	-	(localFileName) -> number	lua.scd:lua/ScenarioFramework.lua	-
+GetMovieDuration	User	Core	<global>	present	<global>	both	1	4	-	(localFileName) -> number	lua.scd:lua/ScenarioFramework.lua	-
 GetMovieVolume	User	User	<global>	missing	-	-	0	0	-	() -> number	-	-
 GetNumRootFrames	User	User	<global>	present	<global>	user	6	9	-	() -> number	lua.scd:lua/ui/game/gamemain.lua	-
 GetOptions	User	User	<global>	present	<global>	user	1	1	-	(key) -> any	mohodata.scd:lua/user/prefs.lua	-
