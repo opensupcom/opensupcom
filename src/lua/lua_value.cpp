@@ -2,6 +2,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+
 extern "C" {
 #include <lua.h>
 }
@@ -73,6 +75,19 @@ void LuaValue::set(std::string key, LuaValue v) {
         }
     }
     t->push_back(LuaPair{LuaValue(std::move(key)), std::move(v)});
+}
+
+LuaValue sorted(LuaValue v) {
+    if (auto* table = std::get_if<LuaValue::Table>(&v.value)) {
+        for (auto& pair : *table) pair.value = sorted(std::move(pair.value));
+        std::sort(table->begin(), table->end(), [](const LuaPair& a, const LuaPair& b) {
+            const f64 *m = a.key.as_number(), *n = b.key.as_number();
+            if (m || n) return m && (!n || *m < *n);
+            const std::string *s = a.key.as_string(), *t = b.key.as_string();
+            return s && t && *s < *t;
+        });
+    }
+    return v;
 }
 
 std::optional<LuaValue> read_lua_value(lua_State* L, int idx) {

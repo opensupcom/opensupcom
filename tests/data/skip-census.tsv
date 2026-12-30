@@ -178,6 +178,7 @@ session_gate_faf	engine,install-faf
 session_gate_vanilla	engine,install-vanilla
 start_gate_faf	engine,install-faf
 start_gate_vanilla	engine,install-vanilla
+mission_gate_vanilla	engine,install-vanilla
 first_start_faf	install-faf,install-vanilla,render
 first_start_vanilla	install-vanilla,render
 shadow_pan_capture	install-faf,render

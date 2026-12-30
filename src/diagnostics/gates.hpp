@@ -84,6 +84,9 @@ int run_full_smoke_test(const osc::BootContext& ctx, const std::string& ai_perso
 int run_gameover_beat_gate(const osc::BootContext& ctx);
 int run_phantom_army_test(const osc::BootContext& ctx);
 
+// mission_gate.cpp
+int run_mission_gate(const osc::BootContext& ctx);
+
 // missile_gates.cpp
 int run_silo_fire_gate(const osc::BootContext& ctx);
 int run_tmd_gate(const osc::BootContext& ctx);

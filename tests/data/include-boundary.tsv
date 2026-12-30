@@ -12,6 +12,7 @@ edge	app	blueprints	boot_context.hpp
 edge	app	blueprints	main.cpp
 edge	app	bootstrap	app/host_settings.cpp
 edge	app	bootstrap	setup_screen.cpp
+edge	app	config	app/command_line_match.cpp
 edge	app	config	app/host_settings.cpp
 edge	app	config	app/host_settings.hpp
 edge	app	config	main.cpp
@@ -21,6 +22,7 @@ edge	app	content	main.cpp
 edge	app	content	setup_screen.cpp
 edge	app	content	setup_screen.hpp
 edge	app	core	app/app_runtime.hpp
+edge	app	core	app/command_line_match.hpp
 edge	app	core	app/engine_stats.cpp
 edge	app	core	app/engine_stats.hpp
 edge	app	core	app/match_start.cpp
@@ -35,6 +37,8 @@ edge	app	core	windowed_session.cpp
 edge	app	diagnostics	main.cpp
 edge	app	diagnostics	windowed_session.cpp
 edge	app	lua	app/app_runtime.hpp
+edge	app	lua	app/command_line_match.cpp
+edge	app	lua	app/command_line_match.hpp
 edge	app	lua	app/host_settings.hpp
 edge	app	lua	app/match_start.cpp
 edge	app	lua	app/match_start.hpp
@@ -78,6 +82,7 @@ edge	app	ui	boot_context.hpp
 edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
 edge	app	vfs	app/app_runtime.hpp
+edge	app	vfs	app/command_line_match.cpp
 edge	app	vfs	boot_context.hpp
 edge	app	vfs	main.cpp
 edge	audio	core	audio/sound_manager.hpp
@@ -123,6 +128,7 @@ edge	diagnostics	app	diagnostics/hudui_gate.cpp
 edge	diagnostics	app	diagnostics/keymap_gate.cpp
 edge	diagnostics	app	diagnostics/main_helpers.hpp
 edge	diagnostics	app	diagnostics/match_gates.cpp
+edge	diagnostics	app	diagnostics/menu_player.hpp
 edge	diagnostics	app	diagnostics/missile_gates.cpp
 edge	diagnostics	app	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	app	diagnostics/movement_gates.cpp
@@ -178,6 +184,7 @@ edge	diagnostics	core	diagnostics/match_gates.cpp
 edge	diagnostics	core	diagnostics/maui_gate.cpp
 edge	diagnostics	core	diagnostics/mesh_suite.cpp
 edge	diagnostics	core	diagnostics/missile_gates.cpp
+edge	diagnostics	core	diagnostics/mission_gate.cpp
 edge	diagnostics	core	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	core	diagnostics/movement_gates.cpp
 edge	diagnostics	core	diagnostics/order_path.cpp
@@ -225,6 +232,7 @@ edge	diagnostics	lua	diagnostics/main_helpers.hpp
 edge	diagnostics	lua	diagnostics/match_gates.cpp
 edge	diagnostics	lua	diagnostics/maui_gate.cpp
 edge	diagnostics	lua	diagnostics/missile_gates.cpp
+edge	diagnostics	lua	diagnostics/mission_gate.cpp
 edge	diagnostics	lua	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	lua	diagnostics/move_census.cpp
 edge	diagnostics	lua	diagnostics/movement_gates.cpp
@@ -233,6 +241,7 @@ edge	diagnostics	lua	diagnostics/panels_gate.cpp
 edge	diagnostics	lua	diagnostics/path_suite.cpp
 edge	diagnostics	lua	diagnostics/profile_run.cpp
 edge	diagnostics	lua	diagnostics/reload_select_gate.cpp
+edge	diagnostics	lua	diagnostics/session_gate.cpp
 edge	diagnostics	lua	diagnostics/sim_script_suite.cpp
 edge	diagnostics	lua	diagnostics/skirmish.cpp
 edge	diagnostics	lua	diagnostics/skirmish_parts.hpp
@@ -281,6 +290,7 @@ edge	diagnostics	renderer	diagnostics/formation_capture.cpp
 edge	diagnostics	renderer	diagnostics/hud_fixture.hpp
 edge	diagnostics	renderer	diagnostics/main_helpers.hpp
 edge	diagnostics	renderer	diagnostics/maui_gate.cpp
+edge	diagnostics	renderer	diagnostics/menu_player.hpp
 edge	diagnostics	renderer	diagnostics/mesh_suite.cpp
 edge	diagnostics	renderer	diagnostics/mouse_gate.cpp
 edge	diagnostics	renderer	diagnostics/mouse_order_gates.cpp
@@ -295,6 +305,7 @@ edge	diagnostics	scripts	diagnostics/deshadow_gate.cpp
 edge	diagnostics	scripts	diagnostics/hud_fixture.hpp
 edge	diagnostics	scripts	diagnostics/hudui_gate.cpp
 edge	diagnostics	scripts	diagnostics/keymap_gate.cpp
+edge	diagnostics	scripts	diagnostics/mission_gate.cpp
 edge	diagnostics	scripts	diagnostics/skirmish.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_commander_upgrade.cpp
@@ -446,6 +457,7 @@ edge	lua	scripts	lua/contract_runner.cpp
 edge	lua	scripts	lua/init_loader.cpp
 edge	lua	scripts	lua/loader_trace.cpp
 edge	lua	scripts	lua/moho_bindings.cpp
+edge	lua	scripts	lua/session_config.cpp
 edge	lua	scripts	lua/sim_loader.cpp
 edge	lua	sim	lua/bindings/faf_extensions.cpp
 edge	lua	sim	lua/bindings/sim_ai.cpp

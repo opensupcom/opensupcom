@@ -80,6 +80,7 @@ public:
     i32 faction() const { return faction_; }
     void set_faction(i32 f) { faction_ = f; }
 
+    /// Whether a person plays it: `Human` in its ArmySetup (exe 0x0070539c). A civilian is none.
     bool is_human() const { return is_human_; }
     void set_human(bool h) { is_human_ = h; }
 

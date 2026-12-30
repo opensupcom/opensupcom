@@ -26,6 +26,7 @@ class UIControlRegistry;
 namespace osc::lua {
 
 class LuaState;
+struct SessionConfig;
 
 /// The number of the only player here among those who give orders. Retail counts from 1.
 inline constexpr int kLocalCommandSource = 1;
@@ -61,7 +62,7 @@ Trash set_trash(Trash trash);
 /// At a new match or when one ends: what scripts have added must not get into the next one.
 void reset_ui_scenario_info(lua_State* L, bool forget_sim = false);
 void prepare_ui_scenario_info(lua_State* L, vfs::VirtualFileSystem& vfs,
-                              const std::string& path);
+                              const SessionConfig& config);
 
 /// Gives GetFrame(0) its class of /lua/maui/frame.lua, which does not exist yet when the frame
 /// is made. After globalInit.lua, and again when a match's modules are dropped. The class's

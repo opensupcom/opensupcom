@@ -19,6 +19,7 @@
 #include "lua/lua_state.hpp"
 #include "lua/lua_value.hpp"
 #include "lua/scenario_loader.hpp"
+#include "lua/session_config.hpp"
 #include "vfs/virtual_file_system.hpp"
 
 #include <cmath>
@@ -120,7 +121,8 @@ void reset_ui_scenario_info(lua_State* L, bool forget_sim) {
 }
 
 void prepare_ui_scenario_info(lua_State* L, vfs::VirtualFileSystem& vfs,
-                              const std::string& path) {
+                              const SessionConfig& config) {
+    const std::string& path = config.scenario;
     reset_ui_scenario_info(L, true);
     // One table for the whole match, made before the map is there and filled in later.
     lua_pushstring(L, "__osc_scenario_path");
@@ -144,22 +146,27 @@ void prepare_ui_scenario_info(lua_State* L, vfs::VirtualFileSystem& vfs,
 
     // It is the ScenarioInfo of the scenario's file (exe 0x00891950), and the lobby puts the
     // options of the match into it (CLobby::LaunchGame, 0x007c478b): the name of the map, what
-    // it says of itself, and in FAF the ratings of the players.
+    // it says of itself, and in FAF the ratings of the players. A mission's briefing has more.
     lua_pushstring(L, "__osc_scenario_info");
     push_lua_value(L, meta.value().info);
     const int info = lua_gettop(L);
-    if (auto* data = get_front_end_data(L)) {
-        data->get(L, "sessionConfig");
-        if (lua_istable(L, -1)) {
-            lua_pushstring(L, "GameOptions");
-            lua_rawget(L, -2);
-            if (auto options = read_lua_value(L, -1); options && options->as_table()) {
-                lua_pushstring(L, "Options");
-                push_lua_value(L, *options);
-                lua_rawset(L, info);
-            }
+    if (config.mission && config.mission->as_table())
+        for (const auto& [key, value] : *config.mission->as_table()) {
+            push_lua_value(L, key);
+            push_lua_value(L, value);
+            lua_rawset(L, info);
         }
-        lua_settop(L, info);
+    if (config.options.configured) {
+        lua_pushstring(L, "Options");
+        lua_newtable(L);
+        const int options = lua_gettop(L);
+        write_game_options(L, options, config.options);
+        if (!config.mission) { // the lobby has it among them
+            lua_pushstring(L, "ScenarioFile");
+            lua_pushstring(L, path.c_str());
+            lua_rawset(L, options);
+        }
+        lua_rawset(L, info);
     }
     lua_rawset(L, LUA_REGISTRYINDEX);
 }
@@ -187,6 +194,7 @@ static void add_options_of_sim(lua_State* L, int scenario_info, const sim::SimSt
         push_lua_value(L, value);
         lua_rawset(L, options);
     };
+    bool said = false;
     if (lua_State* theirs = sim.lua_state()) {
         lua_pushstring(theirs, "ScenarioInfo");
         lua_rawget(theirs, LUA_GLOBALSINDEX);
@@ -194,13 +202,14 @@ static void add_options_of_sim(lua_State* L, int scenario_info, const sim::SimSt
             lua_pushstring(theirs, "Options");
             lua_rawget(theirs, -2);
             const auto played = read_lua_value(theirs, -1);
-            if (played && played->as_table())
+            said = played && played->as_table();
+            if (said)
                 for (const auto& [key, value] : *played->as_table()) add(key, value);
             lua_pop(theirs, 1);
         }
         lua_pop(theirs, 1);
     }
-    add("Share", LuaValue(sim.share_condition()));
+    if (!said) add("Share", LuaValue(sim.share_condition()));
     lua_pop(L, 1);
 }
 

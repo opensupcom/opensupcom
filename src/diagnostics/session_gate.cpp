@@ -12,6 +12,7 @@
 #include "diagnostics/gate_tools.hpp"
 #include "diagnostics/gates.hpp"
 #include "diagnostics/main_helpers.hpp"
+#include "lua/sim_callbacks.hpp"
 #include "sim/mux_transport.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "ui/control_layout.hpp"
@@ -712,7 +713,7 @@ void check_leaving(Gate& g, const osc::BootContext& ctx,
     // Another match, on another map.
     const std::string second = "/maps/SCMP_009/SCMP_009_scenario.lua";
     osc::teardown_match(ctx, nullptr, &ih); // the menu, as a launch does
-    osc::lua::prepare_ui_scenario_info(ctx.ui_lua_state.raw(), ctx.vfs, second);
+    osc::lua::prepare_ui_scenario_info(ctx.ui_lua_state.raw(), ctx.vfs, {.scenario = second});
     if (!g.check(order_path_boot(ctx, ih, "session", second),
                  "E: a second match starts and shows its interface"))
         return;
@@ -1247,6 +1248,40 @@ void check_lan(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler
     leave("who joins");
 }
 
+/// Who is a person and who a computer, for the interface: the second of two armies is one.
+void check_who_is_human(Gate& g, const osc::BootContext& ctx) {
+    const std::string human = eval(g, ctx.ui_lua_state, R"(
+        local s = ''
+        for _, army in GetArmiesTable().armiesTable do
+            s = s .. (army.human and 'person ' or army.civilian and 'civilian ' or 'computer ') ..
+                table.getn(army.authorizedCommandSources) .. ' '
+        end
+        return s)");
+    std::string want = "person 1 computer 0 ";
+    for (size_t i = 2; i < ctx.sim_state->army_count(); ++i) want += "civilian 0 ";
+    g.check(human == want, "A: a person, who gives orders, and a computer, which takes none: " + human);
+
+    // FAF's chat hands what a player says to the computer players beside them.
+    if (osc::game_profile() != osc::GameProfile::FafExe) return;
+    lua_State* ui = ctx.ui_lua_state.raw();
+    osc::sim::SimCallbackQueue queue;
+    const auto use_queue = [ui](void* q) {
+        lua_pushstring(ui, "__osc_sim_callback_queue");
+        if (q) lua_pushlightuserdata(ui, q);
+        else lua_pushnil(ui);
+        lua_rawset(ui, LUA_REGISTRYINDEX);
+    };
+    use_queue(&queue);
+    eval(g, *ctx.sim_lua_state, "SetAlliance(1, 2, 'Ally')");
+    eval(g, ctx.ui_lua_state,
+         "import('/lua/UiUtilsSorian.lua').ProcessAIChat('allies', GetFocusArmy(), 'focus oscprobe')");
+    osc::lua::drain_sim_callbacks(queue, *ctx.sim_state, ctx.sim_lua_state->raw());
+    use_queue(nullptr);
+    const std::string focus = eval(g, *ctx.sim_lua_state, "return ArmyBrains[2].Focus");
+    eval(g, *ctx.sim_lua_state, "SetAlliance(1, 2, 'Enemy')");
+    g.check(focus == "oscprobe", "A: a computer player hears what its ally says in the chat: " + focus);
+}
+
 /// A lobby table with holes, as the shipped random start places leave them.
 void check_empty_slots(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler& ih) {
     eval(g, ctx.ui_lua_state,
@@ -1299,6 +1334,8 @@ void check_empty_slots(Gate& g, const osc::BootContext& ctx, osc::renderer::Inpu
                      "ScenarioInfo.ArmySetup.ARMY_4.PlayerName");
     g.check(called == "Somebody|QAI (AI)|Somebody|QAI (AI)|QAI (AI)",
             "A: the players have their names from the lobby: " + called);
+
+    check_who_is_human(g, ctx);
 
     const std::string factions = eval(g, sim, "return osc_factions");
     g.check(factions.starts_with("ARMY_2=3 ARMY_4=2 "),

@@ -1,5 +1,6 @@
 add_library(osc_app STATIC
     app_runtime.cpp
+    command_line_match.cpp
     engine_stats.cpp
     host_settings.cpp
     match_start.cpp

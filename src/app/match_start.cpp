@@ -93,23 +93,28 @@ void ask_for_lan_match(lua_State* L, const std::string& scenario) {
     lua_settop(L, top);
 }
 
-/// What the lobby has set, what this match's --map was started with, or, for a
-/// test that has neither, a player against an AI.
-lua::SessionConfig config_of_launch(const BootContext& ctx) {
+/// What a script has asked for, what this match's --map was started with, or, for a
+/// test that has neither, a player against an AI. All on this map.
+lua::SessionConfig config_of_launch(const BootContext& ctx, const std::string& scenario) {
     lua_State* L = ctx.ui_lua_state.raw();
+    lua::SessionConfig config;
+    bool asked = false;
     if (auto* data = get_pointer<FrontEndData>(L, "__osc_front_end_data")) {
         data->get(L, "sessionConfig");
-        const bool there = lua_istable(L, -1);
-        auto config = lua::read_session_config(L, -1);
+        asked = lua_istable(L, -1);
+        config = lua::read_session_config(L, -1);
         lua_pop(L, 1);
-        // A mission's table names its armies in `teamInfo`, which is not read yet.
-        if (there && config.slots.empty()) config.ai_armies = {1};
-        if (there) return config;
     }
-    if (ctx.command_line_match) return *ctx.command_line_match;
-    lua::SessionConfig config;
-    config.ai_armies = {1};
+    if (!asked && ctx.command_line_match) config = *ctx.command_line_match;
+    else if (config.slots.empty()) config.ai_armies = {1}; // of a table without players, too
+    config.scenario = scenario;
     return config;
+}
+
+/// Whose eyes this machine sees the match with.
+int local_army(const lua::SessionConfig& config) {
+    const auto& lan = lua::mp_net_state();
+    return lua::army_of_player(config, lan.transport_ready ? static_cast<int>(lan.local_source) : 0);
 }
 
 /// The mods the player has switched on in the game's own mod manager and that are
@@ -231,8 +236,9 @@ bool leave_empty_screen(const BootContext& ctx, const MatchView& view) {
 
 } // namespace
 
-Result<void> start_sim(const BootContext& ctx, const std::string& scenario,
-                       const lua::SessionConfig& config, const MatchView& view) {
+Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
+                       const MatchView& view) {
+    const std::string& scenario = config.scenario;
     auto& state = *ctx.sim_lua_state;
     auto& sim = ctx.sim_state;
     lua_State* L = state.raw();
@@ -283,12 +289,12 @@ Result<void> start_sim(const BootContext& ctx, const std::string& scenario,
     return {};
 }
 
-void show_match(const BootContext& ctx, const std::string& scenario,
-                const lua::SessionConfig& config, const MatchView& view) {
+void show_match(const BootContext& ctx, const lua::SessionConfig& config,
+                const MatchView& view) {
     lua_State* L = ctx.ui_lua_state.raw();
     set_pointer(L, "osc_sim_state", ctx.sim_state.get());
     lua_pushstring(L, "__osc_scenario_path");
-    lua_pushstring(L, scenario.c_str());
+    lua_pushstring(L, config.scenario.c_str());
     lua_rawset(L, LUA_REGISTRYINDEX);
     lua_pushstring(L, "__osc_hover_entity_id");
     lua_pushnumber(L, 0);
@@ -296,13 +302,14 @@ void show_match(const BootContext& ctx, const std::string& scenario,
 
     // The player is not always ARMY_1: what can be picked, whose fog is drawn and
     // whose interface it is go by the same army.
-    lua::set_focus_army(L, config.human_army);
-    if (view.input) view.input->set_player_army(config.human_army);
+    const int army = local_army(config);
+    lua::set_focus_army(L, army);
+    if (view.input) view.input->set_player_army(army);
     if (view.renderer) {
-        view.renderer->set_player_army(config.human_army);
+        view.renderer->set_player_army(army);
         view.renderer->build_scene(*ctx.sim_state, &ctx.vfs, L, &ctx.ui_store);
     }
-    spdlog::info("Focus army: {} (0-based)", config.human_army);
+    spdlog::info("Focus army: {} (0-based)", army);
 
     ctx.game_state_mgr.set_game_over(false);
     ctx.game_state_mgr.set_paused(false, L);
@@ -333,13 +340,15 @@ void show_match(const BootContext& ctx, const std::string& scenario,
 
 Result<void> launch_match(const BootContext& ctx, const std::string& scenario,
                           const MatchView& view) {
+    return launch_match(ctx, config_of_launch(ctx, scenario), view);
+}
+
+Result<void> launch_match(const BootContext& ctx, const lua::SessionConfig& config,
+                          const MatchView& view) {
     lua_State* ui = ctx.ui_lua_state.raw();
     // Who hosted a LAN game and then plays another waits for nobody.
     if (const auto* lan = lua::mp_lobby(); lan && !lan->launch_ready()) lua::mp_teardown();
-    auto config = config_of_launch(ctx);
-    if (const auto& lan = lua::mp_net_state(); lan.transport_ready)
-        config.human_army = lua::army_of_player(config, static_cast<int>(lan.local_source));
-    spdlog::info("Launch: {}, {} slots, {} AI armies ({})", scenario, config.slots.size(),
+    spdlog::info("Launch: {}, {} slots, {} AI armies ({})", config.scenario, config.slots.size(),
                  config.ai_armies.size(), config.ai_personality);
     release_match(ctx.sim_lua_state, ctx.sim_state, ctx.store, ui, view.renderer, view.input);
     begin_user_session(ui);
@@ -357,8 +366,8 @@ Result<void> launch_match(const BootContext& ctx, const std::string& scenario,
     ctx.store.rebind(state.raw());
     if (auto loaded = ctx.loader.load_blueprints(state, ctx.vfs, ctx.store); !loaded)
         return Error("the blueprints do not load: " + loaded.error().message);
-    if (auto started = start_sim(ctx, scenario, config, view); !started) return started;
-    show_match(ctx, scenario, config, view);
+    if (auto started = start_sim(ctx, config, view); !started) return started;
+    show_match(ctx, config, view);
     return {};
 }
 
@@ -399,20 +408,26 @@ bool serve_launch_request(const BootContext& ctx, const MatchView& view) {
     if (scenario.empty()) return false;
 
     spdlog::info("Launch requested: {}", scenario);
+    enter_match(ctx, config_of_launch(ctx, scenario), view);
+    return true;
+}
+
+bool enter_match(const BootContext& ctx, const lua::SessionConfig& config, const MatchView& view) {
+    lua_State* L = ctx.ui_lua_state.raw();
     // Retail tears the previous match down before anything of the next one exists.
     // From the lobby there is none, and what goes is the menu.
     teardown_match(ctx, view.renderer, view.input);
-    lua::prepare_ui_scenario_info(L, ctx.vfs, scenario);
+    lua::prepare_ui_scenario_info(L, ctx.vfs, config);
     begin_user_session(L);
     ctx.game_state_mgr.transition_to(GameState::LOADING, L);
     ctx.wld_provider.start_session_ui(L); // UserSync, StartGameUI, the loading film
     progress(view);
 
-    if (auto started = launch_match(ctx, scenario, view); !started) {
+    if (auto started = launch_match(ctx, config, view); !started) {
         spdlog::error("The match did not start: {}", started.error().message);
         end_session(ctx, view.renderer, view.input);
         lua::show_notice(L, "The game could not be started: " + started.error().message);
-        return true;
+        return false;
     }
     // The first Sync comes before the interface is built (exe 0x00892117, 0x008921dd): its
     // one-shot OnFrame reads what the scenario has put there.

@@ -356,6 +356,29 @@ TEST_CASE("LaunchSinglePlayerSession accepts GameOptions ScenarioFile", "[launch
     front_end_data.clear(L);
 }
 
+TEST_CASE("LaunchSinglePlayerSession takes a mission and refuses the tutorial", "[launch][lua]") {
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    osc::ui::UIControlRegistry ui_registry;
+    osc::lua::register_moho_bindings(lua, sim);
+    osc::lua::register_ui_bindings(lua, ui_registry);
+    const auto asked = [L = lua.raw()](const char* key) {
+        lua_pushstring(L, key);
+        lua_rawget(L, LUA_REGISTRYINDEX);
+        std::string text = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        lua_pop(L, 1);
+        return text;
+    };
+
+    REQUIRE(lua.do_string("LaunchSinglePlayerSession({ scenarioInfo = { file = '/maps/t', tutorial = true }, "
+                          "teamInfo = { { ArmyName = 'Player', Human = true } } })").ok());
+    CHECK(asked("__osc_launch_scenario") == "");
+    CHECK(asked("__osc_unsupported") != "");
+    REQUIRE(lua.do_string("LaunchSinglePlayerSession({ scenarioInfo = { file = '/maps/m/m_scenario.lua' }, "
+                          "teamInfo = { { ArmyName = 'Player', Human = true } } })").ok());
+    CHECK(asked("__osc_launch_scenario") == "/maps/m/m_scenario.lua");
+}
+
 // ExitGame() only asks; the frame loop ends the match (app/session_runtime.hpp).
 TEST_CASE("ExitGame asks for the end of a session, and only if there is one",
           "[score][lua]") {
@@ -622,6 +645,16 @@ TEST_CASE("SessionManager seeds native lobby build rules", "[session][rules]") {
 
     auto result = mgr.start_session(lua, osc::vfs::VirtualFileSystem{}, sim, meta);
     REQUIRE(result.ok());
+
+    // The lobbies of both games give it as text.
+    options.values.clear();
+    options.set_string("UnitCap", "42");
+    osc::sim::SimState as_text(lua.raw(), nullptr);
+    as_text.add_army("ARMY_1", "ARMY_1");
+    as_text.add_army("ARMY_2", "ARMY_2");
+    mgr.set_game_options(options);
+    REQUIRE(mgr.start_session(lua, osc::vfs::VirtualFileSystem{}, as_text, meta).ok());
+    CHECK(as_text.get_army(0)->unit_cap() == 42);
 
     for (int army = 0; army < 2; ++army) {
         auto* brain = sim.get_army(army);

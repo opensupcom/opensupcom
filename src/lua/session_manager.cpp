@@ -14,6 +14,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <optional>
 
 extern "C" {
@@ -52,22 +53,6 @@ Result<void> paint(sim::ArmyBrain& brain, const sim::GameColors& colors, const A
     return {};
 }
 
-void apply_game_options_to_brain(const GameOptionsConfig& options,
-                                 sim::ArmyBrain* brain) {
-    if (!options.configured || !brain) return;
-
-    for (const auto& [key, value] : options.values) {
-        if (key == "UnitCap" && value.type == GameOptionValue::Type::Number) {
-            brain->set_unit_cap(static_cast<i32>(value.number_value));
-        }
-    }
-
-    for (const auto& category : options.restricted_categories) {
-        brain->add_build_restriction(category);
-    }
-}
-
-namespace {
 // Lobbies pass numbers also as text. "Off" and the like are 0.
 double option_as_number(const GameOptionValue& value) {
     if (value.type == GameOptionValue::Type::Number) return value.number_value;
@@ -91,6 +76,23 @@ bool option_as_bool(const GameOptionValue& value) {
                v == "On" || v == "enabled" || v == "1";
     }
     return false;
+}
+
+void apply_game_options_to_brain(const GameOptionsConfig& options,
+                                 sim::ArmyBrain* brain) {
+    if (!options.configured || !brain) return;
+
+    // Both games' lobbies give it as text, and the original reads it as such: 500 for what is
+    // no number (exe 0x00705d90).
+    for (const auto& [key, value] : options.values) {
+        if (key != "UnitCap") continue;
+        const auto cap = static_cast<i32>(option_as_number(value));
+        brain->set_unit_cap(cap != 0 ? cap : 500);
+    }
+
+    for (const auto& category : options.restricted_categories) {
+        brain->add_build_restriction(category);
+    }
 }
 
 /// Turns the map's props into entities.
@@ -134,7 +136,6 @@ void create_map_props(lua_State* L, sim::SimState& sim) {
                  failed ? fmt::format(" ({} failed)", failed) : std::string(),
                  total_mass, total_energy);
 }
-} // namespace
 
 void apply_game_options_to_sim(const GameOptionsConfig& options,
                                sim::SimState& sim) {
@@ -175,6 +176,49 @@ void push_game_option(lua_State* L, int table_idx, const std::string& key,
         break;
     }
     lua_rawset(L, table_idx);
+}
+
+/// For a skirmish, what the lobby leaves out, or --map, which has no lobby. The original has no
+/// such list. A mission may not get it: with a Victory, victory.lua would count out every army of
+/// it that has no commander.
+void add_own_options(lua_State* L, int options, double cheat_mult, double build_mult) {
+    auto set_opt_str = [L, options](const char* key, const char* val) {
+        lua_pushstring(L, key);
+        lua_pushstring(L, val);
+        lua_rawset(L, options);
+    };
+    auto set_opt_num = [L, options](const char* key, f64 val) {
+        lua_pushstring(L, key);
+        lua_pushnumber(L, val);
+        lua_rawset(L, options);
+    };
+
+    set_opt_str("Share", "ShareUntilDeath");
+    set_opt_str("TeamSpawn", "fixed");
+    set_opt_str("TeamLock", "locked");
+    set_opt_str("Victory", "demoralization");
+    set_opt_num("Timeouts", 3);
+    set_opt_num("UnitCap", 1000);
+    set_opt_num("GameSpeed", 0);         // normal
+    set_opt_str("FogOfWar", "explored");
+    set_opt_str("CheatsEnabled", "false");
+    set_opt_str("PrebuiltUnits", "Off");
+    set_opt_str("CivilianAlliance", "enemy");
+    set_opt_str("RevealCivilians", "Yes");
+    set_opt_str("NoRushOption", "Off");
+    set_opt_num("Score", 1);
+    set_opt_str("ShareUnitCap", "none");
+    set_opt_str("TeamShareOverflow", "none");
+    set_opt_str("CommonArmy", "Off");
+
+    // For AIs whose key ends in "cheat".
+    set_opt_num("CheatMult", cheat_mult);
+    set_opt_num("BuildMult", build_mult);
+    set_opt_str("OmniCheat", "off");
+
+    lua_pushstring(L, "RestrictedCategories");
+    lua_newtable(L);
+    lua_rawset(L, options);
 }
 
 } // anonymous namespace
@@ -240,13 +284,29 @@ GameOptionsConfig read_game_options(lua_State* L, int table_idx) {
             } else if (lua_type(L, -1) == LUA_TBOOLEAN) {
                 options.set_bool(key, lua_toboolean(L, -1) != 0);
             } else if (auto table = lua_istable(L, -1) ? read_lua_value(L, -1) : std::nullopt) {
-                options.set_table(key, std::move(*table));
+                options.set_table(key, sorted(std::move(*table)));
             }
         }
         lua_pop(L, 1);
     }
+    std::sort(options.values.begin(), options.values.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
 
     return options;
+}
+
+void write_game_options(lua_State* L, int table_idx, const GameOptionsConfig& options) {
+    if (table_idx < 0) table_idx = lua_gettop(L) + table_idx + 1;
+    for (const auto& [key, value] : options.values) push_game_option(L, table_idx, key, value);
+    if (options.restricted_categories.empty()) return;
+    lua_pushstring(L, "RestrictedCategories");
+    lua_newtable(L);
+    int index = 1;
+    for (const auto& category : options.restricted_categories) {
+        lua_pushstring(L, category.c_str());
+        lua_rawseti(L, -2, index++);
+    }
+    lua_rawset(L, table_idx);
 }
 
 Result<void> SessionManager::start_session(LuaState& state,
@@ -309,8 +369,9 @@ Result<void> SessionManager::start_session(LuaState& state,
         has_ai = is_ai_army(static_cast<int>(i));
     }
 
-    // BeginSession loads the AI's files only then. SetupSession has set it to false.
-    if (has_ai) {
+    // FAF's BeginSession loads the AI's files only then. SetupSession has set it to false, but
+    // for a mission.
+    if (has_ai && !mission_) {
         lua_getglobal(L, "ScenarioInfo");
         if (lua_istable(L, -1)) {
             lua_pushstring(L, "GameHasAIs");
@@ -333,8 +394,11 @@ Result<void> SessionManager::start_session(LuaState& state,
         auto* brain = sim.get_army(static_cast<i32>(i));
         const auto* cfg = session_armies[i].civilian ? nullptr : slot_config_for_army(static_cast<int>(i));
         apply_config_to_brain(cfg, brain);
+        if (brain) brain->set_human(!session_armies[i].civilian && !is_ai_army(static_cast<int>(i)));
         if (brain)
             if (auto painted = paint(*brain, sim.game_colors(), cfg, i); !painted) return painted;
+        // An army is made with 500, unless the option says otherwise (exe 0x00705d90).
+        if (brain && mission_) brain->set_unit_cap(500);
         apply_game_options_to_brain(game_options_, brain);
         if (brain && !session_armies[i].civilian && is_ai_army(static_cast<int>(i)))
             brain->set_ai_personality(ai_personality_of(static_cast<int>(i)));
@@ -370,8 +434,9 @@ Result<void> SessionManager::start_session(LuaState& state,
                       begin_result.error().message);
     }
 
-    // The scripts may have failed to make the commander, so it is made here.
-    for (size_t i = 0; i < army_limit; i++) {
+    // The scripts may have failed to make the commander, so it is made here. In a mission an army
+    // without units is one that the scripts will give some later.
+    for (size_t i = 0; i < army_limit && !mission_; i++) {
         auto* brain = sim.get_army(static_cast<i32>(i));
         if (!brain || brain->is_civilian()) continue;
         if (brain->live_unit_count(sim.entity_registry()) > 0) continue;
@@ -428,9 +493,14 @@ SessionManager::resolve_session_armies(const ScenarioMetadata& meta) const {
     for (size_t i = 0; i < player_limit; ++i) {
         const auto* cfg = slot_config_for_army(static_cast<int>(i));
         const size_t place = cfg && cfg->slot > 0 ? static_cast<size_t>(cfg->slot) - 1 : i;
-        const auto& name = meta.armies.at(std::min(place, meta.armies.size() - 1));
+        const auto& name = cfg && !cfg->army_name.empty()
+                               ? cfg->army_name
+                               : meta.armies.at(std::min(place, meta.armies.size() - 1));
         out.push_back({name, cfg && !cfg->player_name.empty() ? cfg->player_name : name, false});
     }
+
+    // A mission's table has all its armies.
+    if (mission_) return out;
 
     // No civilians when the option is missing, empty or "none", as in retail (exe 0x007c50ed).
     // The lobby's own 'removed' still makes the armies and gives them no units.
@@ -461,68 +531,20 @@ void SessionManager::setup_army_info(
         return;
     }
     int si_idx = lua_gettop(L);
+    if (mission_ && mission_->as_table())
+        for (const auto& [key, value] : *mission_->as_table()) {
+            push_lua_value(L, key);
+            push_lua_value(L, value);
+            lua_rawset(L, si_idx);
+        }
 
     // SetupSession expects it.
     lua_pushstring(L, "Options");
     lua_newtable(L);
     int opts_idx = lua_gettop(L);
 
-    auto set_opt_str = [L, opts_idx](const char* key, const char* val) {
-        lua_pushstring(L, key);
-        lua_pushstring(L, val);
-        lua_rawset(L, opts_idx);
-    };
-    auto set_opt_num = [L, opts_idx](const char* key, f64 val) {
-        lua_pushstring(L, key);
-        lua_pushnumber(L, val);
-        lua_rawset(L, opts_idx);
-    };
-
-    set_opt_str("Share", "ShareUntilDeath");
-    set_opt_str("TeamSpawn", "fixed");
-    set_opt_str("TeamLock", "locked");
-    set_opt_str("Victory", "demoralization");
-    set_opt_num("Timeouts", 3);
-    set_opt_num("UnitCap", 1000);
-    set_opt_num("GameSpeed", 0);         // normal
-    set_opt_str("FogOfWar", "explored");
-    set_opt_str("CheatsEnabled", "false");
-    set_opt_str("PrebuiltUnits", "Off");
-    set_opt_str("CivilianAlliance", "enemy");
-    set_opt_str("RevealCivilians", "Yes");
-    set_opt_str("NoRushOption", "Off");
-    set_opt_num("Score", 1);
-    set_opt_str("ShareUnitCap", "none");
-    set_opt_str("TeamShareOverflow", "none");
-    set_opt_str("CommonArmy", "Off");
-
-    // For AIs whose key ends in "cheat".
-    set_opt_num("CheatMult", cheat_mult_);
-    set_opt_num("BuildMult", build_mult_);
-    set_opt_str("OmniCheat", "off");
-
-    lua_pushstring(L, "RestrictedCategories");
-    lua_newtable(L);
-    lua_rawset(L, opts_idx);
-
-    if (game_options_.configured) {
-        for (const auto& [key, value] : game_options_.values) {
-            if (key == "ScenarioFile" || key == "RestrictedCategories") continue;
-            push_game_option(L, opts_idx, key, value);
-        }
-
-        if (!game_options_.restricted_categories.empty()) {
-            lua_pushstring(L, "RestrictedCategories");
-            lua_newtable(L);
-            int restricted_idx = lua_gettop(L);
-            int index = 1;
-            for (const auto& category : game_options_.restricted_categories) {
-                lua_pushstring(L, category.c_str());
-                lua_rawseti(L, restricted_idx, index++);
-            }
-            lua_rawset(L, opts_idx);
-        }
-    }
+    if (!mission_) add_own_options(L, opts_idx, cheat_mult_, build_mult_);
+    write_game_options(L, opts_idx, game_options_);
 
     lua_rawset(L, si_idx); // ScenarioInfo.Options = opts table
 
@@ -594,6 +616,23 @@ void SessionManager::setup_army_info(
                           : is_civilian        ? 1
                                                : static_cast<int>(i) + 1);
         lua_rawset(L, -3);
+
+        if (cfg) {
+            const auto color = [&](const char* key, int number) {
+                if (number == -1) return;
+                lua_pushstring(L, key);
+                lua_pushnumber(L, number);
+                lua_rawset(L, -3);
+            };
+            color("PlayerColor", cfg->player_color);
+            color("ArmyColor", cfg->army_color);
+            if (const auto* others = cfg->others.as_table())
+                for (const auto& [key, value] : *others) {
+                    push_lua_value(L, key);
+                    push_lua_value(L, value);
+                    lua_rawset(L, -3);
+                }
+        }
 
         lua_rawset(L, setup_idx); // ArmySetup[army_name] = entry
     }

@@ -1006,8 +1006,12 @@ TEST_CASE("The idle engineers are not the commander, the idle factories stand",
     // With nobody idle it is nil: the panel asks `if engineers then`.
     f.sim.entity_registry().unregister_entity(plain->entity_id());
     REQUIRE(f.lua.do_string("assert(GetIdleEngineers() == nil)").ok());
-    // An observer has no army, so none of its lists either.
+    // Nor has an army without a commander an empty list: at the start of a mission gamemain.lua
+    // would take the first of nobody.
     REQUIRE(f.lua.do_string("assert(table.getn(GetArmyAvatars()) == 1)").ok());
+    osc::lua::set_focus_army(f.lua.raw(), 1);
+    CHECK(f.lua.do_string("assert(GetArmyAvatars() == nil)").ok());
+    // An observer has no army, so none of its lists either.
     osc::lua::set_focus_army(f.lua.raw(), -1);
     const auto none = f.lua.do_string("assert(GetArmyAvatars() == nil and "
                                       "GetIdleFactories() == nil)");
