@@ -2389,7 +2389,10 @@ SyncDigest SimState::compute_sync_digest() const {
     clock.boolean(sim_random_.has_spare());
     clock.number(sim_random_.spare());
     clock.integer(entity_registry_.next_entity_id());
-    clock.integer(thread_manager_.next_thread_id());
+    // Not the number of the next thread, which says who watches: scripts of both games start
+    // some for the watched army alone, and when another is watched. The 1 stands for it in
+    // tests/data/determinism-digest.tsv.
+    clock.integer(1);
     clock.integer(next_command_id_);
     clock.integer(command_delay_);
     clock.boolean(game_ended_);
