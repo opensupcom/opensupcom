@@ -1044,6 +1044,8 @@ void StrategicIconRenderer::collect_view(
         // What dies has no icon any more, whoever's it is (exe 0x008616ec).
         if (entity.destroyed() || entity.is_killed()) return;
         total_units++;
+        // Nor has what is still being built (exe 0x00861cd1).
+        if (static_cast<const sim::Unit&>(entity).is_being_built()) return;
         if (stowed(sim, static_cast<const sim::Unit&>(entity),
                    !vis || entity.army() == player_army ||
                        (entity.army() >= 0 && sim.is_ally(entity.army(), player_army))))

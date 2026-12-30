@@ -449,6 +449,14 @@ TEST_CASE("strategic icons are there from each authored width of the view on",
         CHECK(world.at_zoom(above_all).first == 4);
     }
 
+    SECTION("nor does what is still being built") { // exe 0x00861cd1
+        auto& site = static_cast<osc::sim::Unit&>(*world.sim.entity_registry().find(gated_a));
+        site.set_is_being_built(true);
+        CHECK(world.at_zoom(above_all).first == 3);
+        site.set_is_being_built(false);
+        CHECK(world.at_zoom(above_all).first == 4);
+    }
+
     SECTION("nor does what hangs on a carrier") { // exe 0x00861aff
         auto& registry = world.sim.entity_registry();
         auto& plane = static_cast<osc::sim::Unit&>(*registry.find(gated_a));
