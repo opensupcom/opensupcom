@@ -41,9 +41,6 @@ struct KnownFault {
     bool in_interface = false;
 };
 constexpr KnownFault kKnownFaults[] = {
-    {"SetArmyFactionIndex counts from 0", "Invalid plan list for army",
-     "local brain = ArmyBrains[1] local was = brain:GetFactionIndex() SetArmyFactionIndex(brain.Name, 0) "
-     "local first = brain:GetFactionIndex() SetArmyFactionIndex(brain.Name, was) return first ~= 1"},
     {"SetArmyShowScore", "\"SetArmyShowScore\"", "return rawget(_G, 'SetArmyShowScore') == nil"},
     {"GetMovieDuration", "\"GetMovieDuration\"", "return rawget(_G, 'GetMovieDuration') == nil"},
     {"the clocks of the camera", "/lua/usercamera.lua:15:",

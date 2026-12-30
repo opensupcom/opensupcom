@@ -77,6 +77,7 @@ public:
     const std::string& nickname() const { return nickname_; }
     void set_nickname(const std::string& n) { nickname_ = n; }
 
+    /// From 1, as brain:GetFactionIndex answers.
     i32 faction() const { return faction_; }
     void set_faction(i32 f) { faction_ = f; }
 

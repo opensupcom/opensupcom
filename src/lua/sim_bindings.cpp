@@ -5113,14 +5113,13 @@ static int l_InitializeArmyAI(lua_State* L) {
     return 0;
 }
 
+/// SetArmyFactionIndex(army, faction): from 0 (exe 0x00710b63), though the brain's
+/// GetFactionIndex answers from 1 (0x0058cda4).
 static int l_SetArmyFactionIndex(lua_State* L) {
     auto* sim = get_sim(L);
-    i32 army = resolve_army(L, 1, sim);
-    i32 faction = static_cast<i32>(luaL_checknumber(L, 2));
-    if (sim) {
-        auto* brain = sim->get_army(army);
-        if (brain) brain->set_faction(faction);
-    }
+    const i32 army = resolve_army(L, 1, sim);
+    const i32 faction = static_cast<i32>(luaL_checknumber(L, 2));
+    if (auto* brain = sim ? sim->get_army(army) : nullptr) brain->set_faction(faction + 1);
     return 0;
 }
 
