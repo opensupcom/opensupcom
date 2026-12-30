@@ -8,7 +8,6 @@
 #include "sim/economy_event.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/ieffect.hpp"
-#include "sim/replay.hpp"
 #include "sim/sim_input.hpp"
 #include "sim/thread_manager.hpp"
 
@@ -456,22 +455,13 @@ public:
     void route_command(const std::vector<u32>& unit_ids,
                        const UnitCommand& command, bool clear_existing);
 
-    // Every scheduled command, from which the match can be played again.
-    void set_recording(bool on) { recording_ = on; }
-    bool recording() const { return recording_; }
-    const Replay& recorded_replay() const { return recorded_replay_; }
-
-    /// Its commands have their own ticks. Also restores the command delay and the victory
-    /// condition.
-    void queue_replay(const Replay& replay);
-
     // The scripts decide who has lost: each game has a module for it, which calls `EndGame()`
     // at the end. The engine has no opinion of its own, as in retail.
 
     /// The scripts have called `EndGame()`.
     bool game_ended() const { return game_ended_; }
     void set_game_ended(bool v) { game_ended_ = v; }
-    /// The `Victory` and `Share` options, for the replay and for the interface.
+    /// The `Victory` and `Share` options, for the interface.
     const std::string& victory_condition() const { return victory_condition_; }
     void set_victory_condition(std::string mode) { victory_condition_ = std::move(mode); }
     const std::string& share_condition() const { return share_condition_; }
@@ -793,8 +783,6 @@ private:
     bool relaying_ = false; // see send_input
     bool ticking_ = false;
     bool fog_presentation_ = false;  // see selectable_by
-    Replay recorded_replay_;
-    bool recording_ = false;
 
     u32 next_command_id_ = 0;
     u64 orders_made_ = 0; // UnitCommand::made

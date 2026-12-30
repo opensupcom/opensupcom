@@ -118,10 +118,10 @@ TEST_CASE("a script order keeps its parameters on the wire", "[script-task][net]
     sent.command = f.unit->command_queue().front();
     sent.unit_ids = {f.unit->entity_id()};
     std::vector<u8> bytes;
-    sim::write_command(bytes, sent, sim::CommandLayout::WithFormation);
+    sim::write_command(bytes, sent);
     ByteReader reader(bytes);
     sim::ScheduledCommand got;
-    REQUIRE(sim::read_command(reader, got, sim::CommandLayout::WithFormation));
+    REQUIRE(sim::read_command(reader, got));
     CHECK(got.command.type == sim::CommandType::Script);
     CHECK(got.command.script_params == sent.command.script_params);
     CHECK(got.command.script_params.find("Probe") != std::string::npos);

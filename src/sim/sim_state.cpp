@@ -741,13 +741,6 @@ u32 SimState::schedule_command(u32 source, const std::vector<u32>& unit_ids,
     sc.command = command;
     sc.unit_ids = unit_ids;
     sc.clear_existing = clear_existing;
-    if (recording_) {
-        recorded_replay_.commands.push_back(sc);
-        if (exec_tick > recorded_replay_.final_tick)
-            recorded_replay_.final_tick = exec_tick;
-        recorded_replay_.command_delay = command_delay_;
-        recorded_replay_.victory_condition = victory_condition_;
-    }
     command_scheduler_.submit(std::move(sc));
     return exec_tick;
 }
@@ -973,13 +966,6 @@ void SimState::give_order(Unit& unit, const UnitCommand& order) {
     UnitCommand applied = order;
     applied.made = ++orders_made_;
     unit.push_command(applied, /*clear_existing=*/false);
-}
-
-void SimState::queue_replay(const Replay& replay) {
-    command_delay_ = replay.command_delay;
-    if (!replay.victory_condition.empty())
-        set_victory_condition(replay.victory_condition);
-    for (const auto& c : replay.commands) command_scheduler_.submit(c);
 }
 
 void SimState::dispatch_due_commands() {

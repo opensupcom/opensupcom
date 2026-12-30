@@ -55,9 +55,19 @@ public:
     u16 read_u16() { return static_cast<u16>(little_endian<2>()); }
     u32 read_u32() { return little_endian<4>(); }
     i32 read_i32() { return static_cast<i32>(read_u32()); }
+    u64 read_u64() {
+        const u64 low = read_u32();
+        return low | static_cast<u64>(read_u32()) << 32;
+    }
     f32 read_f32() {
         const u32 bits = read_u32();
         f32 value;
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    }
+    f64 read_f64() {
+        const u64 bits = read_u64();
+        f64 value;
         std::memcpy(&value, &bits, sizeof(value));
         return value;
     }

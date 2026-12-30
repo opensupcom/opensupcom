@@ -417,6 +417,7 @@ edge	lua	core	lua/init_loader.cpp
 edge	lua	core	lua/init_loader.hpp
 edge	lua	core	lua/lan_lobby.hpp
 edge	lua	core	lua/lua_state.hpp
+edge	lua	core	lua/lua_value.cpp
 edge	lua	core	lua/lua_value.hpp
 edge	lua	core	lua/moho_bindings.cpp
 edge	lua	core	lua/moho_bindings.hpp
@@ -676,7 +677,6 @@ edge	sim	core	sim/net_transport.hpp
 edge	sim	core	sim/platoon.hpp
 edge	sim	core	sim/projectile.cpp
 edge	sim	core	sim/prop_ledger.hpp
-edge	sim	core	sim/replay.hpp
 edge	sim	core	sim/resource_request.hpp
 edge	sim	core	sim/route.hpp
 edge	sim	core	sim/sca_parser.cpp

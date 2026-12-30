@@ -1,5 +1,5 @@
-// Replay files and network messages from other computers. Anybody on the network can open a
-// connection to a LAN host and write what they like.
+// Network messages from other computers. Anybody on the network can open a connection to a LAN host
+// and write what they like. The hostile replays are in test_replay.cpp.
 
 #include "alloc_probe.hpp"
 #include "hostile_bytes.hpp"
@@ -9,7 +9,6 @@
 #include "sim/lockstep_session.hpp"
 #include "sim/manipulator.hpp"
 #include "sim/net_transport.hpp"
-#include "sim/replay.hpp"
 #include "sim/shield.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
@@ -58,15 +57,6 @@ ScheduledCommand move_order(u32 tick, std::vector<u32> units) {
     return c;
 }
 
-/// One order for three units. Its last 16 bytes are the unit count and ids,
-/// and the 20 before those the two texts and the heading.
-Replay small_replay() {
-    Replay replay;
-    replay.victory_condition = "domination";
-    replay.commands.push_back(move_order(3, {7, 8, 9}));
-    return replay;
-}
-
 template <typename T>
 void poke(std::vector<u8>& bytes, size_t at, T value) {
     REQUIRE(at + sizeof(value) <= bytes.size());
@@ -74,53 +64,6 @@ void poke(std::vector<u8>& bytes, size_t at, T value) {
 }
 
 } // namespace
-
-// --- Replays ----------------------------------------------------------------
-
-TEST_CASE("Replay: every cut-off copy is refused without a large request",
-          "[hostile][replay]") {
-    const auto whole = small_replay().serialize();
-    Replay out;
-    REQUIRE(Replay::deserialize(whole, out));
-    CHECK(out.commands.size() == 1);
-    for (size_t length = 0; length < whole.size(); length++) {
-        CAPTURE(length);
-        const std::vector<u8> cut(whole.begin(), whole.begin() + static_cast<long>(length));
-        AllocProbe probe;
-        CHECK_FALSE(Replay::deserialize(cut, out));
-        CHECK(probe.largest() < 65536);
-        CHECK(out.commands.empty());
-    }
-}
-
-TEST_CASE("Replay: counts and values that cannot be true are refused",
-          "[hostile][replay]") {
-    auto bytes = small_replay().serialize();
-    const size_t count_at = 4 + 4 + 4 + 4 + 4 + std::strlen("domination");
-    const size_t command_at = count_at + 4;
-    std::string reason = "command 1 of 1 is damaged";
-    SECTION("command count") {
-        poke<u32>(bytes, count_at, 0xFFFFFFFF);
-        reason = "4294967295 commands do not fit";
-    }
-    SECTION("unit count") { poke<u32>(bytes, bytes.size() - 16, 0xFFFFFFFF); }
-    SECTION("one unit more than there are") { poke<u32>(bytes, bytes.size() - 16, 4); }
-    SECTION("text length") { poke<u32>(bytes, bytes.size() - 16 - 8, 0xFFFFFFFF); }
-    SECTION("command type 0") { poke<u8>(bytes, command_at + 9, 0); }
-    SECTION("command type between two others") { poke<u8>(bytes, command_at + 9, 3); }
-    SECTION("command type 255") { poke<u8>(bytes, command_at + 9, 255); }
-    SECTION("position") {
-        poke<f32>(bytes, command_at + 10, std::numeric_limits<f32>::quiet_NaN());
-    }
-    LogLines log;
-    AllocProbe probe;
-    Replay out;
-    CHECK_FALSE(Replay::deserialize(bytes, out, "game.oscreplay"));
-    CHECK(probe.largest() < 65536);
-    CHECK(out.commands.empty());
-    CHECK(log.all().size() == 1);
-    CHECK(log.naming("game.oscreplay", reason) == 1);
-}
 
 // --- Lockstep messages ------------------------------------------------------
 

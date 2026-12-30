@@ -3,7 +3,7 @@ add_executable(osc_tests
     test_vfs.cpp
     test_hostile_files.cpp  # lengths and counts that lie, for every reader
     test_hostile_mounts.cpp  # archives and folders that try to get out
-    test_hostile_packets.cpp  # replays and LAN messages that lie
+    test_hostile_packets.cpp  # LAN messages that lie
     alloc_probe.cpp
     test_camera.cpp
     test_worldview_input.cpp
@@ -57,7 +57,7 @@ add_executable(osc_tests
     test_sync.cpp
     test_command_scheduler.cpp
     test_no_rush.cpp
-    test_replay.cpp
+    test_input_codec.cpp  # what players send, as bytes
     test_command_source.cpp
     test_stub_implementations.cpp
     test_rect_queries.cpp
