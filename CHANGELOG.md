@@ -19,6 +19,7 @@ What is new for players, the newest version first. The [known issues](docs/known
   on water.
 - Artillery no longer shoots flat over the ground at what no shell of it can reach. It holds its fire.
 - FAF: a Loyalist under heavy fire of tactical missiles goes on turning them away. It could stop for the rest of the match.
+- Large battles slow the game down less, most of all with FAF.
 
 ## 0.2.0, 31 December 2026
 
