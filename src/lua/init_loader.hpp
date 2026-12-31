@@ -23,6 +23,7 @@ struct InitConfig {
     fs::path init_file;    ///< Path to init.lua / init_faf.lua
     fs::path fa_path;      ///< FA installation directory
     fs::path faf_data_path; ///< FAF data directory (parent of gamedata/)
+    fs::path user_dir{};    ///< Our own folder, which the init file gets as LOCAL_APPDATA
 };
 
 class InitLoader {

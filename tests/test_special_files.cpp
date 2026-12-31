@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "scoped_env.hpp"
 #include "audio/sound_manager.hpp"
 #include "core/preferences.hpp"
 #include "lua/lua_state.hpp"
@@ -723,43 +724,6 @@ TEST_CASE("the special-file root follows Game.prefs, as retail's does",
             (prefs_dir / "savegames").generic_string() + "/");
 }
 
-namespace {
-
-/// For as long as it lives, and then as it was before. Null takes it away.
-class ScopedEnv {
-public:
-    ScopedEnv(const char* name, const char* value) : name_(name) {
-        if (const char* previous = std::getenv(name)) {
-            had_ = true;
-            previous_ = previous;
-        }
-        apply(value);
-    }
-    ~ScopedEnv() { apply(had_ ? previous_.c_str() : nullptr); }
-
-    ScopedEnv(const ScopedEnv&) = delete;
-    ScopedEnv& operator=(const ScopedEnv&) = delete;
-
-private:
-    void apply(const char* value) {
-#ifdef _WIN32
-        _putenv_s(name_, value ? value : "");
-#else
-        if (value) {
-            ::setenv(name_, value, 1);
-        } else {
-            ::unsetenv(name_);
-        }
-#endif
-    }
-
-    const char* name_;
-    bool had_ = false;
-    std::string previous_;
-};
-
-}  // namespace
-
 TEST_CASE("the platform-default root is the config dir, spelled correctly",
           "[special-files][ui]") {
     // Without either it is the system's own folder for settings, written down here again,
@@ -779,16 +743,16 @@ TEST_CASE("the platform-default root is the config dir, spelled correctly",
     fs::create_directories(home, ec);
 
 #if defined(_WIN32)
-    ScopedEnv local_app_data("LOCALAPPDATA", home.string().c_str());
+    osc::test::ScopedEnv local_app_data("LOCALAPPDATA", home.string().c_str());
     const fs::path expected = home / "OpenSupcom";
 #elif defined(__APPLE__)
-    ScopedEnv home_env("HOME", home.string().c_str());
+    osc::test::ScopedEnv home_env("HOME", home.string().c_str());
     const fs::path expected =
         home / "Library" / "Application Support" / "OpenSupcom";
 #else
     // Not set, to see where it goes by itself.
-    ScopedEnv xdg("XDG_CONFIG_HOME", nullptr);
-    ScopedEnv home_env("HOME", home.string().c_str());
+    osc::test::ScopedEnv xdg("XDG_CONFIG_HOME", nullptr);
+    osc::test::ScopedEnv home_env("HOME", home.string().c_str());
     const fs::path expected = home / ".config" / "opensupcom";
 #endif
 
