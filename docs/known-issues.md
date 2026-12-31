@@ -15,8 +15,6 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 ## Options without effect yet
 
 - Primary Adapter, Secondary Adapter, Fidelity, Texture Detail, Show Waypoint ETAs
-- in FAF also Shadow Resolution
-- of Shadow Fidelity only *Off* makes a difference
 
 The game starts in a window, or in full screen if you have ticked that in the setup screen: *Change...*, at the lower left of the
 main menu. The green button and `Ctrl+Cmd+F` go back and forth. Bloom is off until you switch it on.

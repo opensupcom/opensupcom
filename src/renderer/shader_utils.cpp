@@ -207,15 +207,14 @@ namespace shaders {
 #define OSC_SUN_MASK(SET) \
 "layout(set = " #SET ", binding = 1) uniform LightUBO {\n" \
 "    mat4 lightViewProj;\n" \
-"    vec4 shadowParams; // texel.xy, bias, blur-enabled\n" \
+"    vec4 forMeshes;\n" \
 "} lightUbo;\n" \
 "layout(set = " #SET ", binding = 2) uniform sampler2D shadowMaskRaw;\n" \
 "layout(set = " #SET ", binding = 3) uniform sampler2D shadowMaskBlurred;\n" \
 "float sunReaches(vec3 at) {\n" \
 "    vec2 uv = (lightUbo.lightViewProj * vec4(at, 1.0)).xy * 0.5 + 0.5;\n" \
 "    if (uv != clamp(uv, 0.0, 1.0)) return 1.0;\n" \
-"    return lightUbo.shadowParams.w > 0.5 ? textureLod(shadowMaskBlurred, uv, 0.0).r\n" \
-"                                         : textureLod(shadowMaskRaw, uv, 0.0).r;\n" \
+"    return textureLod(shadowMaskBlurred, uv, 0.0).r;\n" \
 "}\n"
 
 // What the ground and the marks on it share: the normal that the pass before
@@ -538,13 +537,14 @@ void main() {
 "layout(set = " #SET ", binding = 0) uniform sampler2D shadowDepth;\n" \
 "layout(set = " #SET ", binding = 1) uniform LightUBO {\n" \
 "    mat4 toLight;\n" \
-"    vec4 grain; // size of a texel, bias, 1 for the soft edge\n" \
+"    vec4 grain; // size of a texel, steps of the depth or 0, bias, 1 for the soft edge\n" \
 "} light;\n" \
 "layout(set = " #SET ", binding = 2) uniform sampler2D shadowMaskRaw;\n" \
 "layout(set = " #SET ", binding = 3) uniform sampler2D shadowMaskBlurred;\n" \
 "float seenDepth(vec2 at, float right, float down) {\n" \
-"    return textureLod(shadowDepth, at + vec2(right, down) * light.grain.xy, 0.0).r\n" \
-"         + light.grain.z;\n" \
+"    float depth = textureLod(shadowDepth, at + vec2(right, down) * light.grain.x, 0.0).r;\n" \
+"    if (light.grain.y > 0.0) depth = round(depth * light.grain.y) / light.grain.y;\n" \
+"    return depth + light.grain.z;\n" \
 "}\n" \
 "float sunReaching(vec3 place, bool softly) {\n" \
 "    vec4 lit = light.toLight * vec4(place, 1.0);\n" \

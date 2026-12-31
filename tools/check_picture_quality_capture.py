@@ -92,7 +92,33 @@ def antialiasing(args: argparse.Namespace) -> None:
     assert not off.changed(again), "switched off again, something is left"
 
 
-OPTIONS = {"antialiasing": antialiasing}
+def shadows(args: argparse.Namespace) -> None:
+    """The finer the shadow map, the sharper a shadow on the ground. Only High has soft edges on the
+    building itself, and Off has no shadow at all."""
+    sizes = [f"set('shadow_quality', 3) set('shadow_resolution', {side})" for side in (4096, 1024, 512)]
+    # With a coarse map, where the soft edge is as wide as several pixels.
+    steps = [f"set('shadow_quality', {n})" for n in (2, 1, 0, 3)]
+    fine, coarse, high, medium, low, none, again = Match(
+        args, sizes + steps, ["--capture-unit", "ueb1301", "--camera-dist", "30",
+                              "--camera-pitch", "0.9"]).pictures
+    places = fine.changed(high, 12)
+    sharp = [picture.steepness(places) for picture in (fine, coarse, high)]
+    print(f"picture-quality: edges of shadows with 4096, 1024 and 512 to a side: "
+          f"{sharp[0]:.0f}, {sharp[1]:.0f}, {sharp[2]:.0f}")
+    assert places and sharp[0] > sharp[1] > sharp[2], "a coarser map does not make coarser shadows"
+    # Medium reads the map once: a place on the building is in the sun or it is not.
+    shade = none.changed(medium, 40)
+    partly = [sum(medium.rows[y][x] + 8 < picture.rows[y][x] < none.rows[y][x] - 8 for x, y in shade)
+              for picture in (high, low)]
+    print(f"picture-quality: of {len(shade)} pixels in the shade at Medium {partly[0]} are half in the "
+          f"sun at High, {partly[1]} at Low")
+    assert partly[0] > 5 * partly[1], "High has no softer edges than the others"
+    dark = [sum(map(sum, picture.rows)) for picture in (none, high)]
+    assert dark[0] > dark[1], "without shadows it is no brighter"
+    assert not high.changed(again), "set back, something is left"
+
+
+OPTIONS = {"antialiasing": antialiasing, "shadows": shadows}
 
 
 def main() -> int:

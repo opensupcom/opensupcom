@@ -99,7 +99,7 @@ void main() {
          picture(25, {0.5f, 1, 0.5f, 0}, Kind::Image), {26, Kind::Sampler, {}, {}},
          {27, Kind::Sampler, {}, {}}, {28, Kind::Sampler, {}, {}}},
         {picture(0, {}), {1, Kind::Uniform, {}, osc::test::bytes_of(light.data(), 20)},
-         picture(2, {mark.shadow, 0, 0, 0}), picture(3, {})},
+         picture(2, {}), picture(3, {mark.shadow, 0, 0, 0})},
         {{0, Kind::Uniform, {}, osc::test::bytes_of(scene.data(), scene.size())}}};
     const struct { u32 type; f32 fade, width, height; } push{1, mark.fade, 16, 16};
     draw.push = osc::test::bytes_of(&push, 1);

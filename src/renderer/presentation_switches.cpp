@@ -34,10 +34,13 @@ PresentationSwitches PresentationSwitches::current() {
         .playable_boundary = ui::console_var_bool("ren_PlayableBoundary", true),
         .sky = ui::console_var_bool("ren_SkyDome", true),
         .square_min_pixels = ui::console_var_float("ui_FootprintMinThickness", 2.0f),
-        // No shadows at shadow_Fidelity 0 (exe 0x007fd8b3, 0x0080450d). Of its other three
-        // steps we have the best only.
+        // No shadows at shadow_Fidelity 0 (exe 0x007fd8b3, 0x0080450d).
         .render_shadows = ui::console_var_bool("ren_Shadows", true) &&
-                          ui::console_var_int("shadow_Fidelity", 2) > 0,
+                          ui::console_var_int("shadow_Fidelity", 3) > 0,
+        .shadow_fidelity = static_cast<i32>(
+            std::clamp(ui::console_var_int("shadow_Fidelity", 3), 0LL, 3LL)),
+        .shadow_size = static_cast<u32>(
+            std::clamp(ui::console_var_int("ren_ShadowSize", 4096), 64LL, 8192LL)),
         .shadow_lod = ui::console_var_float("ren_ShadowLOD", 250.0f), // EXE 0xfb7cc8
         .bloom = ui::console_var_bool("ren_bloom", true),             // EXE 0xfb7d15
         .strategic_icon_scale = std::clamp(

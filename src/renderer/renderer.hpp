@@ -356,7 +356,6 @@ public:
 
     bool is_mouse_pressed(int glfw_button) const;
 
-    static constexpr u32 SHADOW_MAP_SIZE = 4096;
     static constexpr u32 FRAMES_IN_FLIGHT = 2;
 
 private:
@@ -378,6 +377,9 @@ private:
     void change_samples(VkSampleCountFlagBits samples);
     void measure_content_scale();
     void create_shadow_resources();
+    /// The part of them that is as large as `ren_ShadowSize` says.
+    void create_shadow_maps();
+    void destroy_shadow_maps();
     void create_shadow_pipelines();
     std::array<f32, 16> compute_light_vp(const map::Terrain& terrain) const;
 
@@ -695,6 +697,8 @@ private:
     VkSampler shadow_sampler_ = VK_NULL_HANDLE;
     VkSampler shadow_mask_point_sampler_ = VK_NULL_HANDLE;
     VkSampler shadow_mask_linear_sampler_ = VK_NULL_HANDLE;
+    u32 shadow_map_size_ = PresentationSwitches{}.shadow_size;
+    u32 most_shadow_map_size_ = 0; ///< that the graphics chip can have
     VkRenderPass shadow_render_pass_ = VK_NULL_HANDLE;
     VkRenderPass shadow_blur_render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer shadow_framebuffer_[FRAMES_IN_FLIGHT]{};

@@ -97,7 +97,7 @@ inline Rgba mesh_pixel(GpuProbe& gpu, const MeshShot& shot) {
     if (shot.shadow_map.empty()) light[12] = light[13] = 5.0f;
     light[14] = shot.shadow_depth;
     light[15] = 1.0f;
-    light[16] = light[17] = 0.19f;
+    light[16] = 0.19f;
     light[18] = shot.shadow_bias;
     light[19] = shot.soft_shadow ? 1.0f : 0.0f;
     const f32 identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

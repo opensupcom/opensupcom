@@ -903,55 +903,16 @@ void Renderer::create_framebuffers() {
     }
 }
 
+namespace {
+constexpr VkFormat kMaskFormat = VK_FORMAT_R8_UNORM;
+constexpr VkDeviceSize kLightUboBytes = sizeof(f32) * 20;
+} // namespace
+
 void Renderer::create_shadow_resources() {
-    constexpr VkFormat kMaskFormat = VK_FORMAT_R8_UNORM;
-    constexpr VkDeviceSize kLightUboBytes = sizeof(f32) * 20;
-
-    auto create_image = [&](AllocatedImage& image, VkFormat format,
-                            VkImageUsageFlags usage,
-                            VkImageAspectFlags aspect) {
-        VkImageCreateInfo img_ci{};
-        img_ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        img_ci.imageType = VK_IMAGE_TYPE_2D;
-        img_ci.format = format;
-        img_ci.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, 1};
-        img_ci.mipLevels = 1;
-        img_ci.arrayLayers = 1;
-        img_ci.samples = VK_SAMPLE_COUNT_1_BIT;
-        img_ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-        img_ci.usage = usage;
-
-        VmaAllocationCreateInfo alloc_ci{};
-        alloc_ci.usage = VMA_MEMORY_USAGE_GPU_ONLY;
-        alloc_ci.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-        VK_CHECK(vmaCreateImage(allocator_, &img_ci, &alloc_ci,
-                                &image.image, &image.allocation, nullptr));
-
-        VkImageViewCreateInfo view_ci{};
-        view_ci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        view_ci.image = image.image;
-        view_ci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        view_ci.format = format;
-        view_ci.subresourceRange.aspectMask = aspect;
-        view_ci.subresourceRange.levelCount = 1;
-        view_ci.subresourceRange.layerCount = 1;
-        VK_CHECK(vkCreateImageView(device_, &view_ci, nullptr, &image.view));
-    };
-
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        create_image(shadow_image_[frame], VK_FORMAT_D32_SFLOAT,
-                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-                         VK_IMAGE_USAGE_SAMPLED_BIT,
-                     VK_IMAGE_ASPECT_DEPTH_BIT);
-        for (AllocatedImage* mask : {&shadow_mask_image_[frame],
-                                     &shadow_mask_h_image_[frame],
-                                     &shadow_mask_v_image_[frame]}) {
-            create_image(*mask, kMaskFormat,
-                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-                             VK_IMAGE_USAGE_SAMPLED_BIT,
-                         VK_IMAGE_ASPECT_COLOR_BIT);
-        }
-    }
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    most_shadow_map_size_ = properties.limits.maxImageDimension2D;
+    shadow_map_size_ = std::min(shadow_map_size_, most_shadow_map_size_);
 
     // Two things for two shaders: the depth for mesh.fx, and for terrain.fx a mask that is dark
     // where the shadow is.
@@ -1050,32 +1011,6 @@ void Renderer::create_shadow_resources() {
                                     &shadow_blur_render_pass_));
     }
 
-    auto create_framebuffer = [&](VkRenderPass pass,
-                                  const VkImageView* attachments, u32 count,
-                                  VkFramebuffer& framebuffer) {
-        VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-        ci.renderPass = pass;
-        ci.attachmentCount = count;
-        ci.pAttachments = attachments;
-        ci.width = SHADOW_MAP_SIZE;
-        ci.height = SHADOW_MAP_SIZE;
-        ci.layers = 1;
-        VK_CHECK(vkCreateFramebuffer(device_, &ci, nullptr, &framebuffer));
-    };
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        std::array<VkImageView, 2> views{shadow_mask_image_[frame].view,
-                                         shadow_image_[frame].view};
-        create_framebuffer(shadow_render_pass_, views.data(),
-                           static_cast<u32>(views.size()),
-                           shadow_framebuffer_[frame]);
-        create_framebuffer(shadow_blur_render_pass_,
-                           &shadow_mask_h_image_[frame].view, 1,
-                           shadow_blur_h_framebuffer_[frame]);
-        create_framebuffer(shadow_blur_render_pass_,
-                           &shadow_mask_v_image_[frame].view, 1,
-                           shadow_blur_v_framebuffer_[frame]);
-    }
-
     auto create_sampler = [&](VkFilter filter, VkSampler& sampler) {
         VkSamplerCreateInfo ci{};
         ci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -1159,47 +1094,6 @@ void Renderer::create_shadow_resources() {
             alloc_info.descriptorSetCount = 1;
             alloc_info.pSetLayouts = &shadow_ds_layout_;
             VK_CHECK(vkAllocateDescriptorSets(device_, &alloc_info, &shadow_ds_[i]));
-
-            VkDescriptorImageInfo img_info{};
-            img_info.sampler = shadow_sampler_;
-            img_info.imageView = shadow_image_[i].view;
-            img_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-            VkDescriptorBufferInfo buf_info{};
-            buf_info.buffer = light_ubo_[i].buffer;
-            buf_info.offset = 0;
-            buf_info.range = kLightUboBytes;
-
-            VkDescriptorImageInfo raw_mask_info{
-                shadow_mask_point_sampler_, shadow_mask_image_[i].view,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkDescriptorImageInfo blur_mask_info{
-                shadow_mask_linear_sampler_, shadow_mask_v_image_[i].view,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-
-            std::array<VkWriteDescriptorSet, 4> writes{};
-            writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[0].dstSet = shadow_ds_[i];
-            writes[0].dstBinding = 0;
-            writes[0].descriptorCount = 1;
-            writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            writes[0].pImageInfo = &img_info;
-
-            writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[1].dstSet = shadow_ds_[i];
-            writes[1].dstBinding = 1;
-            writes[1].descriptorCount = 1;
-            writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            writes[1].pBufferInfo = &buf_info;
-            writes[2] = writes[0];
-            writes[2].dstBinding = 2;
-            writes[2].pImageInfo = &raw_mask_info;
-            writes[3] = writes[0];
-            writes[3].dstBinding = 3;
-            writes[3].pImageInfo = &blur_mask_info;
-
-            vkUpdateDescriptorSets(device_, static_cast<u32>(writes.size()),
-                                   writes.data(), 0, nullptr);
         }
     }
 
@@ -1234,11 +1128,138 @@ void Renderer::create_shadow_resources() {
         alloc.descriptorSetCount = static_cast<u32>(sets.size());
         alloc.pSetLayouts = layouts.data();
         VK_CHECK(vkAllocateDescriptorSets(device_, &alloc, sets.data()));
-        std::array<VkDescriptorImageInfo, FRAMES_IN_FLIGHT * 2> infos{};
-        std::array<VkWriteDescriptorSet, FRAMES_IN_FLIGHT * 2> writes{};
         for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
             shadow_blur_h_ds_[frame] = sets[frame * 2];
             shadow_blur_v_ds_[frame] = sets[frame * 2 + 1];
+        }
+    }
+
+    create_shadow_maps();
+}
+
+void Renderer::create_shadow_maps() {
+    auto create_image = [&](AllocatedImage& image, VkFormat format,
+                            VkImageUsageFlags usage,
+                            VkImageAspectFlags aspect) {
+        VkImageCreateInfo img_ci{};
+        img_ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        img_ci.imageType = VK_IMAGE_TYPE_2D;
+        img_ci.format = format;
+        img_ci.extent = {shadow_map_size_, shadow_map_size_, 1};
+        img_ci.mipLevels = 1;
+        img_ci.arrayLayers = 1;
+        img_ci.samples = VK_SAMPLE_COUNT_1_BIT;
+        img_ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        img_ci.usage = usage;
+
+        VmaAllocationCreateInfo alloc_ci{};
+        alloc_ci.usage = VMA_MEMORY_USAGE_GPU_ONLY;
+        alloc_ci.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        VK_CHECK(vmaCreateImage(allocator_, &img_ci, &alloc_ci,
+                                &image.image, &image.allocation, nullptr));
+
+        VkImageViewCreateInfo view_ci{};
+        view_ci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        view_ci.image = image.image;
+        view_ci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view_ci.format = format;
+        view_ci.subresourceRange.aspectMask = aspect;
+        view_ci.subresourceRange.levelCount = 1;
+        view_ci.subresourceRange.layerCount = 1;
+        VK_CHECK(vkCreateImageView(device_, &view_ci, nullptr, &image.view));
+    };
+
+    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+        create_image(shadow_image_[frame], VK_FORMAT_D32_SFLOAT,
+                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                         VK_IMAGE_USAGE_SAMPLED_BIT,
+                     VK_IMAGE_ASPECT_DEPTH_BIT);
+        for (AllocatedImage* mask : {&shadow_mask_image_[frame],
+                                     &shadow_mask_h_image_[frame],
+                                     &shadow_mask_v_image_[frame]}) {
+            create_image(*mask, kMaskFormat,
+                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                             VK_IMAGE_USAGE_SAMPLED_BIT,
+                         VK_IMAGE_ASPECT_COLOR_BIT);
+        }
+    }
+
+    auto create_framebuffer = [&](VkRenderPass pass,
+                                  const VkImageView* attachments, u32 count,
+                                  VkFramebuffer& framebuffer) {
+        VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+        ci.renderPass = pass;
+        ci.attachmentCount = count;
+        ci.pAttachments = attachments;
+        ci.width = shadow_map_size_;
+        ci.height = shadow_map_size_;
+        ci.layers = 1;
+        VK_CHECK(vkCreateFramebuffer(device_, &ci, nullptr, &framebuffer));
+    };
+    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+        std::array<VkImageView, 2> views{shadow_mask_image_[frame].view,
+                                         shadow_image_[frame].view};
+        create_framebuffer(shadow_render_pass_, views.data(),
+                           static_cast<u32>(views.size()),
+                           shadow_framebuffer_[frame]);
+        create_framebuffer(shadow_blur_render_pass_,
+                           &shadow_mask_h_image_[frame].view, 1,
+                           shadow_blur_h_framebuffer_[frame]);
+        create_framebuffer(shadow_blur_render_pass_,
+                           &shadow_mask_v_image_[frame].view, 1,
+                           shadow_blur_v_framebuffer_[frame]);
+    }
+
+    // All of it into the sets.
+    for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
+        VkDescriptorImageInfo img_info{};
+        img_info.sampler = shadow_sampler_;
+        img_info.imageView = shadow_image_[i].view;
+        img_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+        VkDescriptorBufferInfo buf_info{};
+        buf_info.buffer = light_ubo_[i].buffer;
+        buf_info.offset = 0;
+        buf_info.range = kLightUboBytes;
+
+        VkDescriptorImageInfo raw_mask_info{
+            shadow_mask_point_sampler_, shadow_mask_image_[i].view,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo blur_mask_info{
+            shadow_mask_linear_sampler_, shadow_mask_v_image_[i].view,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+
+        std::array<VkWriteDescriptorSet, 4> writes{};
+        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[0].dstSet = shadow_ds_[i];
+        writes[0].dstBinding = 0;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[0].pImageInfo = &img_info;
+
+        writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[1].dstSet = shadow_ds_[i];
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        writes[1].pBufferInfo = &buf_info;
+        writes[2] = writes[0];
+        writes[2].dstBinding = 2;
+        writes[2].pImageInfo = &raw_mask_info;
+        writes[3] = writes[0];
+        writes[3].dstBinding = 3;
+        writes[3].pImageInfo = &blur_mask_info;
+
+        vkUpdateDescriptorSets(device_, static_cast<u32>(writes.size()),
+                               writes.data(), 0, nullptr);
+    }
+    {
+        std::array<VkDescriptorSet, FRAMES_IN_FLIGHT * 2> sets{};
+        std::array<VkDescriptorImageInfo, FRAMES_IN_FLIGHT * 2> infos{};
+        std::array<VkWriteDescriptorSet, FRAMES_IN_FLIGHT * 2> writes{};
+        for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+            sets[frame * 2] = shadow_blur_h_ds_[frame];
+            sets[frame * 2 + 1] = shadow_blur_v_ds_[frame];
             infos[frame * 2] = {shadow_mask_point_sampler_,
                                 shadow_mask_image_[frame].view,
                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -1258,8 +1279,23 @@ void Renderer::create_shadow_resources() {
                                writes.data(), 0, nullptr);
     }
 
-    spdlog::info("Shadow resources created ({}x{} depth + retail mask blur)",
-                 SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    spdlog::info("Shadow maps: {} by {}", shadow_map_size_, shadow_map_size_);
+}
+
+void Renderer::destroy_shadow_maps() {
+    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+        for (VkFramebuffer* target : {&shadow_framebuffer_[frame], &shadow_blur_h_framebuffer_[frame],
+                                      &shadow_blur_v_framebuffer_[frame]}) {
+            vkDestroyFramebuffer(device_, *target, nullptr);
+            *target = VK_NULL_HANDLE;
+        }
+        for (AllocatedImage* image : {&shadow_image_[frame], &shadow_mask_image_[frame],
+                                      &shadow_mask_h_image_[frame], &shadow_mask_v_image_[frame]}) {
+            if (image->view) vkDestroyImageView(device_, image->view, nullptr);
+            if (image->image) vmaDestroyImage(allocator_, image->image, image->allocation);
+            *image = {};
+        }
+    }
 }
 
 std::array<f32, 16> Renderer::compute_light_vp(
@@ -4726,10 +4762,10 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         const bool shadows = presentation.draws_shadows(camera_.distance());
         std::array<f32, 20> light_ubo{};
         std::memcpy(light_ubo.data(), light_vp.data(), sizeof(f32) * 16);
-        light_ubo[16] = 1.0f / static_cast<f32>(SHADOW_MAP_SIZE);
-        light_ubo[17] = 1.0f / static_cast<f32>(SHADOW_MAP_SIZE);
+        light_ubo[16] = 1.0f / static_cast<f32>(shadow_map_size_);
+        light_ubo[17] = presentation.shadow_depth_steps();
         light_ubo[18] = 0.005f; // retail ren_ShadowBias @ 0x10899068
-        light_ubo[19] = 1.0f;   // HighFidelity + ren_ShadowBlur
+        light_ubo[19] = presentation.soft_shadows() ? 1.0f : 0.0f;
         std::memcpy(light_ubo_mapped_[fi], light_ubo.data(),
                     sizeof(light_ubo));
 
@@ -4741,20 +4777,20 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         shadow_rp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         shadow_rp.renderPass = shadow_render_pass_;
         shadow_rp.framebuffer = shadow_framebuffer_[fi];
-        shadow_rp.renderArea.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE};
+        shadow_rp.renderArea.extent = {shadow_map_size_, shadow_map_size_};
         shadow_rp.clearValueCount = static_cast<u32>(shadow_clears.size());
         shadow_rp.pClearValues = shadow_clears.data();
         vkCmdBeginRenderPass(cmd_buf_[fi], &shadow_rp, VK_SUBPASS_CONTENTS_INLINE);
 
         VkViewport shadow_vp{};
-        shadow_vp.width = static_cast<f32>(SHADOW_MAP_SIZE);
-        shadow_vp.height = static_cast<f32>(SHADOW_MAP_SIZE);
+        shadow_vp.width = static_cast<f32>(shadow_map_size_);
+        shadow_vp.height = static_cast<f32>(shadow_map_size_);
         shadow_vp.minDepth = 0.0f;
         shadow_vp.maxDepth = 1.0f;
         vkCmdSetViewport(cmd_buf_[fi], 0, 1, &shadow_vp);
 
         VkRect2D shadow_sc{};
-        shadow_sc.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE};
+        shadow_sc.extent = {shadow_map_size_, shadow_map_size_};
         vkCmdSetScissor(cmd_buf_[fi], 0, 1, &shadow_sc);
 
         // Emptied also without shadows, or an old one would be seen.
@@ -4868,7 +4904,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             VkRenderPassBeginInfo blur_begin{
                 VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
             blur_begin.renderPass = shadow_blur_render_pass_;
-            blur_begin.renderArea.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE};
+            blur_begin.renderArea.extent = {shadow_map_size_, shadow_map_size_};
             vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                               shadow_blur_pipeline_);
             for (u32 vertical = 0; vertical < 2; ++vertical) {
@@ -6449,6 +6485,14 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
         swapchain_ && samples != samples_)
         change_samples(samples);
 
+    const u32 shadow_size = std::min(options.shadow_size, most_shadow_map_size_);
+    if (swapchain_ && shadow_size != shadow_map_size_) {
+        vkDeviceWaitIdle(device_);
+        destroy_shadow_maps();
+        shadow_map_size_ = shadow_size;
+        create_shadow_maps();
+    }
+
     // No key is asked for here, not even Esc: all of them go through the interface.
 
     // Only in full screen, never in a window: there the pointer goes on past the edge, and the
@@ -6743,11 +6787,7 @@ void Renderer::shutdown() {
     vkDestroyPipelineLayout(device_, shadow_unit_layout_, nullptr);
     vkDestroyPipeline(device_, shadow_blur_pipeline_, nullptr);
     vkDestroyPipelineLayout(device_, shadow_blur_layout_, nullptr);
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        vkDestroyFramebuffer(device_, shadow_framebuffer_[frame], nullptr);
-        vkDestroyFramebuffer(device_, shadow_blur_h_framebuffer_[frame], nullptr);
-        vkDestroyFramebuffer(device_, shadow_blur_v_framebuffer_[frame], nullptr);
-    }
+    destroy_shadow_maps();
     vkDestroyRenderPass(device_, shadow_render_pass_, nullptr);
     vkDestroyRenderPass(device_, shadow_blur_render_pass_, nullptr);
     if (shadow_sampler_) vkDestroySampler(device_, shadow_sampler_, nullptr);
@@ -6755,16 +6795,6 @@ void Renderer::shutdown() {
         vkDestroySampler(device_, shadow_mask_point_sampler_, nullptr);
     if (shadow_mask_linear_sampler_)
         vkDestroySampler(device_, shadow_mask_linear_sampler_, nullptr);
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        for (AllocatedImage* image : {&shadow_image_[frame],
-                                      &shadow_mask_image_[frame],
-                                      &shadow_mask_h_image_[frame],
-                                      &shadow_mask_v_image_[frame]}) {
-            if (image->view) vkDestroyImageView(device_, image->view, nullptr);
-            if (image->image)
-                vmaDestroyImage(allocator_, image->image, image->allocation);
-        }
-    }
     for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         if (light_ubo_[i].buffer)
             vmaDestroyBuffer(allocator_, light_ubo_[i].buffer, light_ubo_[i].allocation);

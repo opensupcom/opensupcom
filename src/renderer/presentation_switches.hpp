@@ -39,6 +39,18 @@ struct PresentationSwitches {
     /// `ui_FootprintMinThickness` (exe 0x00fb7a94): of a line round a building.
     f32 square_min_pixels = 2.0f;
     bool render_shadows = true;
+    /// `shadow_Fidelity`: 1 Low, 2 Medium, 3 High. The original keeps the depth of a shadow in 8
+    /// bits at 1 and in 16 at 2 and 3 (exe 0x00803fd5); at 3 alone an edge on a unit is soft (exe
+    /// 0x008049f0). The shadow on the ground is soft at every step.
+    i32 shadow_fidelity = 3;
+    /// `ren_ShadowSize`, the side of the shadow map. 1024 in the original (exe 0x00fb7d1c), and
+    /// up to 2048 with FAF's option "Shadow Resolution". Ours begins with more.
+    u32 shadow_size = 4096;
+    /// How many steps the depth in the shadow map has, 0 for as many as we have.
+    [[nodiscard]] f32 shadow_depth_steps() const {
+        return shadow_fidelity >= 3 ? 0.0f : shadow_fidelity == 2 ? 65535.0f : 255.0f;
+    }
+    [[nodiscard]] bool soft_shadows() const { return shadow_fidelity >= 3; }
     /// `ren_ShadowLOD`: nothing has a shadow in a view wider than this. FAF's option "Shadow
     /// render distance".
     f32 shadow_lod = 250.0f;

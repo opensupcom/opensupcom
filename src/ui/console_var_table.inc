@@ -304,7 +304,7 @@ OSC_CVAR("ren_ShadowLOD", Float, Render,
 OSC_CVAR("ren_Shadows", Bool, Render,
          "")
 OSC_CVAR("ren_ShadowSize", Int, Render,
-         "FAF gamemain sets 2048. Read by the renderer.")
+         "IMPLEMENTED. The side of the shadow map, FAF's option Shadow Resolution.")
 OSC_CVAR("ren_ShoreErrorCoeff", Float, Render,
          "IMPLEMENTED. How much of ren_ViewError at a shore.")
 OSC_CVAR("ren_Shoreline", Bool, Render,
@@ -374,7 +374,7 @@ OSC_CVAR("sc_FrameTimeClamp", Float, Engine,
 OSC_CVAR("sc_SkipIntro", Bool, Engine,
          "")
 OSC_CVAR("shadow_Fidelity", Int, Render,
-         "Options slider. No consumer yet.")
+         "IMPLEMENTED. Off, Low, Medium, High.")
 OSC_CVAR("shadow_FidelitySupported", Int, Render,
          "")
 OSC_CVAR("sim_DebugCheats", Bool, Sim,

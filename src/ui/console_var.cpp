@@ -99,6 +99,7 @@ const std::set<std::string>& consumed_vars() {
         "sc_frametimeclamp",    // Renderer::poll_events
         "ren_bloom",            // Renderer
         "ren_shadowlod",
+        "ren_shadowsize",
         "shadow_fidelity",
     };
     return kConsumed;
