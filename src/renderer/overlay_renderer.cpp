@@ -301,6 +301,11 @@ void OverlayRenderer::clear_map_paint_primitives() {
     map_paint_segments_.clear();
 }
 
+void OverlayRenderer::keep_map_paint(size_t count) {
+    map_paint_primitives_.resize(std::min(count, map_paint_primitives_.size()));
+    map_paint_segments_.clear();
+}
+
 void OverlayRenderer::queue_map_paint_line(
     const std::array<f32, 3>& from, const std::array<f32, 3>& to,
     const std::array<f32, 4>& color, f32 thickness) {

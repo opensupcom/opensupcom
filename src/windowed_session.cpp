@@ -593,7 +593,8 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
             // The scripts call OnFirstUpdate themselves, with the first frame.
 
-            renderer.poll_events(dt, loop.match_time_passed());
+            renderer.poll_events(dt);
+            renderer.move_camera(dt, loop.match_time_passed());
             osc::ui::follow_window_size(ui_lua_state.raw(), renderer.ui_width(),
                                         renderer.ui_height());
 

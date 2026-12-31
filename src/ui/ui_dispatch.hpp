@@ -112,6 +112,10 @@ public:
     /// view that the picture will have.
     void run_frame(lua_State* L, UIControlRegistry& registry, f64 dt);
 
+    /// In place of it in a frame without the match's rest: held keys and the sides of the screen move
+    /// the view on, and everything else waits. The `dt` of the next run_frame() has this one in it.
+    void move_views(lua_State* L, const UIControlRegistry& registry, f64 dt);
+
     /// Dispatch all buffered events to Lua UI controls.
     void dispatch_events(lua_State* L, UIControlRegistry& registry);
 
@@ -236,6 +240,7 @@ private:
     /// The arrow keys, the sides of the screen, and Insert and Delete move the view that
     /// gets the global camera commands (CUIWorldView's frame, EXE 0x876d62..0x87702c).
     void drive_views(lua_State* L, const UIControlRegistry& registry, f64 dt);
+    f64 moved_ = 0; ///< seconds by which move_views() has done it already
 
     /// Once a frame, after the events: show or hide the lines of the orders, and tell
     /// the shipped commandgraph.lua, which shows the pings then (exe 0x0082a323).

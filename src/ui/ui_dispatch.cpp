@@ -2368,9 +2368,14 @@ void UIDispatch::run_frame(lua_State* L, UIControlRegistry& registry, f64 dt) {
     }
 }
 
+void UIDispatch::move_views(lua_State* L, const UIControlRegistry& registry, f64 dt) {
+    drive_views(L, registry, dt);
+    moved_ += dt;
+}
+
 void UIDispatch::update_controls(lua_State* L, UIControlRegistry& registry,
                                   f64 dt) {
-    drive_views(L, registry, dt);
+    drive_views(L, registry, dt - std::exchange(moved_, 0));
 
     // A copy of the list, for scripts make and destroy controls while this runs; each is asked
     // again before its turn. In the order they were made: no shipped script depends on it.
