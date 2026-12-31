@@ -20,7 +20,8 @@ Pictures and more: **[opensupcom.org](https://opensupcom.org)**
 
 ## State: beta
 
-The beta is made for **skirmish matches against the computer**, with the original game files or with FAF's.
+The beta is made for **skirmish matches against the computer**, with the original game files or with FAF's, and for the
+**campaign**, with the original ones.
 
 | Works | Not yet |
 |---|---|

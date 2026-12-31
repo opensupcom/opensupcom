@@ -2,7 +2,7 @@
 
 What is new for players, the newest version first. The [known issues](docs/known-issues.md) say what does not work yet.
 
-## 0.2.0, not released yet
+## 0.2.0, 31 December 2026
 
 **New**
 
