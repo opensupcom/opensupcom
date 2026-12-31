@@ -6,10 +6,14 @@
 #include "core/math_types.hpp"
 #include "core/quaternion.hpp"
 #include "core/types.hpp"
+#include "map/heightmap.hpp"
+#include "picture/effects.hpp"
+#include "picture/name.hpp"
+#include "picture/sight.hpp"
 
 #include <array>
 #include <memory>
-#include <string>
+#include <optional>
 #include <vector>
 
 namespace osc::sim {
@@ -21,28 +25,12 @@ namespace osc::picture {
 
 using Matrix = std::array<f32, 16>; ///< by columns
 
+inline constexpr f64 BEAT_SECONDS = 0.1; ///< from one picture to the next
+
 struct Place {
     Vector3 position{};
     Quaternion orientation{};
     bool operator==(const Place&) const = default;
-};
-
-/// A string that many things share, such as the name of a blueprint. Good for as long as the picture.
-class Name {
-public:
-    Name() : text_(&nothing()) {}
-    explicit Name(const std::string& kept) : text_(&kept) {}
-    const std::string& str() const { return *text_; }
-    operator const std::string&() const { return *text_; }
-    bool empty() const { return text_->empty(); }
-    bool operator==(const Name& other) const { return text_ == other.text_ || *text_ == *other.text_; }
-
-private:
-    static const std::string& nothing() {
-        static const std::string none;
-        return none;
-    }
-    const std::string* text_;
 };
 
 enum class Kind : u8 { Unit, Prop, Shot, Shield, Beam, Decoy, Other };
@@ -70,7 +58,7 @@ struct Thing {
     u32 parent = 0;
     i32 parent_bone = -1;
     Vector3 parent_offset{};
-    /// Of its body, from its place: what bone -1 means. Known of a unit and of what something hangs on.
+    /// Of its body, from its place: what bone -1 means. Known of all but the props in their cells.
     Vector3 middle{};
     const sim::BoneData* bones = nullptr; ///< at rest; they stay for as long as the match
     /// How far the two strips on its texture have moved, a beat ago and now (mesh.fx, material.z and .w).
@@ -93,6 +81,41 @@ struct Pose {
     std::vector<Matrix> world, palette;
 };
 
+/// What a unit was told to do, as far as it is shown.
+struct Order {
+    /// The same for all who were given it (sim::UnitCommand::made). With its highest bit set nobody
+    /// gave it, and it is its unit's alone.
+    u64 id = 0;
+    const char* name = nullptr; ///< and number, see sim::CommandName
+    int number = 0;
+    /// Where it leads: to a thing, wherever that is drawn, or to a place.
+    enum class Goal : u8 { Nowhere, Place, Thing } goal = Goal::Nowhere;
+    u32 thing = 0;
+    Vector3 place{};
+    bool goes_round = false; ///< to the back of the queue when it is done
+    bool ferry = false;
+    Name building; ///< that is to stand there
+    Vector3 site{}; ///< where it would, on the ground
+    bool operator==(const Order&) const = default;
+};
+struct Orders {
+    std::vector<Order> queue;
+    std::vector<Order> of_products; ///< what a factory that stands still tells them
+    bool shown = false; ///< in the graph of orders (exe 0x0082c2e0)
+    bool building = false; ///< there is something that it builds
+    bool operator==(const Orders&) const = default;
+};
+
+/// How far what a unit has reaches now; its blueprint says how far it does at first.
+struct Ranges {
+    std::vector<std::array<f32, 2>> weapons; ///< least and most, by the number of the weapon
+    f32 radar = 0, sonar = 0, omni = 0;
+    f32 stealth = 0; ///< the widest of its fields that hide others
+    bool jamming_off = false, stealth_off = false, intel_off = false; ///< by its switches
+    u32 intel_revision = 0;
+    bool operator==(const Ranges&) const = default;
+};
+
 struct Unit : Thing {
     std::shared_ptr<const Pose> pose;
     u32 bone_count = 0;
@@ -107,6 +130,10 @@ struct Unit : Thing {
     bool carried = false;
     bool on_carrier = false; ///< by a unit of the category CARRIER
     bool as_blip = false;    ///< who watches is shown what it knows of it, one of Picture::blips
+    bool mobile = false;
+    // Only of the viewer's own units, or of all if it has no army; null for one without any.
+    std::shared_ptr<const Orders> orders;
+    std::shared_ptr<const Ranges> ranges; ///< of its own alone
     Name custom_name;
     Name underlay; ///< the mark under its strategic icon
 };
@@ -165,6 +192,41 @@ struct Deposit {
     u8 type = 0; ///< 0 for mass, 1 for hydrocarbon
 };
 
+/// The beam of a weapon, from the muzzle to what it hits.
+struct WeaponBeam {
+    u32 id = 0; ///< of the thing that it is
+    i32 side = -1; ///< the army of the unit that fires it
+    Vector3 from{}, to{};
+};
+
+struct Circle {
+    f32 x = 0, z = 0, radius = 0;
+};
+
+/// The ground shakes there, for one beat.
+struct Shake {
+    Circle where;
+    f32 most = 0, least = 0; ///< in the middle and at the edge
+};
+
+/// What a script draws into the world to find its faults (DrawLine, DrawCircle), for one beat.
+struct Drawn {
+    bool circle = false;
+    Vector3 from{}, to{};
+    f32 radius = 0;
+    std::array<f32, 4> color{};
+};
+
+/// The heights of the ground, by squares, where a building has levelled it since the first picture.
+struct Heights {
+    static constexpr u32 SIDE = 64;
+    /// Row by row; the last ones of a row and of a column are as large as the map leaves them. Null
+    /// where nothing has changed. Each has its heights a row at a time.
+    std::vector<std::shared_ptr<const std::vector<u16>>> squares;
+    /// Which part of a ground with so many heights a square is.
+    static map::GridRect part(size_t square, u32 grid_width, u32 grid_height);
+};
+
 struct Picture {
     /// Which match it is of. The number of a unit means another one in the next.
     struct Match {
@@ -184,12 +246,28 @@ struct Picture {
     std::shared_ptr<const Props> props;
     std::vector<Army> armies;
     std::vector<Deposit> deposits;
+    std::shared_ptr<const Effects> effects;
+    u32 newest_effect = 0; ///< no effect so far has a higher id
+    std::vector<WeaponBeam> beams;
+
+    // What the viewer sees; nothing without an army or without a map.
+    std::shared_ptr<const Sight> sight;
+    std::vector<Circle> looks; ///< around all that sees for it
+    std::shared_ptr<const std::vector<u32>> found; ///< which marks on the ground it has found, by id
+
+    std::optional<Circle> no_rush; ///< the ground that is left to the viewer while it lasts
+    std::vector<Shake> shakes;
+    std::vector<Drawn> drawn;
+    std::shared_ptr<const Heights> heights; ///< for who has a copy of the ground; null as long as it is as it was
     std::shared_ptr<const void> names; ///< keeps what each Name points to
 
     /// Null for what is not there, and for a prop on which nothing hangs.
     const Thing* find(u32 id) const;
     const Unit* find_unit(u32 id) const;
     const Blip* find_blip(u32 id) const;
+    const WeaponBeam* find_beam(u32 id) const;
+    /// Has the viewer found the mark? One without an army sees them all.
+    bool shows_mark(u32 id) const;
 
     /// Does `army` take `other` for an ally? Each has its own opinion.
     bool is_ally(i32 army, i32 other) const { return regard(army, other) == Army::Regard::Ally; }
@@ -198,7 +276,20 @@ struct Picture {
     bool friendly(i32 army) const { return army == viewer || (army >= 0 && is_ally(army, viewer)); }
 
 private:
+    friend class PictureMaker;
     Army::Regard regard(i32 army, i32 other) const;
+
+    /// Where in a list by id the ids of each block begin: thousands of effects ask in every frame
+    /// where the thing is that they hang on.
+    struct Places {
+        static constexpr u32 BLOCK = 64;
+        std::vector<u32> first;
+        template <class Rows>
+        void note(const Rows& rows);
+        template <class Rows>
+        const typename Rows::value_type* find(const Rows& rows, u32 id) const;
+    };
+    Places units_at_, others_at_;
 };
 
 } // namespace osc::picture

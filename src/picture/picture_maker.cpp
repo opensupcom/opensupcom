@@ -1,8 +1,12 @@
 #include "picture/picture_maker.hpp"
 
 #include "core/profiler.hpp"
+#include "map/terrain.hpp"
+#include "picture/names.hpp"
+#include "picture/unit_details.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/bone_data.hpp"
+#include "sim/collision_beam.hpp"
 #include "sim/projectile.hpp"
 #include "sim/prop.hpp"
 #include "sim/shield.hpp"
@@ -10,22 +14,9 @@
 #include "sim/unit.hpp"
 
 #include <algorithm>
-#include <unordered_set>
+#include <set>
 
 namespace osc::picture {
-
-/// Each string once. What is in it stays where it is, so a picture may be read while this grows.
-class PictureMaker::Names {
-public:
-    /// `before` is what the same thing was called in the last picture; mostly it still is.
-    Name keep(const std::string& text, const Name& before) {
-        if (before.str() == text) return before;
-        return text.empty() ? Name{} : Name{*kept_.insert(text).first};
-    }
-
-private:
-    std::unordered_set<std::string> kept_;
-};
 
 namespace {
 
@@ -52,7 +43,6 @@ private:
     size_t at_ = 0;
 };
 
-template <class Names>
 void describe(Thing& t, const sim::Entity& e, Kind kind, const Thing& was, Names& names) {
     t.id = e.entity_id();
     t.army = e.army();
@@ -101,7 +91,10 @@ void PictureMaker::forget() {
     last_ = nullptr;
     names_ = nullptr;
     made_.clear();
-    props_seen_ = 0;
+    props_seen_ = heights_seen_ = 0;
+    effects_.forget();
+    sight_.forget();
+    decals_.clear();
 }
 
 std::shared_ptr<Picture> PictureMaker::empty_one() {
@@ -178,18 +171,26 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
             u.on_carrier = by && by->has_category("CARRIER");
         }
         u.as_blip = false;
+        u.mobile = unit.is_mobile();
+        const bool own = viewer < 0 || unit.army() == viewer;
+        u.orders = own ? orders_of(sim, unit, viewer, was.orders, *names_, room_) : nullptr;
+        u.ranges = own && viewer >= 0 ? ranges_of(unit, was.ranges) : nullptr;
         u.custom_name = names_->keep(unit.custom_name(), was.custom_name);
         u.underlay = names_->keep(unit.strategic_underlay(), was.underlay);
     });
 
+    p.units_at_.note(p.units);
+
     // -- Shots, shields and the like --
     p.others.clear();
+    p.beams.clear();
     Before other_before(last_ ? &last_->others : nullptr);
     registry.for_each_other([&](const sim::Entity& e) {
         const Thing* known = other_before(e.entity_id());
         const Thing& was = known ? *known : new_thing;
         Thing& t = p.others.emplace_back();
         describe(t, e, kind_of(e), was, *names_);
+        t.middle = sim::entity_middle(e);
         // Of one's own and of an ally's nobody asks.
         if (!p.friendly(t.army)) detect(t, e);
         if (t.kind == Kind::Shot) {
@@ -199,8 +200,12 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
             if (shot.impact_pending) t.place.position = shot.pending_position;
         } else if (t.kind == Kind::Shield) {
             t.radius = static_cast<const sim::Shield&>(e).radius();
+        } else if (WeaponBeam beam{t.id, t.army}; t.kind == Kind::Beam && sim::beam_render_segment(e, beam.from, beam.to)) {
+            if (const auto* launcher = registry.find(e.beam_launcher_id())) beam.side = launcher->army();
+            p.beams.push_back(beam);
         }
     });
+    p.others_at_.note(p.others);
 
     // -- Trees, rocks and wrecks --
     const u64 clock = registry.prop_clock();
@@ -240,28 +245,29 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
         p.props = std::move(props);
     }
 
-    // -- What something hangs on that is no unit --
+    // -- The effects, and the props on which something hangs --
+    {
+        PROFILE_ZONE("Picture::effects");
+        p.effects = effects_.make(sim, *names_);
+        p.newest_effect = sim.effect_registry().newest();
+    }
     p.bearers.clear();
-    const auto place_in = [](auto& rows, u32 id) {
-        return std::lower_bound(rows.begin(), rows.end(), id, [](const auto& row, u32 wanted) { return row.id < wanted; });
-    };
-    for (const Thing& t : p.others) {
-        const auto* e = t.parent == 0 ? nullptr : registry.find(t.parent);
-        if (!e || e->is_unit()) continue;
-        if (!e->is_prop()) {
-            const auto bearer = place_in(p.others, t.parent);
-            if (bearer != p.others.end() && bearer->id == t.parent) bearer->middle = sim::entity_middle(*e);
-            continue;
-        }
-        const auto place = place_in(p.bearers, t.parent);
-        if (place != p.bearers.end() && place->id == t.parent) continue;
+    const auto bear = [&](u32 id) {
+        const auto place = std::lower_bound(p.bearers.begin(), p.bearers.end(), id,
+                                            [](const Prop& row, u32 wanted) { return row.id < wanted; });
+        if (place != p.bearers.end() && place->id == id) return;
+        const auto* e = registry.find(id);
+        if (!e || !e->is_prop()) return;
         Prop bearer;
         describe(bearer, *e, Kind::Prop, new_prop, *names_);
         bearer.wreck = static_cast<const sim::Prop&>(*e).copied_pose();
         bearer.middle = sim::entity_middle(*e);
         detect(bearer, *e);
         p.bearers.insert(place, std::move(bearer));
-    }
+    };
+    for (const u32 id : effects_.props()) bear(id);
+    for (const Thing& t : p.others)
+        if (t.parent != 0) bear(t.parent);
 
     // -- What the viewer knows of what it does not see --
     p.blips.clear();
@@ -305,13 +311,74 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
         }
     }
 
-    p.deposits.clear();
-    for (const auto& d : sim.resource_deposits())
-        p.deposits.push_back({d.x, d.y, d.z, d.size, static_cast<u8>(d.type)});
+    // -- What the viewer sees --
+    {
+        PROFILE_ZONE("Picture::sight");
+        p.sight = viewer >= 0 && sim.visibility_grid() ? sight_.make(*sim.visibility_grid(), static_cast<u32>(viewer))
+                                                       : nullptr;
+        p.looks.clear();
+        if (viewer >= 0) {
+            std::vector<sim::VisionVolumeCircle> circles;
+            sim.collect_vision_volume_circles(static_cast<u32>(viewer), circles);
+            for (const auto& c : circles) p.looks.push_back({c.x, c.z, c.radius});
+        }
+        decals_.update(sim, *p.effects);
+        p.found = viewer >= 0 ? decals_.found_by(viewer) : nullptr;
+    }
+
+    look_at_ground(sim, p);
+    const auto* army = viewer < 0 ? nullptr : sim.army_at(static_cast<size_t>(viewer));
+    p.no_rush.reset();
+    if (army && sim.no_rush_active()) {
+        const Vector3 at = army->no_rush_centre();
+        p.no_rush = {at.x, at.z, sim.no_rush_radius()};
+    }
+    p.shakes.clear();
+    for (const auto& s : sim.camera_shake_events()) p.shakes.push_back({{s.x, s.z, s.radius}, s.max_shake, s.min_shake});
+    p.drawn.clear();
+    for (const auto& d : sim.debug_draw_primitives())
+        p.drawn.push_back({d.kind == sim::SimDebugDrawPrimitive::Kind::Circle, d.from, d.to, d.radius, d.color});
 
     props_seen_ = clock;
     last_ = picture;
     return last_;
+}
+
+/// Deposits, and what has been levelled since the last time.
+void PictureMaker::look_at_ground(const sim::SimState& sim, Picture& p) {
+    p.deposits.clear();
+    for (const auto& d : sim.resource_deposits())
+        p.deposits.push_back({d.x, d.y, d.z, d.size, static_cast<u8>(d.type)});
+
+    p.heights = last_ ? last_->heights : nullptr;
+    const auto* terrain = sim.terrain();
+    if (!terrain) return;
+    const auto& heights = terrain->heightmap();
+    if (last_ && heights.revision() != heights_seen_) {
+        const u32 width = heights.grid_width(), height = heights.grid_height();
+        constexpr u32 kSide = Heights::SIDE;
+        const u32 across = (width + kSide - 1) / kSide;
+        std::set<size_t> written;
+        for (const auto& r : heights.changed_since(heights_seen_))
+            for (u32 z = r.z0 / kSide; z <= r.z1 / kSide; ++z)
+                for (u32 x = r.x0 / kSide; x <= r.x1 / kSide; ++x) written.insert(size_t{z} * across + x);
+        auto next = p.heights ? std::make_shared<Heights>(*p.heights) : std::make_shared<Heights>();
+        next->squares.resize(size_t{across} * ((height + kSide - 1) / kSide));
+        for (const size_t square : written) {
+            const auto part = Heights::part(square, width, height);
+            std::vector<u16> now;
+            now.reserve(size_t{kSide} * kSide);
+            for (u32 z = part.z0; z <= part.z1; ++z) {
+                const auto row = heights.samples().begin() + static_cast<std::ptrdiff_t>(size_t{z} * width);
+                now.insert(now.end(), row + part.x0, row + part.x1 + 1);
+            }
+            // The same ground is levelled again and again.
+            if (auto& known = next->squares[square]; !known || *known != now)
+                known = std::make_shared<const std::vector<u16>>(std::move(now));
+        }
+        p.heights = std::move(next);
+    }
+    heights_seen_ = heights.revision();
 }
 
 std::shared_ptr<const Picture> picture_of(const sim::SimState& sim, i32 viewer) {

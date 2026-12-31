@@ -288,6 +288,12 @@ public:
         for (const auto& cell : now_->props->cells) props += cell ? cell->props.size() : 0;
         spdlog::info("[pictures] {} compared, {} wrong; the last has {} units, {} others, {} props, {} blips", compared_,
                      wrong_, now_->units.size(), now_->others.size(), props, now_->blips.size());
+        size_t effects = 0, orders = 0;
+        for (const auto& piece : now_->effects->pieces)
+            effects += piece->emitters.size() + piece->beams.size() + piece->marks.size();
+        for (const auto& unit : now_->units) orders += unit.orders ? unit.orders->queue.size() : 0;
+        const auto squares = now_->heights ? now_->heights->squares.size() - std::ranges::count(now_->heights->squares, nullptr) : 0;
+        spdlog::info("[pictures] and {} effects, {} orders, {} squares of ground with other heights", effects, orders, squares);
         return wrong_;
     }
 
