@@ -379,12 +379,11 @@ private:
 
         // FAF's chat knows commands since 3837: a list comes with the first letter, and nobody else hears them.
         if (truth("DiskGetFileInfo('/lua/ui/game/chat/commands/ChatCommandRegistry.lua')")) {
-            const f64 sent = number("table.getn(rawget(_G, '__m5').sent)");
             for (int i = utf8::length(line()); i > 0; --i) key(GLFW_KEY_BACKSPACE);
-            type("/");
+            type("/he");
             frame();
-            check_(on_screen("/help"), "M5 a / brings the list of commands");
-            type("help");
+            check_(on_screen("/help"), "M5 a / brings a list of the commands that begin like that");
+            type("lp");
             key(GLFW_KEY_ENTER);
             frames(3);
             check_(on_screen("/whisper") && text("rawget(_G, '__m5').window()").find("/pause") != std::string::npos,
@@ -398,7 +397,7 @@ private:
             key(GLFW_KEY_ENTER);
             frames(3);
             check_(!truth("SessionIsPaused()"), "M5 /resume lets it go on");
-            check_(number("table.getn(rawget(_G, '__m5').sent)") == sent, "M5 and no command was sent as a message");
+            check_(number("rawget(_G, '__m5').commands()") == 0, "M5 and no command was sent as a message");
             type(message);
         }
 
@@ -420,21 +419,24 @@ private:
                "M5 the second Esc gives the keyboard back to the hotkeys");
 
         // A click in the field takes the focus again, one elsewhere drops it.
+        const auto click_world = [&] {
+            double x = 0, y = 0;
+            if (!view_ || !find_point(view_, true, x, y)) return;
+            press(x, y, 1);
+            release(x, y, 1);
+        };
+        if (field->hidden()) { // FAF's new chat has closed with the second Esc
+            key(GLFW_KEY_ENTER);
+            click_world();
+        }
         const double fx = number("0 + " + layout(field, "Left")) + 3;
         const double fy = number("0 + " + layout(field, "Top")) + 3;
-        dispatch_.on_cursor_pos(fx, fy);
-        dispatch_.on_mouse_button(0, GLFW_PRESS, 0);
-        dispatch_.on_mouse_button(0, GLFW_RELEASE, 0);
-        frame();
-        const bool took = ctx_.ui_registry.keyboard_focus() == field &&
+        const bool without = ctx_.ui_registry.keyboard_focus() != field;
+        press(fx, fy);
+        release(fx, fy);
+        const bool took = without && ctx_.ui_registry.keyboard_focus() == field &&
                           field->caret_visible();
-        double x = 0, y = 0;
-        if (view_ && find_point(view_, true, x, y)) {
-            dispatch_.on_cursor_pos(x, y);
-            dispatch_.on_mouse_button(1, GLFW_PRESS, 0);
-            dispatch_.on_mouse_button(1, GLFW_RELEASE, 0);
-            frame();
-        }
+        click_world();
         check_(took && ctx_.ui_registry.keyboard_focus() == nullptr &&
                    !field->caret_visible(),
                "M5 a click in the field focuses it and a click on the world "
