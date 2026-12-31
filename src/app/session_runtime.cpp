@@ -9,6 +9,7 @@
 #include "lua/loader_trace.hpp"          // set_vm_instance
 #include "lua/moho_bindings.hpp"
 #include "lua/mp_net_state.hpp"
+#include "renderer/emitter_blueprint.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "ui/build_in_hand.hpp"
 #include "ui/saved_options.hpp"
@@ -198,6 +199,7 @@ void release_match(std::unique_ptr<lua::LuaState>& sim_lua_state,
     if (auto* sound = registry_pointer<audio::SoundManager>(ui_L, "osc_sound_manager")) sound->end_match();
     sim_state.reset();
     sim_lua_state.reset();
+    renderer::match_emitter_blueprints().clear();
     // The store keeps references into the state that just closed.
     store.rebind(nullptr);
 }

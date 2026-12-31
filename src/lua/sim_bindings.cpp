@@ -44,7 +44,7 @@
 // For DebugGetSelection.
 #include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
-#include "renderer/emitter_blueprint.hpp"  // emitter Lifetime (shared with the renderer)
+#include "renderer/emitter_blueprint.hpp"  // emitter Lifetime
 #include "lua/lua_shape.hpp"
 
 #include <algorithm>
@@ -3326,7 +3326,7 @@ static void push_ieffect_table(lua_State* L, sim::IEffect* fx) {
 static void stamp_emitter_lifetime(sim::SimState* sim, sim::IEffect* fx,
                                    const char* bp, lua_State* L) {
     if (!sim || !fx || !bp || !*bp) return;
-    const auto* data = osc::renderer::shared_emitter_blueprints().get(bp, L);
+    const auto* data = osc::renderer::match_emitter_blueprints().get(bp, L);
     if (!data) return;
     // Always, because a script may give it a LIFETIME later.
     fx->set_birth_time(sim->game_time());
@@ -3341,7 +3341,7 @@ static void stamp_emitter_lifetime(sim::SimState* sim, sim::IEffect* fx,
 /// An effect without a blueprint has no lifetime either and stayed for as long
 /// as its unit did.
 static bool has_emitter_blueprint(const char* bp, lua_State* L) {
-    return osc::renderer::shared_emitter_blueprints().get(bp, L) != nullptr;
+    return osc::renderer::match_emitter_blueprints().get(bp, L) != nullptr;
 }
 
 // CreateEmitterAtEntity(entity, army, blueprint): where the entity is now, along the axes of

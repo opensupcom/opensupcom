@@ -78,6 +78,7 @@ edge	app	renderer	app/memory_census.cpp
 edge	app	renderer	app/overlay_context.cpp
 edge	app	renderer	app/overlay_context.hpp
 edge	app	renderer	app/replay.cpp
+edge	app	renderer	app/session_runtime.cpp
 edge	app	renderer	main.cpp
 edge	app	renderer	setup_screen.cpp
 edge	app	renderer	windowed_session.cpp

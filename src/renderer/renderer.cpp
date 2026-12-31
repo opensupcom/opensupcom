@@ -2944,7 +2944,7 @@ void Renderer::clear_scene() {
     terrain_refresh_count_ = 0;
     terrain_refresh_vertices_ = 0;
     particle_system_.clear();
-    shared_emitter_blueprints().clear();
+    emitter_blueprints_.clear();
 
     terrain_map_width_ = 0;
     terrain_map_height_ = 0;
@@ -4357,7 +4357,7 @@ void Renderer::render(lua_State* L,
     {
         PROFILE_ZONE("Render::particle_update");
         particle_system_.set_view(effect_view);
-        particle_system_.sync_effects(picture, shared_emitter_blueprints(), L,
+        particle_system_.sync_effects(picture, emitter_blueprints_, L,
                                       render_transforms_, water_animation_time, sight);
         particle_system_.update(presentation_dt_);
     }
@@ -4380,7 +4380,7 @@ void Renderer::render(lua_State* L,
     }
     {
         PROFILE_ZONE("Render::beam_update");
-        beam_renderer_.update(picture, shared_emitter_blueprints(), L, texture_cache_, fi,
+        beam_renderer_.update(picture, emitter_blueprints_, L, texture_cache_, fi,
                               render_transforms_, sight, &effect_view);
     }
     {

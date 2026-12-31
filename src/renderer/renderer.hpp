@@ -757,6 +757,7 @@ private:
     void destroy_terrain_normal_resources();
     void update_terrain_normal_descriptors();
 
+    EmitterBlueprintCache emitter_blueprints_; ///< see match_emitter_blueprints()
     ParticleSystem particle_system_;
     ParticleRenderer particle_renderer_;
     BeamRenderer beam_renderer_;

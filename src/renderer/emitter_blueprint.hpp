@@ -144,9 +144,10 @@ private:
     std::unordered_set<std::string> invalid_;
 };
 
-/// The one for all: the renderer draws by it, and the simulation asks it when an emitter ends
-/// (emitter_lifetime_seconds). Loaded when it is needed.
-EmitterBlueprintCache& shared_emitter_blueprints();
+/// The match's own, which it asks when an emitter ends (emitter_lifetime_seconds) and whether there is
+/// such a blueprint. The renderer has another, for it draws while the match is calculated. Until
+/// release_match().
+EmitterBlueprintCache& match_emitter_blueprints();
 
 /// After how many seconds an emitter ends by itself; below 0 means never. The blueprint's
 /// Lifetime is in ticks (Moho 0x10241700, 0x10241fd0). Both sides have to use this one.
