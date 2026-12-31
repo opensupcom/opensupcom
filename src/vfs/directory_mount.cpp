@@ -10,11 +10,13 @@ namespace fs = std::filesystem;
 
 namespace {
 
+#if !defined(_WIN32) && !defined(__APPLE__)
 std::string in_small_letters(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(),
                    [](unsigned char c) { return std::tolower(c); });
     return name;
 }
+#endif
 
 /// The scripts are written for Windows and the virtual file system has every path in small
 /// letters, but a disk of Linux tells SCMP_009 from scmp_009. So: the path with the names that
