@@ -16,9 +16,14 @@ already is in the [changelog](CHANGELOG.md), under 0.3.0.
 1. **The match is calculated beside the drawing,** so that a frame no longer waits for it.
 2. **No more short stops late in a match,** when Lua clears its memory in one go.
 3. **Large battles go faster:** the search for targets, movement in a crowd, shots.
-4. **Measure at the end** what we measured at the start: large, late matches with both games, and how many units can
+4. **Today's FAF:** the fixes of the engine that FAF has published since the summer, and all tests with its current
+   files.
+5. **Closer to the original:** shimmering air over fire, explosions and behind strategic missiles, and radar and sight
+   at the right moment of a step.
+6. **A replay that goes wrong says where,** so that a report helps to find the reason.
+7. **Measure at the end** what we measured at the start: large, late matches with both games, and how many units can
    fight before the game slows down.
-5. **Play the same matches and replays** on a Mac, on Windows and on Linux once more, to their last moment.
+8. **Play the same matches and replays** on a Mac, on Windows and on Linux once more, to their last moment.
 
 ## After that
 
@@ -28,9 +33,12 @@ already is in the [changelog](CHANGELOG.md), under 0.3.0.
 4. **Playing together,** first on a local network, then online. Replays show that two computers can calculate the same
    match; what is sent between them is not finished.
 5. **Windows and Linux to download,** when somebody with a real graphics card has seen it run.
-6. **A benchmark, and a camera for replays that moves by itself.** The same large match on every computer, played
+6. **Several processor cores for one match,** for even larger battles. The match has to stay the same to the last bit,
+   whatever the number of cores.
+7. **A benchmark, and a camera for replays that moves by itself.** The same large match on every computer, played
    faster than it was, with a camera that goes to where the battles are: three minutes, and the figures at the end.
    The same camera makes a film of a replay of your own.
+8. **HDR,** a trial first: explosions, shields and lasers brighter than white, on a screen that can show it.
 
 ## When it fits in between
 
@@ -52,8 +60,8 @@ already is in the [changelog](CHANGELOG.md), under 0.3.0.
   ground in play.
 
 **Drawing and sound**
-- Shimmering air behind strategic missiles. Marks of shots above the icons. The edges of map pictures where a building
-  has levelled the ground. How dark a wreck is, held against the original on Windows. Smaller differences.
+- Marks of shots above the icons. The edges of map pictures where a building has levelled the ground. How dark a wreck
+  is, held against the original on Windows. Smaller differences.
 - Each shot with its own pitch, and the rumble of very large units.
 
 **Interface**
