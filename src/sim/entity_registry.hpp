@@ -69,7 +69,7 @@ public:
     /// is trees and rocks, so the grid keeps the three apart. `Others` is what is
     /// neither a unit nor a prop: projectiles, shields, beams, scripted entities, and
     /// decoys, which are no units but are taken for one: `UnitsAndDecoys`.
-    enum class Among : u8 { All, Units, UnitsAndDecoys, Others, AllButProps };
+    enum class Among : u8 { All, Units, UnitsAndDecoys, Shields, Others, AllButProps };
 
     /// Every body whose bounds touch the rectangle, props included, as area damage asks for
     /// them (exe 0x00503a20). Large, turned and off-centre bodies are found too.
@@ -83,6 +83,10 @@ public:
     /// flies through trees, rocks and wrecks.
     std::vector<u32> collect_shot_obstacles_in_rect(f32 x0, f32 z0, f32 x1, f32 z1) const {
         return bodies_in_rect(x0, z0, x1, z1, Among::AllButProps, false);
+    }
+    /// The shields alone, for an explosion: also what was destroyed this tick.
+    std::vector<u32> collect_shields_in_rect(f32 x0, f32 z0, f32 x1, f32 z1) const {
+        return bodies_in_rect(x0, z0, x1, z1, Among::Shields, true);
     }
 
     /// Distance over the ground.
@@ -263,7 +267,7 @@ private:
     };
     bool grid_initialized_ = false;
     u32 current_tick_ = 0;
-    enum Kind : u8 { kUnit, kDecoy, kOther, kProp };
+    enum Kind : u8 { kUnit, kDecoy, kShield, kOther, kProp };
     static Kind kind_of(const Entity& e);
     static bool in(Among among, Kind kind);
     struct GridCell {

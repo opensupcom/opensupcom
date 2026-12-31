@@ -18,7 +18,11 @@ EntityRegistry::EntityRegistry() = default;
 EntityRegistry::~EntityRegistry() = default;
 
 EntityRegistry::Kind EntityRegistry::kind_of(const Entity& e) {
-    return e.is_unit() ? kUnit : e.is_prop() ? kProp : e.is_decoy() ? kDecoy : kOther;
+    return e.is_unit()     ? kUnit
+           : e.is_prop()   ? kProp
+           : e.is_shield() ? kShield
+           : e.is_decoy()  ? kDecoy
+                           : kOther;
 }
 
 bool EntityRegistry::in(Among among, Kind kind) {
@@ -26,6 +30,7 @@ bool EntityRegistry::in(Among among, Kind kind) {
     case Among::All: return true;
     case Among::Units: return kind == kUnit;
     case Among::UnitsAndDecoys: return kind == kUnit || kind == kDecoy;
+    case Among::Shields: return kind == kShield;
     case Among::Others: return kind != kUnit && kind != kProp;
     case Among::AllButProps: return kind != kProp;
     }
@@ -507,7 +512,7 @@ void EntityRegistry::visit_near(f32 x0, f32 z0, f32 x1, f32 z1, Among among, Ask
             for (i32 cx = x_first; cx <= x_last; ++cx) at(raster.index(cx, cz));
     };
     each_cell(bodies_in_, [&](size_t cell) {
-        for (const Kind kind : {kUnit, kDecoy, kOther})
+        for (const Kind kind : {kUnit, kDecoy, kShield, kOther})
             if (in(among, kind)) visit(body_cells_[cell][kind]);
     });
     if (in(among, kProp)) each_cell(props_in_, [&](size_t cell) { visit(grid_cells_[cell].props); });

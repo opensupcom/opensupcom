@@ -267,6 +267,8 @@ TEST_CASE("collision candidates are the bodies that touch the rectangle", "[dete
         REQUIRE(reg.collect_collision_in_rect(x, z, x1, z1) == touching); // an explosion
         std::erase_if(touching, [&](u32 id) { return reg.find(id)->is_prop(); });
         REQUIRE(reg.collect_shot_obstacles_in_rect(x, z, x1, z1) == touching);
+        std::erase_if(touching, [&](u32 id) { return !reg.find(id)->is_shield(); });
+        REQUIRE(reg.collect_shields_in_rect(x, z, x1, z1) == touching);
     }
     CHECK(domes_far_off > 0);
 }
