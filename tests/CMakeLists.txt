@@ -252,6 +252,7 @@ add_executable(osc_first_run_tests
     test_config_persistence.cpp
     test_command_line.cpp
     test_content_validation.cpp
+    test_start_again.cpp
 )
 target_link_libraries(osc_first_run_tests PRIVATE
     Catch2::Catch2WithMain
