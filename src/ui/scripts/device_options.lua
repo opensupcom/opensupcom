@@ -3,16 +3,6 @@
 -- every profile, since the player can change to another at any time.
 local logic = import('/lua/options/optionslogic.lua')
 
--- The original names a default too: always 1 for the quality of the picture, whatever the chip (exe
--- 0x00911cf6). We begin with the best, which every chip that we run on can do, and FAF's shadows
--- may be finer than its own 2048.
-local best = {
-    fidelity = {default = 2},
-    shadow_quality = {default = 3, worked = 0},
-    texture_level = {default = 0},
-    shadow_resolution = {default = 4096, custom = {min = 512, max = 4096, inc = 256}},
-}
-
 local samples = {{text = '<LOC OPTIONS_0029>Off', key = 0}}
 for _, key in ipairs(GetAntiAliasingOptions()) do
     if key > 0 then
@@ -25,6 +15,29 @@ local lists = {
     antialiasing = samples,
 }
 
+-- The original names a default too: always 1 for the quality of the picture, whatever the chip (exe
+-- 0x00911cf6). We begin with the best, which every chip that we run on can do: the highest key that
+-- the option has, if there is no `value` here. `new` is an option that did nothing before we named
+-- its default.
+local best = {
+    fidelity = {new = true},
+    shadow_quality = {new = true},
+    texture_level = {new = true, value = 0},
+    -- FAF's shadows may be finer than its own 2048.
+    shadow_resolution = {new = true, value = 4096, custom = {min = 512, max = 4096, inc = 256}},
+    shadow_render_distance = {},
+    level_of_detail = {},
+    bloom_render = {},
+}
+
+local function highest(custom)
+    local key = custom.max or 0
+    for _, state in ipairs(custom.states or {}) do
+        key = math.max(key, state.key)
+    end
+    return key
+end
+
 local function offers(states, value)
     for _, state in ipairs(states) do
         if state.key == value then
@@ -35,29 +48,30 @@ local function offers(states, value)
 end
 
 local known = GetPreference('options_overrides') or {}
-logic.GetCurrent()
 local profiles = GetPreference('profile.profiles') or {}
 local changed = false
 for key, begin in pairs(best) do
     local item = logic.FindOptionItem(key)
     if item then
-        -- Before we named one, the option did nothing and we drew the best for everybody. A profile
-        -- from then goes on like that, but for a choice that did work: no shadows.
-        if not (known[key] and known[key].default) then
+        local custom = begin.custom or item.custom
+        local value = begin.value or highest(custom)
+        -- While the option did nothing we drew the best for everybody. A profile from then goes on
+        -- like that, but for somebody who had chosen 0: no shadows, or the lowest Fidelity.
+        if begin.new and not (known[key] and known[key].default) then
             for _, profile in pairs(profiles) do
-                if profile.options and profile.options[key] and profile.options[key] ~= begin.worked then
-                    profile.options[key] = begin.default
+                if profile.options and profile.options[key] and profile.options[key] ~= 0 then
+                    profile.options[key] = value
                     changed = true
                 end
             end
         end
-        logic.SetCustomData(key, begin.custom or item.custom, begin.default)
+        logic.SetCustomData(key, custom, value)
     end
 end
 -- Only the default is ours. The steps would be kept as they are today, also after an update of FAF.
 local named = GetPreference('options_overrides') or {}
-for key, begin in pairs(best) do
-    if named[key] and not begin.custom then
+for key in pairs(best) do
+    if named[key] then
         named[key].custom = nil
     end
 end

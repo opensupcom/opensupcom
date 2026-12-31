@@ -76,8 +76,8 @@ drawn under it until its own limit. `mesh_in_reach` in `src/renderer/mesh_cache.
 How good a picture is follows the options of the game's screen, through the same console variables as in the
 original; `PresentationSwitches` reads them once a frame, and what it needs is made anew when one has changed.
 The original's engine names a default for each when it starts, always the modest middle; `device_options.lua`
-names the best, because that is what we drew before the options worked. The detail of the ground is a setting of
-our own, in the setup screen.
+names the best that an option offers, and Off for Anti-Aliasing. The detail of the ground is a setting of our own, in the
+setup screen.
 
 ## Evidence and change rules
 

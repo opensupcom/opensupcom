@@ -59,7 +59,7 @@ struct PresentationSwitches {
     /// `ren_ShadowLOD`: nothing has a shadow in a view wider than this. FAF's option "Shadow
     /// render distance".
     f32 shadow_lod = 250.0f;
-    /// `ren_bloom`, the option "Bloom Render", which both games leave off.
+    /// `ren_bloom`, the option "Bloom Render".
     bool bloom = true;
 
     /// `ui_StrategicIconScale`, which newer versions of FAF have for the option "Scale

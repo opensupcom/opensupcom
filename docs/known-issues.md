@@ -18,7 +18,7 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 - Fidelity *Low* looks like *Medium*, only with fewer effects.
 
 The game starts in a window, or in full screen if you have ticked that in the setup screen: *Change...*, at the lower left of the
-main menu. The green button and `Ctrl+Cmd+F` go back and forth. Bloom is off until you switch it on.
+main menu. The green button and `Ctrl+Cmd+F` go back and forth.
 
 ## The campaign
 

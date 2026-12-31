@@ -817,6 +817,11 @@ private:
     // ---- M22 -------------------------------------------------------------
 
     void picture_options() {
+        const auto below = diagnostics::ask(h.L_, scripts::diagnostics::mouse_options_below_best);
+        h.check_(below && below.text().empty(),
+                 "M22 a new player begins with the most that every option of the picture offers " +
+                     below.text() + below.error);
+
         // How far away the ground at the middle of the view counts as being.
         const auto depth = [&] {
             return renderer::lod_metric(h.camera_.lod_plane(1.0f), h.camera_.target_x(),
@@ -836,6 +841,13 @@ private:
         const double less = at(faf ? 2.1 : 2).x / medium.x, more = low.x / medium.x;
         h.check_(near(less, faf ? 0.7 : 0.9, 1e-3) && near(more, faf ? 1.0 : 1.2, 1e-3),
                  "M22 and for the view there is, between " + num(less) + " and " + num(more));
+        option("level_of_detail", 1);
+        const double plain = depth();
+        const auto other = diagnostics::ask(h.L_, scripts::diagnostics::mouse_new_player);
+        h.check_(other && other.text().empty(),
+                 "M22 a profile that is made now begins with every default " + other.text() + other.error);
+        // Extreme is no step of the engine: FAF's view asks the profile for it.
+        if (faf) h.check_(near(depth() / plain, less, 1e-3), "M22 and with Extreme from the first match on");
         option("level_of_detail", 1);
 
         const auto now = [] { return renderer::PresentationSwitches::current(); };
@@ -879,12 +891,11 @@ private:
         // Two profiles from elsewhere, so that one of them is not in use.
         h.lua("local all = GetPreference('profile.profiles') or {}\n"
               "for i = 0, 1 do table.insert(all, {Name = 'M22', options = "
-              "{primary_adapter = '1280,1024,60', antialiasing = 8, shadow_quality = i}}) end\n"
+              "{primary_adapter = '1280,1024,60', antialiasing = 8, shadow_quality = i, "
+              "level_of_detail = i, bloom_render = 0}}) end\n"
               "SetPreference('profile.profiles', all)\n"
-              // As from a version in which the quality of the picture could not be chosen.
-              "local known = GetPreference('options_overrides')\n"
-              "known.shadow_quality = nil\n"
-              "SetPreference('options_overrides', known)", "M22");
+              // As from a version that named no default of ours.
+              "SetPreference('options_overrides', {})", "M22");
         ui::apply_saved_options(h.L_);
         h.lua("local all = GetPreference('profile.profiles')\n"
               "rawset(_G, '__m22', {table.remove(all).options, table.remove(all).options})\n"
@@ -898,6 +909,9 @@ private:
         h.check_(h.truth("__m22[1].shadow_quality == 3 and __m22[2].shadow_quality == 0"),
                  "M22 who has never had a choice goes on with the best picture, but not with "
                  "shadows that they had switched off");
+        h.check_(h.truth("__m22[1].level_of_detail == 1 and __m22[2].level_of_detail == 0 and "
+                         "__m22[1].bloom_render == 0"),
+                 "M22 an option that has always worked stays as it was in their profile");
         h.lua("local all = GetPreference('profile.profiles') or {}\n"
               "table.insert(all, {Name = 'M22', options = {shadow_quality = 1}})\n"
               "SetPreference('profile.profiles', all)", "M22");
