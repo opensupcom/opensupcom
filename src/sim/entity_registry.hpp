@@ -98,7 +98,11 @@ public:
     /// The live units, by ascending id, whose body can come within `reach` of a point, however
     /// they are turned. Those with no body are left out. The far corner of a turned body as
     /// large as the largest is not found; retail finds it (Moho 0x102f53d0).
-    std::vector<Entity*> units_touching(f32 x, f32 z, f32 reach) const;
+    std::vector<Entity*> units_touching(f32 x, f32 z, f32 reach) const {
+        return units_touching(x, z, reach, reach);
+    }
+    /// The same, with another reach for bodies that are a ball.
+    std::vector<Entity*> units_touching(f32 x, f32 z, f32 reach, f32 reach_of_balls) const;
 
     /// Is there one among them for which `is_it` holds? Asked in no order, and no more once one is
     /// found.
@@ -244,8 +248,9 @@ private:
     // before it is freed.
     struct GridEntry {
         Entity* e;
-        u32 id;
-        f32 x, z;  // position()
+        u32 id : 31;
+        u32 ball : 1; // the shape of its body
+        f32 x, z;     // position()
         f32 reach; // collision_reach(), or below 0 without a body
     };
     bool grid_initialized_ = false;

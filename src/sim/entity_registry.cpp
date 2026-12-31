@@ -37,6 +37,8 @@ f32 body_reach(const Entity& e) {
     return e.collision_shape().type == CollisionShapeType::NONE ? -1.0f : e.collision_reach();
 }
 
+bool is_ball(const Entity& e) { return e.collision_shape().type == CollisionShapeType::SPHERE; }
+
 /// Where `id` is or belongs in a list by ascending id.
 auto place_in(std::vector<Entity*>& list, u32 id) {
     return std::lower_bound(list.begin(), list.end(), id,
@@ -49,8 +51,11 @@ bool EntityRegistry::is_dome(const Entity& e) const {
 }
 
 void EntityRegistry::notify_collision_shape_changed(const Entity& entity) {
-    if (grid_initialized_ && entity.grid_cell_x() >= 0)
-        entry_in_grid(entity).reach = body_reach(entity);
+    if (grid_initialized_ && entity.grid_cell_x() >= 0) {
+        auto& entry = entry_in_grid(entity);
+        entry.reach = body_reach(entity);
+        entry.ball = is_ball(entity);
+    }
     const auto& s = entity.collision_shape();
     if (s.type == CollisionShapeType::NONE) return;
     // A dome is many times larger than anything else and would widen every query for
@@ -392,7 +397,7 @@ void EntityRegistry::Raster::cell_at(f32 wx, f32 wz, i32& cx, i32& cz) const {
 }
 
 EntityRegistry::GridEntry EntityRegistry::entry_of(Entity& e) {
-    return {&e, e.entity_id(), e.position().x, e.position().z, body_reach(e)};
+    return {&e, e.entity_id(), is_ball(e), e.position().x, e.position().z, body_reach(e)};
 }
 
 EntityRegistry::GridEntry& EntityRegistry::entry_in_grid(const Entity& e) {
@@ -557,11 +562,14 @@ bool EntityRegistry::any_site_near(f32 x0, f32 z0, f32 x1, f32 z1,
     return found;
 }
 
-std::vector<Entity*> EntityRegistry::units_touching(f32 x, f32 z, f32 reach) const {
+std::vector<Entity*> EntityRegistry::units_touching(f32 x, f32 z, f32 reach,
+                                                    f32 reach_of_balls) const {
     std::vector<Entity*> result;
-    const f32 most = reach + max_unit_collision_bound_;
+    const f32 most = std::max(reach, reach_of_balls) + max_unit_collision_bound_;
     visit_near(x - most, z - most, x + most, z + most, Among::Units,
-               [&](const GridEntry& at) { return can_touch(at, x, z, reach); },
+               [&](const GridEntry& at) {
+                   return can_touch(at, x, z, at.ball ? reach_of_balls : reach);
+               },
                [&](const GridEntry& at) { result.push_back(at.e); });
     std::sort(result.begin(), result.end(), [](const Entity* a, const Entity* b) {
         return a->entity_id() < b->entity_id();

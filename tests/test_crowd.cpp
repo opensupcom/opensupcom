@@ -152,6 +152,14 @@ TEST_CASE("who stands on a place or on a way is found as if everybody were looke
         const f32 reach = crowd.any(0, 30);
         REQUIRE(ids_of(crowd.gridded.units_touching(from.x, from.z, reach)) ==
                 ids_of(crowd.plain.units_touching(from.x, from.z, reach)));
+        // Balls from further off: the others alone, and the balls alone.
+        auto apart = crowd.gridded.units_touching(from.x, from.z, reach + 10);
+        const auto alone = ids_of(crowd.gridded.units_touching(from.x, from.z, reach));
+        std::erase_if(apart, [&](const Entity* e) {
+            return e->collision_shape().type != CollisionShapeType::SPHERE &&
+                   std::find(alone.begin(), alone.end(), e->entity_id()) == alone.end();
+        });
+        REQUIRE(ids_of(crowd.gridded.units_touching(from.x, from.z, reach, reach + 10)) == ids_of(apart));
     }
     CHECK((on_way > ways / 20 && on_way < ways * 19 / 20));
     CHECK(on_place > 50);

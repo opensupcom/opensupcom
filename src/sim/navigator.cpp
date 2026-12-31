@@ -369,10 +369,11 @@ void Navigator::apply_separation_impulses(Unit& self, f32 max_speed) {
     const f32 r_self = separation_radius(self);
 
     const auto& registry = sim_->entity_registry();
-    // MAX_NEIGHBOUR_EXTENT is for the round ones, whose circle may be larger than their body.
+    // MAX_NEIGHBOUR_EXTENT is for the round ones, whose circle may be larger than their body. The
+    // others are measured again below, so a little more for the rounding.
     const f32 reach = std::max(contact_box_bound(query), r_self);
     const auto near = registry.units_touching(self.position().x, self.position().z,
-                                              reach + MAX_NEIGHBOUR_EXTENT);
+                                              reach + 0.1f, reach + MAX_NEIGHBOUR_EXTENT);
 
     // Its own closing speed, limited.
     const f32 speed = std::min(
