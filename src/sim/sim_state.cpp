@@ -1547,6 +1547,13 @@ void SimState::update_entities() {
 
     size_t at = 0;
     u32 id = 0;
+    // First how fast everybody was in the last tick, for who aims at somebody may come before that
+    // has its turn, or after it.
+    while (auto* e = entity_registry_.next_awake(id, at)) {
+        id = e->entity_id();
+        if (e->is_unit()) static_cast<Unit*>(e)->sample_tick_velocity();
+    }
+    at = id = 0;
     while (auto* e = entity_registry_.next_awake(id, at)) {
         id = e->entity_id();
         if (id >= born_now && !e->is_projectile()) {
@@ -3142,6 +3149,11 @@ SyncDigest SimState::compute_sync_digest() const {
                         weapon.shots_at_target)));
                 }
                 hash_vector(weapons, weapon.last_aim_position);
+                weapons.boolean(weapon.has_arc);
+                for (const auto& ac : weapon.aim_controllers) {
+                    weapons.boolean(ac.way.has_value());
+                    if (ac.way) hash_vector(weapons, *ac.way);
+                }
                 weapons.number(weapon.max_range);
                 weapons.number(weapon.min_range);
                 weapons.number(weapon.rate_of_fire);

@@ -2035,9 +2035,11 @@ bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset, f6
     // What cannot walk there has failed (exe 0x005fa9fd, 0x005faa1f).
     if (status != Weapon::RangeStatus::InRange && !can_walk(*this)) return false;
     // It has closed in when the weapon could shoot, so not with one that is switched
-    // off (0x005ddb77). What cannot walk does not ask (0x005fa14a).
+    // off (0x005ddb77), and one that no arc brings to the target goes on (0x005dfb3e). Ours: not
+    // one that would have to pack for that. What cannot walk does not ask (0x005fa14a).
+    const bool ready = lead->enabled && (lead->has_arc || lead->target() != what || need_unpack_);
     const bool here = status == Weapon::RangeStatus::TooClose ||
-                      (status == Weapon::RangeStatus::InRange && (lead->enabled || !can_walk(*this)));
+                      (status == Weapon::RangeStatus::InRange && (ready || !can_walk(*this)));
     if (here) {
         close_in();
         navigator_.abort_move();
@@ -2540,6 +2542,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
     if (!carry_out_orders(dt, on_its_way_to_a_pad, ctx)) return;
     move(dt, ctx);
     use_weapons(dt, ctx);
+    for (auto& weapon : weapons_) weapon->aim(*this, ctx.registry, ctx.L);
     tick_manipulators(static_cast<f32>(dt), ctx.L);
     sync_reservation(ctx.pathfinding_grid);
 }
@@ -2549,9 +2552,6 @@ void Unit::begin_turn(SimContext& ctx) {
     economy_.reclaim_mass = economy_.reclaim_energy = 0;
     // For the lead in FAF: has the target already moved this tick?
     set_last_update_tick(ctx.registry.current_tick());
-    // The motion of this unit, measured once a tick before anything reads it, and before the
-    // early returns, so that something that falls has it too. What aims at the unit uses it.
-    sample_tick_velocity();
     on_attack_run_ = making_attack_run(air_combat_.phase);
     navigator_.begin_motion_tick();
     if (ctx.sim) follow_blips(*ctx.sim);
