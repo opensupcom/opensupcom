@@ -315,6 +315,8 @@ edge	diagnostics	map	diagnostics/sound_suite.cpp
 edge	diagnostics	map	diagnostics/suite_tools.cpp
 edge	diagnostics	map	diagnostics/vision_gate.cpp
 edge	diagnostics	map	diagnostics/weapon_gates.cpp
+edge	diagnostics	picture	diagnostics/orders_gate.cpp
+edge	diagnostics	picture	diagnostics/skirmish.cpp
 edge	diagnostics	platform	diagnostics/main_helpers.hpp
 edge	diagnostics	renderer	diagnostics/boot_blocks.cpp
 edge	diagnostics	renderer	diagnostics/building_suite.cpp
@@ -574,6 +576,10 @@ edge	map	core	map/sky.hpp
 edge	map	core	map/terrain_quadtree.hpp
 edge	map	core	map/visibility_grid.hpp
 edge	map	core	map/water_props.hpp
+edge	picture	core	picture/picture.hpp
+edge	picture	core	picture/picture_maker.cpp
+edge	picture	sim	picture/picture_difference.cpp
+edge	picture	sim	picture/picture_maker.cpp
 edge	renderer	blueprints	renderer/mesh_cache.cpp
 edge	renderer	blueprints	renderer/mesh_cache.hpp
 edge	renderer	blueprints	renderer/overlay_renderer.cpp
@@ -660,7 +666,13 @@ edge	renderer	map	renderer/strategic_icon_renderer.cpp
 edge	renderer	map	renderer/terrain_mesh.hpp
 edge	renderer	map	renderer/unit_renderer.cpp
 edge	renderer	map	renderer/water_renderer.cpp
-edge	renderer	sim	renderer/army_colors.hpp
+edge	renderer	picture	renderer/army_colors.hpp
+edge	renderer	picture	renderer/overlay_renderer.cpp
+edge	renderer	picture	renderer/render_transform.hpp
+edge	renderer	picture	renderer/renderer.hpp
+edge	renderer	picture	renderer/selection_renderer.cpp
+edge	renderer	picture	renderer/strategic_icon_renderer.cpp
+edge	renderer	picture	renderer/unit_renderer.cpp
 edge	renderer	sim	renderer/beam_renderer.cpp
 edge	renderer	sim	renderer/build_squares.hpp
 edge	renderer	sim	renderer/camera.hpp
@@ -668,13 +680,11 @@ edge	renderer	sim	renderer/command_renderer.cpp
 edge	renderer	sim	renderer/decal_sight.cpp
 edge	renderer	sim	renderer/effect_visibility.hpp
 edge	renderer	sim	renderer/emitter_blueprint.hpp
-edge	renderer	sim	renderer/entity_presentation.hpp
 edge	renderer	sim	renderer/input_handler.cpp
 edge	renderer	sim	renderer/input_handler.hpp
 edge	renderer	sim	renderer/mesh_cache.cpp
 edge	renderer	sim	renderer/mesh_extent_probe.cpp
 edge	renderer	sim	renderer/mesh_extent_probe.hpp
-edge	renderer	sim	renderer/overlay_renderer.cpp
 edge	renderer	sim	renderer/particle_system.cpp
 edge	renderer	sim	renderer/range_overlays.cpp
 edge	renderer	sim	renderer/range_overlays.hpp
@@ -682,8 +692,6 @@ edge	renderer	sim	renderer/render_transform.cpp
 edge	renderer	sim	renderer/render_transform.hpp
 edge	renderer	sim	renderer/renderer.cpp
 edge	renderer	sim	renderer/renderer_ranges.cpp
-edge	renderer	sim	renderer/selection_renderer.cpp
-edge	renderer	sim	renderer/strategic_icon_renderer.cpp
 edge	renderer	sim	renderer/unit_renderer.cpp
 edge	renderer	sim	renderer/vision_renderer.cpp
 edge	renderer	ui	renderer/bloom.cpp

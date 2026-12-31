@@ -237,6 +237,7 @@ void PictureSeries::kill_subject(long frame_index) {
     if (!capture_subject_killed && capture_unit_kill_frame >= 0 &&
         frame_index == capture_unit_kill_frame && sim_lua_state) {
         capture_subject_killed = true;
+        renderer.look_again();
         lua_State* kL = sim_lua_state->raw();
         lua_getglobal(kL, "__osc_capture_subject");
         if (lua_istable(kL, -1)) {
@@ -352,6 +353,7 @@ void CaptureCamera::place() {
         if (const char* stage = std::getenv("OSC_STAGE_LUA")) {
             if (sim_lua_state) {
                 auto r = sim_lua_state->do_string(stage);
+                renderer.look_again();
                 if (!r)
                     spdlog::error("[stage] OSC_STAGE_LUA raised: {}",
                                   r.error().message);

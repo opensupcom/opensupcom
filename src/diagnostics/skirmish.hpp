@@ -13,6 +13,7 @@ struct SkirmishOptions {
     i32 armies = 2;                // --ai-armies
     bool print_baseline = false;   // --baseline
     bool print_digest = false;     // --sync-digest
+    bool pictures = false;         // --pictures
     bool upgrade_commander = false; // --acu-path-test
 };
 

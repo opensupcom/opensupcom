@@ -20,6 +20,7 @@
 
 #include "core/color.hpp"
 #include "lua/sync_channel.hpp"
+#include "picture/picture_maker.hpp"
 #include "renderer/overlay_renderer.hpp"
 #include "renderer/strategic_icon_renderer.hpp"
 #include "renderer/texture_cache.hpp"
@@ -1681,12 +1682,13 @@ void check_follow_key(Fixture& f) {
     const osc::u32 next = order_path_spawn(*f.ctx.sim_lua_state, "uel0106", f.cam.target_x() - 15, f.cam.target_z() + 10);
     // As the picture is made: the beat, where units are drawn, the cameras.
     osc::renderer::RenderTransformInterpolator drawn;
+    osc::picture::PictureMaker pictures;
     const auto frame = [&](int beats) {
         for (int i = 0; i < beats; ++i) {
             f.sim().tick();
-            drawn.capture_sim_tick(f.sim());
+            drawn.take(*pictures.make(f.sim(), 0));
         }
-        drawn.begin_frame(f.sim(), 1);
+        drawn.begin_frame(1);
         osc::ui::follow_units(f.ctx.ui_registry, f.sim(), drawn);
         osc::ui::frame_world_views(f.ui(), osc::lua::LuaState::get_blueprint_store(f.ui()), f.ctx.ui_registry, 0.1f);
     };
@@ -1749,7 +1751,8 @@ void check_team_colours(Fixture& f) {
     };
     const auto drawn = [&](osc::u32 id) -> std::string {
         icons.set_team_colors(osc::renderer::TeamColors::current(f.ui()));
-        icons.update(f.sim(), f.cam, f.cam.view_proj(1600.0f / 900.0f), nullptr, textures, 1600, 900, nullptr, me);
+        icons.update(*osc::picture::picture_of(f.sim(), me), f.sim().terrain(), f.cam, f.cam.view_proj(1600.0f / 900.0f),
+                     nullptr, textures, 1600, 900, nullptr, {});
         for (const auto& icon : icons.drawn_icons()) {
             if (icon.entity_id != id) continue;
             osc::u32 rgb = 0;
@@ -1791,8 +1794,8 @@ void check_unit_names(Fixture& f) {
     osc::renderer::OverlayRenderer bars;
     bars.build_life_bar_catalog(f.ctx.store, f.sim_lua());
     const auto name = [&](osc::u32 id) -> std::string {
-        bars.update(f.sim(), f.cam, f.cam.view_proj(1600.0f / 900.0f), textures, 1600, 900, 0, nullptr, nullptr, 0, nullptr,
-                    osc::renderer::PresentationSwitches::current(), 1, /*under_mouse=*/other);
+        bars.update(*osc::picture::picture_of(f.sim(), 0), f.cam, f.cam.view_proj(1600.0f / 900.0f), textures, 1600, 900, 0,
+                    nullptr, nullptr, {}, osc::renderer::PresentationSwitches::current(), 1, /*under_mouse=*/other);
         for (const auto& bar : bars.life_bar_probes())
             if (bar.entity_id == id) return bar.name.empty() ? "no name" : bar.name;
         return "no bar";

@@ -30,7 +30,7 @@ BASELINE = "tests/data/include-boundary.tsv"
 
 # The libraries, in the order of CMakeLists.txt.
 LAYERS = [
-    "core", "vfs", "map", "sim", "audio",
+    "core", "vfs", "map", "sim", "picture", "audio",
     "video", "ui", "renderer", "lua", "blueprints", "app",
     # These two know nothing of the engine, so that they can be tested without files, a window
     # or Lua.

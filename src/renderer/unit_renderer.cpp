@@ -1,18 +1,14 @@
 #include "renderer/unit_renderer.hpp"
 #include "renderer/army_colors.hpp"
-#include "renderer/entity_presentation.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/texture_cache.hpp"
 #include "renderer/strategic_icon_renderer.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/vk_types.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
-#include "sim/entity.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/prop.hpp"
-#include "sim/shield.hpp"
 #include "map/visibility_grid.hpp"
+#include "picture/picture.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -42,39 +38,32 @@ void sort_mesh_draw_groups_for_submission(
     });
 }
 
-bool is_world_mesh_presentation(const sim::Entity& entity) {
+bool is_world_mesh_presentation(const picture::Thing& thing) {
     // By the mesh that the scripts have set, and not by the shield's is_on, which shield.lua
     // does not use.
-    return !entity.destroyed() && !entity.mesh_override().empty();
+    return !thing.destroyed && !thing.mesh.empty();
 }
 
-RenderTransform world_mesh_presentation_transform(
-    const sim::Entity& entity, const sim::SimState& state,
-    const RenderTransformInterpolator* transforms) {
-    RenderTransform result = transforms
-        ? transforms->transform(entity)
-        : RenderTransform{entity.position(), entity.orientation()};
-    if (entity.is_prop()) {
+RenderTransform world_mesh_presentation_transform(const picture::Thing& thing, const picture::Picture& picture,
+                                                  const RenderTransformInterpolator& transforms) {
+    RenderTransform result = transforms.transform(thing);
+    if (thing.is_prop()) {
         // A wreck that got its unit's place with its pose is seen there, until it moves.
-        const auto* pose = static_cast<const sim::Prop&>(entity).copied_pose();
-        if (pose && pose->unit_place && entity.position() == pose->prop_place.position &&
-            entity.orientation() == pose->prop_place.orientation)
+        const auto& pose = static_cast<const picture::Prop&>(thing).wreck;
+        if (pose && pose->unit_place && thing.place.position == pose->prop_place.position &&
+            thing.place.orientation == pose->prop_place.orientation)
             return {pose->unit_place->position, pose->unit_place->orientation};
     }
-    if (entity.parent_entity_id() == 0) return result;
+    if (thing.parent == 0) return result;
 
-    const auto* parent = state.entity_registry().find(entity.parent_entity_id());
-    if (!parent || parent->destroyed()) return result;
+    const auto* parent = picture.find(thing.parent);
+    if (!parent || parent->destroyed) return result;
     // As the simulation has it (sim::attached_place), on the parent as it is drawn.
-    if (!transforms) {
-        const auto at = sim::attached_place(*parent, entity);
-        return {at.position, at.orientation};
-    }
-    const BoneFrame bone = transforms->bone_frame(*parent, entity.parent_bone());
+    const BoneFrame bone = transforms.bone_frame(*parent, thing.parent_bone);
     const auto& [x, y, z] = bone.axes;
     const f32 rows[9] = {x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z};
-    result.orientation = sim::rot_matrix_to_quat(rows);
-    const Vector3 offset = sim::quat_rotate(result.orientation, entity.parent_offset());
+    result.orientation = rot_matrix_to_quat(rows);
+    const Vector3 offset = quat_rotate(result.orientation, thing.parent_offset);
     result.position = {bone.position.x + offset.x, bone.position.y + offset.y,
                        bone.position.z + offset.z};
     return result;
@@ -264,21 +253,22 @@ u32 UnitRenderer::instances_used() const {
     return end;
 }
 
-void UnitRenderer::preload_meshes(const sim::SimState& sim, MeshCache& mesh_cache,
+void UnitRenderer::preload_meshes(const picture::Picture& picture, MeshCache& mesh_cache,
                                   TextureCache& tex_cache, lua_State* L) {
     texture_waits_ = {};
     // A new match uses the same ids again.
     mesh_birth_ticks_.clear();
 
     std::set<std::string> bp_ids;
-    sim.entity_registry().for_each([&](const sim::Entity& entity) {
-        if ((entity.is_unit() || entity.is_prop() || entity.is_projectile()) && !entity.destroyed() &&
-            !entity.blueprint_id().empty()) {
-            bp_ids.insert(entity.blueprint_id());
-        }
-        if (is_world_mesh_presentation(entity))
-            bp_ids.insert(entity.mesh_override());
-    });
+    const auto note = [&](const picture::Thing& thing) {
+        if ((thing.is_unit() || thing.is_prop() || thing.is_shot()) && !thing.destroyed && !thing.blueprint.empty())
+            bp_ids.insert(thing.blueprint);
+        if (is_world_mesh_presentation(thing)) bp_ids.insert(thing.mesh);
+    };
+    for (const auto& unit : picture.units) note(unit);
+    for (const auto& thing : picture.others) note(thing);
+    for (const auto& cell : picture.props->cells)
+        if (cell) for (const auto& prop : cell->props) note(prop);
 
     const auto now = [] { return std::chrono::steady_clock::now(); };
     const auto ms = [](auto from, auto to) {
@@ -325,23 +315,19 @@ bool fow_should_draw(const map::VisibilityGrid* vis, u32 player_army,
     return has_intel;
 }
 
-bool stowed(const sim::SimState& sim, const sim::Unit& unit, bool own_or_ally) {
-    if (!unit.carried()) return false;
-    if (!own_or_ally) return unit.is_air_unit();
-    const auto* by = sim.entity_registry().find(
-        unit.transport_id() ? unit.transport_id() : unit.parent_entity_id());
-    return by && by->has_category("CARRIER");
+bool stowed(const picture::Unit& unit, bool own_or_ally) {
+    return unit.carried && (own_or_ally ? unit.on_carrier : unit.flies);
 }
 
-void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
+void UnitRenderer::update(const picture::Picture& picture, MeshCache& mesh_cache,
                            lua_State* L, TextureCache* tex_cache,
                            const Camera* camera,
                            const std::set<u32>* selected_ids,
                            const Frustum* frustum,
                            const map::VisibilityGrid* vis,
-                           i32 player_army,
                            const StrategicIconRenderer* strategic_icons,
-                           const RenderTransformInterpolator* render_transforms) {
+                           const RenderTransformInterpolator& transforms) {
+    const i32 player_army = picture.viewer;
     vis = map::fog_of(vis, player_army);
     mesh_groups_.clear();
     fow_culled_count_ = 0;
@@ -364,7 +350,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
     // Only what is in the picture.
 
     struct InstanceBones {
-        const sim::Unit* unit = nullptr;
+        const picture::Unit* unit = nullptr;
         /// Of what does not move: a remembered building, a wreck.
         const std::vector<std::array<f32, 16>>* palette = nullptr;
         u32 bone_count = 0;  // 0 = no skinning
@@ -406,18 +392,18 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
 
     // Puts one entity into the buffers, for both passes below. False only when there is no more
     // room.
-    auto admit = [&](const sim::Entity& entity, const RenderTransform& transform,
+    auto admit = [&](const picture::Thing& thing, const RenderTransform& transform,
                      f32 cam_dist) -> bool {
         // Meshes and cubes have a buffer each, and each has its own limit.
-        auto [r, g, b] = army_color(sim, entity.army(), kNobodys);
-        const f32 a = army_alpha(entity.fraction_complete());
+        auto [r, g, b] = army_color(picture, thing.army, kNobodys);
+        const f32 a = army_alpha(thing.fraction_complete);
 
         // Its mesh, or another one that a script has set.
         const GPUMesh* gpu = nullptr;
-        if (!entity.mesh_override().empty())
-            gpu = mesh_cache.get_lod(entity.mesh_override(), cam_dist, L);
-        if (!gpu && !entity.blueprint_id().empty())
-            gpu = mesh_cache.get_lod(entity.blueprint_id(), cam_dist, L);
+        if (!thing.mesh.empty())
+            gpu = mesh_cache.get_lod(thing.mesh, cam_dist, L);
+        if (!gpu && !thing.blueprint.empty())
+            gpu = mesh_cache.get_lod(thing.blueprint, cam_dist, L);
 
         if (gpu) {
             if (mesh_count >= MAX_MESH_INSTANCES) return false;
@@ -425,34 +411,33 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             // The scale is the entity's and not that of the mesh, see
             // MeshCache::render_uniform_scale.
             const f32 us = mesh_cache.render_uniform_scale(
-                entity.blueprint_id(), entity.mesh_override(),
+                thing.blueprint, thing.mesh,
                 gpu->uniform_scale, L);
-            f32 sx = entity.scale_x() * us;
-            f32 sy = entity.scale_y() * us;
-            f32 sz = entity.scale_z() * us;
+            f32 sx = thing.scale[0] * us;
+            f32 sy = thing.scale[1] * us;
+            f32 sz = thing.scale[2] * us;
             if (sx == 0 && sy == 0 && sz == 0) return true; // no picture and no shadow
             build_render_model_matrix(inst.model, transform, sx, sy, sz);
             // What is selected is brighter.
-            if (selected_ids && entity.is_unit() &&
-                selected_ids->count(entity.entity_id())) {
+            if (selected_ids && thing.is_unit() &&
+                selected_ids->count(thing.id)) {
                 r = r * 0.5f + 0.5f;
                 g = g * 0.5f + 0.5f;
                 b = b * 0.5f + 0.5f;
             }
             inst.r = r; inst.g = g; inst.b = b;
-            set_instance_state(inst, *gpu, entity.fraction_complete(),
-                               entity.max_health() > 0.0f
-                                   ? entity.health() / entity.max_health()
+            set_instance_state(inst, *gpu, thing.fraction_complete,
+                               thing.max_health > 0.0f
+                                   ? thing.health / thing.max_health
                                    : 1.0f);
             if (gpu->scrolling) {
-                const auto moved = entity.scroll(
-                    render_transforms ? render_transforms->blend_fraction()
-                                      : 1.0f);
-                inst.scroll[0] = moved[0];
-                inst.scroll[1] = moved[1];
+                const f32 blend = transforms.blend_fraction();
+                for (size_t strip = 0; strip < 2; ++strip)
+                    inst.scroll[strip] = thing.scroll_before[strip] +
+                                         (thing.scroll_now[strip] - thing.scroll_before[strip]) * blend;
             }
             const auto [birth_it, inserted] = mesh_birth_ticks_.try_emplace(
-                entity.entity_id(), sim.tick_count());
+                thing.id, picture.tick);
             (void)inserted;
             inst.material_birth = static_cast<f32>(birth_it->second);
             static std::unordered_set<std::string> logged_material_instances;
@@ -464,25 +449,22 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
                     "secondary='{}'",
                     gpu->shader_name,
                     blueprints::material_family_name(gpu->material),
-                    sim.tick_count(), birth_it->second,
+                    picture.tick, birth_it->second,
                     inst.material_parameter, gpu->texture_path,
                     gpu->specteam_path,
                     gpu->normal_path, gpu->secondary_path);
             }
 
-            auto& gd = group_of(gpu, entity.is_unit());
+            auto& gd = group_of(gpu, thing.is_unit());
             gd.instances.push_back(inst);
 
-            const auto* wreck = entity.is_prop()
-                ? static_cast<const sim::Prop&>(entity).copied_pose() : nullptr;
-            gd.units |= entity.is_unit() || wreck;
-            gd.props |= entity.is_prop() && !wreck;
+            const auto* wreck = thing.is_prop() ? static_cast<const picture::Prop&>(thing).wreck.get() : nullptr;
+            gd.units |= thing.is_unit() || wreck;
+            gd.props |= thing.is_prop() && !wreck;
             // Its bones. Props have none.
-            if (entity.is_unit()) {
-                auto* unit = static_cast<const sim::Unit*>(&entity);
-                u32 bc = unit->animated_bone_count();
-                if (bc > MAX_BONES_PER_UNIT) bc = MAX_BONES_PER_UNIT;
-                gd.bones.push_back({unit, nullptr, bc});
+            if (thing.is_unit()) {
+                const auto& unit = static_cast<const picture::Unit&>(thing);
+                gd.bones.push_back({&unit, nullptr, std::min(unit.bone_count, MAX_BONES_PER_UNIT)});
             } else if (wreck) {
                 gd.bones.push_back({nullptr, &wreck->palette,
                                     std::min<u32>(static_cast<u32>(wreck->palette.size()),
@@ -492,10 +474,10 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             }
 
             mesh_count++;
-        } else if (entity.is_unit() || entity.is_prop()) {
+        } else if (thing.is_unit() || thing.is_prop()) {
             // A cube stands in for a unit or a prop without a mesh. Not for shots, shields and
             // effects, which rightly have none.
-            if (entity.is_unit() && icon_will_do(entity.blueprint_id())) return true;
+            if (thing.is_unit() && icon_will_do(thing.blueprint)) return true;
             if (cube_count >= MAX_INSTANCES) return false;
             auto& inst = cube_instances[cube_count];
             inst.x = transform.position.x;
@@ -503,7 +485,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             inst.z = transform.position.z;
             inst.scale = 2.0f;
             // Green for trees and rocks.
-            if (entity.is_prop()) {
+            if (thing.is_prop()) {
                 inst.r = 0.28f; inst.g = 0.42f; inst.b = 0.18f; inst.a = a;
             } else {
                 inst.r = r; inst.g = g; inst.b = b; inst.a = a;
@@ -511,61 +493,59 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             cube_count++;
         }
 
-        if (entity.is_unit())            stats_.units++;
-        else if (entity.is_prop())       stats_.props++;
-        else if (entity.is_projectile()) stats_.projectiles++;
+        if (thing.is_unit())            stats_.units++;
+        else if (thing.is_prop())       stats_.props++;
+        else if (thing.is_shot()) stats_.projectiles++;
         else                             stats_.presentation_meshes++;
         return true;
     };
 
     // A building in the fog as it was last seen. Never from the real one, whose health, place
     // or mesh may have changed since.
-    auto admit_remembered = [&](const sim::BlipSnapshot& snap,
+    auto admit_remembered = [&](const picture::Blip& blip,
                                  f32 cam_dist) -> bool {
-        auto [r, g, b] = army_color(sim, snap.entity_army, kNobodys);
-        const f32 a = army_alpha(snap.fraction_complete);
+        auto [r, g, b] = army_color(picture, blip.army, kNobodys);
+        const f32 a = army_alpha(blip.fraction_complete);
         const GPUMesh* gpu = nullptr;
-        if (!snap.mesh_override.empty())
-            gpu = mesh_cache.get_lod(snap.mesh_override, cam_dist, L);
-        if (!gpu && !snap.blueprint_id.empty())
-            gpu = mesh_cache.get_lod(snap.blueprint_id, cam_dist, L);
+        if (!blip.mesh.empty())
+            gpu = mesh_cache.get_lod(blip.mesh, cam_dist, L);
+        if (!gpu && !blip.blueprint.empty())
+            gpu = mesh_cache.get_lod(blip.blueprint, cam_dist, L);
 
-        const RenderTransform transform{snap.last_known_position,
-                                        snap.last_known_orientation};
+        const RenderTransform& transform = blip.place;
         if (gpu) {
             if (mesh_count >= MAX_MESH_INSTANCES) return false;
             MeshInstance inst{};
             const f32 us = mesh_cache.render_uniform_scale(
-                snap.blueprint_id, snap.mesh_override, gpu->uniform_scale, L);
+                blip.blueprint, blip.mesh, gpu->uniform_scale, L);
             if (us == 0) return true;
             build_render_model_matrix(inst.model, transform,
-                                      snap.scale_x * us,
-                                      snap.scale_y * us,
-                                      snap.scale_z * us);
-            if (selected_ids && selected_ids->contains(snap.entity_id)) {
+                                      blip.scale[0] * us,
+                                      blip.scale[1] * us,
+                                      blip.scale[2] * us);
+            if (selected_ids && selected_ids->contains(blip.id)) {
                 r = r * 0.5f + 0.5f;
                 g = g * 0.5f + 0.5f;
                 b = b * 0.5f + 0.5f;
             }
             inst.r = r; inst.g = g; inst.b = b;
-            set_instance_state(inst, *gpu, snap.fraction_complete,
-                               snap.max_health > 0.0f
-                                   ? snap.health / snap.max_health
+            set_instance_state(inst, *gpu, blip.fraction_complete,
+                               blip.max_health > 0.0f
+                                   ? blip.health / blip.max_health
                                    : 1.0f);
             const auto [birth_it, inserted] = mesh_birth_ticks_.try_emplace(
-                snap.entity_id, sim.tick_count());
+                blip.id, picture.tick);
             (void)inserted;
             inst.material_birth = static_cast<f32>(birth_it->second);
             auto& gd = group_of(gpu, true);
             gd.instances.push_back(inst);
             gd.units = true;
-            const u32 bc = std::min<u32>(
-                static_cast<u32>(snap.bone_matrices.size()),
-                MAX_BONES_PER_UNIT);
-            gd.bones.push_back({nullptr, &snap.bone_matrices, bc});
+            gd.bones.push_back({nullptr, blip.palette.get(),
+                                blip.palette ? std::min(static_cast<u32>(blip.palette->size()), MAX_BONES_PER_UNIT)
+                                             : 0});
             mesh_count++;
         } else {
-            if (icon_will_do(snap.blueprint_id)) return true;
+            if (icon_will_do(blip.blueprint)) return true;
             if (cube_count >= MAX_INSTANCES) return false;
             auto& inst = cube_instances[cube_count++];
             inst.x = transform.position.x;
@@ -588,31 +568,26 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
     };
 
     // Whether it is to be drawn at all, the cheapest question first. It counts why not.
-    auto passes_culls = [&](const sim::Entity& entity, const Vector3& pos,
+    auto passes_culls = [&](const picture::Thing& thing, const Vector3& pos,
                             f32 cam_dist) -> bool {
         // Also without fog, and for the shadow and the reflection.
-        if (entity_presentation_hidden(entity)) return false;
+        if (thing.hidden) return false;
         // Is it in the picture?
         if (frustum) {
             f32 bound_radius = 5.0f; // default for projectiles
-            if (entity.is_unit()) {
-                auto* unit = static_cast<const sim::Unit*>(&entity);
-                f32 fp = unit->footprint_size_x();
-                bound_radius = std::max(fp * 1.5f, 5.0f);
-            } else if (entity.is_prop()) {
+            if (thing.is_unit()) {
+                bound_radius = std::max(static_cast<const picture::Unit&>(thing).footprint_x * 1.5f, 5.0f);
+            } else if (thing.is_prop()) {
                 // By its largest side: trees are higher than wide.
-                const f32 s = std::max({entity.scale_x(), entity.scale_y(),
-                                        entity.scale_z()});
+                const f32 s = std::max({thing.scale[0], thing.scale[1], thing.scale[2]});
                 bound_radius = std::max(s * 2.0f, 2.0f);
                 // It may have fallen over any side of its foot.
-                if (const auto* wreck = static_cast<const sim::Prop&>(entity).copied_pose())
+                if (const auto& wreck = static_cast<const picture::Prop&>(thing).wreck)
                     bound_radius = std::max(bound_radius, 2.0f * wreck->reach);
-            } else if (entity.is_shield()) {
-                bound_radius = static_cast<const sim::Shield&>(entity).radius();
-            } else if (is_world_mesh_presentation(entity)) {
-                bound_radius = 0.5f * std::max({entity.scale_x(),
-                                                entity.scale_y(),
-                                                entity.scale_z()});
+            } else if (thing.kind == picture::Kind::Shield) {
+                bound_radius = thing.radius;
+            } else if (is_world_mesh_presentation(thing)) {
+                bound_radius = 0.5f * std::max({thing.scale[0], thing.scale[1], thing.scale[2]});
             }
             if (!frustum->is_sphere_visible(pos.x, pos.y, pos.z, bound_radius)) {
                 stats_.culled_frustum++;
@@ -622,27 +597,15 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
 
         // The fog, after the question above because it takes longer. `vis` is null without fog.
         if (vis) {
-            const sim::Entity* visibility_source = &entity;
-            if (!entity.is_unit() && !entity.is_prop() &&
-                !entity.is_projectile() && entity.parent_entity_id() != 0) {
-                if (const auto* parent = sim.entity_registry().find(
-                        entity.parent_entity_id()))
-                    visibility_source = parent;
+            const picture::Thing* visibility_source = &thing;
+            if (!thing.is_unit() && !thing.is_prop() && !thing.is_shot() && thing.parent != 0) {
+                if (const auto* parent = picture.find(thing.parent)) visibility_source = parent;
             }
-            const bool own_or_ally =
-                visibility_source->army() == player_army ||
-                (visibility_source->army() >= 0 &&
-                 sim.is_ally(visibility_source->army(), player_army));
-            const bool is_prop = entity.is_prop();
-            // Asked only for what can be hidden at all.
-            const bool has_intel =
-                (!own_or_ally && !is_prop)
-                    ? sim.has_any_intel(visibility_source,
-                                        static_cast<u32>(player_army))
-                    : false;
+            const bool own_or_ally = picture.friendly(visibility_source->army);
+            const bool is_prop = thing.is_prop();
+            const bool has_intel = visibility_source->detected;
             // An enemy's unit that is not in sight is drawn as it was last seen, further below.
-            if (entity.is_unit() &&
-                sim.recon_presentation_for(entity.entity_id(), player_army)) {
+            if (thing.is_unit() && static_cast<const picture::Unit&>(thing).as_blip) {
                 fow_culled_count_++;
                 stats_.culled_fow++;
                 return false;
@@ -652,8 +615,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
                                  has_intel)) {
                 fow_culled_count_++;
                 stats_.culled_fow++;
-                if (entity.is_unit() && entity.blueprint_id() ==
-                                            fow_submission_census_.blueprint)
+                if (thing.is_unit() && thing.blueprint.str() == fow_submission_census_.blueprint)
                     fow_submission_census_.culled_fow++;
                 return false;
             }
@@ -662,14 +624,14 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
         // What stands outside the part of the map that a scenario plays on is hidden when that
         // part is named (exe 0x0089c740). Retail does it to units as well, whose sight decides
         // again soon after; a tree stays hidden.
-        if (entity.is_prop() && camera &&
-            !camera->plays_on(entity.position().x, entity.position().z))
+        if (thing.is_prop() && camera &&
+            !camera->plays_on(thing.place.position.x, thing.place.position.z))
             return false;
 
         // Too far away for its mesh, whatever it is. A unit may have its icon there, but that
         // comes much nearer and hides nothing.
-        if (camera && !(entity.is_prop() && prop_policy_disabled()) &&
-            beyond_reach(entity.mesh_override(), entity.blueprint_id(), cam_dist)) {
+        if (camera && !(thing.is_prop() && prop_policy_disabled()) &&
+            beyond_reach(thing.mesh, thing.blueprint, cam_dist)) {
             stats_.culled_lod++;
             return false;
         }
@@ -687,95 +649,82 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
     // -- 1. Units and shots --
     // They come first, because some maps have more props than there is room for. Props get what
     // is left.
-    const auto consider = [&](const sim::Entity& entity) {
-        if ((!entity.is_unit() && !entity.is_prop() && !entity.is_projectile() &&
-             !is_world_mesh_presentation(entity)) || entity.destroyed())
+    const auto consider = [&](const picture::Thing& thing) {
+        if ((!thing.is_unit() && !thing.is_prop() && !thing.is_shot() && !is_world_mesh_presentation(thing)) ||
+            thing.destroyed)
             return;
 
-        const bool census_match = entity.is_unit() &&
-            !fow_submission_census_.blueprint.empty() &&
-            entity.blueprint_id() == fow_submission_census_.blueprint;
+        const bool census_match = thing.is_unit() && !fow_submission_census_.blueprint.empty() &&
+                                  thing.blueprint.str() == fow_submission_census_.blueprint;
         if (census_match) {
             fow_submission_census_.total++;
-            const bool own_or_ally = entity.army() == player_army ||
-                (entity.army() >= 0 && sim.is_ally(entity.army(), player_army));
-            if (own_or_ally) {
+            if (picture.friendly(thing.army)) {
                 fow_submission_census_.own_or_allied++;
             } else {
                 fow_submission_census_.enemies++;
-                if (vis && sim.has_any_intel(
-                               &entity, static_cast<u32>(player_army)))
-                    fow_submission_census_.enemies_with_intel++;
+                if (vis && thing.detected) fow_submission_census_.enemies_with_intel++;
             }
         }
 
-        const RenderTransform transform = world_mesh_presentation_transform(
-            entity, sim, render_transforms);
+        const RenderTransform transform = world_mesh_presentation_transform(thing, picture, transforms);
         const f32 cam_dist = camera_distance(transform.position);
         const u32 census_fow_before = fow_submission_census_.culled_fow;
-        if (!passes_culls(entity, transform.position, cam_dist)) {
+        if (!passes_culls(thing, transform.position, cam_dist)) {
             if (census_match &&
                 fow_submission_census_.culled_fow == census_fow_before)
                 fow_submission_census_.culled_other++;
             return;
         }
 
-        if (entity.is_prop() && !prop_policy_disabled()) {
-            deferred_props_.push_back({&entity, cam_dist});
+        if (thing.is_prop() && !prop_policy_disabled()) {
+            deferred_props_.push_back({static_cast<const picture::Prop*>(&thing), cam_dist});
             return;
         }
-        if (!admit(entity, transform, cam_dist)) {
-            if (entity.is_unit())      stats_.dropped_units++;
-            else if (entity.is_prop()) stats_.dropped_props++;  // A/B mode only
-            else                       stats_.dropped_projectiles++;
+        if (!admit(thing, transform, cam_dist)) {
+            if (thing.is_unit())      stats_.dropped_units++;
+            else if (thing.is_prop()) stats_.dropped_props++;  // A/B mode only
+            else                      stats_.dropped_projectiles++;
         } else if (census_match) {
             fow_submission_census_.submitted++;
         }
     };
-    const auto& registry = sim.entity_registry();
-    registry.for_each_unit(consider);
-    registry.for_each_other(consider);
+    for (const auto& unit : picture.units) consider(unit);
+    for (const auto& thing : picture.others) consider(thing);
     // Trees and rocks by the cell: most of them are nowhere near the view. The margin is more
     // than the bound of any prop above.
-    registry.for_each_prop(
-        [&](const sim::EntityRegistry::PropBox& box) {
-            constexpr f32 kMargin = 32.0f;
-            if (!frustum ||
-                frustum->is_box_visible(box.lo[0] - kMargin, box.lo[1] - kMargin,
-                                        box.lo[2] - kMargin, box.hi[0] + kMargin,
-                                        box.hi[1] + kMargin, box.hi[2] + kMargin))
-                return true;
-            stats_.culled_frustum += static_cast<u32>(box.count);
-            return false;
-        },
-        consider);
+    for (const auto& cell : picture.props->cells) {
+        if (!cell) continue;
+        constexpr f32 kMargin = 32.0f;
+        const auto &lo = cell->lo, &hi = cell->hi;
+        if (cell->bounded && frustum &&
+            !frustum->is_box_visible(lo[0] - kMargin, lo[1] - kMargin, lo[2] - kMargin,
+                                     hi[0] + kMargin, hi[1] + kMargin, hi[2] + kMargin)) {
+            stats_.culled_frustum += static_cast<u32>(cell->props.size());
+            continue;
+        }
+        for (const auto& prop : cell->props) consider(prop);
+    }
 
     // Enemy buildings that were seen once, also those that are gone by now, until somebody
     // looks there again.
     if (vis) {
-        for (const sim::BlipSnapshot* snap :
-             sim.recon_presentations(static_cast<u32>(player_army))) {
-            if (!snap) continue;
-            if (snap->presentation() !=
-                sim::BlipSnapshot::Presentation::FrozenStructure)
-                continue;
-            const auto* live = sim.entity_registry().find(snap->entity_id);
-            if (live && !live->destroyed() &&
-                sim.has_visual_intel(live, static_cast<u32>(player_army)))
-                continue;
-            const auto& pos = snap->last_known_position;
+        for (const auto& blip : picture.blips) {
+            if (blip.shown != picture::Blip::Shown::Building) continue;
+            const auto* live = picture.find(blip.id);
+            if (live && !live->destroyed && live->in_sight) continue;
+            const auto& pos = blip.place.position;
             if (frustum && !frustum->is_sphere_visible(
                                pos.x, pos.y, pos.z,
-                               std::max(snap->footprint_x * 1.5f, 5.0f))) {
+                               std::max(blip.footprint_x * 1.5f, 5.0f))) {
                 stats_.culled_frustum++;
                 continue;
             }
             const f32 cam_dist = lod_metric(lod_plane, pos.x, pos.y, pos.z);
-            if (beyond_reach(snap->mesh_override, snap->blueprint_id, cam_dist)) {
+            if (beyond_reach(blip.mesh, blip.blueprint, cam_dist)) {
                 stats_.culled_lod++;
                 continue;
             }
-            if (!admit_remembered(*snap, cam_dist)) stats_.dropped_units++;
+            if (!admit_remembered(blip, cam_dist)) stats_.dropped_units++;
         }
     }
 
@@ -799,9 +748,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             deferred_props_.resize(remaining);
         }
         for (const auto& d : deferred_props_) {
-            if (!admit(*d.entity, world_mesh_presentation_transform(*d.entity, sim,
-                                                                    render_transforms),
-                       d.cam_dist))
+            if (!admit(*d.prop, world_mesh_presentation_transform(*d.prop, picture, transforms), d.cam_dist))
                 stats_.dropped_props++;
         }
     }
@@ -917,16 +864,14 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
                 const auto* palette = gd.bones[i].palette;
                 u32 bc = 0;
                 if (unit) {
-                    const auto& mats = render_transforms
-                                           ? render_transforms->bone_matrices(*unit)
-                                           : unit->animated_bone_matrices();
+                    const auto& mats = transforms.bone_matrices(*unit);
                     bc = static_cast<u32>(mats.size());
                     if (bc > group_bones) bc = group_bones;
 
                     // A bone that a script has hidden gets a scale of 0.
                     for (u32 b = 0; b < bc; b++) {
                         const f32* src =
-                            unit->is_bone_hidden(static_cast<i32>(b))
+                            unit->hidden_bones >> b & 1
                                 ? sim::kHiddenBone.data()
                                 : mats[b].data();
                         std::memcpy(bone_data + (base + b) * 16, src,

@@ -1312,8 +1312,10 @@ public:
     void restore_layer_after_transport(lua_State* L);
 
     bool is_bone_hidden(i32 idx) const { return hidden_bones_.count(idx) > 0; }
-    void show_bone(i32 idx) { hidden_bones_.erase(idx); pose_dirty_ = recompose_ = true; }
-    void hide_bone(i32 idx) { hidden_bones_.insert(idx); pose_dirty_ = recompose_ = true; }
+    /// A bit for each of the first 64, which is as many as are drawn.
+    u64 hidden_bone_bits() const { return hidden_bone_bits_; }
+    void show_bone(i32 idx) { note_hidden(idx, false); }
+    void hide_bone(i32 idx) { note_hidden(idx, true); }
 
     // The matrices for drawing. Made from the pose when somebody asks, since the simulation
     // does not need them.
@@ -1767,7 +1769,15 @@ private:
     bool on_course_ = false;
     std::unordered_set<std::string> unit_states_; // generic string-based states
     f32 shield_ratio_ = 0.0f;    // of its shield's health; 0 without one (unitview.lua:51)
+    void note_hidden(i32 idx, bool hidden) {
+        if (hidden) hidden_bones_.insert(idx);
+        else hidden_bones_.erase(idx);
+        const u64 bit = idx >= 0 && idx < 64 ? u64{1} << idx : 0;
+        hidden_bone_bits_ = hidden ? hidden_bone_bits_ | bit : hidden_bone_bits_ & ~bit;
+        pose_dirty_ = recompose_ = true;
+    }
     std::unordered_set<i32> hidden_bones_;
+    u64 hidden_bone_bits_ = 0;
     mutable std::vector<std::array<f32, 16>> animated_bone_matrices_;
     mutable bool palette_stale_ = false;
     void make_palette() const;

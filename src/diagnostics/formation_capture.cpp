@@ -41,6 +41,7 @@ FormationCapture::FormationCapture(bool capturing, sim::SimState* sim, lua_State
         }
         lua_settop(L, top);
     }
+    renderer.look_again();
     view_.register_camera("WorldCamera", &renderer.camera());
     view_.set_terrain(sim_->terrain());
     spdlog::info("[formation-capture] spawned {}/8 {} scale={}", ids_.size(), bp, scale_);

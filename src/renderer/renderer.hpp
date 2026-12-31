@@ -2,6 +2,7 @@
 
 #include "map/decal_geometry.hpp"
 #include "map/terrain_quadtree.hpp"
+#include "picture/picture_maker.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/cartographic_renderer.hpp"
 #include "renderer/mesh_cache.hpp"
@@ -43,6 +44,7 @@
 #include <chrono>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -122,8 +124,14 @@ public:
 
     void clear_scene();
 
-    /// After each tick: where everything is now, for drawing between two ticks.
-    void capture_sim_transforms(const sim::SimState& sim);
+    /// After each tick, also when several come in one frame: what is drawn from now on, and where
+    /// everything has come from.
+    void take_picture(const sim::SimState& sim);
+    /// Without it render() takes a picture in every frame. Whoever calls take_picture() after each tick
+    /// needs that only after what a player has done, and says look_again() when something else has
+    /// changed the match, as a test may.
+    void take_pictures_by_the_tick() { picture_in_every_frame_ = false; }
+    void look_again() { picture_ = nullptr; }
     const RenderTransformInterpolator& render_transforms() const {
         return render_transforms_;
     }
@@ -800,7 +808,13 @@ private:
 
     // Where everything is between two ticks. Only for drawing.
     RenderTransformInterpolator render_transforms_;
-    const sim::EntityRegistry* presentation_registry_ = nullptr;
+    picture::PictureMaker picture_maker_;
+    std::shared_ptr<const picture::Picture> picture_;
+    u64 picture_inputs_ = 0; ///< SimState::inputs_taken of it
+    bool picture_in_every_frame_ = true;
+    bool places_taken_ = false; ///< render_transforms_ has the places of picture_
+    /// Makes a new one if something may have changed since the last.
+    const picture::Picture& look_at(const sim::SimState& sim);
 
     // this frame's
     BloomSettings bloom_; // this frame's
