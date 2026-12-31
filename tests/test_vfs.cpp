@@ -26,6 +26,8 @@ TEST_CASE("VFS mount and read", "[vfs]") {
     CHECK_FALSE(vfs.read_file("/nonexistent").has_value());
 }
 
+#include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <minizip/zip.h>
@@ -219,4 +221,56 @@ TEST_CASE("dofile loads from the VFS, not the real filesystem", "[vfs][lua]") {
     lua_getglobal(L, "dofile_result");
     REQUIRE(lua_tonumber(L, -1) == 42.0);
     lua_pop(L, 1);
+}
+
+TEST_CASE("a mounted archive can be replaced, and what is mounted stays the old one", "[vfs][zip]") {
+    namespace fs = std::filesystem;
+    // As FAF's client updates one while we are open. From this process, because Windows asks what
+    // each opening of a file allows, and not whose it is.
+    const fs::path dir = fs::path(OSC_TEST_TMP_DIR) / "vfs-replaced";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const auto archive = [&dir](const char* name, char letter) {
+        const fs::path path = dir / name;
+        zipFile zf = zipOpen(path.string().c_str(), APPEND_STATUS_CREATE);
+        REQUIRE(zf);
+        zip_fileinfo info{};
+        // Stored, and larger than any buffer. The new one has it at another place.
+        const std::string before(letter == 'n' ? 5000 : 0, '-'), text(200000, letter);
+        for (const auto& [file, data] : {std::pair("first.txt", &before), std::pair("lua/version.lua", &text)}) {
+            REQUIRE(zipOpenNewFileInZip(zf, file, &info, nullptr, 0, nullptr, 0, nullptr, 0, 0) == ZIP_OK);
+            zipWriteInFileInZip(zf, data->data(), static_cast<unsigned>(data->size()));
+            zipCloseFileInZip(zf);
+        }
+        zipClose(zf, nullptr);
+        return path;
+    };
+    const auto letter_in = [](const ZipMount& mount) {
+        const auto data = mount.read_file("lua/version.lua");
+        if (!data || data->size() != 200000) return '?';
+        return std::count(data->begin(), data->end(), data->front()) == 200000 ? data->front() : '?';
+    };
+    const fs::path fresh = archive("new.nx2", 'n'), used = archive("lua.nx2", 'o');
+    const ZipMount mounted(used);
+    REQUIRE(letter_in(mounted) == 'o');
+
+#ifdef _WIN32
+    // Into the file itself: refused here, and nowhere else.
+    std::error_code ec;
+    CHECK_FALSE(fs::copy_file(fresh, used, fs::copy_options::overwrite_existing, ec));
+    CHECK_FALSE(std::ofstream(used, std::ios::binary | std::ios::in | std::ios::out).is_open());
+    CHECK(letter_in(mounted) == 'o');
+#endif
+
+    SECTION("deleted, and the new one copied") {
+        // Not fs::remove(), which asks Windows for more than FAF's client does.
+        CHECK(std::remove(used.string().c_str()) == 0);
+    }
+    SECTION("moved away, and the new one copied") {
+        CHECK(std::rename(used.string().c_str(), (dir / "cached").string().c_str()) == 0);
+    }
+    std::error_code copied;
+    CHECK(fs::copy_file(fresh, used, copied));
+    CHECK(letter_in(mounted) == 'o');
+    CHECK(letter_in(ZipMount(used)) == 'n');
 }

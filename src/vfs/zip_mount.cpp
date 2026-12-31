@@ -5,6 +5,13 @@
 #include <spdlog/spdlog.h>
 #include <minizip/unzip.h>
 
+#ifdef _WIN32
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#endif
+
 namespace osc::vfs {
 
 std::string ZipMount::normalize_key(std::string_view path) {
@@ -19,6 +26,40 @@ std::string ZipMount::normalize_key(std::string_view path) {
 }
 
 namespace {
+
+// An archive is open as long as it is mounted, and FAF's client may update it meanwhile: it
+// deletes the old file, or moves it away, and copies the new one to its name. What we have open
+// is then still the old one, whole, and the next start gets the new one.
+//   macOS, Linux  That is so by nature. Whoever writes into the file itself is not kept from it,
+//                 and then we read at places that are no longer right.
+//   Windows       It has to be allowed (FILE_SHARE_DELETE), which fopen() does not. Writing into
+//                 the file is refused as long as we have it, since FILE_SHARE_WRITE is not given.
+#ifdef _WIN32
+voidpf ZCALLBACK open_replaceable(voidpf, const void* path, int) {
+    const HANDLE handle = CreateFileW(static_cast<const wchar_t*>(path), GENERIC_READ,
+                                      FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                      FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return nullptr;
+    // As a FILE, because minizip reads the list byte by byte, and a FILE has a buffer.
+    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+    if (fd == -1) {
+        CloseHandle(handle);
+        return nullptr;
+    }
+    std::FILE* file = _fdopen(fd, "rb");
+    if (!file) _close(fd);
+    return file;
+}
+
+unzFile open_archive(const std::filesystem::path& path) {
+    zlib_filefunc64_def files{};
+    fill_fopen64_filefunc(&files);
+    files.zopen64_file = open_replaceable;
+    return unzOpen2_64(path.c_str(), &files);
+}
+#else
+unzFile open_archive(const std::filesystem::path& path) { return unzOpen(path.c_str()); }
+#endif
 
 /// Why an entry cannot be what its directory record says, or nullptr. The
 /// record's sizes are the archive author's word, and the size of the read
@@ -46,7 +87,7 @@ const char* impossible(const unz_file_info64& info, u64 archive_size) {
 
 ZipMount::ZipMount(const std::filesystem::path& archive_path)
     : archive_path_(archive_path) {
-    zip_handle_ = unzOpen(archive_path.string().c_str());
+    zip_handle_ = open_archive(archive_path);
     if (!zip_handle_) {
         spdlog::error("Failed to open ZIP archive: {}", archive_path.string());
         return;
