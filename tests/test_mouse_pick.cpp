@@ -4,6 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "drawn_match.hpp"
 #include "real_window.hpp"
 
 #include "blueprints/blueprint_store.hpp"
@@ -1110,7 +1111,7 @@ TEST_CASE("an order at a blip is one on the wire too", "[pick][net]") {
 TEST_CASE("a contact on the radar is hit where its icon is", "[pick][fog]") {
     Scene s;
     s.sim.set_fog_presentation_enabled(true);
-    osc::renderer::RenderTransformInterpolator shown;
+    osc::test::DrawnMatch shown;
     s.view.set_transforms(&shown);
     auto& contact = s.unit(nullptr, 256, 256, 1);
     contact.set_motion_type("RULEUMT_Land");

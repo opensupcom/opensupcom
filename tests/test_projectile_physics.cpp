@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "drawn_match.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_bindings.hpp"
@@ -683,7 +684,7 @@ TEST_CASE("a pending projectile is drawn at contact, not past its hit",
     REQUIRE(p->position().x == p->pending_position.x);
     REQUIRE(p->pending_position.x < victim->position().x);
 
-    osc::renderer::RenderTransformInterpolator transforms;
+    osc::test::DrawnMatch transforms;
     transforms.capture_sim_tick(f.sim);
     transforms.begin_frame(f.sim, 1.0f);
     const auto drawn = transforms.position(*p);

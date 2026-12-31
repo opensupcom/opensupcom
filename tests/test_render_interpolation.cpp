@@ -19,6 +19,8 @@
 #include "sim/unit_command.hpp"
 #include "sim/weapon.hpp"
 
+#include "drawn_match.hpp"
+
 #include <array>
 #include <cstring>
 #include <memory>
@@ -40,6 +42,7 @@ using osc::sim::Projectile;
 using osc::sim::SimState;
 using osc::sim::Unit;
 using osc::sim::Weapon;
+using osc::test::DrawnMatch;
 
 namespace {
 
@@ -66,7 +69,7 @@ struct Fixture {
 struct SnapFixture {
     lua_State* L = lua_open();
     SimState sim{L, nullptr};
-    RenderTransformInterpolator history;
+    DrawnMatch history;
 
     ~SnapFixture() { lua_close(L); }
 
@@ -88,7 +91,7 @@ TEST_CASE("a false contact moves between the ticks like a real one", "[renderer]
     const auto id = fixture.sim.entity_registry().register_entity(
         std::make_unique<osc::sim::Decoy>(*fixture.unit, osc::sim::Vector3{5, 0, 0}));
     const auto& decoy = *fixture.sim.entity_registry().find(id);
-    RenderTransformInterpolator history;
+    DrawnMatch history;
     history.begin_frame(fixture.sim, 0.0f);
     fixture.unit->set_position({10.0f, 0.0f, 0.0f});
     fixture.sim.tick(); // it goes after its unit
@@ -101,7 +104,7 @@ TEST_CASE("a false contact moves between the ticks like a real one", "[renderer]
 TEST_CASE("two render frames inside one sim tick have different model matrices",
           "[renderer][interpolation]") {
     Fixture fixture;
-    RenderTransformInterpolator history;
+    DrawnMatch history;
 
     history.begin_frame(fixture.sim, 0.0f);
     fixture.sim.tick();
@@ -118,7 +121,7 @@ TEST_CASE("two render frames inside one sim tick have different model matrices",
 
     // If the share of the tick stayed at 0 two frames would be alike.
     Fixture pinned_fixture;
-    RenderTransformInterpolator pinned;
+    DrawnMatch pinned;
     pinned.begin_frame(pinned_fixture.sim, 0.0f);
     pinned_fixture.sim.tick();
     pinned_fixture.unit->set_position({10.0f, 0.0f, 0.0f});
@@ -131,7 +134,7 @@ TEST_CASE("two render frames inside one sim tick have different model matrices",
 
     // Of two ways round the shorter one is taken, as in retail (exe 0x004f2580).
     Fixture turning_fixture;
-    RenderTransformInterpolator turning;
+    DrawnMatch turning;
     turning.begin_frame(turning_fixture.sim, 0.0f);
     turning_fixture.sim.tick();
     turning_fixture.unit->set_orientation(
@@ -150,7 +153,7 @@ TEST_CASE("two render frames inside one sim tick have different model matrices",
 TEST_CASE("discontinuities and non-adjacent snapshots snap",
           "[renderer][interpolation]") {
     Fixture fixture;
-    RenderTransformInterpolator history;
+    DrawnMatch history;
     history.begin_frame(fixture.sim, 0.0f);
 
     fixture.sim.tick();
@@ -171,7 +174,7 @@ TEST_CASE("interpolation is digest-invisible presentation state",
     Fixture fixture;
     const auto before = fixture.sim.compute_sync_digest();
 
-    RenderTransformInterpolator history;
+    DrawnMatch history;
     history.begin_frame(fixture.sim, 0.0f);
     fixture.sim.tick();
     fixture.unit->set_position({4.0f, 0.0f, 0.0f});
@@ -199,7 +202,7 @@ TEST_CASE("bone pose advances between sim ticks and settles after stop",
     fixture.unit->set_bone_data(&bones);
     fixture.unit->init_animated_bones();
 
-    RenderTransformInterpolator history;
+    DrawnMatch history;
     history.begin_frame(fixture.sim, 0.0f);
 
     // Bones move between two ticks as well.
@@ -276,7 +279,7 @@ TEST_CASE("a bone that jumps is not seen on its way, nor is any after it",
     bones.model_scale = 0.5f;
     fixture.unit->set_bone_data(&bones);
     fixture.unit->init_animated_bones();
-    RenderTransformInterpolator history;
+    DrawnMatch history;
     history.begin_frame(fixture.sim, 0.0f);
 
     const auto slide = [&](osc::i32 bone, osc::f32 x, osc::f32 speed) {
@@ -333,16 +336,20 @@ TEST_CASE("a wreck lies as its unit died, with what was hidden still hidden",
 
     const osc::sim::Vector3 where{7, 3, 9};
     const osc::sim::Quaternion turned{0, 1, 0, 0};
-    auto pose = std::make_unique<osc::sim::CopiedPose>();
+    auto pose = std::make_shared<osc::sim::CopiedPose>();
     pose->unit_place = {where, turned};
     pose->prop_place = {wreck->position(), wreck->orientation()};
     wreck->set_copied_pose(std::move(pose));
     // It is seen where the unit was, until it is moved itself.
-    CHECK(world_mesh_presentation_transform(*wreck, fixture.sim, nullptr).position == where);
-    CHECK(world_mesh_presentation_transform(*wreck, fixture.sim, nullptr).orientation == turned);
+    DrawnMatch drawn;
+    const auto seen_at = [&] {
+        drawn.capture_sim_tick(fixture.sim);
+        return world_mesh_presentation_transform(drawn.thing(*wreck), *drawn.picture, drawn);
+    };
+    CHECK(seen_at().position == where);
+    CHECK(seen_at().orientation == turned);
     wreck->set_position({6, 1, 5});
-    CHECK(world_mesh_presentation_transform(*wreck, fixture.sim, nullptr).position ==
-          wreck->position());
+    CHECK(seen_at().position == wreck->position());
 }
 
 TEST_CASE("a pose is the same whoever asked for it before",
@@ -363,7 +370,7 @@ TEST_CASE("a pose is the same whoever asked for it before",
     fixture.unit->set_bone_data(&bones);
     fixture.unit->init_animated_bones();
 
-    RenderTransformInterpolator always, sometimes;
+    DrawnMatch always, sometimes;
     int asked = 0;
     for (int tick = 0; tick < 12; ++tick) {
         fixture.sim.tick();
@@ -607,14 +614,15 @@ TEST_CASE("What hangs on a unit is drawn where the simulation has it",
     auto* child = hung.get();
     sim.entity_registry().register_entity(std::move(hung));
 
-    osc::renderer::RenderTransformInterpolator transforms;
+    DrawnMatch transforms;
     for (const int bone : {-2, -1, 0, 1}) {
         CAPTURE(bone);
         child->set_parent(owner_id, bone);
         CHECK(child->parent_offset().z == 0.0f); // the last one's is gone
         child->set_parent_offset({1.0f, 2.0f, 3.0f});
         const auto due = osc::sim::attached_place(*owner, *child);
-        const auto drawn = world_mesh_presentation_transform(*child, sim, &transforms);
+        transforms.capture_sim_tick(sim);
+        const auto drawn = world_mesh_presentation_transform(transforms.thing(*child), *transforms.picture, transforms);
         CHECK(drawn.position.x == Approx(due.position.x));
         CHECK(drawn.position.y == Approx(due.position.y));
         CHECK(drawn.position.z == Approx(due.position.z));
@@ -647,20 +655,24 @@ TEST_CASE("shipped mesh-bearing entities reach the world mesh seam",
     auto* child = child_entity.get();
     sim.entity_registry().register_entity(std::move(child_entity));
 
-    REQUIRE(is_world_mesh_presentation(*child));
-    const auto transform = world_mesh_presentation_transform(
-        *child, sim, nullptr);
+    DrawnMatch drawn;
+    drawn.capture_sim_tick(sim);
+    REQUIRE(is_world_mesh_presentation(drawn.thing(*child)));
+    const auto transform = world_mesh_presentation_transform(drawn.thing(*child), *drawn.picture, drawn);
     CHECK(transform.position.x == Approx(40.0f));
     CHECK(transform.position.y == Approx(7.0f));
     CHECK(transform.position.z == Approx(70.0f));
 
-    osc::sim::Shield shield;
+    auto& shield = *sim.entity_registry().find(
+        sim.entity_registry().register_entity(std::make_unique<osc::sim::Shield>()));
     shield.set_mesh_override(
         "/effects/entities/uefshield01/uefshield01_mesh");
     // What shield.lua shows by SetMesh and ClearMesh, whatever the shield itself says.
-    CHECK(is_world_mesh_presentation(shield));
+    drawn.capture_sim_tick(sim);
+    CHECK(is_world_mesh_presentation(drawn.thing(shield)));
     shield.set_mesh_override("");
-    CHECK_FALSE(is_world_mesh_presentation(shield));
+    drawn.capture_sim_tick(sim);
+    CHECK_FALSE(is_world_mesh_presentation(drawn.thing(shield)));
 
     lua_close(L);
 }

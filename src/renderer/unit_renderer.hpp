@@ -16,7 +16,14 @@ struct lua_State;
 namespace osc::sim {
 class SimState;
 class Unit;
-class Entity;
+}
+
+namespace osc::picture {
+struct Picture;
+struct Place;
+struct Prop;
+struct Thing;
+struct Unit;
 }
 
 namespace osc::map {
@@ -28,20 +35,21 @@ namespace osc::renderer {
 class Camera;       // forward
 class TextureCache; // forward
 class StrategicIconRenderer;
-struct RenderTransform;
+using RenderTransform = picture::Place;
 class RenderTransformInterpolator;
 
 /// Whether the player sees it. The one place for this rule:
 ///   without `vis` there is no fog, and all is drawn (--no-fow)
 ///   one's own and an ally's always
 ///   props once their place has been seen
-///   all else only while the army knows of it, by SimState::has_any_intel, which the scripts ask as well
+///   all else only while the army detects it (picture::Thing::detected)
 bool fow_should_draw(const map::VisibilityGrid* vis, u32 player_army,
                      f32 wx, f32 wz, bool own_or_ally, bool is_prop,
                      bool has_intel);
 
 /// Whether what carries a unit stands for it, so that it has neither an icon nor a life bar of
 /// its own: one's own on a CARRIER (exe 0x00861aff), others' aircraft on anything (0x00861b8f).
+bool stowed(const picture::Unit& unit, bool own_or_ally);
 bool stowed(const sim::SimState& sim, const sim::Unit& unit, bool own_or_ally);
 
 /// How many were drawn in a frame, left out and lost. Left out (`culled_`) is on purpose: not
@@ -70,13 +78,12 @@ struct DrawStats {
 
 /// Shields and effects are drawn as meshes when a script has set one, although they are neither
 /// units, props nor shots.
-bool is_world_mesh_presentation(const sim::Entity& entity);
+bool is_world_mesh_presentation(const picture::Thing& thing);
 
 /// Where a shield is drawn: at the middle of its unit (bone -1), where that is drawn, with the
 /// offset that the script has given.
-RenderTransform world_mesh_presentation_transform(
-    const sim::Entity& entity, const sim::SimState& state,
-    const RenderTransformInterpolator* transforms);
+RenderTransform world_mesh_presentation_transform(const picture::Thing& thing, const picture::Picture& picture,
+                                                  const RenderTransformInterpolator& transforms);
 
 /// What was done about pictures that were still being read when their mesh was to be drawn,
 /// since the scene was built.
@@ -169,21 +176,20 @@ public:
     void build(VkDevice device, VmaAllocator allocator,
                VkCommandPool cmd_pool, VkQueue queue);
 
-    /// Read the meshes of all blueprints in the entity registry, and their pictures.
-    void preload_meshes(const sim::SimState& sim, MeshCache& mesh_cache,
+    /// Read the meshes of all blueprints that something in the match has, and their textures.
+    void preload_meshes(const picture::Picture& picture, MeshCache& mesh_cache,
                         TextureCache& tex_cache, lua_State* L);
 
-    /// Once a frame. `selected_ids` are drawn brighter. With `vis` the fog of `player_army`
+    /// Once a frame. `selected_ids` are drawn brighter. With `vis` the fog of the picture's viewer
     /// counts.
-    void update(const sim::SimState& sim, MeshCache& mesh_cache,
-                lua_State* L, TextureCache* tex_cache = nullptr,
-                const Camera* camera = nullptr,
-                const std::set<u32>* selected_ids = nullptr,
-                const Frustum* frustum = nullptr,
-                const map::VisibilityGrid* vis = nullptr,
-                i32 player_army = 0,
-                const StrategicIconRenderer* strategic_icons = nullptr,
-                const RenderTransformInterpolator* render_transforms = nullptr);
+    void update(const picture::Picture& picture, MeshCache& mesh_cache,
+                lua_State* L, TextureCache* tex_cache,
+                const Camera* camera,
+                const std::set<u32>* selected_ids,
+                const Frustum* frustum,
+                const map::VisibilityGrid* vis,
+                const StrategicIconRenderer* strategic_icons,
+                const RenderTransformInterpolator& transforms);
 
     /// How many the fog has hidden in the last update().
     u32 fow_culled_count() const { return fow_culled_count_; }
@@ -269,7 +275,7 @@ private:
 
     // Props wait here until the units have their places.
     struct DeferredProp {
-        const sim::Entity* entity = nullptr;
+        const picture::Prop* prop = nullptr;
         f32 cam_dist = 0.0f;
     };
     std::vector<DeferredProp> deferred_props_;
@@ -285,7 +291,7 @@ private:
     // Of this frame
     std::vector<MeshDrawGroup> mesh_groups_;
 
-    // The tick in which each entity was first drawn.
+    // The tick in which each of them was first drawn.
     std::unordered_map<u32, u32> mesh_birth_ticks_;
 };
 

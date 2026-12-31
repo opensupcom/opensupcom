@@ -315,6 +315,7 @@ edge	diagnostics	map	diagnostics/sound_suite.cpp
 edge	diagnostics	map	diagnostics/suite_tools.cpp
 edge	diagnostics	map	diagnostics/vision_gate.cpp
 edge	diagnostics	map	diagnostics/weapon_gates.cpp
+edge	diagnostics	picture	diagnostics/orders_gate.cpp
 edge	diagnostics	picture	diagnostics/skirmish.cpp
 edge	diagnostics	platform	diagnostics/main_helpers.hpp
 edge	diagnostics	renderer	diagnostics/boot_blocks.cpp
@@ -665,6 +666,10 @@ edge	renderer	map	renderer/strategic_icon_renderer.cpp
 edge	renderer	map	renderer/terrain_mesh.hpp
 edge	renderer	map	renderer/unit_renderer.cpp
 edge	renderer	map	renderer/water_renderer.cpp
+edge	renderer	picture	renderer/army_colors.hpp
+edge	renderer	picture	renderer/render_transform.hpp
+edge	renderer	picture	renderer/renderer.hpp
+edge	renderer	picture	renderer/unit_renderer.cpp
 edge	renderer	sim	renderer/army_colors.hpp
 edge	renderer	sim	renderer/beam_renderer.cpp
 edge	renderer	sim	renderer/build_squares.hpp

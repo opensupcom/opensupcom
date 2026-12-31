@@ -225,7 +225,7 @@ void FrameLoop::advance_match(double dt) {
             osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
             session->receive_and_advance([&] {
                 osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
-                renderer.capture_sim_transforms(*sim_state);
+                renderer.take_picture(*sim_state);
             });
             osc::FrameMeter::lap(osc::FrameMeter::Part::Game);
             // Whoever is gone leaves the match, or everybody would wait for them.
@@ -255,7 +255,7 @@ void FrameLoop::advance_match(double dt) {
                 else sim_state->tick();
                 ++played;
                 osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
-                renderer.capture_sim_transforms(*sim_state);
+                renderer.take_picture(*sim_state);
                 ++sim_ticks;
                 beat();
                 osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
@@ -428,6 +428,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
             args.number("--camera-z", 128.0));
         input_handler.set_player_army(0);
         renderer.set_player_army(0);
+        renderer.take_pictures_by_the_tick();
         {
             lua_State* uL = ui_lua_state.raw();
             lua_pushstring(uL, "__osc_input_handler");

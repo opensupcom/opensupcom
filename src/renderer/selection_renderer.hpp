@@ -13,6 +13,10 @@
 
 struct lua_State;
 
+namespace osc::sim {
+class SimState;
+}
+
 namespace osc::renderer {
 
 class Camera;

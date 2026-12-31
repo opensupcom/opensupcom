@@ -20,6 +20,7 @@
 
 #include "core/color.hpp"
 #include "lua/sync_channel.hpp"
+#include "picture/picture_maker.hpp"
 #include "renderer/overlay_renderer.hpp"
 #include "renderer/strategic_icon_renderer.hpp"
 #include "renderer/texture_cache.hpp"
@@ -1671,12 +1672,13 @@ void check_follow_key(Fixture& f) {
     const osc::u32 next = order_path_spawn(*f.ctx.sim_lua_state, "uel0106", f.cam.target_x() - 15, f.cam.target_z() + 10);
     // As the picture is made: the beat, where units are drawn, the cameras.
     osc::renderer::RenderTransformInterpolator drawn;
+    osc::picture::PictureMaker pictures;
     const auto frame = [&](int beats) {
         for (int i = 0; i < beats; ++i) {
             f.sim().tick();
-            drawn.capture_sim_tick(f.sim());
+            drawn.take(*pictures.make(f.sim(), 0));
         }
-        drawn.begin_frame(f.sim(), 1);
+        drawn.begin_frame(1);
         osc::ui::follow_units(f.ctx.ui_registry, f.sim(), drawn);
         osc::ui::frame_world_views(f.ui(), osc::lua::LuaState::get_blueprint_store(f.ui()), f.ctx.ui_registry, 0.1f);
     };

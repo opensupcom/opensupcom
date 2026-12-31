@@ -2890,7 +2890,8 @@ void Renderer::clear_scene() {
     for (auto& brackets : cartographic_selection_) brackets.forget_blueprints();
     vkDeviceWaitIdle(device_);
 
-    presentation_registry_ = nullptr;
+    picture_ = nullptr;
+    picture_maker_.forget();
     render_transforms_.clear();
 
     // The match is gone after this, and its ground with it.
@@ -2955,9 +2956,24 @@ void Renderer::clear_scene() {
               std::end(terrain_strata_normal_scales_), 0.0f);
 }
 
-void Renderer::capture_sim_transforms(const sim::SimState& sim) {
+void Renderer::take_picture(const sim::SimState& sim) {
+    const picture::Picture& picture = look_at(sim);
+    if (places_taken_) return;
     PROFILE_ZONE("Render::poses");
-    render_transforms_.capture_sim_tick(sim);
+    render_transforms_.take(picture);
+    places_taken_ = true;
+}
+
+const picture::Picture& Renderer::look_at(const sim::SimState& sim) {
+    const picture::Picture::Match match{&sim, sim::SimState::sim_generation()};
+    const bool nothing_new = picture_ && picture_->match == match && picture_->tick == sim.tick_count() &&
+                             picture_->viewer == player_army_ && picture_inputs_ == sim.inputs_taken();
+    if (picture_in_every_frame_ || !nothing_new) {
+        picture_ = picture_maker_.make(sim, player_army_);
+        picture_inputs_ = sim.inputs_taken();
+        places_taken_ = false;
+    }
+    return *picture_;
 }
 
 void Renderer::build_scene(const sim::SimState& sim,
@@ -3017,7 +3033,7 @@ void Renderer::build_scene(const sim::SimState& sim,
                              texture_ds_layout_, water_clamp_sampler_, vfs);
             caches_initialized_ = true;
         }
-        unit_renderer_.preload_meshes(sim, mesh_cache_, texture_cache_, L);
+        unit_renderer_.preload_meshes(look_at(sim), mesh_cache_, texture_cache_, L);
     }
 
     // The bones
@@ -3972,14 +3988,10 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     runtime_decal_census_.post_scene_submitted = 0;
     runtime_decal_census_.normal_submitted = 0;
 
-    auto* registry = &sim.entity_registry();
-    if (presentation_registry_ != registry) {
-        render_transforms_.clear();
-        presentation_registry_ = registry;
-    }
+    take_picture(sim);
     {
         PROFILE_ZONE("Render::poses");
-        render_transforms_.begin_frame(sim, sim_blend_fraction);
+        render_transforms_.begin_frame(sim_blend_fraction);
         if (ui_registry) ui::follow_units(*ui_registry, sim, render_transforms_);
     }
     // The water moves by the match's clock, tick and part of a tick, as in retail. Not by the
@@ -4165,13 +4177,18 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     auto vp = camera_.view_proj(aspect);
     Frustum frustum(vp);
 
+    // The interface may have given an order just now, and what it has changed is shown at once. Where
+    // everything is stays as it was at the beginning of the frame.
+    look_at(sim);
+    const auto shown = picture_; // held, whatever a script does until the frame is done
+    const picture::Picture& picture = *shown;
+
     // The units
     {
         PROFILE_ZONE("Render::unit_update");
-        const map::VisibilityGrid* vis = fog(sim);
-        unit_renderer_.update(sim, mesh_cache_, L, &texture_cache_, &camera_,
-                              selected_ids, &frustum, vis, player_army_,
-                              &strategic_icon_renderer_, &render_transforms_);
+        unit_renderer_.update(picture, mesh_cache_, L, &texture_cache_, &camera_,
+                              selected_ids, &frustum, fog(sim),
+                              &strategic_icon_renderer_, render_transforms_);
     }
 
     // The frame around the map, as uiutil.lua has chosen it: one mesh over the whole map, by
@@ -4515,10 +4532,9 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             FrameMeter::instance(), font_cache_, texture_cache_.fallback_descriptor(), ui_w,
             pixel_scale, fi, [&] {
                 PerformanceOverlay::Facts facts;
-                facts.units = sim.entity_registry().unit_count();
-                sim.entity_registry().for_each_other([&](const sim::Entity& e) {
-                    facts.shots += e.is_projectile();
-                });
+                facts.units = picture.units.size();
+                facts.shots = static_cast<size_t>(std::count_if(
+                    picture.others.begin(), picture.others.end(), [](const auto& t) { return t.is_shot(); }));
                 return facts;
             });
     }
