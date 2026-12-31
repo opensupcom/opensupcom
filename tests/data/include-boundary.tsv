@@ -101,6 +101,7 @@ edge	app	sim	windowed_session.cpp
 edge	app	ui	app/app_runtime.hpp
 edge	app	ui	app/engine_stats.cpp
 edge	app	ui	app/own_box.hpp
+edge	app	ui	app/session_runtime.cpp
 edge	app	ui	boot_context.hpp
 edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
@@ -780,6 +781,7 @@ edge	sim	map	sim/weapon.cpp
 edge	sim	vfs	sim/anim_cache.cpp
 edge	sim	vfs	sim/bone_cache.cpp
 edge	ui	blueprints	ui/ui_dispatch.cpp
+edge	ui	core	ui/build_in_hand.hpp
 edge	ui	core	ui/command_mode.cpp
 edge	ui	core	ui/console_command.cpp
 edge	ui	core	ui/control_layout.hpp

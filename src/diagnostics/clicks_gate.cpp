@@ -16,6 +16,7 @@
 #include "lua/factory_queue.hpp"
 #include "lua/sync_channel.hpp"
 #include "map/pathfinding_grid.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/selection_events.hpp"
 #include "ui/ui_dispatch.hpp"
@@ -57,7 +58,7 @@ public:
         const bool refresh = f.ih.take_selection_refresh(f.sim(), announced_);
         ui::announce_selection(f.ui(), f.ih.selected(), refresh, announced_);
         lua::dispatch_queue_changed(f.ui(), f.sim(), shown_, watched_, rows_);
-        ui::sync_build_ghost(f.ui(), f.sim());
+        ui::sync_build_ghost(f.ui());
         mouse_.run_frame(f.ui(), f.ctx.ui_registry, 1.0 / 60.0);
     }
     void frames(int n) {
@@ -95,7 +96,7 @@ public:
         press(0, 0);
         frame();
         over(bx, bz);
-        const auto a = f.sim().build_drag_anchor();
+        const auto a = ui::build_in_hand(f.ui()).press.value_or(Vector3{});
         f32 y = 0;
         f.wv->get_mouse_world_pos(static_cast<f32>(x_), static_cast<f32>(y_), bx, y, bz);
         const auto shown = ui::planned_buildings(f.ui(), f.sim(), a.x, a.z, bx, bz, 0);

@@ -3,6 +3,7 @@
 #include "core/game_profile.hpp"
 #include "core/game_state.hpp"
 #include "core/profiler.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/console_command.hpp"
 #include "ui/console_var.hpp"
 #include "ui/lua_call.hpp"
@@ -206,7 +207,7 @@ f32 ui_select_tolerance(lua_State* L) {
 
 void draw_to_deposit(lua_State* L, const sim::SimState& sim, const renderer::Camera& camera,
                      f32 vw, f32 vh, f32& wx, f32& wy, f32& wz) {
-    const auto& building = sim.build_ghost_bp();
+    const auto& building = build_in_hand(L).blueprint;
     if (building.empty() || vw <= 0 || vh <= 0) return;
     const bool in_template = lua::build_template_is_active(L);
     if (in_template && !faf_mass_deposit_draws_templates()) return;
@@ -509,8 +510,9 @@ BuildFootprint build_footprint(lua_State* L, const std::string& blueprint_id) {
     return foot;
 }
 
-void sync_build_ghost(lua_State* L, sim::SimState& sim) {
+void sync_build_ghost(lua_State* L) {
     CommandMode cm = query_command_mode(L);
+    BuildInHand& in_hand = build_in_hand(L);
 
     // For the log, once: shows whether a click on a build icon has reached the mode.
     if (cm.is_build() && !cm.name.empty()) {
@@ -524,10 +526,9 @@ void sync_build_ghost(lua_State* L, sim::SimState& sim) {
 
     if (!cm.is_build() || cm.name.empty()) {
         // Nothing to place any more.
-        if (!sim.build_ghost_bp().empty())
-            sim.clear_build_ghost();
+        in_hand.blueprint.clear();
         // Every frame, so that a drag ends also when nobody saw the button come up.
-        if (sim.build_drag_active()) sim.clear_build_drag_anchor();
+        in_hand.press.reset();
         return;
     }
 
@@ -537,11 +538,13 @@ void sync_build_ghost(lua_State* L, sim::SimState& sim) {
 
     // Nothing to do: the renderer follows the mouse by itself.
     const bool in_reach = cm.mode == "buildanchored";
-    if (sim.build_ghost_bp() == bp && sim.build_ghost_in_reach() == in_reach)
-        return;
+    if (in_hand.blueprint == bp && in_hand.in_reach == in_reach) return;
 
     const auto foot = build_footprint(L, bp);
-    sim.set_build_ghost(bp, foot.x, foot.z, in_reach);
+    in_hand.blueprint = bp;
+    in_hand.foot_x = foot.x;
+    in_hand.foot_z = foot.z;
+    in_hand.in_reach = in_reach;
 }
 
 /// A position with number and name keys.

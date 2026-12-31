@@ -21,6 +21,7 @@
 #include "sim/bone_data.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/console_var.hpp"
 #include "ui/control_layout.hpp"
@@ -320,7 +321,7 @@ private:
         if (!h.lua("import('/lua/ui/game/commandmode.lua').StartCommandMode("
                    "'build', {name = 'ueb1101'})", "M6"))
             return;
-        ui::sync_build_ghost(h.L_, *h.ctx_.sim_state);
+        ui::sync_build_ghost(h.L_);
         const auto orders = [&] {
             int n = 0;
             for (const auto& c : unit.command_queue())
@@ -328,14 +329,14 @@ private:
             return n;
         };
         h.press(corner.x, corner.y);
-        const bool held = h.ctx_.sim_state->build_drag_active() && orders() == 0;
+        const bool held = ui::build_in_hand(h.L_).press.has_value() && orders() == 0;
         h.release(panel.x, panel.y);
-        h.check_(held && orders() > 0 && !h.ctx_.sim_state->build_drag_active(),
+        h.check_(held && orders() > 0 && !ui::build_in_hand(h.L_).press,
                  "M6 a row of structures released over a panel was ordered (" +
                      std::to_string(orders()) + ")");
         h.lua("local cm = import('/lua/ui/game/commandmode.lua')\n"
               "if cm.GetCommandMode()[1] then cm.EndCommandMode(true) end", "M6");
-        ui::sync_build_ghost(h.L_, *h.ctx_.sim_state);
+        ui::sync_build_ghost(h.L_);
         h.select({});
     }
 
@@ -383,7 +384,7 @@ private:
             const bool begun =
                 h.lua("import('/lua/ui/game/commandmode.lua').StartCommandMode("
                       "'build', {name = 'ueb1103'})", "M6");
-            ui::sync_build_ghost(h.L_, *h.ctx_.sim_state);
+            ui::sync_build_ghost(h.L_);
             return begun;
         };
         if (!place()) return;
@@ -421,7 +422,7 @@ private:
                      std::to_string(orders()) + " orders)");
         h.lua("local cm = import('/lua/ui/game/commandmode.lua')\n"
               "if cm.GetCommandMode()[1] then cm.EndCommandMode(true) end", "M6");
-        ui::sync_build_ghost(h.L_, *h.ctx_.sim_state);
+        ui::sync_build_ghost(h.L_);
         h.select({});
         h.destroy_unit(id);
         look_at_land();

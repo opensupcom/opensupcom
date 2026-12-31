@@ -14,6 +14,7 @@
 #include "sim/unit.hpp"
 #include "sim/unit_command.hpp"
 #include "renderer/input_handler.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/ui_control.hpp"
 #include "ui/ui_dispatch.hpp"
 #include "ui/world_view.hpp"
@@ -286,9 +287,11 @@ TEST_CASE("What a drag shows is what it orders", "[placement][ui]") {
         size_t allowed = 0;
         std::vector<osc::sim::UnitCommand> ordered;
     };
+    auto& in_hand = osc::ui::build_in_hand(lua.raw());
     // Press, look, let go: the orders are the allowed ones, in the same places.
     const auto drag = [&](const char* what, osc::f32 foot, osc::f32 bx, osc::f32 bz, bool shift = false) {
-        sim.set_build_ghost(what, foot, foot, sim.build_ghost_in_reach());
+        in_hand.blueprint = what;
+        in_hand.foot_x = in_hand.foot_z = foot;
         Seen seen;
         const size_t before = shift ? builder.command_queue().size() : 0;
         seen.shown = osc::ui::planned_buildings(lua.raw(), sim, 100, 100, bx, bz, 0);
@@ -333,13 +336,13 @@ TEST_CASE("What a drag shows is what it orders", "[placement][ui]") {
     forget();
 
     // Only within the reach of everybody who is selected.
-    sim.set_build_ghost("small", 1, 1, true);
+    in_hand.in_reach = true;
     const auto near = drag("small", 1, 100, 60);
     for (const auto& b : near.shown)
         CHECK(b.allowed == (std::hypot(b.at.x - 100, b.at.z - 90) <= 10));
     CHECK((near.allowed > 0 && near.allowed < near.shown.size()));
     forget();
-    sim.set_build_ghost("small", 1, 1);
+    in_hand.in_reach = false;
 
     // A template: all of its buildings, and the next one beside it.
     REQUIRE(lua.do_string("SetActiveBuildTemplate({ 4, 10, { 'small', 1, 0, 0 }, { 'large', 2, 0.5, 5.5 } })").ok());

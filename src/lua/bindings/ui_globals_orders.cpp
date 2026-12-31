@@ -3,6 +3,7 @@
 #include "lua/bindings/moho_internal.hpp"
 #include "lua/sync_channel.hpp"
 
+#include "ui/build_in_hand.hpp"
 #include "ui/ui_control.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/console_var.hpp"
@@ -1346,8 +1347,7 @@ bool build_template_is_active(lua_State* L) {
 /// ClearBuildTemplates(). Also takes the building away from the cursor.
 int l_ClearBuildTemplates(lua_State* L) {
     clear_build_template_store(L);
-    auto* sim = get_sim(L);
-    if (sim) sim->clear_build_ghost();
+    ui::build_in_hand(L).blueprint.clear();
     return 0;
 }
 

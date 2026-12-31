@@ -604,7 +604,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
             // The building that is about to be placed follows the mode of the interface.
             if (sim_state)
-                osc::ui::sync_build_ghost(ui_lua_state.raw(), *sim_state);
+                osc::ui::sync_build_ghost(ui_lua_state.raw());
 
             // The scripts choose the mouse cursor (OnUpdateCursor).
             {

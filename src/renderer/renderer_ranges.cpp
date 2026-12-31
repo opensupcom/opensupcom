@@ -8,6 +8,7 @@
 #include "sim/bone_data.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/ui_control.hpp"
 
 namespace osc::renderer {
@@ -37,7 +38,7 @@ void Renderer::update_range_rings(lua_State* L, const sim::SimState& sim,
     request.army = player_army_;
     request.selected = selected;
     request.hovered = hovered;
-    request.building = sim.build_ghost_bp();
+    request.building = ui::build_in_hand(L).blueprint;
     const auto& cursor = registry->world_cursor();
     request.building_x = cursor.world_x;
     request.building_z = cursor.world_z;
@@ -67,7 +68,7 @@ void Renderer::update_squares(lua_State* L, const sim::SimState& sim,
     // Near is a unit in view, at a distance at which the building in hand is drawn as itself and not
     // as its icon.
     const auto lod_plane = camera_.lod_plane();
-    const auto* icon = strategic_icon_renderer_.blueprint_icon(sim.build_ghost_bp());
+    const auto* icon = strategic_icon_renderer_.blueprint_icon(ui::build_in_hand(L).blueprint);
     const f32 reach = icon ? icon->fade_in_zoom : 0;
     shown.near = [&](const sim::Unit& unit) {
         const auto& at = unit.position();

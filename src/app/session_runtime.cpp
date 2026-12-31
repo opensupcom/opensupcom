@@ -10,6 +10,7 @@
 #include "lua/moho_bindings.hpp"
 #include "lua/mp_net_state.hpp"
 #include "sim/sim_callback_queue.hpp"
+#include "ui/build_in_hand.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -191,6 +192,7 @@ void release_match(std::unique_ptr<lua::LuaState>& sim_lua_state,
     lua_pushnumber(ui_L, 0);
     lua_rawset(ui_L, LUA_REGISTRYINDEX);
     if (input) input->set_selected({});
+    ui::build_in_hand(ui_L) = {};
     // The mixer outlives this match; the loops its units were playing do not.
     if (auto* sound = registry_pointer<audio::SoundManager>(ui_L, "osc_sound_manager")) sound->end_match();
     sim_state.reset();

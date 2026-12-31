@@ -1221,7 +1221,7 @@ struct Placing : Scene {
     /// Nothing with "".
     void place(const std::string& what) {
         REQUIRE(lua.do_string("placing = " + (what.empty() ? "false" : "'" + what + "'")).ok());
-        osc::ui::sync_build_ghost(L, sim);
+        osc::ui::sync_build_ghost(L);
     }
     /// What counts as the place of the mouse when it is over this one.
     std::pair<f32, f32> over(f32 x, f32 z) {
