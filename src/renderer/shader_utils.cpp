@@ -1309,8 +1309,8 @@ const vec4 VIOLET = vec4(0.5, 0.5, 1.0, 1.0), JADE = vec4(0.4, 1.0, 0.6, 0.8);
 const vec4 SKIN_SPEED = vec4(0.005, 0.02, -0.008, 0.008);
 const vec2 SKIN_SCALE = vec2(0.5, 4.0), SKIN_DIM = vec2(0.01, -0.0018);
 
-// The domes read all their pictures at the first set of coordinates. Up to FAF 3840 their models have the
-// same in the second one, and since 3841 nothing.
+// The domes read all their pictures at the first set of coordinates. The model of FAF 3841 has nothing in
+// the second one; the game's own and that of 3836 have the same in both.
 vec4 uefDome() {
     vec4 frame = texture(texAlbedo, fragUV);
     vec2 cloud = texture(texAlbedo, slid(3.0 * fragUV, vec2(0.0003, 0.005))).rg;
