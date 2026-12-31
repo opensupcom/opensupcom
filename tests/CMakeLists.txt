@@ -1287,7 +1287,7 @@ foreach(osc_vis_profile faf vanilla)
         TIMEOUT 300)
 endforeach()
 
-# What a script orders while a factory's work is broken off is not lost. Both games.
+# What a script orders while a factory's list is being cleared is cleared too. Both games.
 foreach(osc_fq_profile faf vanilla)
     add_test(
         NAME factory_requeue_gate_${osc_fq_profile}

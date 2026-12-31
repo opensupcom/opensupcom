@@ -906,8 +906,7 @@ void Unit::settle_task(lua_State* L, EntityRegistry& registry, map::PathfindingG
 }
 
 void Unit::end_task(lua_State* L, EntityRegistry& registry, map::PathfindingGrid* grid) {
-    // The scripts answer from inside: FAF's EngineerFailedToBuild clears the
-    // queue and orders the building again. That is not a second end.
+    // The scripts answer from inside and may clear the list. That is not a second end.
     if (task_.work == Work::None || task_.ending) return;
     task_.ending = true;
     const u32 target_id = task_.target;
@@ -1252,8 +1251,9 @@ void Unit::change_builds(RowBuild of, i32 more, EntityRegistry& registry, lua_St
 
 void Unit::drop_commands(EntityRegistry& registry, lua_State* L,
                          map::PathfindingGrid* grid, const char* source) {
-    // First the queue is cleared, then the scripts are told: they may answer with new orders at
-    // once, and those are newer than the Stop and must stay.
+    // The scripts hear of the end while the orders are still there, and what they order from
+    // inside goes with the rest (0x006f4d74, 0x006f4d94).
+    end_task(L, registry, grid);
     clear_commands(source);
     settle_task(L, registry, grid);
 }
@@ -2714,8 +2714,11 @@ void Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             static_cast<Unit*>(target)->worked_on(registry.current_tick());
 
     bool queue_replaced = false;
-    /// The order is over, and what is left of its work with it.
+    /// The order is over, and what is left of its work with it. The scripts hear of that while
+    /// it is still in the list (0x004092d5, then 0x0059fa37).
     const auto drop_order = [&](const UnitCommand& order) {
+        if (is_current_order(order) && task_.order == order.queue_serial)
+            end_task(L, registry, ctx.pathfinding_grid);
         if (is_current_order(order)) drop_front_order();
         else queue_replaced = true;
         settle_task(L, registry, ctx.pathfinding_grid);

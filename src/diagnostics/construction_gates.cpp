@@ -585,9 +585,9 @@ static int factory_rally_arm(const osc::BootContext& ctx) {
     return failures > 0 ? 1 : 0;
 }
 
-/// An order that a script gives while a build is being given up is newer than the Stop that
-/// caused it, and stays. FAF's FactoryBuilderManager orders something new there. A hook of our
-/// own does it, and that it did is checked first.
+/// An order that a script gives while a build is being given up goes with the rest of the list
+/// that is being cleared (exe 0x006f4d74, then 0x006f4d94). A hook of our own gives one, and that
+/// it did is checked first. The list is as good as new afterwards.
 int run_factory_requeue_gate(const osc::BootContext& ctx) {
     auto& sim_lua_state = ctx.sim_lua_state;
     auto& sim_state = ctx.sim_state;
@@ -692,16 +692,26 @@ int run_factory_requeue_gate(const osc::BootContext& ctx) {
                       "measured nothing.", requeued.empty() ? "?" : requeued);
         return 1;
     }
-    if (pending == 0) {
-        spdlog::error("[FAIL] factory-requeue: the callback queued {} build(s) "
-                      "during the Stop's teardown and the factory's queue is "
-                      "EMPTY afterwards — drop_commands cleared work that was "
-                      "issued after the Stop", requeued);
+    if (pending != 0) {
+        spdlog::error("[FAIL] factory-requeue: {} of {} build(s) that the callback ordered are "
+                      "left after the clearing", pending, requeued);
         return 1;
     }
-    spdlog::info("[PASS] factory-requeue: {} build(s) queued from inside the "
-                 "teardown callback survived the Stop ({} pending on factory "
-                 "#{})", requeued, pending, fac_id);
+    // And it takes the next order.
+    if (!sim_lua_state->do_string(order.c_str())) return 1;
+    lua_settop(gL, 0);
+    bool again = false;
+    for (int t = 0; t < 400 && !again; ++t) {
+        sim_state->tick();
+        const auto* e = sim_state->entity_registry().find(fac_id);
+        again = e && static_cast<const osc::sim::Unit*>(e)->build_target_id() != 0;
+    }
+    if (!again) {
+        spdlog::error("[FAIL] factory-requeue: the factory does not begin the next order");
+        return 1;
+    }
+    spdlog::info("[PASS] factory-requeue: {} build(s) ordered from inside went with the rest, "
+                 "and factory #{} builds the next one", requeued, fac_id);
     return 0;
 }
 
