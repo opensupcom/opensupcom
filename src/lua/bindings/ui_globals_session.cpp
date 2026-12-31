@@ -788,8 +788,7 @@ static std::string scenario_to_restart(lua_State* L) {
 
 /// SessionCanRestart(): would RestartSession do something (exe 0x0089dfd5, 0x00844fa9)?
 int l_SessionCanRestart(lua_State* L) {
-    if (!get_sim(L)) return luaL_error(L, "SessionCanRestart: there is no match");
-    lua_pushboolean(L, !scenario_to_restart(L).empty());
+    lua_pushboolean(L, get_sim(L) && !scenario_to_restart(L).empty());
     return 1;
 }
 
