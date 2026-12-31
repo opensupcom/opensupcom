@@ -300,6 +300,7 @@ int l_LoadSavedGame(lua_State* L);
 
 int l_GetSessionClients(lua_State* L);
 int l_RestartSession(lua_State* L);
+int l_SessionCanRestart(lua_State* L);
 
 int l_AddSelectUnits(lua_State* L);
 int l_AddToSessionExtraSelectList(lua_State* L);

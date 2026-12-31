@@ -1067,6 +1067,8 @@ void check_starting(Gate& g, const osc::BootContext& ctx,
     check_fog(g, ctx, ih, "from the lobby");
     play(ctx, 20);
 
+    g.check(eval(g, ctx.ui_lua_state, "return SessionCanRestart()") == "true",
+            "B: the scripts are told that this match can be started again");
     eval(g, ctx.ui_lua_state, "RestartSession()");
     g.check(osc::serve_launch_request(ctx, view) && ctx.sim_state &&
                 ctx.sim_state->tick_count() < 20 && brains() == first,
