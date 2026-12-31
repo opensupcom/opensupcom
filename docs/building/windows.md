@@ -62,8 +62,8 @@ These we found by reading. There will be more.
 
 1. **The folder chooser.** Only macOS has one. Elsewhere a click on *Browse* says so, and the folder is typed into the setup
    screen.
-2. **`strings.h` and `strcasecmp`** in `src/lua/enum_word.hpp`, `src/lua/sim_bindings.cpp` and `src/lua/bindings/sim_ai.cpp`.
-   Visual C++ has `_stricmp` in `string.h` instead.
+2. **`strings.h` and `strcasecmp`** in `src/lua/enum_word.hpp`, `src/lua/sim_bindings.cpp`, `src/lua/bindings/sim_ai.cpp`
+   and `src/lua/bindings/ui_camera.cpp`. Visual C++ has `_stricmp` in `string.h` instead.
 3. **Long texts in the source.** Visual C++ takes no more than 16,380 characters in one piece
    ([C2026](https://learn.microsoft.com/cpp/error-messages/compiler-errors-1/compiler-error-c2026)). The shader of the units in
    `src/renderer/shader_utils.cpp` is longer. Pieces that follow each other are joined by the compiler.

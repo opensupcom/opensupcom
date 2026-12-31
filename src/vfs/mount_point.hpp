@@ -31,6 +31,9 @@ public:
     virtual std::optional<FileInfo> get_file_info(
         std::string_view relative_path) const = 0;
 
+    /// The CRC-32 of the file. It is read for that, but an archive has it in its list.
+    virtual std::optional<u32> checksum(std::string_view relative_path) const;
+
     /// A name for the log of loads: the same file can be in several archives, and this says
     /// which one it came from.
     virtual std::string provider_id() const = 0;

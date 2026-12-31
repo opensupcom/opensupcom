@@ -33,6 +33,7 @@ class Platoon;
 class SimCallbackQueue;
 class SimState;
 class Unit;
+class Waitable;
 }
 namespace osc { class FrontEndData; class GameStateManager; }
 namespace osc::audio { class SoundManager; }
@@ -206,7 +207,7 @@ int l_SyncPlayableRect(lua_State* L);
 int l_InternalCreateWldUIProvider(lua_State* L);
 int l_InternalCreateWorldMesh(lua_State* L);
 
-/// The scripts have asked for "missions" or "multiplayer", which we do not have. The
+/// The scripts have asked for "tutorial" or "multiplayer", which we do not have. The
 /// frame loop answers (serve_launch_request): the main menu, and a sentence.
 void ask_for_unsupported(lua_State* L, const char* what);
 /// Where a lobby keeps the name it was created with, as "_c_object" its object.
@@ -240,6 +241,8 @@ int l_ui_FormatTime(lua_State* L);
 int l_ui_SessionGetScenarioInfo(lua_State* L);
 osc::FrontEndData* get_front_end_data(lua_State* L);
 osc::GameStateManager* get_game_state_mgr(lua_State* L);
+/// The game's text for this key in the language of the interface, or `text`.
+std::string game_text(lua_State* L, const char* key, const char* text);
 
 int l_AudioSetLanguage(lua_State* L);
 int l_DisableWorldSounds(lua_State* L);
@@ -290,6 +293,7 @@ int l_GetSpecialFilePath(lua_State* L);
 int l_RemoveSpecialFile(lua_State* L);
 int l_InternalSaveGame(lua_State* L);
 int l_LaunchReplaySession(lua_State* L);
+int l_CopyCurrentReplay(lua_State* L);
 int l_RemoveProfileDirectories(lua_State* L);
 int l_LoadSavedGame(lua_State* L);
 
@@ -329,7 +333,7 @@ bool players_own(lua_State* L, const sim::Entity& e);
 u32 focus_of(const sim::Unit& unit);
 
 /// Retail's ProcessInfoPair: ask the sim to change a mode of these units on a
-/// tick, through the queue the orders take (sim_callbacks.cpp applies it).
+/// tick, through the queue the orders take (sim_input.cpp applies it).
 void queue_process_info(lua_State* L, std::vector<u32> ids, const char* key,
                         const std::string& value);
 
@@ -411,6 +415,8 @@ int l_LaunchSinglePlayerSession(lua_State* L);
 int l_GetPreference(lua_State* L);
 /// The names of the profiles in the settings.
 std::vector<std::string> profile_names(lua_State* L);
+/// Of the one that is in use, "" without one.
+std::string current_profile_name(lua_State* L);
 int l_DebugFacilitiesEnabled(lua_State* L);
 int l_SavePreferences(lua_State* L);
 int l_SetPreference(lua_State* L);
@@ -419,6 +425,8 @@ int l_ui_ForkThread(lua_State* L);
 int l_OpenURL(lua_State* L);
 int l_ui_KillThread(lua_State* L);
 int l_ui_WaitFor(lua_State* L);
+/// When argument 1 is a camera: what WaitFor(camera) waits for. Null for anything else.
+sim::Waitable* camera_arrival(lua_State* L);
 
 // Method tables of the classes. `extern` is needed, because a const object at namespace scope
 // is otherwise private to its file.

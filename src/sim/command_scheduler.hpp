@@ -19,6 +19,7 @@ struct ScheduledCommand {
     UnitCommand command;        // the order payload
     std::vector<u32> unit_ids;  // entities that receive the order
     bool clear_existing = true; // replace the queue (fresh order) vs append (queued)
+    u32 count = 1;              // see SimInput::Order
 };
 
 /// Orders by tick, given out in the same order on every machine. In lockstep a tick runs only

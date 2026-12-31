@@ -57,6 +57,9 @@ int run_flatten_gate(const osc::BootContext& ctx);
 int run_placement_validity_gate(const osc::BootContext& ctx);
 int run_tarmac_gate(const osc::BootContext& ctx);
 
+// campaign_flow_gate.cpp
+int run_campaign_flow_gate(const osc::BootContext& ctx);
+
 // clicks_gate.cpp
 int run_clicks_gate(const osc::BootContext& ctx);
 
@@ -83,6 +86,12 @@ int run_faf_launch_test(const osc::BootContext& ctx);
 int run_full_smoke_test(const osc::BootContext& ctx, const std::string& ai_personality);
 int run_gameover_beat_gate(const osc::BootContext& ctx);
 int run_phantom_army_test(const osc::BootContext& ctx);
+
+// mission_gate.cpp
+int run_mission_gate(const osc::BootContext& ctx);
+
+// mission_play_gate.cpp
+int run_mission_play_gate(const osc::BootContext& ctx);
 
 // missile_gates.cpp
 int run_silo_fire_gate(const osc::BootContext& ctx);
@@ -138,6 +147,10 @@ bool order_path_boot(const osc::BootContext& ctx,
                      const char* gate,
                      const std::string& scenario =
                          "/maps/SCMP_039/SCMP_039_scenario.lua");
+/// The same with a match that no commander's death ends: who has lost, and in FAF who has won,
+/// commands nobody any more.
+bool order_path_boot_endless(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+                             const char* gate);
 /// The rest of that, for a match that has just been started another way: wait until
 /// its HUD is shown and its start-up has selected the commander.
 bool order_path_reveal(const osc::BootContext& ctx,

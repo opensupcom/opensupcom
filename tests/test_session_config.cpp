@@ -45,7 +45,7 @@ TEST_CASE("Session config: players, AIs and what they chose", "[session-config]"
     })");
     REQUIRE(c.slots.size() == 2);
     CHECK(c.max_armies == 2);
-    CHECK(c.human_army == 1); // the human is not always the first
+    CHECK(osc::lua::army_of_player(c, 0) == 1); // the human is not always the first
     CHECK(c.ai_armies == std::vector<int>{0});
     CHECK(c.ai_personality == "rush");
     CHECK_FALSE(c.slots[0].human);
@@ -70,7 +70,7 @@ TEST_CASE("Session config: a slot nobody has is no army", "[session-config]") {
     CHECK(c.max_armies == 2);
     CHECK(c.slots[0].slot == 3); // by slot, whatever the order in the table
     CHECK(c.slots[1].slot == 7);
-    CHECK(c.human_army == 0);
+    CHECK(osc::lua::army_of_player(c, 0) == 0);
     CHECK(c.ai_armies == std::vector<int>{1});
     CHECK(c.slots[1].team == 7); // each on its own unless it says otherwise
     CHECK(c.slots[1].faction == 1);
@@ -104,7 +104,7 @@ TEST_CASE("Session config: on a LAN each player has an army of their own", "[ses
     const auto c = read("{ PlayerOptions = { { Human = true }, { Human = false }, [4] = { Human = true } } }");
     CHECK(osc::lua::army_of_player(c, 0) == 0);
     CHECK(osc::lua::army_of_player(c, 1) == 2);
-    CHECK(osc::lua::army_of_player(c, 2) == c.human_army);
+    CHECK(osc::lua::army_of_player(c, 2) == 0);
 }
 
 TEST_CASE("Session config: no table, no players", "[session-config]") {
@@ -145,6 +145,125 @@ TEST_CASE("Session config: an option that is a table reaches the sim as it is", 
     )");
     INFO((same.ok() ? std::string() : same.error().message));
     CHECK(same.ok());
+}
+
+namespace {
+
+/// As SinglePlayerLaunch.lua makes it, with a field that nobody knows in each part.
+const char* const kMission = R"({
+    playerName = 'Somebody', createReplay = false, scenarioMods = {},
+    scenarioInfo = {
+        file = '/maps/m/m_scenario.lua', name = 'm', type = 'campaign', size = { 1024, 512 },
+        Options = { FogOfWar = 'explored', Difficulty = 3, Timeouts = -1, DoNotShareUnitCap = true },
+        campaignInfo = { opKey = 'm', campaignID = 'aeon', difficulty = 3 },
+        Unheard = { of = { 'one', 'two' } },
+    },
+    teamInfo = {
+        { ArmyName = 'Player', PlayerName = 'Somebody', Human = true, Civilian = false, Faction = 2,
+          Team = 1, StartSpot = 1, AIPersonality = '', Ready = false },
+        { ArmyName = 'Order', PlayerName = 'Order', Human = false, Civilian = false, Faction = 1,
+          Team = 1, StartSpot = 1, AIPersonality = '', Unheard = 7 },
+    } })";
+
+} // namespace
+
+TEST_CASE("Session config: who commands whom", "[session-config]") {
+    // The players by bits, the first is 1 and the second 2, for each army.
+    const auto sources = [](const char* table, osc::u32 players) {
+        osc::lua::LuaState lua;
+        osc::sim::SimState sim(lua.raw(), nullptr);
+        REQUIRE(lua.do_string("ScenarioInfo = {}").ok());
+        osc::lua::ScenarioMetadata map;
+        map.armies = {"ARMY_1", "ARMY_2", "ARMY_3"};
+        map.extra_armies = {"ARMY_9"};
+        auto session = osc::lua::make_session(read(table));
+        session.set_players(players);
+        REQUIRE(session.start_session(lua, osc::vfs::VirtualFileSystem{}, sim, map).ok());
+        std::vector<osc::u32> out;
+        for (size_t i = 0; i < sim.army_count(); ++i) out.push_back(sim.army_at(i)->command_sources());
+        return out;
+    };
+    using Sources = std::vector<osc::u32>;
+    // A lobby's: nobody commands a computer, a civilian, or a player who is not there.
+    const char* lobby = "{ PlayerOptions = { { Human = true }, { Human = false }, { Human = true } } }";
+    CHECK(sources(lobby, 1) == Sources{1, 0, 0, 0});
+    CHECK(sources(lobby, 2) == Sources{1, 0, 2, 0});
+    CHECK(sources("{ PlayerOptions = { { Human = false }, { Human = true } } }", 1) == Sources{0, 1, 0});
+    // The player of a mission commands all of its armies.
+    CHECK(sources(kMission, 1) == Sources{1, 1});
+}
+
+TEST_CASE("Session config: a mission is read from its briefing's table", "[session-config]") {
+    const auto c = read(kMission);
+    CHECK(c.scenario == "/maps/m/m_scenario.lua");
+    REQUIRE(c.mission);
+    CHECK(c.mission->find("Options") == nullptr); // they stand in `options`
+    REQUIRE(c.mission->find("campaignInfo"));
+    CHECK(*c.mission->find("campaignInfo")->find("campaignID")->as_string() == "aeon");
+    CHECK(c.options.values.size() == 4);
+    REQUIRE(c.slots.size() == 2);
+    CHECK(c.slots[1].army_name == "Order");
+    CHECK(c.slots[0].human);
+    CHECK(c.slots[0].faction == 2);
+    CHECK_FALSE(c.slots[1].human);
+    CHECK(osc::lua::army_of_player(c, 0) == 0);
+    CHECK(osc::lua::make_session(c).ai_personality_of(1).empty()); // no AI of a skirmish
+
+    CHECK_FALSE(read("{ PlayerOptions = { { Human = true } } }").mission);
+    CHECK(read("{ GameOptions = { ScenarioFile = '/maps/a' } }").scenario == "/maps/a");
+}
+
+TEST_CASE("Session config: two descriptions are equal when they start the same match", "[session-config]") {
+    const auto c = read(kMission);
+    CHECK(c == read(kMission));
+    // Lua goes through a table by how it was filled; that makes no other match.
+    const auto filled = [](const char* order) {
+        return read((std::string("(function() local info = {} for _, i in { ") + order +
+                     " } do info['field' .. i] = { i, i + 1 } end "
+                     "return { scenarioInfo = info, teamInfo = { { Human = true } } } end)()").c_str());
+    };
+    CHECK(filled("1, 2, 3, 4, 5, 6, 7, 8, 9") == filled("9, 3, 5, 1, 8, 2, 7, 4, 6"));
+
+    for (const char* change : {"scenarioInfo.Options.Difficulty = 1", "scenarioInfo.Unheard.of[2] = 'x'",
+                               "teamInfo[1].Faction = 1", "teamInfo[2].Unheard = 8", "teamInfo[3] = {}",
+                               "scenarioInfo.file = '/maps/n'"}) {
+        INFO(change);
+        CHECK_FALSE(c == read((std::string("(function() local t = ") + kMission + " t." + change +
+                               " return t end)()").c_str()));
+    }
+}
+
+TEST_CASE("Session config: a mission gets its own things, and none of ours", "[session-config]") {
+    const auto c = read(kMission);
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    osc::lua::ScenarioMetadata meta;
+    meta.armies = {"Player", "Order"};
+    meta.extra_armies = {"NEUTRAL_CIVILIAN"};
+    REQUIRE(lua.do_string("ScenarioInfo = { name = 'm', size = { 1, 1 } } made = 0 "
+                          "CreateUnit = function() made = made + 1 end").ok());
+    REQUIRE(osc::lua::make_session(c).start_session(lua, osc::vfs::VirtualFileSystem{}, sim, meta).ok());
+    const auto same = lua.do_string(R"(
+        local function same(a, b)
+            if type(a) ~= 'table' or type(b) ~= 'table' then return a == b end
+            for k, v in a do if not same(v, b[k]) then return false end end
+            for k, v in b do if a[k] == nil then return false end end
+            return true
+        end
+        local given = )" + std::string(kMission) + R"(
+        for key, value in given.scenarioInfo do assert(same(value, ScenarioInfo[key]), key) end
+        for i, army in given.teamInfo do
+            local setup = ScenarioInfo.ArmySetup[army.ArmyName]
+            assert(setup.ArmyIndex == i, army.ArmyName)
+            for key, value in army do assert(setup[key] == value, army.ArmyName .. ' ' .. key) end
+        end
+        assert(made == 0, 'nobody gets a commander from the engine')
+    )");
+    INFO((same.ok() ? std::string() : same.error().message));
+    CHECK(same.ok());
+    REQUIRE(sim.army_count() == 2);
+    CHECK(sim.army_at(0)->name() == "Player");
+    CHECK(sim.army_at(0)->unit_cap() == 500); // exe 0x00705d90
 }
 
 TEST_CASE("Session config: the armies have the colours of the mounted table", "[session-config]") {

@@ -13,9 +13,12 @@
 ///   H  every key of the default map, once
 ///   S  the lines of the orders, while Shift is held
 ///   W  their marks are dragged, and taken out
+///   I  whose it is, with another army on the screen and from somebody who only watches
 ///   D  self-destruct, followed until the unit is dead
 
 #include "diagnostics/orders_fixture.hpp"
+
+#include "lua/sync_channel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2711,27 +2714,89 @@ void check_tread_marks(Fixture& f) {
                   "faces");
 }
 
+/// Ctrl-K, which is only sent. True if something was.
+bool press_self_destruct(Fixture& f) {
+    osc::ui::UIDispatch d;
+    d.set_frame_context(1600, 900, &f.cam);
+    d.on_key(GLFW_KEY_A + ('K' - 'A'), 1, 2 /* GLFW_MOD_CONTROL */);
+    d.on_key(GLFW_KEY_A + ('K' - 'A'), 0, 2);
+    d.dispatch_events(f.ui(), f.ctx.ui_registry);
+    return !f.queue.empty();
+}
+
+/// The tick a unit dies at, 0 if it is still alive after 120.
+int dies_at(Fixture& f, osc::u32 id) {
+    for (int t = 1; t <= 120; ++t) {
+        f.sim().tick();
+        const auto* e = f.sim().entity_registry().find(id);
+        if (!e || e->destroyed() || e->is_killed()) return t;
+    }
+    return 0;
+}
+
+/// I: a gift, a pause and a self-destruct are sent, and another army comes on the screen before
+/// the simulation takes them. They are the sender's all the same. From a machine that only
+/// watches, and from a player who has no army here, they come to nothing.
+void check_whose_it_is(Fixture& f) {
+    // Not by SetFocusArmy, which lets a player look at their own army only.
+    const auto put_on_screen = [](Fixture& g, int army) { osc::lua::set_focus_army(g.ctx.ui_lua_state.raw(), army); };
+    f.sim_eval("SetAlliance(1, 2, 'Ally')");
+    struct Sender { osc::u32 source; int screen; const char* who; bool works; };
+    for (const Sender& from : {Sender{0, 1, "I1 the player, with army 2 on the screen", true},
+                               Sender{0, -1, "I2 the player, with no army on the screen", true},
+                               Sender{osc::sim::kNoSource, 0, "I3 somebody who only watches", false},
+                               Sender{1, 0, "I4 a player without an army", false}}) {
+        const osc::u32 gift = f.spawn("uel0201"), works = f.spawn("uel0105"), doomed = f.spawn("uel0201");
+        select_units(f, {gift});
+        f.ui_eval("SimCallback({Func = 'GiveUnitsToPlayer', Args = {From = GetFocusArmy(), To = 2}}, true)");
+        select_units(f, {works});
+        f.ui_eval("SetPaused(GetSelectedUnits(), true)");
+        select_units(f, {doomed});
+        press_self_destruct(f);
+        // FAF's scripts also report each change of the army on the screen.
+        const auto sent = std::count_if(f.queue.pending().begin(), f.queue.pending().end(), [](const auto& input) {
+            const auto* call = std::get_if<osc::sim::SimInput::Callback>(&input.what);
+            const auto* mode = std::get_if<osc::sim::SimInput::ProcessInfo>(&input.what);
+            return call ? call->name != "ModeratorEvent" : mode && mode->key == "SetPaused";
+        });
+
+        f.sim().set_local_source(from.source);
+        put_on_screen(f, from.screen);
+        drain(f);
+        put_on_screen(f, 0);
+        f.sim().set_local_source(0);
+
+        const auto* kept = f.unit(gift);
+        const bool given = !kept || kept->army() != 0;
+        const bool paused = f.unit(works) && f.unit(works)->is_paused();
+        const int dead = dies_at(f, doomed);
+        f.g.check(sent == 3 && given == from.works && paused == from.works && (dead > 0) == from.works,
+                  std::string(from.who) + ": " + std::to_string(sent) + " sent; " +
+                      (given ? "given, " : "not given, ") + (paused ? "paused, " : "not paused, ") +
+                      (dead ? "destroyed" : "not destroyed"));
+    }
+    // FAF's gift for the end of a unit's orders asks in a tick, when nobody sends anything.
+    if (osc::game_profile() == osc::GameProfile::FafExe) {
+        const osc::u32 gift = f.spawn("uel0201");
+        select_units(f, {gift});
+        f.ui_eval("IssueCommand('UNITCOMMAND_Script', {TaskName = 'GiveTask', To = 2}, false)");
+        put_on_screen(f, 1);
+        drain(f);
+        const auto kept = [&] { return f.unit(gift) && f.unit(gift)->army() == 0; };
+        for (int t = 0; t < 20 && kept(); ++t) f.sim().tick();
+        put_on_screen(f, 0);
+        f.g.check(!kept(), "I5 a gift that waits its turn is the player's, with army 2 on the screen");
+    }
+    f.sim_eval("SetAlliance(1, 2, 'Enemy')");
+}
+
 /// D: self-destruct, from the key to the unit's death. The scripts count down five seconds
 /// first, so what matters is what becomes of the unit in the next hundred ticks.
 void check_self_destruct(Fixture& f) {
     const auto press = [&] {
-        osc::ui::UIDispatch d;
-        d.set_frame_context(1600, 900, &f.cam);
-        d.on_key(GLFW_KEY_A + ('K' - 'A'), 1, 2 /* GLFW_MOD_CONTROL */);
-        d.on_key(GLFW_KEY_A + ('K' - 'A'), 0, 2);
-        d.dispatch_events(f.ui(), f.ctx.ui_registry);
-        const bool sent = !f.queue.empty();
+        const bool sent = press_self_destruct(f);
         drain(f);
         return sent;
-    };
-    // The tick a unit dies at, 0 if it is still alive after 120.
-    const auto dies_at = [&](osc::u32 id) {
-        for (int t = 1; t <= 120; ++t) {
-            f.sim().tick();
-            const auto* e = f.sim().entity_registry().find(id);
-            if (!e || e->destroyed() || e->is_killed()) return t;
-        }
-        return 0;
     };
 
     const osc::u32 kept = f.spawn("uel0201");
@@ -2739,7 +2804,7 @@ void check_self_destruct(Fixture& f) {
     press();
     for (int t = 0; t < 10; ++t) f.sim().tick();
     press();
-    f.g.check(f.unit(kept) && dies_at(kept) == 0,
+    f.g.check(f.unit(kept) && dies_at(f, kept) == 0,
               "D1 a second Ctrl-K calls it off");
 
     // Not by its death: it stands among the player's tanks.
@@ -2756,7 +2821,7 @@ void check_self_destruct(Fixture& f) {
         const osc::u32 id = f.spawn(bp);
         select_units(f, {id});
         const bool sent = press();
-        const int at = dies_at(id);
+        const int at = dies_at(f, id);
         f.g.check(sent && at > 10,
                   std::string("D3 Ctrl-K destroys ") + bp +
                   (at ? ", " + std::to_string(at) + " ticks after the key"
@@ -2797,6 +2862,7 @@ int run_orders_gate(const osc::BootContext& ctx) {
     check_order_lines(f);
     check_mark_drags(f);
     check_tread_marks(f);
+    check_whose_it_is(f);
     check_self_destruct(f);
     check_panel_keys(f);
     check_default_map(f);

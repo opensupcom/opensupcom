@@ -89,6 +89,7 @@ sim	global	GetFocusArmy	function	c
 sim	global	GetGameTick	function	c
 sim	global	GetGameTimeSeconds	function	c
 sim	global	GetMapSize	function	c
+sim	global	GetMovieDuration	function	c
 sim	global	GetReclaimablesInRect	function	c
 sim	global	GetSurfaceHeight	function	c
 sim	global	GetSystemTimeSecondsOnlyForProfileUse	function	c
@@ -193,6 +194,7 @@ sim	global	SetArmyEconomy	function	c
 sim	global	SetArmyFactionIndex	function	c
 sim	global	SetArmyOutOfGame	function	c
 sim	global	SetArmyPlans	function	c
+sim	global	SetArmyShowScore	function	c
 sim	global	SetArmyStart	function	c
 sim	global	SetArmyUnitCap	function	c
 sim	global	SetCommandSource	function	c
@@ -464,6 +466,7 @@ sim	moho:blip_methods	BeenDestroyed	function	c
 sim	moho:blip_methods	GetAIBrain	function	c
 sim	moho:blip_methods	GetArmy	function	c
 sim	moho:blip_methods	GetBlueprint	function	c
+sim	moho:blip_methods	GetEntityId	function	c
 sim	moho:blip_methods	GetPosition	function	c
 sim	moho:blip_methods	GetSource	function	c
 sim	moho:blip_methods	IsKnownFake	function	c
@@ -475,6 +478,8 @@ sim	moho:blip_methods	IsSeenEver	function	c
 sim	moho:blip_methods	IsSeenNow	function	c
 sim	moho:border_methods	SetNewTextures	function	c
 sim	moho:border_methods	SetSolidColor	function	c
+sim	moho:camera_methods	DisableEaseInOut	function	c
+sim	moho:camera_methods	EnableEaseInOut	function	c
 sim	moho:camera_methods	GetFocusPosition	function	c
 sim	moho:camera_methods	GetMaxZoom	function	c
 sim	moho:camera_methods	GetMinZoom	function	c
@@ -487,10 +492,15 @@ sim	moho:camera_methods	Reset	function	c
 sim	moho:camera_methods	RestoreSettings	function	c
 sim	moho:camera_methods	RevertRotation	function	c
 sim	moho:camera_methods	SaveSettings	function	c
+sim	moho:camera_methods	SetAccMode	function	c
 sim	moho:camera_methods	SetMaxZoomMult	function	c
 sim	moho:camera_methods	SetTargetZoom	function	c
 sim	moho:camera_methods	SetZoom	function	c
 sim	moho:camera_methods	SnapTo	function	c
+sim	moho:camera_methods	Spin	function	c
+sim	moho:camera_methods	TrackEntities	function	c
+sim	moho:camera_methods	UseGameClock	function	c
+sim	moho:camera_methods	UseSystemClock	function	c
 sim	moho:control_methods	AbandonKeyboardFocus	function	c
 sim	moho:control_methods	AcquireKeyboardFocus	function	c
 sim	moho:control_methods	ApplyFunction	function	c
@@ -885,6 +895,7 @@ sim	moho:unit_methods	SetScriptBit	function	c
 sim	moho:unit_methods	SetShieldRatio	function	c
 sim	moho:unit_methods	SetSpeedMult	function	c
 sim	moho:unit_methods	SetStat	function	c
+sim	moho:unit_methods	SetStrategicUnderlay	function	c
 sim	moho:unit_methods	SetStunned	function	c
 sim	moho:unit_methods	SetTurnMult	function	c
 sim	moho:unit_methods	SetUnSelectable	function	c
@@ -971,6 +982,7 @@ user	global	ClearSessionExtraSelectList	function	c
 user	global	ConExecute	function	c
 user	global	ConExecuteSave	function	c
 user	global	ConTextMatches	function	c
+user	global	CopyCurrentReplay	function	c
 user	global	CreatePrefetchSet	function	c
 user	global	CurrentThread	function	c
 user	global	CurrentTime	function	c
@@ -1029,6 +1041,7 @@ user	global	GetIsPaused	function	c
 user	global	GetIsSubmerged	function	c
 user	global	GetMouseScreenPos	function	c
 user	global	GetMouseWorldPos	function	c
+user	global	GetMovieDuration	function	c
 user	global	GetNumRootFrames	function	c
 user	global	GetOptions	function	c
 user	global	GetPreference	function	c
@@ -1443,6 +1456,7 @@ user	moho:blip_methods	BeenDestroyed	function	c
 user	moho:blip_methods	GetAIBrain	function	c
 user	moho:blip_methods	GetArmy	function	c
 user	moho:blip_methods	GetBlueprint	function	c
+user	moho:blip_methods	GetEntityId	function	c
 user	moho:blip_methods	GetPosition	function	c
 user	moho:blip_methods	GetSource	function	c
 user	moho:blip_methods	IsKnownFake	function	c
@@ -1454,6 +1468,8 @@ user	moho:blip_methods	IsSeenEver	function	c
 user	moho:blip_methods	IsSeenNow	function	c
 user	moho:border_methods	SetNewTextures	function	c
 user	moho:border_methods	SetSolidColor	function	c
+user	moho:camera_methods	DisableEaseInOut	function	c
+user	moho:camera_methods	EnableEaseInOut	function	c
 user	moho:camera_methods	GetFocusPosition	function	c
 user	moho:camera_methods	GetMaxZoom	function	c
 user	moho:camera_methods	GetMinZoom	function	c
@@ -1466,10 +1482,15 @@ user	moho:camera_methods	Reset	function	c
 user	moho:camera_methods	RestoreSettings	function	c
 user	moho:camera_methods	RevertRotation	function	c
 user	moho:camera_methods	SaveSettings	function	c
+user	moho:camera_methods	SetAccMode	function	c
 user	moho:camera_methods	SetMaxZoomMult	function	c
 user	moho:camera_methods	SetTargetZoom	function	c
 user	moho:camera_methods	SetZoom	function	c
 user	moho:camera_methods	SnapTo	function	c
+user	moho:camera_methods	Spin	function	c
+user	moho:camera_methods	TrackEntities	function	c
+user	moho:camera_methods	UseGameClock	function	c
+user	moho:camera_methods	UseSystemClock	function	c
 user	moho:control_methods	AbandonKeyboardFocus	function	c
 user	moho:control_methods	AcquireKeyboardFocus	function	c
 user	moho:control_methods	ApplyFunction	function	c
@@ -1864,6 +1885,7 @@ user	moho:unit_methods	SetScriptBit	function	c
 user	moho:unit_methods	SetShieldRatio	function	c
 user	moho:unit_methods	SetSpeedMult	function	c
 user	moho:unit_methods	SetStat	function	c
+user	moho:unit_methods	SetStrategicUnderlay	function	c
 user	moho:unit_methods	SetStunned	function	c
 user	moho:unit_methods	SetTurnMult	function	c
 user	moho:unit_methods	SetUnSelectable	function	c

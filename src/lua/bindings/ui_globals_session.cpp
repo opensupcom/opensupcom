@@ -19,6 +19,7 @@
 #include "lua/lua_state.hpp"
 #include "lua/lua_value.hpp"
 #include "lua/scenario_loader.hpp"
+#include "lua/session_config.hpp"
 #include "vfs/virtual_file_system.hpp"
 
 #include <cmath>
@@ -78,12 +79,11 @@ int l_GetGameTime(lua_State* L) {
 
 /// GetSimRate() → number: the game speed the machines really keep, counted like
 /// GetGameSpeed's. The client manager's slot +0x38 (exe 0x005451d0): the one asked
-/// for, or less if a client cannot keep it, which ours does not find out. FAF's
-/// score panel shows both, and gamemain.lua holds its beat functions back only
-/// while this is above 0.
+/// for, or less if a client cannot keep it. FAF's score panel shows both, and
+/// gamemain.lua holds its beat functions back only while this is above 0.
 int l_GetSimRate(lua_State* L) {
     const auto* mgr = get_game_state_mgr(L);
-    lua_pushnumber(L, mgr ? mgr->game_speed() : 0);
+    lua_pushnumber(L, mgr ? mgr->kept_speed() : 0);
     return 1;
 }
 
@@ -120,7 +120,8 @@ void reset_ui_scenario_info(lua_State* L, bool forget_sim) {
 }
 
 void prepare_ui_scenario_info(lua_State* L, vfs::VirtualFileSystem& vfs,
-                              const std::string& path) {
+                              const SessionConfig& config) {
+    const std::string& path = config.scenario;
     reset_ui_scenario_info(L, true);
     // One table for the whole match, made before the map is there and filled in later.
     lua_pushstring(L, "__osc_scenario_path");
@@ -144,22 +145,27 @@ void prepare_ui_scenario_info(lua_State* L, vfs::VirtualFileSystem& vfs,
 
     // It is the ScenarioInfo of the scenario's file (exe 0x00891950), and the lobby puts the
     // options of the match into it (CLobby::LaunchGame, 0x007c478b): the name of the map, what
-    // it says of itself, and in FAF the ratings of the players.
+    // it says of itself, and in FAF the ratings of the players. A mission's briefing has more.
     lua_pushstring(L, "__osc_scenario_info");
     push_lua_value(L, meta.value().info);
     const int info = lua_gettop(L);
-    if (auto* data = get_front_end_data(L)) {
-        data->get(L, "sessionConfig");
-        if (lua_istable(L, -1)) {
-            lua_pushstring(L, "GameOptions");
-            lua_rawget(L, -2);
-            if (auto options = read_lua_value(L, -1); options && options->as_table()) {
-                lua_pushstring(L, "Options");
-                push_lua_value(L, *options);
-                lua_rawset(L, info);
-            }
+    if (config.mission && config.mission->as_table())
+        for (const auto& [key, value] : *config.mission->as_table()) {
+            push_lua_value(L, key);
+            push_lua_value(L, value);
+            lua_rawset(L, info);
         }
-        lua_settop(L, info);
+    if (config.options.configured) {
+        lua_pushstring(L, "Options");
+        lua_newtable(L);
+        const int options = lua_gettop(L);
+        write_game_options(L, options, config.options);
+        if (!config.mission) { // the lobby has it among them
+            lua_pushstring(L, "ScenarioFile");
+            lua_pushstring(L, path.c_str());
+            lua_rawset(L, options);
+        }
+        lua_rawset(L, info);
     }
     lua_rawset(L, LUA_REGISTRYINDEX);
 }
@@ -187,6 +193,7 @@ static void add_options_of_sim(lua_State* L, int scenario_info, const sim::SimSt
         push_lua_value(L, value);
         lua_rawset(L, options);
     };
+    bool said = false;
     if (lua_State* theirs = sim.lua_state()) {
         lua_pushstring(theirs, "ScenarioInfo");
         lua_rawget(theirs, LUA_GLOBALSINDEX);
@@ -194,13 +201,14 @@ static void add_options_of_sim(lua_State* L, int scenario_info, const sim::SimSt
             lua_pushstring(theirs, "Options");
             lua_rawget(theirs, -2);
             const auto played = read_lua_value(theirs, -1);
-            if (played && played->as_table())
+            said = played && played->as_table();
+            if (said)
                 for (const auto& [key, value] : *played->as_table()) add(key, value);
             lua_pop(theirs, 1);
         }
         lua_pop(theirs, 1);
     }
-    add("Share", LuaValue(sim.share_condition()));
+    if (!said) add("Share", LuaValue(sim.share_condition()));
     lua_pop(L, 1);
 }
 
@@ -841,16 +849,16 @@ int l_GetArmiesTable(lua_State* L) {
             color("iconColor", brain->icon_color());
 
             lua_pushstring(L, "showScore");
-            lua_pushboolean(L, brain->is_civilian() ? 0 : 1);
+            lua_pushboolean(L, brain->shows_score() ? 1 : 0);
             lua_rawset(L, -3);
 
-            // Who may give this army orders. Every army needs the field, if only empty: a
-            // human's is ours, the others take orders from nobody.
+            // Who may give this army orders, if only an empty table: the scripts go through it.
             lua_pushstring(L, "authorizedCommandSources");
             lua_newtable(L);
-            if (brain->is_human() && !brain->is_civilian()) {
-                lua_pushnumber(L, kLocalCommandSource);
-                lua_rawseti(L, -2, 1);
+            for (u32 source = 0, n = 0; source < 32; ++source) {
+                if (!brain->obeys(source)) continue;
+                lua_pushnumber(L, source + 1);
+                lua_rawseti(L, -2, static_cast<int>(++n));
             }
             lua_rawset(L, -3);
 
@@ -875,6 +883,7 @@ int l_GetArmiesTable(lua_State* L) {
 std::string local_client_name(lua_State* L) {
     auto* sim = get_sim(L);
     if (!sim) return "Player";
+    if (sim->replay()) return game_text(L, "Engine0031", "Local"); // exe 0x0087c855
 
     const int focus = osc::lua::focus_army(L);
 
@@ -890,6 +899,13 @@ std::string local_client_name(lua_State* L) {
     return "Player";
 }
 
+/// The number of the player here among those who give orders, from 1; 0 for one who gives none.
+static int local_source(lua_State* L) {
+    const auto* sim = get_sim(L);
+    if (!sim) return 1;
+    return sim->local_source() == sim::kNoSource ? 0 : static_cast<int>(sim->local_source()) + 1;
+}
+
 /// GetSessionClients(): the players at their machines: {authorizedCommandSources, connected,
 /// ejectedBy, local, name, ping, quiet, uid}.
 int l_GetSessionClients(lua_State* L) {
@@ -900,8 +916,10 @@ int l_GetSessionClients(lua_State* L) {
 
     lua_pushstring(L, "authorizedCommandSources");
     lua_newtable(L);
-    lua_pushnumber(L, kLocalCommandSource);
-    lua_rawseti(L, -2, 1);
+    if (const int source = local_source(L)) {
+        lua_pushnumber(L, source);
+        lua_rawseti(L, -2, 1);
+    }
     lua_rawset(L, -3);
 
     lua_pushstring(L, "connected"); lua_pushboolean(L, 1); lua_rawset(L, -3);
@@ -924,7 +942,7 @@ int l_GetSessionClients(lua_State* L) {
 /// SessionGetLocalCommandSource(): the number of the local player among those who give orders,
 /// by which the scripts tell whether a pause is their own.
 int l_SessionGetLocalCommandSource(lua_State* L) {
-    lua_pushnumber(L, kLocalCommandSource);
+    lua_pushnumber(L, local_source(L));
     return 1;
 }
 
@@ -932,8 +950,10 @@ int l_SessionGetLocalCommandSource(lua_State* L) {
 int l_SessionGetCommandSourceNames(lua_State* L) {
     const std::string name = local_client_name(L);
     lua_newtable(L);
-    lua_pushstring(L, name.c_str());
-    lua_rawseti(L, -2, kLocalCommandSource);
+    if (const int source = local_source(L)) {
+        lua_pushstring(L, name.c_str());
+        lua_rawseti(L, -2, source);
+    }
     return 1;
 }
 
@@ -952,15 +972,17 @@ int l_ui_SessionIsMultiplayer(lua_State* L) {
     return 1;
 }
 
-// SessionIsReplay(): never, since replays cannot be played yet.
+// SessionIsReplay()
 int l_ui_SessionIsReplay(lua_State* L) {
-    lua_pushboolean(L, 0);
+    const auto* sim = get_sim(L);
+    lua_pushboolean(L, sim && sim->replay());
     return 1;
 }
 
-// SessionEndGame(): leave the match. Nothing to do here: what comes after it in the scripts
-// ends the program or shows the score.
+// SessionEndGame(): the player leaves the match, and it stands still from then on, but its scripts see
+// that it is over (exe 0x0089e2d8, 0x007524c0): FAF's score screen waits for what they say then.
 int l_ui_SessionEndGame(lua_State* L) {
+    if (auto* mgr = get_game_state_mgr(L)) mgr->ask_to_end();
     return 0;
 }
 

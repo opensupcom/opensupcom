@@ -8,6 +8,8 @@ cues in it, they are the names that the game's files use, and nothing else of th
   `tools/compatibility_baseline.py capture` makes it; a new one is a commit of its own that names the commit behind every
   name that came or went.
 - `include-boundary.tsv`: which layer of the source includes which.
+- `sim-writes.tsv`: what the interface and the renderer call that can change the simulation, beside the gate for a player's
+  input, each with its reason.
 - `unordered-iteration-audit.tsv`: loops over containers without an order, each with a judgement. A loop is known by
   the checksum of its text, not by its place.
 - `water-surface-capture.json`: the water seen by a fixed camera, 16 x 16 values of brightness for each of two versions of
@@ -17,6 +19,8 @@ cues in it, they are the names that the game's files use, and nothing else of th
   noticed.
 - `shipped-script-faults.tsv`: faults in the game's and FAF's own scripts, by the checksum of a line. The lines themselves
   are not quoted.
+- `replay-player.lua`: what the player does in the match that `tools/check_replay.py` records and plays again.
+- `replay-watcher.lua`: what somebody does with replays in the menu, for `tools/check_replay_menu.py`.
 - `determinism-digest.tsv`: what a small made-up match calculates, as checksums.
 - `faf-patch-inventory.tsv`: what FAF changes in the original program, in our own words, and whether the engine does the
   same.

@@ -137,7 +137,7 @@ TEST_CASE("twin sims match named expanded digests",
 
     osc::sim::ScheduledCommand sa, sb;
     sa.exec_tick = sb.exec_tick = 25;
-    sa.source = sb.source = 2;
+    sa.source = sb.source = 0;
     sa.unit_ids = sb.unit_ids = {1};
     sa.command.type = sb.command.type = osc::sim::CommandType::Move;
     sa.command.target_pos = sb.command.target_pos = {20, 0, 30};

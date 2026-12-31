@@ -54,6 +54,11 @@ ConsoleResult console_execute(lua_State* L, const std::string& command);
 /// Ask for a game speed, and tell the shipped uimain.lua if it is had.
 void change_game_speed(lua_State* L, int steps);
 
+/// What the command SetFocusArmy does, with an army from 0 or -1. From outside, because it is a
+/// matter of both Lua states.
+using ShowArmy = void (*)(lua_State* L, int army);
+void set_show_army(ShowArmy show);
+
 /// The words of a `UI_SelectByCategory` command, split as retail splits them
 /// (exe 0x0086c690..0x0086c909): a word that starts with `+` is a modifier,
 /// anywhere in the line and in any case; every other word joins the category

@@ -8,7 +8,8 @@
 #include "sim/economy_event.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/ieffect.hpp"
-#include "sim/replay.hpp"
+#include "sim/match_recorder.hpp"
+#include "sim/sim_input.hpp"
 #include "sim/thread_manager.hpp"
 
 #include <array>
@@ -222,6 +223,9 @@ public:
     /// The original has 70 beats between two collections, and a thread for them that no picture
     /// waits for. Here each stops the match, for 60 to 120 ms late in it, so there are fewer.
     static constexpr u32 TICKS_BETWEEN_COLLECTIONS = 300;
+    /// Another distance makes another match of FAF's, so a replay has that of its recording.
+    void set_ticks_between_collections(u32 ticks) { ticks_between_collections_ = ticks; }
+    u32 ticks_between_collections() const { return ticks_between_collections_; }
     /// All garbage of the scripts goes. FAF counts dead units in weak tables until then, so it is
     /// done at fixed moments and never by Lua itself, whose own moment is one of the heap's size.
     void collect_garbage();
@@ -336,6 +340,9 @@ public:
     /// or units.
     void truncate_armies(size_t n);
     ArmyBrain* get_army(i32 index);
+    const ArmyBrain* get_army(i32 index) const {
+        return index < 0 ? nullptr : army_at(static_cast<size_t>(index));
+    }
     ArmyBrain* get_army_by_name(const std::string& name);
     size_t army_count() const { return armies_.size(); }
 
@@ -419,34 +426,54 @@ public:
         return command_scheduler_.ready_to_run(tick_count_ + 1);
     }
 
-    // In a network match the player's own orders go to this sink, which sends them to everybody
-    // for a common tick. The AI runs on every machine, so its orders must not be sent.
-    using LocalCommandSink =
-        std::function<void(const std::vector<u32>& unit_ids,
-                           const UnitCommand& command, bool clear_existing)>;
-    void set_local_command_sink(LocalCommandSink sink) {
-        local_command_sink_ = std::move(sink);
-    }
-    void clear_local_command_sink() { local_command_sink_ = nullptr; }
+    /// The gate: does at once, for input.source, what a player has sent. Units that the source
+    /// may not command are left out of an order and of a mode (exe 0x00750650, 0x00750110); a
+    /// callback gets all of them, and its script asks OkayToMessWithArmy.
+    void take_input(const SimInput& input);
+    /// The way there from the interface of this machine, which need not know whose it is.
+    void send_input(SimInput input);
+
+    /// The number of the player at this machine. kNoSource for one who only watches.
+    u32 local_source() const { return local_source_; }
+    void set_local_source(u32 source) { local_source_ = source; }
+    /// How many play, each at their own machine. Before the scripts run.
+    void set_players(u32 count);
+
+    /// Whose input is being done. Between two, and so in a tick, the last player's, as in the
+    /// original, whose messages end with theirs: FAF's GiveTask.lua asks then whether it may.
+    u32 current_source() const { return current_source_; }
+    /// May the current source command this army? An army that is out of the game nobody, and
+    /// every other one anybody when cheats are on (exe 0x00711420, 0x0074e6c0).
+    bool source_commands(i32 army) const;
+    /// May whoever sits here have this army on the screen, or with -1 all of them? Who plays only
+    /// their own, until the game is over or with cheats; who only watches, any (exe 0x0089c450).
+    /// The original also lets a player look round who has lost, if the lobby allows observers. Ours
+    /// has no such option (SessionIsObservingAllowed).
+    bool may_watch(i32 army) const;
+
+    /// In a network match what the player here has ordered goes to this sink, which sends it to
+    /// everybody for a common tick.
+    using NetworkSink = std::function<void(const SimInput& order)>;
+    void set_network_sink(NetworkSink sink) { network_sink_ = std::move(sink); }
+    void clear_network_sink() { network_sink_ = nullptr; }
     /// A network match.
-    bool multiplayer() const { return static_cast<bool>(local_command_sink_); }
+    bool multiplayer() const { return static_cast<bool>(network_sink_); }
 
-    void set_human_input_active(bool on) { human_input_active_ = on; }
-    bool human_input_active() const { return human_input_active_; }
-
-    /// The player's orders go to the sink if there is one, everything else is carried out at
-    /// once.
+    /// An order that the simulation itself gives: the AI's and the scripts'. Nobody asks whose
+    /// the units are (what calls 0x006f7d40, but for 0x0075082b).
     void route_command(const std::vector<u32>& unit_ids,
                        const UnitCommand& command, bool clear_existing);
 
-    // Every scheduled command, from which the match can be played again.
-    void set_recording(bool on) { recording_ = on; }
-    bool recording() const { return recording_; }
-    const Replay& recorded_replay() const { return recorded_replay_; }
-
-    /// Its commands have their own ticks. Also restores the command delay and the victory
-    /// condition.
-    void queue_replay(const Replay& replay);
+    /// Is told of every input and every tick from now on. Its end is that of the match.
+    void set_recorder(std::unique_ptr<MatchRecorder> recorder) { recorder_ = std::move(recorder); }
+    /// Null in a match that is not written down.
+    const MatchRecorder* recorder() const { return recorder_.get(); }
+    /// The player leaves the match (SessionEndGame): it is over for the scripts, and one tick is left
+    /// for them to see it.
+    void leave();
+    /// The match is played from a recording, and nobody commands anything (SessionIsReplay).
+    void set_replay(bool on) { replay_ = on; }
+    bool replay() const { return replay_; }
 
     // The scripts decide who has lost: each game has a module for it, which calls `EndGame()`
     // at the end. The engine has no opinion of its own, as in retail.
@@ -454,7 +481,7 @@ public:
     /// The scripts have called `EndGame()`.
     bool game_ended() const { return game_ended_; }
     void set_game_ended(bool v) { game_ended_ = v; }
-    /// The `Victory` and `Share` options, for the replay and for the interface.
+    /// The `Victory` and `Share` options, for the interface.
     const std::string& victory_condition() const { return victory_condition_; }
     void set_victory_condition(std::string mode) { victory_condition_ = std::move(mode); }
     const std::string& share_condition() const { return share_condition_; }
@@ -483,8 +510,9 @@ public:
     /// told, as in retail (exe 0x00707a60), and knows what follows.
     void abandon_army(i32 army);
 
-    /// Of every entity and army. Two simulations with the same inputs have the same; the peers
-    /// of a network match compare it.
+    /// Of every entity and army, of how often chance was asked, and of the next numbers. Two
+    /// simulations with the same inputs have the same: the peers of a network match compare it, and
+    /// a replay with its recording.
     u32 compute_sync_checksum() const;
 
     /// For comparing two runs: with the random numbers, orders, weapons and the scripts' tables
@@ -493,6 +521,7 @@ public:
 
     void set_seed(u64 s) { sim_random_.seed(s); seeded_ = true; }
     bool seeded() const { return seeded_; }
+    u32 seed() const { return sim_random_.seed_value(); }
     SimRandom& sim_random() { return sim_random_; }
     u32 sim_rand() { return sim_random_.next_u32(); }
     f32 sim_rand_range(f32 lo, f32 hi) { return sim_random_.range(lo, hi); }
@@ -594,6 +623,15 @@ public:
     /// The part of the map that is played on; nothing without a map.
     std::optional<GroundRect> ground_in_play() const;
     bool on_playable_ground(const Vector3& at) const;
+    /// Whether the army has to stay on the ground in play. A mission lets its armies leave it
+    /// (SetIgnorePlayableRect).
+    bool confined_to_play(i32 army) const;
+    /// Where the army may go: the ground in play or all of the map; nothing without a map.
+    std::optional<GroundRect> army_ground(i32 army) const;
+    /// Whether the place is there, `margin` from its edge at least (exe 0x00633530).
+    bool on_army_ground(i32 army, const Vector3& at, f32 margin = 0) const;
+    /// The nearest place that is.
+    Vector3 clamp_to_army_ground(i32 army, Vector3 at) const;
     /// Whether No Rush keeps an order from naming this place (exe 0x006f6789).
     bool beyond_no_rush(const Unit& unit, const Vector3& target) const;
     void carry_out(const std::vector<u32>& unit_ids, const UnitCommand& command,
@@ -617,16 +655,6 @@ public:
     }
     void set_navigator_personal_pos_max_distance(f32 d) {
         navigator_personal_pos_max_distance_ = d;
-    }
-
-    Vector3 clamp_to_playable(const Vector3& pos) const {
-        if (!has_playable_rect_) return pos;
-        Vector3 clamped = pos;
-        if (clamped.x < playable_x0_) clamped.x = playable_x0_;
-        if (clamped.x > playable_x1_) clamped.x = playable_x1_;
-        if (clamped.z < playable_z0_) clamped.z = playable_z0_;
-        if (clamped.z > playable_z1_) clamped.z = playable_z1_;
-        return clamped;
     }
 
     /// Army of the first live unit in the list, or -1.
@@ -694,6 +722,15 @@ private:
     void raster_intel(const PaintedIntel& painted, size_t layer, bool add);
     void dispatch_due_commands();
     void change_order(const std::vector<u32>& ids, const UnitCommand& given);
+    // sim_input.cpp
+    void do_input(const SimInput& input, const SimInput::Order& order);
+    void do_input(const SimInput& input, const SimInput::Callback& callback);
+    void do_input(const SimInput& input, const SimInput::ProcessInfo& info);
+    void do_input(const SimInput& input, const SimInput::Departure&);
+    std::vector<u32> commanded_by(u32 source, const std::vector<u32>& unit_ids) const;
+    bool obeys(i32 army, u32 source) const;
+    u32 last_player() const;
+    void note_order(const std::vector<u32>& ids, const UnitCommand& command, bool clear_existing);
     void enforce_no_rush();
     void note_results();
     void tick_economy_events();
@@ -714,6 +751,8 @@ private:
     u8 detect(const ReconSubject& subject, u32 army) const;
     void update_blip(u32 army, Unit& unit, u8 now);
     void drop_blip(u32 army, u32 entity_id);
+    void end_blip(u32 entity_id);
+    void retire_blip(int ref);
     void update_decoys(u32 army, u32 unit_id);
     void update_decoy(u32 army, u32 id);
     void drop_decoys(u32 army, u32 unit_id);
@@ -760,11 +799,16 @@ private:
     f64 game_time_ = 0.0;
     CommandScheduler command_scheduler_;
     u32 command_delay_ = 0;
-    LocalCommandSink local_command_sink_;   // set → networked multiplayer
-    bool human_input_active_ = false;        // raised around local human input
+    NetworkSink network_sink_;
+    u32 local_source_ = 0;
+    u32 current_source_ = 0;
+    u32 players_ = 1; // bit n: the player with the number n is there
+    bool relaying_ = false; // see send_input
+    bool ticking_ = false;
     bool fog_presentation_ = false;  // see selectable_by
-    Replay recorded_replay_;
-    bool recording_ = false;
+    std::unique_ptr<MatchRecorder> recorder_;
+    bool replay_ = false;
+    u32 ticks_between_collections_ = TICKS_BETWEEN_COLLECTIONS;
 
     u32 next_command_id_ = 0;
     u64 orders_made_ = 0; // UnitCommand::made
@@ -798,6 +842,8 @@ private:
     /// a unit that is still there are also on the unit, see Unit::recon.
     static constexpr u32 MAX_VIS_ARMIES = 32;
     std::array<std::map<u32, BlipSnapshot>, MAX_VIS_ARMIES> blips_;
+    std::map<u32, int> blip_tables_; ///< push_blip's, by entity
+    std::vector<int> ended_blips_;   ///< those that are to hear OnDestroy when the tick is over
     /// The Decoy entities of each unit that has any.
     std::map<u32, std::vector<u32>> decoys_;
     struct BoundedProp {
@@ -834,6 +880,12 @@ public:
 
     /// The army's blip of an entity, or nullptr while it has none.
     const BlipSnapshot* get_blip_snapshot(u32 entity_id, u32 army) const;
+    /// That of the first army which has one; null when none has.
+    const BlipSnapshot* any_blip_snapshot(u32 entity_id) const;
+    /// Pushes the table that the scripts know a unit's blip by, or a jammer's false one: of the
+    /// class in /lua/sim/Blip.lua, and the same for all armies and for as long as the blip lives
+    /// (exe 0x005c5303, 0x005c7450). `L`: the thread that asks.
+    void push_blip(lua_State* L, u32 entity_id);
 
     /// Is there anything `army` knows of this unit? What scripts and weapons
     /// find must pass here: detected now, or a building it remembers. Before

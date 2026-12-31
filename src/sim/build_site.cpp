@@ -6,6 +6,7 @@
 #include "sim/army_brain.hpp"
 #include "sim/blueprint_bool.hpp"
 #include "sim/sim_state.hpp"
+#include "sim/surface_contact.hpp"
 #include "sim/unit.hpp"
 
 #include <algorithm>
@@ -128,6 +129,23 @@ GroundRect skirt_of(const Unit& u) {
     return Skirt{{u.footprint_size_x(), u.skirt_size_x(), u.skirt_offset_x()},
                  {u.footprint_size_z(), u.skirt_size_z(), u.skirt_offset_z()}}
         .at(u.position().x, u.position().z);
+}
+
+/// Whether the box around its body, along the axes of the map, touches the rectangle.
+bool body_touches(const Unit& u, const GroundRect& r) {
+    const auto& shape = u.collision_shape();
+    if (shape.type == CollisionShapeType::NONE) return false;
+    const ContactBox box = world_collision_box(u);
+    f32 x = shape.sx, z = shape.sx; // a ball
+    if (shape.type == CollisionShapeType::BOX) {
+        x = z = 0;
+        for (size_t i = 0; i < box.axis.size(); ++i) {
+            x += std::abs(box.axis[i].x) * box.extent[i];
+            z += std::abs(box.axis[i].z) * box.extent[i];
+        }
+    }
+    return box.center.x - x <= r.x1 && box.center.x + x >= r.x0 && box.center.z - z <= r.z1 &&
+           box.center.z + z >= r.z0;
 }
 
 /// The layers left of the blueprint's once the ground under the skirt has been
@@ -261,11 +279,13 @@ public:
     Claims(SiteRuleBook& book, const EntityRegistry& registry, i32 army, u32 except)
         : book_(book), registry_(registry), army_(army), except_(except) {}
 
-    bool building_on(const GroundRect& skirt) const {
+    /// `in_reach`: only a building whose body touches the skirt as well.
+    bool building_on(const GroundRect& skirt, bool in_reach = false) const {
         return registry_.any_site_near(
             skirt.x0, skirt.z0, skirt.x1, skirt.z1, [&](const Entity& e) {
                 const auto& u = static_cast<const Unit&>(e);
-                return e.entity_id() != except_ && !u.is_mobile() && overlap(skirt_of(u), skirt);
+                return e.entity_id() != except_ && !u.is_mobile() && overlap(skirt_of(u), skirt) &&
+                       (!in_reach || body_touches(u, skirt));
             });
     }
     const std::vector<GroundRect>& orders() const {
@@ -308,13 +328,14 @@ const char* refuses(const SiteRules& r, const Claims& claims, f32 x, f32 z,
 }
 
 /// A computer that looks for a place (exe 0x00583680) keeps every skirt clear of the
-/// buildings, also that of what can move, and of what it has ordered.
+/// buildings, also that of what can move, and of what it has ordered. Those in the way of what
+/// can move it finds by their bodies (0x00583957): two skirts that only overlap are no matter.
 const char* refuses_who_looks(const SiteRules& r, const Claims& claims, f32 x, f32 z,
                               const map::Terrain* terrain, const map::PathfindingGrid* grid,
                               const std::vector<ResourceDeposit>& deposits) {
     if (const char* why = refuses(r, claims, x, z, terrain, grid, deposits)) return why;
     const GroundRect skirt = r.skirt.at(x, z);
-    if (r.mobile && claims.building_on(skirt)) return "building";
+    if (r.mobile && claims.building_on(skirt, /*in_reach=*/true)) return "building";
     // Ours: what the army has ordered. Retail's brain keeps a list of what `BuildStructure`
     // ordered.
     if (any_overlap(claims.orders(), skirt)) return "pending-build";
@@ -445,15 +466,11 @@ bool SimState::find_valid_build_site(const std::string& blueprint_id, f32 x, f32
     const Claims claims(*site_rules_, entity_registry_, army, exclude_entity_id);
     if (rules.mobile) {
         if (step <= 0) step = std::max<i32>(8, std::max(rules.body.size_x, rules.body.size_z));
-        // That far from the edge of the ground in play (0x00633530).
+        // That far from the edge of the ground in play, or of the map for an army that may leave
+        // that ground (0x00633530, asked at 0x005813c0).
         const f32 gap = static_cast<f32>(step);
-        GroundRect play{playable_x0_, playable_z0_, playable_x1_, playable_z1_};
-        if (!has_playable_rect_ && terrain_)
-            play = {0, 0, static_cast<f32>(terrain_->map_width()), static_cast<f32>(terrain_->map_height())};
-        const bool bounded = has_playable_rect_ || terrain_;
         const auto take = [&](f32 px, f32 pz) {
-            if (bounded && (px - gap < play.x0 || pz - gap < play.z0 || px + gap > play.x1 || pz + gap > play.z1))
-                return false;
+            if (!on_army_ground(army, {px, 0, pz}, gap)) return false;
             if (refuses(rules, claims, px, pz, terrain_.get(), pathfinding_grid_.get(),
                         resource_deposits_))
                 return false;

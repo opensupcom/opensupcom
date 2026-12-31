@@ -46,7 +46,7 @@ bool accepts_order(const SimState& sim, const Unit& unit, const UnitCommand& ord
 
     if (names_a_target(order.type)) {
         const Vector3 at = target ? target->position() : order.target_pos;
-        if (!sim.on_playable_ground(at) || sim.beyond_no_rush(unit, at)) return false;
+        if (!sim.on_army_ground(unit.army(), at) || sim.beyond_no_rush(unit, at)) return false;
     }
     // Upgrading itself, it can only be told to stop, or what to do after
     // (0x006f6815: state 0x26, Enhancing).

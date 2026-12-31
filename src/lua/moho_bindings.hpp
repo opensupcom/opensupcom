@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -26,9 +27,7 @@ class UIControlRegistry;
 namespace osc::lua {
 
 class LuaState;
-
-/// The number of the only player here among those who give orders. Retail counts from 1.
-inline constexpr int kLocalCommandSource = 1;
+struct SessionConfig;
 
 /// Fills the global table `moho`. Before globalInit.lua runs.
 void register_moho_bindings(LuaState& state, sim::SimState& sim);
@@ -52,23 +51,33 @@ BrowserOpener set_browser_opener(BrowserOpener opener);
 /// `text` in the game's own dialog, with OK, over whatever is on the screen.
 void show_notice(lua_State* ui_L, const std::string& text);
 
-/// Puts a folder into the trash; false when that did not happen, and it is still there.
+/// Puts a file or a folder into the trash; false when that did not happen, and it is still there.
 using Trash = bool (*)(const std::filesystem::path& folder);
-/// What RemoveProfileDirectories does it with. There is none until the program has
-/// set one, and then the folders stay. The one before comes back.
+/// What RemoveProfileDirectories and RemoveSpecialFile do it with. There is none until the program
+/// has set one: then the folders stay, and a file is deleted. The one before comes back.
 Trash set_trash(Trash trash);
+
+/// What LaunchReplaySession does with a file: gives it to whoever starts matches. Answers "", or a
+/// sentence for the player why it cannot be played. Without one no replay is played.
+using ReplayOpener = std::function<std::string(const std::string& file)>;
+void set_replay_opener(ReplayOpener open);
+
+/// Where the last match is written down, for the profile that is in use: in its folder for
+/// replays, as in the original. Empty when the profile's name is no name of a folder.
+std::filesystem::path last_replay_file(lua_State* ui_L);
 
 /// At a new match or when one ends: what scripts have added must not get into the next one.
 void reset_ui_scenario_info(lua_State* L, bool forget_sim = false);
 void prepare_ui_scenario_info(lua_State* L, vfs::VirtualFileSystem& vfs,
-                              const std::string& path);
+                              const SessionConfig& config);
 
 /// Gives GetFrame(0) its class of /lua/maui/frame.lua, which does not exist yet when the frame
 /// is made. After globalInit.lua, and again when a match's modules are dropped. The class's
 /// constructor is not run, because it would undo the size of the window.
 void bind_root_frame_class(LuaState& state);
 
-/// The name of the player here: that of the army being watched, else of the first human one.
+/// The name of the player here: that of the army being watched, else of the first human one. Whoever
+/// watches a replay is none of its players.
 std::string local_client_name(lua_State* L);
 
 /// LanHost, LanJoin and LanNetStatus. register_ui_bindings calls it.

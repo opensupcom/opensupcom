@@ -364,9 +364,21 @@ int run_sim_rate_gate(const osc::BootContext& ctx) {
     is(told(), "+0 +0 ", "a match begins at the normal speed");
     const double normal = mgr.speed();
     is(after("WLD_IncreaseSimRate"), "+1 +1 1:+1 ", "one step up");
-    is(after("WLD_GameSpeed 25"), "+10 +10 1:+10 ", "no further than ten");
+    is(after("WLD_GameSpeed 10"), "+10 +10 1:+10 ", "ten steps up");
     check(normal == 1.0 && std::abs(mgr.speed() - 10.0) < 1e-9, "which is ten times as fast: " + std::to_string(mgr.speed()));
-    is(after("WLD_IncreaseSimRate"), "+10 +10 ", "and not a step more");
+    if (osc::game_profile() == osc::GameProfile::FafExe) {
+        is(after("WLD_IncreaseSimRate"), "+11 +11 1:+11 ", "and one more in FAF");
+        is(after("WLD_GameSpeed 99"), "+50 +50 1:+50 ", "up to fifty");
+        is(after("WLD_IncreaseSimRate"), "+50 +50 ", "and not a step more");
+        is(after("WLD_GameSpeed 10"), "+10 +10 1:+10 ", "ten steps up again");
+    } else {
+        is(after("WLD_IncreaseSimRate"), "+10 +10 ", "and not a step more");
+        is(after("WLD_GameSpeed 25"), "+10 +10 1:+10 ", "also when more is asked for");
+    }
+    mgr.note_ticks(1, 25, 40);
+    is(told(), "+10 +3 ", "25 ticks of 65 in a second is what a speed of 3 has");
+    mgr.note_ticks(1, 100, 0);
+    is(told(), "+10 +10 ", "and nothing is missing any more");
     is(after("WLD_ResetSimRate"), "+0 +0 1:+0 ", "back to normal");
     is(after("WLD_ResetSimRate"), "+0 +0 ", "which it is already");
     is(after("WLD_DecreaseSimRate"), "-1 -1 1:-1 ", "one step down");

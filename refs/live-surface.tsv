@@ -143,6 +143,7 @@ sim	global	GetFocusArmy	function	c	retail-engine	LUADOC: Sim+User
 sim	global	GetGameTick	function	c	retail-engine	LUADOC: Sim
 sim	global	GetGameTimeSeconds	function	c	retail-engine	LUADOC: Sim+User
 sim	global	GetMapSize	function	c	retail-engine	LUADOC: Sim
+sim	global	GetMovieDuration	function	c	retail-engine	LUADOC: Both
 sim	global	GetReclaimablesInRect	function	c	retail-engine	LUADOC: Sim
 sim	global	GetSurfaceHeight	function	c	retail-engine	LUADOC: Sim
 sim	global	GetSystemTimeSecondsOnlyForProfileUse	function	c	retail-engine	LUADOC: Sim
@@ -287,9 +288,10 @@ sim	global	SetArmyEconomy	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyFactionIndex	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyOutOfGame	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyPlans	function	c	retail-engine	LUADOC: Sim
+sim	global	SetArmyShowScore	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyStart	function	c	retail-engine	LUADOC: Sim
 sim	global	SetArmyUnitCap	function	c	retail-engine	LUADOC: Sim
-sim	global	SetCommandSource	function	c	undocumented-native	binding_ledger: stubbed
+sim	global	SetCommandSource	function	c	undocumented-native	binding_ledger: faf
 sim	global	SetFocusArmy	function	c	retail-engine	LUADOC: User
 sim	global	SetIgnoreArmyUnitCap	function	c	retail-engine	LUADOC: Sim
 sim	global	SetIgnorePlayableRect	function	c	retail-engine	LUADOC: Sim
@@ -776,6 +778,7 @@ sim	moho:blip_methods	BeenDestroyed	function	c	moho-method	class method table; s
 sim	moho:blip_methods	GetAIBrain	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetArmy	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetBlueprint	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:blip_methods	GetEntityId	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetPosition	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	GetSource	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:blip_methods	IsKnownFake	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -793,6 +796,8 @@ sim	moho:border_methods	SetSolidColor	function	c	moho-method	class method table;
 sim	moho:border_methods	__bases	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:border_methods	__index	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:border_methods	__spec	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:camera_methods	DisableEaseInOut	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:camera_methods	EnableEaseInOut	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	GetFocusPosition	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	GetMaxZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	GetMinZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -805,10 +810,15 @@ sim	moho:camera_methods	Reset	function	c	moho-method	class method table; state p
 sim	moho:camera_methods	RestoreSettings	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	RevertRotation	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	SaveSettings	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:camera_methods	SetAccMode	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	SetMaxZoomMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	SetTargetZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	SetZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	SnapTo	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:camera_methods	Spin	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:camera_methods	TrackEntities	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:camera_methods	UseGameClock	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:camera_methods	UseSystemClock	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	__bases	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	__index	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:camera_methods	__spec	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -1474,6 +1484,7 @@ sim	moho:unit_methods	SetScriptBit	function	c	moho-method	class method table; st
 sim	moho:unit_methods	SetShieldRatio	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetSpeedMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetStat	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:unit_methods	SetStrategicUnderlay	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetStunned	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetTurnMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:unit_methods	SetUnSelectable	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -1595,6 +1606,7 @@ user	global	ConExecute	function	c	retail-engine	LUADOC: User
 user	global	ConExecuteSave	function	c	retail-engine	LUADOC: User
 user	global	ConTextMatches	function	c	retail-engine	LUADOC: User
 user	global	ConvertCClassToLuaClass	function	lua	shipped-lua	defined by the shipped Lua
+user	global	CopyCurrentReplay	function	c	retail-engine	LUADOC: User
 user	global	CreatePrefetchSet	function	c	retail-engine	LUADOC: Both
 user	global	CurrentThread	function	c	retail-engine	LUADOC: Both
 user	global	CurrentTime	function	c	retail-engine	LUADOC: User
@@ -1659,6 +1671,7 @@ user	global	GetIsPaused	function	c	retail-engine	LUADOC: User
 user	global	GetIsSubmerged	function	c	retail-engine	LUADOC: User
 user	global	GetMouseScreenPos	function	c	retail-engine	LUADOC: User
 user	global	GetMouseWorldPos	function	c	retail-engine	LUADOC: User
+user	global	GetMovieDuration	function	c	retail-engine	LUADOC: Both
 user	global	GetNumRootFrames	function	c	retail-engine	LUADOC: User
 user	global	GetOptions	function	c	retail-engine	LUADOC: User
 user	global	GetPreference	function	c	retail-engine	LUADOC: User
@@ -2308,6 +2321,7 @@ user	moho:blip_methods	BeenDestroyed	function	c	moho-method	class method table; 
 user	moho:blip_methods	GetAIBrain	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetArmy	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetBlueprint	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:blip_methods	GetEntityId	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetPosition	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	GetSource	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:blip_methods	IsKnownFake	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -2325,6 +2339,8 @@ user	moho:border_methods	SetSolidColor	function	c	moho-method	class method table
 user	moho:border_methods	__bases	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:border_methods	__index	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:border_methods	__spec	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:camera_methods	DisableEaseInOut	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:camera_methods	EnableEaseInOut	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	GetFocusPosition	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	GetMaxZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	GetMinZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -2337,10 +2353,15 @@ user	moho:camera_methods	Reset	function	c	moho-method	class method table; state 
 user	moho:camera_methods	RestoreSettings	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	RevertRotation	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	SaveSettings	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:camera_methods	SetAccMode	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	SetMaxZoomMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	SetTargetZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	SetZoom	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	SnapTo	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:camera_methods	Spin	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:camera_methods	TrackEntities	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:camera_methods	UseGameClock	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:camera_methods	UseSystemClock	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	__bases	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	__index	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:camera_methods	__spec	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -3006,6 +3027,7 @@ user	moho:unit_methods	SetScriptBit	function	c	moho-method	class method table; s
 user	moho:unit_methods	SetShieldRatio	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetSpeedMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetStat	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:unit_methods	SetStrategicUnderlay	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetStunned	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetTurnMult	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:unit_methods	SetUnSelectable	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py

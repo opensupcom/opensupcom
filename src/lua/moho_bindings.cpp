@@ -11,6 +11,7 @@
 #include "renderer/terrain_preview.hpp"
 #include "lua/factory_queue.hpp"
 #include "lua/session_chat.hpp"
+#include "lua/sync_channel.hpp"
 #include "lua/lua_state.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/bone_data.hpp"
@@ -32,6 +33,7 @@
 #include "blueprints/blueprint_store.hpp"
 #include "scripts/game.hpp"
 #include "audio/sound_manager.hpp"
+#include "ui/console_command.hpp"
 #include "ui/console_var.hpp"
 #include "ui/edit_control.hpp"
 #include "ui/ui_control.hpp"
@@ -1181,6 +1183,17 @@ static const MohoClassDef moho_classes[] = {
 };
 // clang-format on
 
+/// GetMovieDuration(file) -> seconds, and 0 for a film that is missing or damaged (exe
+/// 0x0087a910). The missions name 32 that were never shipped, and show another instead.
+static int l_GetMovieDuration(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
+    const auto* vfs = LuaState::get_vfs(L);
+    const auto film = vfs ? vfs->read_file(path) : std::nullopt;
+    if (!film) spdlog::warn("GetMovieDuration: no film '{}'", path);
+    lua_pushnumber(L, film ? video::sfd_seconds(reinterpret_cast<const u8*>(film->data()), film->size()) : 0.0);
+    return 1;
+}
+
 void register_moho_bindings(LuaState& state, sim::SimState& sim) {
     lua_pushstring(state.raw(), "osc_sim_state");
     lua_pushlightuserdata(state.raw(), &sim);
@@ -1192,8 +1205,9 @@ void register_moho_bindings(LuaState& state) {
     // Here because FAF has one of them in both states.
     register_faf_extensions(state);
 
-    // In the simulation's state, because aibrain.lua calls it.
+    // Both in both states: aibrain.lua and ScenarioFramework.lua call them.
     state.register_function("GetCueBank", l_GetCueBank);
+    state.register_function("GetMovieDuration", l_GetMovieDuration);
 
     lua_State* L = state.raw();
 
@@ -1423,6 +1437,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
     state.register_function("ClearSessionExtraSelectList",
                             l_ClearSessionExtraSelectList);
     state.register_function("SetFocusArmy", l_SetFocusArmy);
+    ui::set_show_army(ask_focus_army); // the console's
     state.register_function("GetFocusArmy", l_GetFocusArmy);
     state.register_function("IsAlly", l_ui_IsAlly);
     state.register_function("IsEnemy", l_ui_IsEnemy);
@@ -1538,6 +1553,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
     state.register_function("InternalSaveGame", l_InternalSaveGame);
     state.register_function("LoadSavedGame", l_LoadSavedGame);
     state.register_function("LaunchReplaySession", l_LaunchReplaySession);
+    state.register_function("CopyCurrentReplay", l_CopyCurrentReplay);
 
     // IsDestroyed(control): also asks whether the control is destroyed.
     state.register_function("IsDestroyed", [](lua_State* L) -> int {
@@ -1679,6 +1695,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
             int ref = luaL_ref(L, LUA_REGISTRYINDEX);
             root_ctrl->set_lua_table_ref(ref);
             root_ctrl->set_name("RootFrame");
+            root_ctrl->set_frame();
 
             create_lazyvar(L, -1, "Left");
             create_lazyvar(L, -1, "Top");

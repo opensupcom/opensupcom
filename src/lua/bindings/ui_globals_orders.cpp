@@ -23,6 +23,7 @@
 #include "lua/category_utils.hpp"
 #include "lua/lua_value.hpp"
 #include "lua/moho_bindings.hpp"
+#include "lua/sim_callbacks.hpp"
 #include "lua/lua_state.hpp"
 #include "ui/keymap.hpp"
 #include "core/game_state.hpp"
@@ -201,7 +202,8 @@ static int ui_focus_army(lua_State* L) {
 }
 
 /// GetArmyAvatars(): the commanders of the player's own army. The match begins with them
-/// selected. Nil for an observer (exe 0x008c2ce3).
+/// selected. Nil and no empty table when there are none (exe 0x008c2bbd), as at the start of a
+/// mission: gamemain.lua takes the first of what it gets.
 int l_GetArmyAvatars(lua_State* L) {
     auto* sim = get_sim(L);
     const int focus = ui_focus_army(L);
@@ -223,6 +225,7 @@ int l_GetArmyAvatars(lua_State* L) {
             lua_rawseti(L, result, idx++);
         }
     }
+    if (idx == 1) lua_pushnil(L);
     return 1;
 }
 
@@ -262,6 +265,19 @@ static int push_idle_army_units(lua_State* L, bool (*wanted)(const sim::Unit&)) 
 
 sim::SimCallbackQueue* get_callback_queue(lua_State* L);
 
+/// Of these units, those that the player may order from this screen: the watched army's, and an
+/// observer none. The simulation asks again, but for the player and not for the screen
+/// (SimState::take_input).
+static std::vector<u32> to_command(lua_State* L, std::vector<u32> ids) {
+    const auto* sim = get_sim(L);
+    const i32 focus = osc::lua::focus_army(L);
+    std::erase_if(ids, [&](u32 id) {
+        const auto* e = sim ? sim->entity_registry().find(id) : nullptr;
+        return !e || focus < 0 || e->army() != focus;
+    });
+    return ids;
+}
+
 /// Calls fn(unit) for each living unit in the list that the player commands.
 template <typename F>
 static void for_each_unit_in_list(lua_State* L, int idx, F&& fn) {
@@ -296,17 +312,13 @@ int l_SetPaused(lua_State* L) {
 }
 
 /// Retail's ProcessInfoPair(entity, key, value): how the interface changes a mode of a unit. It
-/// takes the way of the orders and is applied on a tick (exe 0x00750110), in sim_callbacks.cpp.
+/// takes the way of the orders and is applied on a tick (exe 0x00750110), in sim_input.cpp.
 void queue_process_info(lua_State* L, std::vector<u32> ids, const char* key,
                         const std::string& value) {
     auto* queue = get_callback_queue(L);
+    ids = to_command(L, std::move(ids));
     if (!queue || ids.empty()) return;
-    sim::SimCallbackEntry entry;
-    entry.func_name = "ProcessInfo";
-    entry.args.set("key", key);
-    entry.args.set("value", value);
-    entry.unit_ids = std::move(ids);
-    queue->push(std::move(entry));
+    queue->push({.unit_ids = std::move(ids), .what = sim::SimInput::ProcessInfo{key, value}});
 }
 
 /// ERuleBPUnitToggleCaps, in bit order (0x00526bc2). The index is the script
@@ -444,13 +456,10 @@ int l_IssueDockCommand(lua_State* L) {
               [](const Pad& a, const Pad& b) { return std::tie(a.away2, a.id) < std::tie(b.away2, b.id); });
 
     const auto send = [&](std::vector<u32> ids, u32 pad) {
-        sim::SimCallbackEntry entry;
-        entry.func_name = "UnitCommand";
-        entry.unit_ids = ids;
-        entry.args.set("command", std::string("Dock"));
-        entry.args.set("clear", clear);
-        entry.args.set("target", static_cast<f64>(pad));
-        queue->push(std::move(entry));
+        sim::UnitCommand order{};
+        order.type = sim::CommandType::Dock;
+        order.target_id = pad;
+        queue->push({.unit_ids = ids, .what = sim::SimInput::Order{order, clear}});
         announce_order(L, "Dock", ids, clear);
     };
     const i32 count = static_cast<i32>(docking.size());
@@ -506,7 +515,7 @@ void push_selected_units_for_ui(lua_State* L) {
 }
 
 /// A unit that the local player may have selected: alive and in sight. An enemy's may be
-/// selected and looked at, and only orders to it are refused (SimState::route_command). An
+/// selected and looked at, and only orders to it are not sent (to_command). An
 /// observer may select anyone.
 static bool ui_selectable(lua_State* L, osc::sim::SimState* sim, u32 eid) {
     if (!sim) return true; // no sim to validate against (tests/front-end)
@@ -833,30 +842,31 @@ int l_SimCallback(lua_State* L) {
     auto* queue = get_callback_queue(L);
     if (!queue || !lua_istable(L, 1)) return 0;
 
-    sim::SimCallbackEntry entry;
+    sim::SimInput::Callback callback;
 
     lua_pushstring(L, "Func");
     lua_rawget(L, 1);
     if (lua_type(L, -1) == LUA_TSTRING) {
-        entry.func_name = lua_tostring(L, -1);
+        callback.name = lua_tostring(L, -1);
     }
     lua_pop(L, 1);
 
-    if (entry.func_name.empty()) return 0; // no function name = skip
+    if (callback.name.empty()) return 0; // no function name = skip
 
     // Whatever the script passed, tables included.
     lua_pushstring(L, "Args");
     lua_rawget(L, 1);
-    if (auto args = read_lua_value(L, -1)) entry.args = std::move(*args);
+    if (auto args = read_lua_value(L, -1)) callback.value = std::move(*args);
     lua_pop(L, 1); // pop Args value (or nil)
 
+    std::vector<u32> units;
     if (lua_toboolean(L, 2)) {
         const auto* ih = get_input_handler(L);
         const auto* sim = get_sim(L);
-        if (ih && sim) entry.unit_ids = ih->commanded(*sim);
+        if (ih && sim) units = ih->commanded(*sim);
     }
 
-    queue->push(std::move(entry));
+    queue->push({.unit_ids = std::move(units), .what = std::move(callback)});
     return 0;
 }
 
@@ -866,12 +876,14 @@ int l_GetFocusArmy(lua_State* L) {
     return 1;
 }
 
+/// SetFocusArmy(army), from 1 as GetFocusArmy answers, or -1 for all of them (exe 0x00848a30). The
+/// console's command of that name counts from 0.
 int l_SetFocusArmy(lua_State* L) {
-    int army = static_cast<int>(luaL_checknumber(L, 1));
-    // Counts from 0, though GetFocusArmy answers from 1: the scripts subtract 1 before they
-    // call it. -1 is the observer. Also tells the simulation's scripts, see sync_channel.hpp.
-    osc::lua::set_focus_army(L, army);
-    spdlog::debug("UI SetFocusArmy: {}", army);
+    const int army = static_cast<int>(luaL_checknumber(L, 1));
+    const auto* sim = get_sim(L);
+    if (army != -1 && (army < 1 || (sim && static_cast<size_t>(army) > sim->army_count())))
+        return luaL_error(L, "SetFocusArmy: there is no army %d", army);
+    osc::lua::ask_focus_army(L, army == -1 ? -1 : army - 1);
     return 0;
 }
 
@@ -1071,9 +1083,6 @@ int l_GetUnitCommandFromCommandCap(lua_State* L) {
     return 1;
 }
 
-// The Issue* functions go to the simulation under the name "UnitCommand", with retail's name of
-// the command in the arguments, and become orders in sim_callbacks.cpp.
-
 /// Tell commandmode.lua of an order a script of the interface has given, as
 /// the world view does of a click: FAF keeps its list of queued upgrades, and
 /// drops it at a Stop, by what it hears here.
@@ -1107,36 +1116,31 @@ int l_IssueUnitCommand(lua_State* L) {
     const char* cmd_raw = luaL_checkstring(L, 2);
     std::string cmd(cmd_raw); // copy before stack ops
 
-    sim::SimCallbackEntry entry;
-    entry.func_name = "UnitCommand";
-    entry.args.set("command", cmd);
-    if (lua_isboolean(L, 4)) entry.args.set("clear", lua_toboolean(L, 4) != 0);
+    // By default it takes the place of the orders there are.
+    const bool clear = !lua_isboolean(L, 4) || lua_toboolean(L, 4);
 
-    for_each_unit_in_list(L, 1, [&](sim::Unit* u) { entry.unit_ids.push_back(u->entity_id()); });
-    if (entry.unit_ids.empty()) return 0;
+    std::vector<u32> units;
+    for_each_unit_in_list(L, 1, [&](sim::Unit* u) { units.push_back(u->entity_id()); });
+    units = to_command(L, std::move(units));
+    if (units.empty()) return 0;
 
-    const std::vector<u32> units = entry.unit_ids;
-    queue->push(std::move(entry));
+    if (const auto order = order_by_name(L, cmd))
+        queue->push({.unit_ids = units, .what = sim::SimInput::Order{*order, clear}});
     if (asks_for_missile(cmd)) return 0;
-    announce_order(L, cmd, units, !lua_isboolean(L, 4) || lua_toboolean(L, 4));
+    announce_order(L, cmd, units, clear);
     return 0;
 }
 
 /// Send an order to the player's own of the selected units, and tell the scripts.
-static void order_selection(lua_State* L, const std::string& cmd, LuaValue args, bool clear, LuaValue params) {
+static void order_selection(lua_State* L, const std::string& cmd, const LuaValue& args, bool clear, LuaValue params) {
     auto* ih    = get_input_handler(L);
     auto* sim   = get_sim(L);
     auto* queue = get_callback_queue(L);
     if (!ih || !sim || !queue) return;
-    sim::SimCallbackEntry entry;
-    entry.func_name = "UnitCommand";
-    entry.unit_ids = ih->commanded(*sim);
-    if (entry.unit_ids.empty()) return;
-    entry.args = std::move(args);
-    entry.args.set("command", cmd);
-    entry.args.set("clear", clear);
-    const std::vector<u32> units = entry.unit_ids;
-    queue->push(std::move(entry));
+    const std::vector<u32> units = ih->commanded(*sim);
+    if (units.empty()) return;
+    if (const auto order = order_by_name(L, cmd, args))
+        queue->push({.unit_ids = units, .what = sim::SimInput::Order{*order, clear}});
     if (!asks_for_missile(cmd)) announce_order(L, cmd, units, clear, "", std::move(params));
 }
 
@@ -1150,7 +1154,7 @@ int l_IssueCommand(lua_State* L) {
     } else if (lua_type(L, 2) == LUA_TSTRING) {
         args.set("string", std::string(lua_tostring(L, 2)));
     }
-    order_selection(L, cmd, std::move(args), !lua_isboolean(L, 3) || lua_toboolean(L, 3), std::move(params));
+    order_selection(L, cmd, args, !lua_isboolean(L, 3) || lua_toboolean(L, 3), std::move(params));
     return 0;
 }
 
@@ -1188,28 +1192,21 @@ int l_IssueBuildMobile(lua_State* L) {
     auto* queue = get_callback_queue(L);
     if (!queue) return 0;
 
-    sim::SimCallbackEntry entry;
-    entry.func_name = "BuildMobile";
+    std::vector<u32> units;
+    for_each_unit_in_list(L, 1, [&](sim::Unit* u) { units.push_back(u->entity_id()); });
+    units = to_command(L, std::move(units));
+    if (units.empty() || !lua_istable(L, 2) || lua_type(L, 3) != LUA_TSTRING) return 0;
 
-    for_each_unit_in_list(L, 1, [&](sim::Unit* u) { entry.unit_ids.push_back(u->entity_id()); });
-
-    if (lua_istable(L, 2)) {
-        lua_rawgeti(L, 2, 1);
-        if (lua_isnumber(L, -1)) entry.args.set("x", static_cast<f64>(lua_tonumber(L, -1)));
-        lua_pop(L, 1);
-        lua_rawgeti(L, 2, 2);
-        if (lua_isnumber(L, -1)) entry.args.set("y", static_cast<f64>(lua_tonumber(L, -1)));
-        lua_pop(L, 1);
-        lua_rawgeti(L, 2, 3);
-        if (lua_isnumber(L, -1)) entry.args.set("z", static_cast<f64>(lua_tonumber(L, -1)));
+    sim::UnitCommand order{};
+    order.type = sim::CommandType::BuildMobile;
+    order.blueprint_id = lua_tostring(L, 3);
+    f32* const place[] = {&order.target_pos.x, &order.target_pos.y, &order.target_pos.z};
+    for (int i = 0; i < 3; ++i) {
+        lua_rawgeti(L, 2, i + 1);
+        *place[i] = static_cast<f32>(lua_tonumber(L, -1));
         lua_pop(L, 1);
     }
-
-    if (lua_type(L, 3) == LUA_TSTRING) {
-        entry.args.set("blueprint", lua_tostring(L, 3));
-    }
-
-    queue->push(std::move(entry));
+    queue->push({.unit_ids = std::move(units), .what = sim::SimInput::Order{order, /*clear_existing=*/false}});
     return 0;
 }
 
@@ -1223,21 +1220,21 @@ int l_IssueBlueprintCommand(lua_State* L) {
 
     const char* cmd_raw = luaL_checkstring(L, 1);
     const char* bp_id   = luaL_checkstring(L, 2);
-    int count = lua_isnumber(L, 3) ? static_cast<int>(lua_tonumber(L, 3)) : 1;
-    bool clear = lua_isboolean(L, 4) ? (lua_toboolean(L, 4) != 0) : false;
+    const int count = lua_isnumber(L, 3) ? static_cast<int>(lua_tonumber(L, 3)) : 1;
+    const bool clear = lua_isboolean(L, 4) ? (lua_toboolean(L, 4) != 0) : false;
 
-    sim::SimCallbackEntry entry;
-    entry.func_name = "BlueprintCommand";
-    entry.args.set("command",   cmd_raw);
-    entry.args.set("blueprint", bp_id);
-    entry.args.set("count",     static_cast<f64>(count));
-    entry.args.set("clear",     clear);
+    const std::vector<u32> units = ih->commanded(*sim);
+    if (units.empty()) return 0;
 
-    entry.unit_ids = ih->commanded(*sim);
-    if (entry.unit_ids.empty()) return 0;
-
-    const std::vector<u32> units = entry.unit_ids;
-    queue->push(std::move(entry));
+    auto order = order_by_name(L, cmd_raw);
+    if (order && (order->type == sim::CommandType::BuildFactory || order->type == sim::CommandType::Upgrade) &&
+        *bp_id != '\0') {
+        order->blueprint_id = bp_id;
+        queue->push({.unit_ids = units,
+                     .what = sim::SimInput::Order{*order, clear, static_cast<u32>(std::max(count, 1))}});
+    } else {
+        spdlog::warn("IssueBlueprintCommand ignored: command='{}' blueprint='{}'", cmd_raw, bp_id);
+    }
     announce_order(L, cmd_raw, units, clear, bp_id);
     return 0;
 }
@@ -1823,13 +1820,12 @@ static int change_queue_row(lua_State* L, int sign) {
     auto* sim = get_sim(L);
     auto* fq = get_factory_queue(L);
     const auto* e = sim && fq ? sim->entity_registry().find(fq->current_factory_id()) : nullptr;
-    if (!e || !e->is_unit() || e->destroyed()) return 0;
+    if (!e || !e->is_unit() || e->destroyed() || to_command(L, {e->entity_id()}).empty()) return 0;
     const auto builds = static_cast<const sim::Unit*>(e)->builds_of_row(
         static_cast<int>(luaL_checknumber(L, 1)));
     int left = static_cast<int>(luaL_optnumber(L, 2, 1));
     sim::UnitCommand change;
     change.type = sim::CommandType::ChangeBuilds;
-    sim->set_human_input_active(true);
     for (size_t end = builds.size(); end > 0 && left > 0;) {
         size_t first = end;
         while (first > 0 && builds[first - 1].order == builds[end - 1].order) --first;
@@ -1837,11 +1833,10 @@ static int change_queue_row(lua_State* L, int sign) {
         change.target_id = builds[end - 1].order;
         change.command_id = builds[end - 1].serial;
         change.target_pos.x = static_cast<f32>(sign * now);
-        sim->route_command({e->entity_id()}, change, false);
+        sim->send_input({.unit_ids = {e->entity_id()}, .what = sim::SimInput::Order{change, false}});
         left -= now;
         end = first;
     }
-    sim->set_human_input_active(false);
     return 0;
 }
 
@@ -2037,11 +2032,12 @@ int l_SessionIsActive(lua_State* L) {
     return 1;
 }
 
-/// SessionIsGameOver(): the scripts have called EndGame(). Saving and the like are refused
-/// then. False without a simulation.
+/// SessionIsGameOver(): the scripts have called EndGame(), or a replay has come to its end. Saving
+/// and the like are refused then. False without a simulation.
 int l_SessionIsGameOver(lua_State* L) {
-    auto* sim = get_sim(L);
-    lua_pushboolean(L, sim && sim->game_ended() ? 1 : 0);
+    const auto* sim = get_sim(L);
+    const auto* mgr = get_game_state_mgr(L);
+    lua_pushboolean(L, sim && (sim->game_ended() || (mgr && mgr->game_over())));
     return 1;
 }
 
@@ -2091,16 +2087,30 @@ int l_LaunchSinglePlayerSession(lua_State* L) {
     if (scenario.empty()) {
         // A mission or the tutorial (SinglePlayerLaunch.lua's SetupCampaignSession): the
         // table has the scenario itself, `scenarioInfo`, and its armies in `teamInfo`.
-        // That is not read yet, and the scripts have taken their menu away before they
-        // ask. serve_launch_request brings it back, with the reason.
         lua_pushstring(L, "scenarioInfo");
         lua_rawget(L, 1);
-        const bool mission = lua_istable(L, -1);
+        bool tutorial = false;
+        if (lua_istable(L, -1)) {
+            lua_pushstring(L, "tutorial");
+            lua_rawget(L, -2);
+            tutorial = lua_toboolean(L, -1) != 0;
+            lua_pushstring(L, "file");
+            lua_rawget(L, -3);
+            if (lua_type(L, -1) == LUA_TSTRING) scenario = lua_tostring(L, -1);
+            lua_pop(L, 2);
+        }
         lua_pop(L, 1);
-        spdlog::warn("LaunchSinglePlayerSession: {}",
-                     mission ? "missions are not supported yet" : "no ScenarioFile in config");
-        if (mission) ask_for_unsupported(L, "missions");
-        return 0;
+        if (tutorial) {
+            // The scripts have taken their menu away before they ask. serve_launch_request
+            // brings it back, with the reason.
+            spdlog::warn("LaunchSinglePlayerSession: the tutorial is not supported yet");
+            ask_for_unsupported(L, "tutorial");
+            return 0;
+        }
+        if (scenario.empty()) {
+            spdlog::warn("LaunchSinglePlayerSession: no map in the table");
+            return 0;
+        }
     }
 
     lua_pushstring(L, "ScenarioFile");

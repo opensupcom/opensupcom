@@ -29,6 +29,13 @@ The executable is assembled from focused libraries under `src/`:
   topic; `gates.hpp` and `integration_tests.hpp` list them. They are still part of the
   program.
 
+What a player does in a match is a `sim::SimInput`: an order, a call of the simulation's
+scripts, or a mode of a unit. It says whose it is, and all of it goes through one function,
+`SimState::take_input`, which asks whether that player may. The interface sends it with
+`send_input`; in a network match an order goes to the others first. Which army is on the
+screen is no input, and the engine decides nothing in the match by it. That is why a match can be
+[written into a file and played again](replays.md).
+
 The front end and a match have different lifetimes. `AppRuntime` and
 `SessionRuntime` express that direction, but the separation is not yet complete:
 the tests that need a running engine are still compiled into the main executable, and
@@ -42,10 +49,11 @@ their reason in `tools/invented_triage.tsv`, and `tools/binding_ledger.py --chec
 for one without. Where shipped Lua defines a method, the engine must not install a
 fallback that shadows that policy merely to make a path appear to work.
 
-Two lists keep the structure as it is, and a check fails when the source and a list
-differ: `tests/data/include-boundary.tsv` has which layer includes which, and
+Three lists keep the structure as it is, and a check fails when the source and a list
+differ: `tests/data/include-boundary.tsv` has which layer includes which,
 `tests/data/unordered-iteration-audit.tsv` has every loop over a hash table, because an
-order that differs between computers would let a match drift apart.
+order that differs between computers would let a match drift apart, and
+`tests/data/sim-writes.tsv` has what the interface and the renderer may change in a match.
 [Verification gates](../testing/gates.md) says how to run them.
 
 ## What a picture is made of

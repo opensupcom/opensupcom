@@ -2,6 +2,7 @@
 
 #include "app/app_runtime.hpp"
 #include "app/memory_census.hpp"
+#include "app/replay.hpp"
 #include "boot_context.hpp"
 #include "lua/deprecated_bindings.hpp"   // set_vm_name
 #include "lua/lan_dialog_ui.hpp"
@@ -212,6 +213,7 @@ void teardown_match(const BootContext& ctx, renderer::Renderer* renderer,
     if (auto* sound =
             registry_pointer<audio::SoundManager>(L, "osc_sound_manager"))
         sound->stop_all();
+    if (ctx.replays) ctx.replays->player.reset();
     lua::reset_ui_scenario_info(L, true);
     ctx.ui_registry.set_playable_rect(std::nullopt);
     release_match(ctx.sim_lua_state, ctx.sim_state, ctx.store, L, renderer,

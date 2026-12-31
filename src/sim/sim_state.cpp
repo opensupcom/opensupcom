@@ -115,6 +115,8 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
       beam_trace_(std::getenv("OSC_BEAM_TRACE") != nullptr) {
     ++s_sim_generation_;
     hold_collector(L_);
+    if (const char* ticks = std::getenv("OSC_LUA_GC_EVERY"); ticks && std::atoi(ticks) > 0)
+        ticks_between_collections_ = static_cast<u32>(std::atoi(ticks));
     effect_registry_.set_on_remove([this](IEffect& fx) {
         if (L_ && fx.lua_table_ref() >= 0) {
             luaL_unref(L_, LUA_REGISTRYINDEX, fx.lua_table_ref());
@@ -135,6 +137,12 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
         take_away_intel(e);
         if (e.is_unit()) remove_economy_events_of(e.entity_id());
         if (L_) sever_lua_handles(L_, e);
+        // A blip that no army has any more is told nothing of its unit's end (exe 0x006ada40).
+        if (e.is_unit() && !any_blip_snapshot(e.entity_id()))
+            if (const auto blip = blip_tables_.find(e.entity_id()); blip != blip_tables_.end()) {
+                luaL_unref(L_, LUA_REGISTRYINDEX, blip->second);
+                blip_tables_.erase(blip);
+            }
         if (L_ && e.lua_position_ref() >= 0) {
             luaL_unref(L_, LUA_REGISTRYINDEX, e.lua_position_ref());
             e.set_lua_position_ref(-2);
@@ -162,6 +170,8 @@ SimState::~SimState() {
     drain_destruction();
     while (!economy_events_.empty()) erase_economy_event(economy_events_.begin());
     effect_registry_.clear(); // Lua VM outlives the session; release live handles too.
+    for (const auto& [id, ref] : blip_tables_) luaL_unref(L_, LUA_REGISTRYINDEX, ref);
+    blip_tables_.clear();
     // The Lua state may outlive the match, so the position tables are released here too.
     if (L_) for (const auto id : entity_registry_.ordered_ids()) {
         auto* e = entity_registry_.find(id);
@@ -455,6 +465,7 @@ ArmyBrain& SimState::add_army(const std::string& name,
     // From the setup table's "Civilian" field, never from the name of the army (exe
     // 0x00705368).
     brain->set_civilian(civilian);
+    brain->set_shows_score(!civilian);
     armies_.push_back(std::move(brain));
     return *armies_.back();
 }
@@ -558,6 +569,12 @@ void SimState::build_spatial_grid() {
 }
 
 // --- What each army knows ---
+
+const BlipSnapshot* SimState::any_blip_snapshot(u32 entity_id) const {
+    for (const auto& known : blips_)
+        if (const auto it = known.find(entity_id); it != known.end()) return &it->second;
+    return nullptr;
+}
 
 const BlipSnapshot* SimState::get_blip_snapshot(u32 entity_id,
                                                  u32 army) const {
@@ -669,11 +686,7 @@ u8 SimState::detect(const ReconSubject& subject, u32 army) const {
 
     // Nothing is known of what leaves the playable area, and everything of an
     // ally (exe 0x005c83e6, 0x005c8414).
-    const ArmyBrain* brain = army_at(army);
-    if (has_playable_rect_ && !(brain && brain->ignores_playable_rect()) &&
-                              (x < playable_x0_ || x > playable_x1_ ||
-                               z < playable_z0_ || z > playable_z1_))
-        return 0;
+    if (confined_to_play(static_cast<i32>(army)) && !on_playable_ground(subject.at)) return 0;
     if (subject.army >= 0 && is_ally(static_cast<i32>(army), subject.army))
         return kReconNow;
 
@@ -741,13 +754,6 @@ u32 SimState::schedule_command(u32 source, const std::vector<u32>& unit_ids,
     sc.command = command;
     sc.unit_ids = unit_ids;
     sc.clear_existing = clear_existing;
-    if (recording_) {
-        recorded_replay_.commands.push_back(sc);
-        if (exec_tick > recorded_replay_.final_tick)
-            recorded_replay_.final_tick = exec_tick;
-        recorded_replay_.command_delay = command_delay_;
-        recorded_replay_.victory_condition = victory_condition_;
-    }
     command_scheduler_.submit(std::move(sc));
     return exec_tick;
 }
@@ -830,57 +836,24 @@ std::vector<u32> join_transport_order(const EntityRegistry& registry, std::vecto
 
 } // namespace
 
+void SimState::note_order(const std::vector<u32>& ids, const UnitCommand& command, bool clear_existing) {
+    const i32 army = army_of_first_unit(ids);
+    if (army < 0) return;
+    if (auto* brain = get_army(army)) brain->note_command(command_kind_name(command.type).c_str(), tick_count());
+
+    // OSC_LOG_COMMANDS=<army|all> logs every order.
+    static const char* want = std::getenv("OSC_LOG_COMMANDS");
+    if (want && *want && (std::strcmp(want, "all") == 0 || std::atoi(want) == army + 1))
+        spdlog::info("[cmd] tick={} army={} {} units={} target=({:.1f},{:.1f}) bp='{}' clear={}", tick_count(),
+                     army + 1, command_kind_name(command.type), ids.size(), command.target_pos.x,
+                     command.target_pos.z, command.blueprint_id, clear_existing);
+}
+
 void SimState::route_command(const std::vector<u32>& unit_ids,
                              const UnitCommand& command, bool clear_existing) {
-    // Whose units they are is asked here and not when they are selected. Only what the player
-    // at this machine does raises human_input_active_, so the orders of the AI pass. An
-    // observer commands nobody.
-    std::vector<u32> owned;
-    if (human_input_active_) {
-        owned.reserve(unit_ids.size());
-        for (u32 uid : unit_ids) {
-            auto* e = entity_registry_.find(uid);
-            if (e && focus_army_ >= 0 && e->army() == focus_army_)
-                owned.push_back(uid);
-        }
-        if (owned.size() != unit_ids.size()) {
-            spdlog::debug("route_command: refused {} unit(s) not owned by "
-                          "focus army {}", unit_ids.size() - owned.size(),
-                          focus_army_);
-        }
-        if (owned.empty()) return;
-    }
-    const std::vector<u32>& ids = human_input_active_ ? owned : unit_ids;
-
-    // Every order passes here, so they are counted here.
-    if (i32 a = army_of_first_unit(ids); a >= 0) {
-        if (auto* b = get_army(a))
-            b->note_command(command_kind_name(command.type).c_str(),
-                            tick_count());
-
-        // OSC_LOG_COMMANDS=<army|all> logs every order.
-        static const char* want = std::getenv("OSC_LOG_COMMANDS");
-        if (want && *want) {
-            const bool all = std::strcmp(want, "all") == 0;
-            if (all || std::atoi(want) == a + 1) {
-                spdlog::info("[cmd] tick={} army={} {} units={} "
-                             "target=({:.1f},{:.1f}) bp='{}' clear={}",
-                             tick_count(), a + 1,
-                             command_kind_name(command.type),
-                             ids.size(), command.target_pos.x,
-                             command.target_pos.z, command.blueprint_id,
-                             clear_existing);
-            }
-        }
-    }
-    // In a network match the player's order is sent to everybody and runs on the same tick for
-    // all.
-    if (local_command_sink_ && human_input_active_) {
-        local_command_sink_(ids, command, clear_existing);
-        return;
-    }
-    // The AI runs on every machine, so its orders are not sent.
-    carry_out(ids, command, clear_existing);
+    if (relaying_) return send_input({.unit_ids = unit_ids, .what = SimInput::Order{command, clear_existing}});
+    note_order(unit_ids, command, clear_existing);
+    carry_out(unit_ids, command, clear_existing);
 }
 
 // UNIT_IssueCommand (exe 0x006f7d40).
@@ -1008,17 +981,10 @@ void SimState::give_order(Unit& unit, const UnitCommand& order) {
     unit.push_command(applied, /*clear_existing=*/false);
 }
 
-void SimState::queue_replay(const Replay& replay) {
-    command_delay_ = replay.command_delay;
-    if (!replay.victory_condition.empty())
-        set_victory_condition(replay.victory_condition);
-    for (const auto& c : replay.commands) command_scheduler_.submit(c);
-}
-
 void SimState::dispatch_due_commands() {
     PROFILE_ZONE("Sim::commands");
     command_scheduler_.dispatch_due(tick_count_, [&](const ScheduledCommand& sc) {
-        carry_out(sc.unit_ids, sc.command, sc.clear_existing);
+        take_input({sc.source, sc.unit_ids, SimInput::Order{sc.command, sc.clear_existing, sc.count}});
     });
 }
 
@@ -1050,6 +1016,32 @@ std::optional<GroundRect> SimState::ground_in_play() const {
 bool SimState::on_playable_ground(const Vector3& at) const {
     const auto play = ground_in_play();
     return !play || (at.x >= play->x0 && at.z >= play->z0 && at.x <= play->x1 && at.z <= play->z1);
+}
+
+bool SimState::confined_to_play(i32 army) const {
+    const ArmyBrain* brain = army_at(static_cast<size_t>(army));
+    return has_playable_rect_ && !(brain && brain->ignores_playable_rect());
+}
+
+std::optional<GroundRect> SimState::army_ground(i32 army) const {
+    if (confined_to_play(army)) return ground_in_play();
+    if (!terrain_) return std::nullopt;
+    return GroundRect{0, 0, static_cast<f32>(terrain_->map_width()),
+                      static_cast<f32>(terrain_->map_height())};
+}
+
+bool SimState::on_army_ground(i32 army, const Vector3& at, f32 margin) const {
+    const auto ground = army_ground(army);
+    return !ground || (at.x - margin >= ground->x0 && at.z - margin >= ground->z0 &&
+                       at.x + margin <= ground->x1 && at.z + margin <= ground->z1);
+}
+
+Vector3 SimState::clamp_to_army_ground(i32 army, Vector3 at) const {
+    const auto ground = army_ground(army);
+    if (!ground) return at;
+    at.x = std::clamp(at.x, ground->x0, ground->x1);
+    at.z = std::clamp(at.z, ground->z0, ground->z1);
+    return at;
 }
 
 bool SimState::beyond_no_rush(const Unit& unit, const Vector3& target) const {
@@ -1106,6 +1098,7 @@ void SimState::tick() {
     // These shapes last one tick: they stay for every picture until then, and the scripts of
     // the next tick start a new list.
     debug_draw_primitives_.clear();
+    ticking_ = true;
     tick_count_++;
     if (auto& profiler = Profiler::instance(); profiler.enabled()) {
         profiler.set_tick(tick_count_);
@@ -1183,6 +1176,7 @@ void SimState::tick() {
     }
 
     end_beat();
+    ticking_ = false;
 
     // OSC_LUA_WEAK_CHECK=<ticks> asks whether a collection takes anything alive out of the
     // scripts' weak tables.
@@ -1193,14 +1187,11 @@ void SimState::tick() {
     if (L_ && check_every > 0 && tick_count_ % check_every == 0)
         lua::log_weak_table_check(L_, tick_count_);
 
-    // Last, as in the original (exe 0x007519ad). OSC_LUA_GC_EVERY=<ticks> takes another distance.
-    static const u32 collect_every = [] {
-        const char* v = std::getenv("OSC_LUA_GC_EVERY");
-        const int ticks = v ? std::atoi(v) : 0;
-        return ticks > 0 ? static_cast<u32>(ticks) : TICKS_BETWEEN_COLLECTIONS;
-    }();
-    if (tick_count_ % collect_every == 0) collect_garbage();
+    // Last, as in the original (exe 0x007519ad).
+    if (tick_count_ % ticks_between_collections_ == 0) collect_garbage();
     hold_collector(L_); // a script or a check may have woken it
+
+    if (recorder_) recorder_->ticked(*this);
 }
 
 void SimState::collect_garbage() {
@@ -1259,14 +1250,70 @@ void SimState::add_bounded_prop(const Entity& prop, i32 priority) {
 void SimState::drain_destruction() {
     // Until it is empty, with what an OnDestroy adds (FAF 0x0074a491). The vector may grow
     // meanwhile, so no reference into it is kept.
-    for (size_t i = 0; i < pending_destruction_.size(); ++i) {
-        const auto id = pending_destruction_[i];
+    for (size_t i = 0, blip = 0; i < pending_destruction_.size() || blip < ended_blips_.size();) {
+        if (i == pending_destruction_.size()) {
+            retire_blip(ended_blips_[blip++]);
+            continue;
+        }
+        const auto id = pending_destruction_[i++];
         auto* e = entity_registry_.find(id);
         if (!e) continue;
         if (L_) lua::finalize_destruction(L_, *this, *e);
         else entity_registry_.unregister_entity(id);
     }
     pending_destruction_.clear();
+    ended_blips_.clear();
+}
+
+void SimState::push_blip(lua_State* L, u32 entity_id) {
+    const auto [it, made] = blip_tables_.try_emplace(entity_id, LUA_NOREF);
+    if (!made) {
+        lua_rawgeti(L, LUA_REGISTRYINDEX, it->second);
+        return;
+    }
+    lua_newtable(L);
+    const int blip = lua_gettop(L);
+    if (auto* entity = entity_registry_.find(entity_id)) {
+        lua_pushstring(L, "_c_object");
+        lua_pushlightuserdata(L, entity);
+        lua_rawset(L, blip);
+    }
+    lua_pushstring(L, "_c_entity_id");
+    lua_pushnumber(L, static_cast<lua_Number>(entity_id));
+    lua_rawset(L, blip);
+    lua_pushstring(L, "_c_blip");
+    lua_pushboolean(L, 1);
+    lua_rawset(L, blip);
+    lua::set_instance_metatable(L, blip, "blip_methods", "__blip_class");
+    lua_pushvalue(L, blip);
+    it->second = luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+/// No army has it any more, and its unit is dead or it was a false one. From now on it counts as
+/// destroyed, and hears of it when the tick is over, as any entity does (exe 0x005c62c9).
+void SimState::end_blip(u32 entity_id) {
+    const auto it = blip_tables_.find(entity_id);
+    if (it == blip_tables_.end()) return;
+    lua_rawgeti(L_, LUA_REGISTRYINDEX, it->second);
+    lua_pushstring(L_, "_c_blip");
+    lua_pushboolean(L_, 0);
+    lua_rawset(L_, -3);
+    lua_pop(L_, 1);
+    ended_blips_.push_back(it->second);
+    blip_tables_.erase(it);
+}
+
+void SimState::retire_blip(int ref) {
+    lua_rawgeti(L_, LUA_REGISTRYINDEX, ref);
+    const int blip = lua_gettop(L_);
+    lua_pushstring(L_, "OnDestroy");
+    lua_gettable(L_, blip);
+    if (lua_isfunction(L_, -1)) {
+        lua_pushvalue(L_, blip);
+        if (lua_pcall(L_, 1, 0, 0) != 0) spdlog::warn("blip OnDestroy error: {}", lua_tostring(L_, -1));
+    }
+    lua_settop(L_, blip - 1);
+    retire_table(L_, ref);
 }
 
 // Tells the scripts of a stat that has crossed a trigger's value. FAF's AI switches consumers
@@ -1915,7 +1962,7 @@ void SimState::update_decoy(u32 army, u32 id) {
     ArmyBrain* brain = army_at(army);
     const f32 margin = std::max(unit->footprint_size_x(), unit->footprint_size_z());
     const bool on_the_map =
-        has_playable_rect_ && !(brain && brain->ignores_playable_rect())
+        confined_to_play(static_cast<i32>(army))
             ? has_room_at(at, margin, playable_x0_, playable_z0_, playable_x1_, playable_z1_)
             : !terrain_ || has_room_at(at, margin, 0, 0, static_cast<f32>(terrain_->map_width()),
                                        static_cast<f32>(terrain_->map_height()));
@@ -1952,6 +1999,9 @@ void SimState::drop_blip(u32 army, u32 entity_id) {
     fire_recon_events(army, entity_id, it->second.flags, 0);
     blips_[army].erase(entity_id);
     auto* entity = entity_registry_.find(entity_id);
+    // A unit that lives keeps its blip, though nobody sees it (exe 0x005c61ed).
+    const bool lives = entity && entity->is_unit() && !entity->destroyed() && !entity->is_killed();
+    if (!lives && !any_blip_snapshot(entity_id)) end_blip(entity_id);
     if (!entity) return;
     if (entity->is_unit()) static_cast<Unit*>(entity)->set_recon(army, 0);
     if (!entity->is_decoy()) return;
@@ -2015,8 +2065,6 @@ void SimState::fire_on_intel_change(u32 entity_id, u32 army_idx,
     auto* brain = get_army(static_cast<i32>(army_idx));
     if (!brain || brain->lua_table_ref() < 0) return;
 
-    auto* entity = entity_registry_.find(entity_id);
-
     lua_rawgeti(L_, LUA_REGISTRYINDEX, brain->lua_table_ref());
     int brain_tbl = lua_gettop(L_);
 
@@ -2030,23 +2078,7 @@ void SimState::fire_on_intel_change(u32 entity_id, u32 army_idx,
 
     lua_pushvalue(L_, brain_tbl); // self (brain)
 
-    // Build blip table: {_c_object, _c_entity_id, _c_req_army}
-    lua_newtable(L_);
-    int blip_tbl = lua_gettop(L_);
-    if (entity && !entity->destroyed()) {
-        lua_pushstring(L_, "_c_object");
-        lua_pushlightuserdata(L_, entity);
-        lua_rawset(L_, blip_tbl);
-    }
-    lua_pushstring(L_, "_c_entity_id");
-    lua_pushnumber(L_, static_cast<lua_Number>(entity_id));
-    lua_rawset(L_, blip_tbl);
-    lua_pushstring(L_, "_c_req_army");
-    lua_pushnumber(L_, static_cast<lua_Number>(army_idx));
-    lua_rawset(L_, blip_tbl);
-
-    lua::set_instance_metatable(L_, blip_tbl, "blip_methods", nullptr);
-
+    push_blip(L_, entity_id);
     lua_pushstring(L_, recon_type);
     lua_pushboolean(L_, val ? 1 : 0);
 
@@ -2120,6 +2152,9 @@ u32 SimState::compute_sync_checksum() const {
     };
 
     mix(tick_count_);
+    mix(sim_random_.draws());
+    mix(entity_registry_.next_entity_id());
+    mix(next_command_id_);
 
     for (const auto& a : armies_) {
         mix(static_cast<u64>(a->state()));

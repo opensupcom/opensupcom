@@ -11,6 +11,8 @@ void Camera::init(f32 map_width, f32 map_height) {
     map_w_ = map_width;
     map_h_ = map_height;
     part_ = false;
+    game_clock_ = false;
+    pace_ = Pace::Linear;
     play_x0_ = play_z0_ = 0;
     play_x1_ = map_width;
     play_z1_ = map_height;
@@ -165,11 +167,13 @@ void Camera::step_zoom(f32 dt) {
             (void)wy;
             target_x_ = wx + (target_x_ - wx) * ratio;
             target_z_ = wz + (target_z_ - wz) * ratio;
+            back_to_the_ground();
         }
     }
     // The largest zoom may have shrunk under it (SetMaxZoomMult, a resized minimap), so the
-    // eased value is held as well (Moho 0x10372897).
-    distance_ = std::clamp(new_d, CAM_NEAR_ZOOM, max_zoom());
+    // eased value is held as well (Moho 0x10372897). Not where the scripts have turned it (exe
+    // 0x007b0c22): a film may look from farther away.
+    distance_ = spinning_ ? new_d : std::clamp(new_d, CAM_NEAR_ZOOM, max_zoom());
     // Right after the zoom, as in UpdateBasis.
     clamp_target_pos();
 }
@@ -195,39 +199,78 @@ void Camera::pan(f32 dx, f32 dy, f32 viewport_w) {
 
 void Camera::shift_target(f32 dx, f32 dz) {
     if (dx == 0 && dz == 0) return;
-    follow_nothing(); // CameraPan does before all else (DLL 0x10370301)
+    // CameraPan does both before all else (DLL 0x10370301)
+    follow_nothing();
+    turning_ = false;
     if (move_.seconds > 0) {
-        move_.to.x += dx;
-        move_.to.z += dz;
+        aim_->x += dx;
+        aim_->z += dz;
         return;
     }
+    back_to_the_ground();
     target_x_ += dx;
     target_z_ += dz;
     clamp_target_pos();
 }
 
 void Camera::follow(std::vector<u32> units) {
-    move_ = {};
-    target_distance_ = distance_;
-    followed_ = std::move(units);
+    follow(std::move(units), {target_x_, target_z_, target_y()}, distance_, 0);
+}
+
+void Camera::follow(std::vector<u32> units, const Aim& at, f32 zoom, f32 seconds) {
+    if (!units.empty() && go(at, zoom, seconds)) followed_ = std::move(units);
 }
 
 void Camera::look_at_followed(f32 x, f32 y, f32 z) {
-    // What is above the ground is seen in the middle of the screen: the ground looked at is
-    // behind it, as seen from the eye (ClampFocusPos, Moho 0x10372630).
-    target_x_ = x;
-    target_z_ = z;
-    for (int i = 0; i < 2; ++i) {
-        const f32 back = std::max(0.0f, y - target_y()) / std::tan(pitch());
-        target_x_ = x - back * std::sin(yaw_);
-        target_z_ = z - back * std::cos(yaw_);
-    }
-    clamp_target_pos();
+    aim_ = {x, z, y};
+    if (!(move_.seconds > 0)) look_at_aim();
 }
 
 void Camera::followed_is_gone() {
     if (!followed_.empty()) followed_.erase(followed_.begin());
-    if (followed_.empty()) revert_rotation(); // 0x7b0880
+    revert_rotation(); // 0x007b0880
+}
+
+f32 Camera::ground_at(f32 x, f32 z) const {
+    return terrain_ ? terrain_->get_surface_height(x, z) : 0.0f;
+}
+
+void Camera::look_at(const Place& place, bool on_its_way) {
+    const f32 above = place[1] - ground_at(place[0], place[2]);
+    target_x_ = place[0];
+    target_z_ = place[2];
+    under_ground_.reset();
+    if (above == 0) return;
+    const f32 p = pitch(), flat = -std::cos(p);
+    const Place ahead{flat * std::sin(yaw_), -std::sin(p), flat * std::cos(yaw_)};
+    Place from = place;
+    if (above < 0) {
+        if (on_its_way) {
+            under_ground_ = place[1];
+            return;
+        }
+        // Back along the line of sight until it is over the ground.
+        for (f32 back = -above; back < 1e5f && from[1] <= ground_at(from[0], from[2]); back *= 2)
+            for (int i = 0; i < 3; ++i) from[i] = place[i] - ahead[i] * back;
+    }
+    Place ground;
+    if (terrain_) {
+        if (!terrain_->intersect_surface(from, ahead, ground)) return;
+    } else {
+        ground = {from[0] - ahead[0] / ahead[1] * from[1], 0, from[2] - ahead[2] / ahead[1] * from[1]};
+    }
+    target_x_ = ground[0];
+    target_z_ = ground[2];
+}
+
+void Camera::look_at_aim() {
+    target_x_ = aim_->x;
+    target_z_ = aim_->z;
+    clamp_target_pos(); // before it is looked at, as in the original (exe 0x007b0db4)
+    if (!aim_->y) return back_to_the_ground();
+    aim_->x = target_x_;
+    aim_->z = target_z_;
+    look_at({target_x_, *aim_->y, target_z_}, false);
 }
 
 void Camera::hold_rotation() {
@@ -236,53 +279,89 @@ void Camera::hold_rotation() {
     reverting_ = false;
 }
 
-void Camera::target_box(f32 x0, f32 z0, f32 x1, f32 z1, f32 seconds) {
-    go({(x0 + x1) * 0.5f, (z0 + z1) * 0.5f, yaw_, pitch(), std::max(x1 - x0, z1 - z0)}, false, seconds);
+void Camera::revert_rotation() {
+    if (!spinning_) return;
+    reverting_ = true;
+    turning_ = false; // 0x007ae3d0
+    yaw_ = std::remainder(yaw_, 6.28318531f);
 }
 
-void Camera::target_manual(f32 x, f32 z, f32 heading, f32 pitch, f32 zoom, f32 seconds) {
+void Camera::turn_by_itself(f32 rounds, f32 zoom) {
+    follow_nothing();
+    rounds_per_second_ = rounds;
+    zoom_per_second_ = zoom;
+    pitch_ = pitch();
+    spinning_ = turning_ = true;
+}
+
+void Camera::target_box(f32 x0, f32 z0, f32 x1, f32 z1, f32 seconds) {
+    const f32 zoom = std::clamp(std::max(x1 - x0, z1 - z0), CAM_NEAR_ZOOM, max_zoom());
+    if (!go({(x0 + x1) * 0.5f, (z0 + z1) * 0.5f, {}}, zoom, seconds) || seconds > 0) return;
+    distance_ = zoom;
+    look_at_aim();
+}
+
+void Camera::target_manual(const Aim& at, f32 heading, f32 pitch, f32 zoom, f32 seconds) {
     constexpr f32 DEG2RAD = 0.01745329252f, TURN = 6.28318531f;
-    // Round the shorter way (Moho 0x10371ab0).
-    heading = yaw_ + std::remainder(heading - yaw_, TURN);
-    go({x, z, heading, std::clamp(pitch, CAM_MIN_SPIN_PITCH, CAM_FAR_PITCH * DEG2RAD), zoom}, true, seconds);
+    if (!go(at, zoom, seconds)) return;
+    // Round the shorter way (exe 0x007afe30).
+    goal_heading_ = yaw_ + std::remainder(heading - yaw_, TURN);
+    goal_pitch_ = std::clamp(pitch, CAM_MIN_SPIN_PITCH, CAM_FAR_PITCH * DEG2RAD);
+    if (seconds > 0) {
+        turning_ = true;
+        return;
+    }
+    yaw_ = goal_heading_;
+    pitch_ = goal_pitch_;
+    spinning_ = true;
+    distance_ = zoom;
+    look_at_aim();
 }
 
 void Camera::zoom_to(f32 zoom, f32 seconds) {
-    const bool under_way = move_.seconds > 0;
-    target_manual(under_way ? move_.to.x : target_x_, under_way ? move_.to.z : target_z_, yaw_, pitch(), zoom,
-                  seconds);
+    target_manual(aim_.value_or(Aim{target_x_, target_z_, {}}), yaw_, pitch(), zoom, seconds);
 }
 
-void Camera::go(const Pose& to, bool turns, f32 seconds) {
-    if (still_ && seconds > 0) return;
+/// False when it is to stay where it is.
+bool Camera::go(const Aim& to, f32 zoom, f32 seconds) {
+    if (still_ && seconds > 0) return false;
     follow_nothing();
-    move_ = {seconds, 0, turns, {target_x_, target_z_, yaw_, pitch(), distance_}, to};
-    target_distance_ = std::clamp(to.zoom, CAM_NEAR_ZOOM, max_zoom());
+    turning_ = false;
+    move_ = {seconds, 0, {target_x_, target_y(), target_z_}, yaw_, pitch(), distance_};
     pitch_pinned_ = false;
-    if (seconds > 0) return;
-    step_move(0);
-    clamp_target_pos(); // so do all of the original's (EXE 0x7afae4, 0x7b03e6, 0x7af941)
+    aim_ = to;
+    target_distance_ = zoom;
+    if (seconds > 0) arrival_.there = false;
+    return true;
 }
 
 void Camera::step_move(f32 dt) {
-    // InterpolateBasis, exe 0x007b1130. The way is even in time, but for the tangents at both
-    // ends, which are nought: EnableEaseInOut is what a camera starts with (+0x3cc), and no
-    // script of a skirmish turns it off.
+    // InterpolateBasis, exe 0x007b1130.
     move_.passed += dt;
-    const f32 t = move_.passed < move_.seconds ? move_.passed / move_.seconds : 1.0f;
-    const f32 part = t * t * (3 - 2 * t);
-    const auto between = [&](f32 from, f32 to) { return t < 1 ? from + (to - from) * part : to; };
-    target_x_ = between(move_.from.x, move_.to.x);
-    target_z_ = between(move_.from.z, move_.to.z);
-    distance_ = between(move_.from.zoom, target_distance_);
-    if (move_.turns) {
-        yaw_ = between(move_.from.heading, move_.to.heading);
-        pitch_ = between(move_.from.pitch, move_.to.pitch);
+    const bool there = move_.passed >= move_.seconds;
+    f32 t = there ? 1.0f : move_.passed / move_.seconds;
+    constexpr f32 PI = 3.14159274f;
+    if (pace_ == Pace::FastInSlowOut) t = std::sin(t * PI / 2);
+    else if (pace_ == Pace::SlowInOut) t = 0.5f - 0.5f * std::cos(t * PI);
+    // With EnableEaseInOut the tangents at both ends are nought, without it those of a straight
+    // line.
+    const f32 part = ease_ ? t * t * (3 - 2 * t) : t;
+    const auto between = [&](f32 from, f32 to) { return there ? to : from + (to - from) * part; };
+    distance_ = between(move_.zoom, target_distance_);
+    if (turning_) {
+        yaw_ = between(move_.heading, goal_heading_);
+        pitch_ = between(move_.pitch, goal_pitch_);
         spinning_ = true;
-    } else {
+    } else if (followed_.empty()) {
         pitch_ = zoom_pitch();
     }
-    if (t >= 1) move_ = {};
+    const f32 to_y = aim_->y ? *aim_->y : ground_at(aim_->x, aim_->z);
+    look_at({between(move_.from[0], aim_->x), between(move_.from[1], to_y), between(move_.from[2], aim_->z)},
+            true);
+    if (!there) return;
+    move_ = {};
+    turning_ = false;
+    arrival_.there = true;
 }
 
 void Camera::step_rotation() {
@@ -304,6 +383,7 @@ void Camera::set_distance(f32 d) {
     // Held on every way to it, as in retail (Moho 0x103728b3, 0x1037151c). So `--camera-dist
     // 99999` means all the way out.
     d = std::clamp(d, CAM_NEAR_ZOOM, max_zoom());
+    if (move_.seconds > 0) back_to_the_ground(); // it ends where it is
     move_ = {};
     distance_ = d;
     target_distance_ = d;
@@ -318,8 +398,13 @@ void Camera::set_target_distance(f32 d) {
 
 void Camera::reset() {
     follow_nothing();
-    spinning_ = reverting_ = false;
-    yaw_ = 0.0f;
+    back_to_the_ground();
+    arrival_.there = true;
+    spinning_ = reverting_ = turning_ = false;
+    rounds_per_second_ = zoom_per_second_ = 0;
+    ease_ = true;
+    yaw_ = goal_heading_ = 0.0f;
+    goal_pitch_ = CAM_FAR_PITCH * 0.01745329252f;
     target_x_ = (play_x0_ + play_x1_) * 0.5f;
     target_z_ = (play_z0_ + play_z1_) * 0.5f;
     set_distance(max_zoom());
@@ -331,13 +416,24 @@ void Camera::target_location(f32 x, f32 z) {
     clamp_target_pos();
 }
 
-void Camera::frame(f32 dt) {
+void Camera::frame(f32 dt, f32 match_dt) {
+    if (game_clock_) dt = match_dt;
+    if (turning_) { // 0x007b06a0
+        goal_heading_ += rounds_per_second_ * dt * 6.28318531f;
+        target_distance_ += zoom_per_second_ * dt;
+    }
     if (move_.seconds > 0) {
         step_move(dt);
     } else {
         clamp_target_pos();
         step_zoom(dt);
-        step_rotation();
+        if (turning_) {
+            yaw_ = goal_heading_;
+            pitch_ = goal_pitch_;
+        } else {
+            step_rotation();
+        }
+        if (aim_) look_at_aim();
     }
     if (shake_intensity_ > 0.01f)
         shake_intensity_ *= 0.9f;
@@ -351,7 +447,7 @@ void Camera::apply_shake(f32 intensity) {
 }
 
 f32 Camera::target_y() const {
-    return terrain_ ? terrain_->get_surface_height(target_x_, target_z_) : 0.0f;
+    return under_ground_ ? *under_ground_ : ground_at(target_x_, target_z_);
 }
 
 // The height of the eye above the ground that is looked at, and never within a hill below the

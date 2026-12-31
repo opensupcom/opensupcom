@@ -3,7 +3,7 @@ add_executable(osc_tests
     test_vfs.cpp
     test_hostile_files.cpp  # lengths and counts that lie, for every reader
     test_hostile_mounts.cpp  # archives and folders that try to get out
-    test_hostile_packets.cpp  # replays and LAN messages that lie
+    test_hostile_packets.cpp  # LAN messages that lie
     alloc_probe.cpp
     test_camera.cpp
     test_worldview_input.cpp
@@ -54,10 +54,13 @@ add_executable(osc_tests
     test_entity_category_string.cpp  # a blueprint's name as a text
     test_victory.cpp
     test_fow.cpp
+    test_blip_table.cpp
     test_sync.cpp
     test_command_scheduler.cpp
     test_no_rush.cpp
-    test_replay.cpp
+    test_replay.cpp  # a match in a file
+    test_due_ticks.cpp  # how many a frame plays
+    test_input_codec.cpp  # what players send, as bytes
     test_command_source.cpp
     test_stub_implementations.cpp
     test_rect_queries.cpp
@@ -67,6 +70,7 @@ add_executable(osc_tests
     test_session_globals.cpp  # and GetEconData
     test_scroller_overlay_bindings.cpp
     test_frame_capture.cpp  # PNG and signature
+    test_camera_films.cpp  # the camera of the missions' films
     test_camera_zoom_curve.cpp  # from the zoom to pitch and field of view
     test_camera_zoom_anchor.cpp
     test_camera_clamp.cpp  # how far the point looked at may go
@@ -753,6 +757,21 @@ add_test(
     NAME include_boundary_gate
     COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/tools/include_boundary.py" check
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+
+# Nobody outside changes the match but by the gate for a player's input.
+add_test(
+    NAME sim_writes_audit_fixtures
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tools/test_audit_sim_writes.py"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+
+add_test(
+    NAME sim_writes_audit
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tools/audit_sim_writes.py" --check
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 
@@ -1647,6 +1666,24 @@ foreach(osc_watched_profile faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 600 PROCESSORS 2)
 endforeach()
 
+# A match with a player, written into its file and played again from it.
+foreach(osc_replay_profile faf vanilla)
+    add_test(NAME replay_gate_${osc_replay_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_replay.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
+    set_tests_properties(replay_gate_${osc_replay_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
+# Replays in the menu: found in the list, watched, meddled with, and what cannot be played.
+foreach(osc_replay_profile faf vanilla)
+    add_test(NAME replay_menu_gate_${osc_replay_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_replay_menu.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
+    set_tests_properties(replay_menu_gate_${osc_replay_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
 # A garbage collection takes nothing that is alive out of FAF's weak tables.
 add_test(
     NAME weak_tables_gate_faf
@@ -1954,6 +1991,22 @@ foreach(osc_session_profile faf vanilla)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_session_gate.cmake)
     set_tests_properties(session_gate_${osc_session_profile} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 600 RUN_SERIAL TRUE)
+endforeach()
+
+# A mission from its briefing, and all six with what their own files say of them; and the way
+# from the menu through a mission, its films and its end into the next.
+foreach(osc_mission_test mission campaign_flow)
+    string(REPLACE "_" "-" osc_mission_flag "--${osc_mission_test}-test")
+    add_test(
+        NAME ${osc_mission_test}_gate_vanilla
+        COMMAND "${CMAKE_COMMAND}"
+                -DENGINE=$<TARGET_FILE:opensupcom>
+                -DPROFILE=vanilla
+                -DTEST=${osc_mission_test}
+                -DFLAG=${osc_mission_flag}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check_mission_gate.cmake)
+    set_tests_properties(${osc_mission_test}_gate_vanilla PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
 endforeach()
 
 # A new player's first minutes, both games: a profile, every button of the menu, the

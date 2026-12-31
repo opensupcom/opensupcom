@@ -197,7 +197,9 @@ public:
         u32 entity_id = 0;
         u32 cell = 0;
         std::array<f32, 3> color{};
+        u32 underlay = kNoCell; ///< the mark under it
     };
+    static constexpr u32 kNoCell = std::numeric_limits<u32>::max();
     const std::vector<DrawnIcon>& drawn_icons() const { return drawn_icons_; }
     u32 unknown_cell(UnknownKind kind, StrategicIconState state) const;
     const std::array<f32, 3>& unknown_color() const { return unknown_color_; }
@@ -350,6 +352,7 @@ private:
     std::array<u32, 2> resource_cells_ = {
         std::numeric_limits<u32>::max(), std::numeric_limits<u32>::max()};
     std::array<bool, 2> resource_cells_ready_{};
+    std::map<std::string, u32> underlay_cells_; ///< by the name that scripts give
 };
 
 } // namespace osc::renderer

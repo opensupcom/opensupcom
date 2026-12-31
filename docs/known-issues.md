@@ -1,7 +1,6 @@
 # Known issues
 
-Multiplayer, the campaign, the tutorial, saving and loading, replays and mods do not work yet. This page lists the smaller
-things.
+Multiplayer, the campaign, the tutorial, saving and loading, and mods do not work yet. This page lists the smaller things.
 
 ## Keys that do nothing yet
 
@@ -22,6 +21,18 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 
 The game starts in a window; the green button or `Ctrl+Cmd+F` fills the screen. Bloom is off until you switch it on.
 
+## Replays
+
+*Replay* in the menu (in the original game under *Extras*) lists them. *LastGame* is your last skirmish, and the next one is
+written over it. To keep it, press *Save Replay* on the score screen. FAF's score screen has no such button: there, copy the
+file under another name. It is in `~/Library/Application Support/OpenSupcom/replays`, in the folder with your name.
+
+- A replay plays forward only. *Restart Replay* begins again.
+- Another version of OpenSupcom, of the game or of FAF may play a match differently. The replay stops at that moment and says
+  why.
+- Replays of the original game and of the FAF client cannot be played, nor ours there.
+- Missions and matches on a LAN are not written down.
+
 ## Faults
 
 - In FAF, a Loyalist under heavy fire of tactical missiles may stop turning them away for the rest of the match. Its guns go
@@ -36,4 +47,5 @@ This is the same in the original game, as we read its program and its scripts:
 - In FAF, engineers cannot help a Fatboy, a carrier or another unit that carries its factory with what it builds.
 - In FAF, what a Fatboy builds drives to the rally point of its factory. To set it, select the Fatboy, click *Mobile Factory*
   among its orders, then right-click the ground. The point stays there when the Fatboy drives on.
-- `Num +` and `Num -` change the speed only when Game Speed is *Adjustable* in the lobby.
+- `Num +` and `Num -` change the speed only when Game Speed is *Adjustable* in the lobby, or in a replay. In FAF they go up to
+  +50, which means as fast as your Mac can.

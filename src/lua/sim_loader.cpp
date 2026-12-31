@@ -166,9 +166,10 @@ void SimLoader::load_classes(LuaState& state) {
     // have the engine's methods, and nothing on the map could be reclaimed.
     if (push_class(L, "/lua/sim/Unit.lua", "Unit")) lua_setglobal(L, "__unit_class");
     if (push_class(L, "/lua/sim/Prop.lua", "Prop")) lua_setglobal(L, "__prop_class");
-    // These two are kept where no script sees them.
+    // These are kept where no script sees them.
     for (const auto& [module, name, key] : {std::array{"/lua/platoon.lua", "Platoon", "__platoon_class"},
-                                            std::array{"/lua/sim/weapon.lua", "Weapon", "__weapon_class"}}) {
+                                            std::array{"/lua/sim/weapon.lua", "Weapon", "__weapon_class"},
+                                            std::array{"/lua/sim/Blip.lua", "Blip", "__blip_class"}}) {
         if (!push_class(L, module, name)) continue;
         lua_pushstring(L, key);
         lua_insert(L, -2);

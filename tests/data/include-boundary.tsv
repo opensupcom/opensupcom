@@ -12,8 +12,10 @@ edge	app	blueprints	boot_context.hpp
 edge	app	blueprints	main.cpp
 edge	app	bootstrap	app/host_settings.cpp
 edge	app	bootstrap	setup_screen.cpp
+edge	app	config	app/command_line_match.cpp
 edge	app	config	app/host_settings.cpp
 edge	app	config	app/host_settings.hpp
+edge	app	config	app/replay.cpp
 edge	app	config	main.cpp
 edge	app	config	setup_screen.cpp
 edge	app	config	windowed_session.cpp
@@ -21,11 +23,16 @@ edge	app	content	main.cpp
 edge	app	content	setup_screen.cpp
 edge	app	content	setup_screen.hpp
 edge	app	core	app/app_runtime.hpp
+edge	app	core	app/command_line_match.hpp
 edge	app	core	app/engine_stats.cpp
 edge	app	core	app/engine_stats.hpp
 edge	app	core	app/match_start.cpp
 edge	app	core	app/match_start.hpp
 edge	app	core	app/overlay_context.cpp
+edge	app	core	app/replay.cpp
+edge	app	core	app/replay.hpp
+edge	app	core	app/replay_file.cpp
+edge	app	core	app/replay_file.hpp
 edge	app	core	app/session_runtime.hpp
 edge	app	core	boot_context.hpp
 edge	app	core	main.cpp
@@ -35,10 +42,14 @@ edge	app	core	windowed_session.cpp
 edge	app	diagnostics	main.cpp
 edge	app	diagnostics	windowed_session.cpp
 edge	app	lua	app/app_runtime.hpp
+edge	app	lua	app/command_line_match.cpp
+edge	app	lua	app/command_line_match.hpp
 edge	app	lua	app/host_settings.hpp
 edge	app	lua	app/match_start.cpp
 edge	app	lua	app/match_start.hpp
 edge	app	lua	app/overlay_context.cpp
+edge	app	lua	app/replay.cpp
+edge	app	lua	app/replay_file.hpp
 edge	app	lua	app/session_runtime.cpp
 edge	app	lua	app/session_runtime.hpp
 edge	app	lua	boot_context.hpp
@@ -58,6 +69,7 @@ edge	app	renderer	app/match_start.cpp
 edge	app	renderer	app/memory_census.cpp
 edge	app	renderer	app/overlay_context.cpp
 edge	app	renderer	app/overlay_context.hpp
+edge	app	renderer	app/replay.cpp
 edge	app	renderer	main.cpp
 edge	app	renderer	setup_screen.cpp
 edge	app	renderer	windowed_session.cpp
@@ -67,6 +79,10 @@ edge	app	sim	app/engine_stats.cpp
 edge	app	sim	app/match_start.cpp
 edge	app	sim	app/memory_census.cpp
 edge	app	sim	app/overlay_context.cpp
+edge	app	sim	app/replay.cpp
+edge	app	sim	app/replay.hpp
+edge	app	sim	app/replay_file.cpp
+edge	app	sim	app/replay_file.hpp
 edge	app	sim	app/session_runtime.cpp
 edge	app	sim	app/session_runtime.hpp
 edge	app	sim	boot_context.hpp
@@ -78,6 +94,8 @@ edge	app	ui	boot_context.hpp
 edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
 edge	app	vfs	app/app_runtime.hpp
+edge	app	vfs	app/command_line_match.cpp
+edge	app	vfs	app/replay.cpp
 edge	app	vfs	boot_context.hpp
 edge	app	vfs	main.cpp
 edge	audio	core	audio/sound_manager.hpp
@@ -123,6 +141,7 @@ edge	diagnostics	app	diagnostics/hudui_gate.cpp
 edge	diagnostics	app	diagnostics/keymap_gate.cpp
 edge	diagnostics	app	diagnostics/main_helpers.hpp
 edge	diagnostics	app	diagnostics/match_gates.cpp
+edge	diagnostics	app	diagnostics/menu_player.hpp
 edge	diagnostics	app	diagnostics/missile_gates.cpp
 edge	diagnostics	app	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	app	diagnostics/movement_gates.cpp
@@ -178,6 +197,7 @@ edge	diagnostics	core	diagnostics/match_gates.cpp
 edge	diagnostics	core	diagnostics/maui_gate.cpp
 edge	diagnostics	core	diagnostics/mesh_suite.cpp
 edge	diagnostics	core	diagnostics/missile_gates.cpp
+edge	diagnostics	core	diagnostics/mission_gate.cpp
 edge	diagnostics	core	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	core	diagnostics/movement_gates.cpp
 edge	diagnostics	core	diagnostics/order_path.cpp
@@ -194,6 +214,7 @@ edge	diagnostics	core	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	core	diagnostics/skirmish_parts.hpp
 edge	diagnostics	core	diagnostics/skirmish_report.cpp
 edge	diagnostics	core	diagnostics/sound_suite.cpp
+edge	diagnostics	core	diagnostics/start_gate.cpp
 edge	diagnostics	core	diagnostics/suite_tools.hpp
 edge	diagnostics	core	diagnostics/ui_combo_suite.cpp
 edge	diagnostics	core	diagnostics/ui_events_suite.cpp
@@ -225,10 +246,12 @@ edge	diagnostics	lua	diagnostics/main_helpers.hpp
 edge	diagnostics	lua	diagnostics/match_gates.cpp
 edge	diagnostics	lua	diagnostics/maui_gate.cpp
 edge	diagnostics	lua	diagnostics/missile_gates.cpp
+edge	diagnostics	lua	diagnostics/mission_player.hpp
 edge	diagnostics	lua	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	lua	diagnostics/move_census.cpp
 edge	diagnostics	lua	diagnostics/movement_gates.cpp
 edge	diagnostics	lua	diagnostics/order_path.cpp
+edge	diagnostics	lua	diagnostics/orders_gate.cpp
 edge	diagnostics	lua	diagnostics/panels_gate.cpp
 edge	diagnostics	lua	diagnostics/path_suite.cpp
 edge	diagnostics	lua	diagnostics/profile_run.cpp
@@ -282,7 +305,9 @@ edge	diagnostics	renderer	diagnostics/formation_capture.cpp
 edge	diagnostics	renderer	diagnostics/hud_fixture.hpp
 edge	diagnostics	renderer	diagnostics/main_helpers.hpp
 edge	diagnostics	renderer	diagnostics/maui_gate.cpp
+edge	diagnostics	renderer	diagnostics/menu_player.hpp
 edge	diagnostics	renderer	diagnostics/mesh_suite.cpp
+edge	diagnostics	renderer	diagnostics/mission_player.hpp
 edge	diagnostics	renderer	diagnostics/mouse_gate.cpp
 edge	diagnostics	renderer	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	renderer	diagnostics/order_path.cpp
@@ -296,6 +321,7 @@ edge	diagnostics	scripts	diagnostics/deshadow_gate.cpp
 edge	diagnostics	scripts	diagnostics/hud_fixture.hpp
 edge	diagnostics	scripts	diagnostics/hudui_gate.cpp
 edge	diagnostics	scripts	diagnostics/keymap_gate.cpp
+edge	diagnostics	scripts	diagnostics/mission_player.hpp
 edge	diagnostics	scripts	diagnostics/skirmish.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	scripts	diagnostics/skirmish_commander_upgrade.cpp
@@ -324,6 +350,7 @@ edge	diagnostics	sim	diagnostics/match_gates.cpp
 edge	diagnostics	sim	diagnostics/mesh_suite.cpp
 edge	diagnostics	sim	diagnostics/minimap_gate.cpp
 edge	diagnostics	sim	diagnostics/missile_gates.cpp
+edge	diagnostics	sim	diagnostics/mission_play_gate.cpp
 edge	diagnostics	sim	diagnostics/mouse_gate.cpp
 edge	diagnostics	sim	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	sim	diagnostics/move_census.cpp
@@ -348,6 +375,7 @@ edge	diagnostics	sim	diagnostics/upgrade_gates.cpp
 edge	diagnostics	sim	diagnostics/vision_gate.cpp
 edge	diagnostics	sim	diagnostics/weapon_gates.cpp
 edge	diagnostics	ui	diagnostics/binding_report.cpp
+edge	diagnostics	ui	diagnostics/campaign_flow_gate.cpp
 edge	diagnostics	ui	diagnostics/clicks_gate.cpp
 edge	diagnostics	ui	diagnostics/clock_gates.cpp
 edge	diagnostics	ui	diagnostics/deshadow_gate.cpp
@@ -357,6 +385,7 @@ edge	diagnostics	ui	diagnostics/keymap_gate.cpp
 edge	diagnostics	ui	diagnostics/live_units_gate.cpp
 edge	diagnostics	ui	diagnostics/main_helpers.hpp
 edge	diagnostics	ui	diagnostics/match_gates.cpp
+edge	diagnostics	ui	diagnostics/mission_player.hpp
 edge	diagnostics	ui	diagnostics/mouse_gate.cpp
 edge	diagnostics	ui	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	ui	diagnostics/order_path.cpp
@@ -407,6 +436,7 @@ edge	lua	core	lua/init_loader.cpp
 edge	lua	core	lua/init_loader.hpp
 edge	lua	core	lua/lan_lobby.hpp
 edge	lua	core	lua/lua_state.hpp
+edge	lua	core	lua/lua_value.cpp
 edge	lua	core	lua/lua_value.hpp
 edge	lua	core	lua/moho_bindings.cpp
 edge	lua	core	lua/moho_bindings.hpp
@@ -447,6 +477,7 @@ edge	lua	scripts	lua/contract_runner.cpp
 edge	lua	scripts	lua/init_loader.cpp
 edge	lua	scripts	lua/loader_trace.cpp
 edge	lua	scripts	lua/moho_bindings.cpp
+edge	lua	scripts	lua/session_config.cpp
 edge	lua	scripts	lua/sim_loader.cpp
 edge	lua	sim	lua/bindings/faf_extensions.cpp
 edge	lua	sim	lua/bindings/sim_ai.cpp
@@ -460,6 +491,7 @@ edge	lua	sim	lua/bindings/ui_economy.cpp
 edge	lua	sim	lua/bindings/ui_globals_orders.cpp
 edge	lua	sim	lua/bindings/ui_globals_session.cpp
 edge	lua	sim	lua/bindings/ui_globals_system.cpp
+edge	lua	sim	lua/bindings/ui_special_files.cpp
 edge	lua	sim	lua/bindings/ui_user_unit.cpp
 edge	lua	sim	lua/bindings/ui_world.cpp
 edge	lua	sim	lua/category_utils.cpp
@@ -474,6 +506,7 @@ edge	lua	sim	lua/script_task.cpp
 edge	lua	sim	lua/session_manager.cpp
 edge	lua	sim	lua/sim_bindings.cpp
 edge	lua	sim	lua/sim_callbacks.cpp
+edge	lua	sim	lua/sim_callbacks.hpp
 edge	lua	sim	lua/sim_loader.cpp
 edge	lua	sim	lua/sync_channel.cpp
 edge	lua	sim	lua/weak_tables.cpp
@@ -597,6 +630,7 @@ edge	renderer	map	renderer/water_renderer.cpp
 edge	renderer	sim	renderer/army_colors.hpp
 edge	renderer	sim	renderer/beam_renderer.cpp
 edge	renderer	sim	renderer/build_squares.hpp
+edge	renderer	sim	renderer/camera.hpp
 edge	renderer	sim	renderer/command_renderer.cpp
 edge	renderer	sim	renderer/decal_sight.cpp
 edge	renderer	sim	renderer/effect_visibility.hpp
@@ -658,19 +692,19 @@ edge	sim	core	sim/influence_map.hpp
 edge	sim	core	sim/lockstep_session.hpp
 edge	sim	core	sim/manipulator.hpp
 edge	sim	core	sim/mat4.hpp
+edge	sim	core	sim/match_recorder.hpp
 edge	sim	core	sim/navigator.cpp
 edge	sim	core	sim/navigator.hpp
 edge	sim	core	sim/net_transport.hpp
 edge	sim	core	sim/platoon.hpp
 edge	sim	core	sim/projectile.cpp
 edge	sim	core	sim/prop_ledger.hpp
-edge	sim	core	sim/replay.hpp
 edge	sim	core	sim/resource_request.hpp
 edge	sim	core	sim/route.hpp
 edge	sim	core	sim/sca_parser.cpp
 edge	sim	core	sim/sca_parser.hpp
 edge	sim	core	sim/scm_parser.cpp
-edge	sim	core	sim/sim_callback_queue.hpp
+edge	sim	core	sim/sim_input.hpp
 edge	sim	core	sim/sim_random.hpp
 edge	sim	core	sim/sim_state.cpp
 edge	sim	core	sim/starting_layer.hpp
@@ -687,7 +721,8 @@ edge	sim	core	sim/weapon.cpp
 edge	sim	core	sim/weapon.hpp
 edge	sim	lua	sim/army_brain.cpp
 edge	sim	lua	sim/formation_instance.cpp
-edge	sim	lua	sim/sim_callback_queue.hpp
+edge	sim	lua	sim/sim_input.cpp
+edge	sim	lua	sim/sim_input.hpp
 edge	sim	lua	sim/sim_state.cpp
 edge	sim	lua	sim/unit.cpp
 edge	sim	lua	sim/unit_pod_assist.cpp

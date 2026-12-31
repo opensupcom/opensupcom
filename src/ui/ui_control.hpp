@@ -81,7 +81,9 @@ public:
     bool destroyed() const { return destroyed_; }
     void mark_destroyed() { destroyed_ = true; }
 
-    virtual bool is_frame() const { return false; }
+    /// The root of all controls, which no script can destroy.
+    bool is_frame() const { return frame_; }
+    void set_frame() { frame_ = true; }
 
     enum class ControlType : u8 { Generic, Edit, ItemList, Scrollbar };
     ControlType control_type() const { return control_type_; }
@@ -380,6 +382,7 @@ private:
     bool has_keyboard_focus_ = false;
     bool blocks_key_down_ = false;
     bool destroyed_ = false;
+    bool frame_ = false;
     ControlType control_type_ = ControlType::Generic;
 
     std::string texture_path_;

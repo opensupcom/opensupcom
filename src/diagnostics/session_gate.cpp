@@ -713,7 +713,7 @@ void check_leaving(Gate& g, const osc::BootContext& ctx,
     // Another match, on another map.
     const std::string second = "/maps/SCMP_009/SCMP_009_scenario.lua";
     osc::teardown_match(ctx, nullptr, &ih); // the menu, as a launch does
-    osc::lua::prepare_ui_scenario_info(ctx.ui_lua_state.raw(), ctx.vfs, second);
+    osc::lua::prepare_ui_scenario_info(ctx.ui_lua_state.raw(), ctx.vfs, {.scenario = second});
     if (!g.check(order_path_boot(ctx, ih, "session", second),
                  "E: a second match starts and shows its interface"))
         return;
@@ -1032,7 +1032,8 @@ void check_starting(Gate& g, const osc::BootContext& ctx,
     const std::string map = std::string(kStockMap) + "_scenario.lua";
     const bool begun = launch(map) && ctx.sim_state;
     std::string sent;
-    for (const auto& entry : queue.pending()) sent += entry.func_name + " ";
+    for (const auto& input : queue.pending())
+        if (const auto* call = std::get_if<osc::sim::SimInput::Callback>(&input.what)) sent += call->name + " ";
     use_queue(other_queue);
     view.sim_ready = {};
     if (!g.check(begun, "B: the lobby's launch starts a match")) return;
@@ -1275,7 +1276,7 @@ void check_who_is_human(Gate& g, const osc::BootContext& ctx) {
     eval(g, *ctx.sim_lua_state, "SetAlliance(1, 2, 'Ally')");
     eval(g, ctx.ui_lua_state,
          "import('/lua/UiUtilsSorian.lua').ProcessAIChat('allies', GetFocusArmy(), 'focus oscprobe')");
-    osc::lua::drain_sim_callbacks(queue, *ctx.sim_state, ctx.sim_lua_state->raw());
+    osc::lua::drain_sim_callbacks(queue, *ctx.sim_state);
     use_queue(nullptr);
     const std::string focus = eval(g, *ctx.sim_lua_state, "return ArmyBrains[2].Focus");
     eval(g, *ctx.sim_lua_state, "SetAlliance(1, 2, 'Enemy')");

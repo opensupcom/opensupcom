@@ -37,6 +37,7 @@ struct LuaGuard {
 };
 
 osc::u32 spawn_mover(SimState& sim, osc::f32 speed) {
+    if (sim.army_count() == 0) sim.add_army("ARMY_1", "ARMY_1");
     auto u = std::make_unique<Unit>();
     u->set_army(0);
     u->set_max_speed(speed);
@@ -258,8 +259,9 @@ TEST_CASE("lockstep: an order that is given another target, or taken out, is so 
     LoopbackHub hub;
     LoopbackTransport ta(hub, hub.add_endpoint()), tb(hub, hub.add_endpoint());
     LockstepSession sa(a, ta, 0, {0, 1}), sb(b, tb, 1, {0, 1});
-    a.set_local_command_sink([&](const std::vector<osc::u32>& units, const UnitCommand& c, bool clear) {
-        sa.submit_local(units, c, clear);
+    a.set_network_sink([&](const osc::sim::SimInput& input) {
+        const auto& order = std::get<osc::sim::SimInput::Order>(input.what);
+        sa.submit_local(input.unit_ids, order.command, order.clear_existing, order.count);
     });
     const auto play = [&](int rounds) {
         for (int i = 0; i < rounds; ++i) {
@@ -271,9 +273,7 @@ TEST_CASE("lockstep: an order that is given another target, or taken out, is so 
         }
     };
     const auto say = [&](const UnitCommand& c, bool clear) {
-        a.set_human_input_active(true);
-        a.route_command(ids, c, clear);
-        a.set_human_input_active(false);
+        a.send_input({.unit_ids = ids, .what = osc::sim::SimInput::Order{c, clear}});
     };
     const auto queue = [&](SimState& sim, osc::u32 id) -> const auto& {
         return static_cast<Unit*>(sim.entity_registry().find(id))->command_queue();

@@ -5,11 +5,13 @@
 #endif
 
 #include "app/app_runtime.hpp"
+#include "app/command_line_match.hpp"
 #include "app/engine_stats.hpp"
 #include "app/host_settings.hpp"
 #include "app/match_start.hpp"
 #include "app/overlay_context.hpp"
 #include "app/preferences_dir.hpp"
+#include "app/replay.hpp"
 #include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
 #include "blueprints/blueprint_store.hpp"
@@ -187,6 +189,9 @@ static const Gate kGates[] = {
     {"--orders-test", osc::diagnostics::run_orders_gate},
     {"--session-test", osc::diagnostics::run_session_gate},
     {"--start-test", osc::diagnostics::run_start_gate},
+    {"--mission-test", osc::diagnostics::run_mission_gate},
+    {"--campaign-flow-test", osc::diagnostics::run_campaign_flow_gate},
+    {"--mission-play-test", osc::diagnostics::run_mission_play_gate},
     {"--deathweapon-test", run_death_weapon_chain_gate},
     {"--weaponclass-test", run_weapon_class_gates},
     {"--destroyvfx-test", run_destroy_vfx_gate},
@@ -248,51 +253,6 @@ static const Suite kSuites[] = {
     {"--meshscale-test", osc::test::test_meshscale},
     {"--unitsound-test", osc::test::test_unitsound},
 };
-
-/// What --map starts: every army of the map a player's, or as many AIs as asked.
-static osc::lua::SessionConfig command_line_session(const osc::cli::CommandLine& args,
-                                                    bool ai_skirmish, int ai_armies,
-                                                    const std::string& ai_personality) {
-    osc::lua::SessionConfig config;
-    if (ai_skirmish) {
-        for (int i = 0; i < ai_armies; ++i) config.ai_armies.push_back(i);
-        config.max_armies = ai_armies;
-        config.ai_personality = ai_personality;
-    }
-    // It takes the commanders away, so nobody may be beaten for that. The option has to be there
-    // before the scripts look.
-    if (args.has("--artillery-test")) {
-        config.options.configured = true;
-        config.options.set_string("Victory", "sandbox");
-        spdlog::info("[diagnostic-session] Victory=sandbox (isolated firing fixture)");
-    }
-    // --army-factions: without a lobby everybody is UEF.
-    if (args.has("--army-factions")) {
-        for (const int faction : args.list("--army-factions")) {
-            osc::lua::ArmySlotConfig army;
-            army.configured = true;
-            army.faction = faction;
-            army.team = army.slot = static_cast<int>(config.slots.size()) + 1;
-            config.slots.push_back(army);
-        }
-        spdlog::info("Capture faction override: {} configured slot(s)", config.slots.size());
-    }
-    if (args.has("--army-teams")) {
-        const auto& teams = args.list("--army-teams");
-        while (config.slots.size() < teams.size()) {
-            osc::lua::ArmySlotConfig army;
-            army.configured = true;
-            army.slot = static_cast<int>(config.slots.size()) + 1;
-            config.slots.push_back(army);
-        }
-        for (size_t i = 0; i < teams.size(); ++i) config.slots[i].team = teams[i];
-    }
-    if (args.has("--victory")) {
-        config.options.configured = true;
-        config.options.set_string("Victory", args.text("--victory"));
-    }
-    return config;
-}
 
 int main(int argc, char* argv[]) {
     osc::StartNotice start_notice; // first, so last: the log is closed when it speaks
@@ -444,7 +404,10 @@ int main(int argc, char* argv[]) {
 
     }
 
-    const std::string map_path = args.text("--map");
+    // A recording is played as --map plays a match, but for its start and what is sent into it.
+    std::optional<osc::Replay> replay;
+    if (!osc::replay_from(args, replay)) return 2;
+    const std::string map_path = replay ? replay->head.config.scenario : args.text("--map");
     const auto tick_count = static_cast<osc::u32>(args.integer("--ticks", 0));
     const bool baseline_mode = args.has("--baseline");
     const bool sync_digest_mode = args.has("--sync-digest");
@@ -870,9 +833,12 @@ int main(int argc, char* argv[]) {
     }
 
     // For the tests, see boot_context.hpp.
-    const osc::lua::SessionConfig command_line_match =
-        command_line_session(args, ai_skirmish || args.has("--ai-armies"), ai_army_count,
-                             ai_personality);
+    osc::lua::SessionConfig command_line_match =
+        replay ? replay->head.config : osc::command_line_match(args);
+    const std::string game = osc::game_profile() == osc::GameProfile::FafExe
+                                 ? "FAF " + game_versions.faf
+                                 : "Forged Alliance " + game_versions.game;
+    osc::ReplayScreen replay_screen;
     const osc::BootContext boot_ctx{
         config, vfs, loader, store, ui_store,
         ui_lua_state, ui_registry, wld_provider, ui_thread_manager,
@@ -883,23 +849,28 @@ int main(int argc, char* argv[]) {
         args.fog_of_war(),
         args.has("--lan"),
         map_path.empty() ? nullptr : &command_line_match,
-        sound_mgr_raw,
+        sound_mgr_raw, game, osc::record_file(args), &replay_screen,
     };
 
     // A match at once, or the menu
     if (!map_path.empty()) {
         // What the interface is told of the match, before any of its scripts asks.
-        osc::lua::prepare_ui_scenario_info(ui_lua_state.raw(), vfs, map_path);
+        osc::lua::prepare_ui_scenario_info(ui_lua_state.raw(), vfs, command_line_match);
         load_user_init(ui_lua_state, vfs);
+        if (auto asked = osc::make_it_a_mission(command_line_match, args, ui_lua_state, vfs); !asked) {
+            spdlog::error("The match did not start: {}", asked.error().message);
+            return 2;
+        }
         osc::begin_user_session(ui_lua_state.raw());
         osc::ui::load_user_sync(ui_lua_state.raw()); // SessionInit.lua:18
         // As from the lobby, but without a loading screen and without the interface: --map
         // shows the world alone.
-        if (auto started = osc::start_sim(boot_ctx, map_path, command_line_match); !started) {
+        if (auto started = osc::start_sim(boot_ctx, command_line_match, {}, replay ? &*replay : nullptr);
+            !started) {
             spdlog::error("The match did not start: {}", started.error().message);
-            return 1;
+            return replay ? 2 : 1;
         }
-        osc::show_match(boot_ctx, map_path, command_line_match);
+        osc::show_match(boot_ctx, command_line_match);
         osc::lua::sync_beat(sim_lua_state->raw(), ui_lua_state.raw());
     } else {
         load_user_init(ui_lua_state, vfs);
@@ -1037,10 +1008,7 @@ int main(int argc, char* argv[]) {
         const std::string build = osc::log::build_stamp();
         const std::string about =
             fmt::format("OpenSupcom {} ({}), {}", osc::log::version(),
-                        build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""),
-                        osc::game_profile() == osc::GameProfile::FafExe
-                            ? "FAF " + game_versions.faf
-                            : "Forged Alliance " + game_versions.game);
+                        build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""), game);
         boot_renderer->performance_overlay().set_context(
             [&] { return osc::overlay_context(boot_ctx, *boot_renderer, about); });
         osc::lua::set_engine_stats(osc::engine_stats(boot_ctx, *boot_renderer));
@@ -1057,6 +1025,8 @@ int main(int argc, char* argv[]) {
             return 1;
         }
     }
+
+    if (replay) return finish(osc::play_replay(boot_ctx, *replay));
 
     // By itself, so that the part above can stand alone.
     if (!headless && !boot_renderer) {

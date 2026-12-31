@@ -28,6 +28,7 @@ public:
         std::string_view pattern) const override;
     std::optional<FileInfo> get_file_info(
         std::string_view relative_path) const override;
+    std::optional<u32> checksum(std::string_view relative_path) const override;
     std::string provider_id() const override {
         return "zip:" + archive_path_.filename().string();
     }
@@ -36,6 +37,7 @@ private:
     struct ZipEntryInfo {
         std::string original_name; // as stored in the ZIP
         u64 uncompressed_size = 0;
+        u32 crc = 0;
 
         /// Where the entry is in the archive's list, so that it need not be searched for by
         /// name.

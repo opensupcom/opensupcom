@@ -3,7 +3,7 @@
 #include "sim/formation_instance.hpp"
 #include "sim/formation_layout.hpp"
 #include "sim/manipulator.hpp"
-#include "sim/replay.hpp"
+#include "sim/command_codec.hpp"
 #include "sim/shield.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/surface_steering.hpp"
@@ -258,9 +258,8 @@ TEST_CASE(
     CHECK_FALSE(b->command_queue().front().formation);
 }
 
-TEST_CASE("replay retains formation request but never runtime pointers",
+TEST_CASE("an order is sent with the formation asked for, and never with runtime pointers",
           "[motion][formation][replay]") {
-    Replay replay;
     ScheduledCommand c;
     c.command.type = CommandType::Move;
     c.command.formation_name = "AuthoredFormation";
@@ -268,16 +267,15 @@ TEST_CASE("replay retains formation request but never runtime pointers",
     c.unit_ids = {3, 7};
     c.command.formation = std::make_shared<FormationInstance>(
         c.unit_ids, c.command.formation_name, osc::Vector3{}, Quaternion{});
-    replay.commands.push_back(c);
-    Replay decoded;
-    REQUIRE(Replay::deserialize(replay.serialize(), decoded));
-    REQUIRE(decoded.commands.size() == 1);
-    CHECK(decoded.commands[0].command.formation_name ==
-          c.command.formation_name);
-    CHECK(decoded.commands[0].command.formation_heading ==
-          c.command.formation_heading);
-    CHECK_FALSE(decoded.commands[0].command.formation);
-    CHECK(decoded.commands[0].unit_ids == c.unit_ids);
+    std::vector<osc::u8> bytes;
+    write_command(bytes, c);
+    osc::ByteReader reader(bytes);
+    ScheduledCommand decoded;
+    REQUIRE(read_command(reader, decoded));
+    CHECK(decoded.command.formation_name == c.command.formation_name);
+    CHECK(decoded.command.formation_heading == c.command.formation_heading);
+    CHECK_FALSE(decoded.command.formation);
+    CHECK(decoded.unit_ids == c.unit_ids);
 }
 
 TEST_CASE("formation slot ties follow retail's native partition",

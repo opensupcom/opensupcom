@@ -26,9 +26,10 @@ The beta is made for **skirmish matches against the computer**, with the origina
 |---|---|
 | Menu and skirmish lobby | Multiplayer |
 | The game's maps, and maps downloaded with FAF | Campaign and tutorial |
-| [Every unit you can build](tests/sim_scripts/every_unit.lua), with its weapons and upgrades | Saving, loading and replays |
+| [Every unit you can build](tests/sim_scripts/every_unit.lua), with its weapons and upgrades | Saving and loading |
 | The computer players of the game and of FAF | Mods |
 | Fog of war, radar, shields, transports, strategic zoom | |
+| Replays: watch your last match again, from any side and at any speed | |
 
 It plays like the original, but not every detail is the same. See the [known issues](docs/known-issues.md).
 

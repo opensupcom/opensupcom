@@ -66,6 +66,9 @@ private:
     bool first_frame_ready_ = false;
 };
 
+/// How long an SFD film is in seconds, by its own head. 0 for anything else.
+f64 sfd_seconds(const u8* data, size_t size);
+
 /// The MPEG-1 out of a CRI Sofdec file. Empty if it is none.
 std::vector<u8> demux_sfd(const u8* data, size_t size);
 

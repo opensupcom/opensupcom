@@ -61,8 +61,14 @@ const std::vector<Option>& options() {
          "faction of each army on --map, 1 to 4", 1, 4},
         {"--army-teams", IntList, Game, Needs::Map, false, "2,3,...",
          "team of each army on --map; those of a team are allies, 1 is without one", 1, 9},
+        {"--difficulty", Int, Game, Needs::Map, false, "n",
+         "when --map is a mission: 1 easy, 2 normal (default), 3 hard", 1, 3},
+        {"--faction", Int, Game, Needs::Map, false, "n",
+         "when --map is a mission: play as 1 UEF (default), 2 Aeon, 3 Cybran", 1, 3},
         {"--victory", Text, Game, Needs::Map, false, "name",
          "how --map is won: demoralization (default), domination, eradication or sandbox"},
+        {"--record", Text, Game, Needs::Nothing, false, "file",
+         "write the match into this file, for --replay"},
         {"--no-fow", Flag, Game, Needs::Nothing, false, "", "show the whole map"},
         {"--no-fog", Flag, Game, Needs::Nothing, false, "", "the same as --no-fow"},
         {"--no-decals", Flag, Game, Needs::Nothing, false, "", "do not draw decals"},
@@ -138,6 +144,8 @@ const std::vector<Option>& options() {
         {"--mp-drop-at", Int, Report, Needs::Nothing, true, "n", "leave at frame n", 0, kFrames},
         report("--mp-desync", Flag, Needs::Nothing, "", "make the two differ"),
 
+        report("--replay", Text, Needs::Nothing, "file",
+               "play a recorded match again without a window and compare: 0 the same, 1 not, 2 cannot be played"),
         report("--ai-skirmish", Flag, Needs::Map, "", "AI armies play --map without a window"),
         {"--ai-armies", Int, Report, Needs::Map, false, "n",
          "play --map as a match of n armies, all of them computers (with --ai-skirmish: 2)", 2, 8},
@@ -226,6 +234,9 @@ const std::vector<Option>& options() {
         test("--clicks-test", Needs::NoMap, "as many orders as clicks on a picture"),
         test("--orders-test", Needs::NoMap, "order keys, selection keys, order buttons"),
         test("--start-test", Needs::NoMap, "a new player's way from the menu into a match"),
+        test("--mission-test", Needs::NoMap, "a mission from its briefing, and all six as asked for"),
+        test("--campaign-flow-test", Needs::NoMap, "from the menu through a mission and into the next"),
+        test("--mission-play-test", Needs::Map, "the mission of --map to its end, by its objectives"),
         test("--session-test", Needs::NoMap, "what a session may touch and what it leaves"),
         test("--linebuild-test", Needs::NoMap, "dragging places a line of buildings"),
         test("--uipanels-test", Needs::NoMap, "build queue and economy bars"),
@@ -423,6 +434,8 @@ void CommandLine::check_needs(bool ask_first) {
                 break;
         }
     }
+    if (has("--replay") && has("--map"))
+        errors_.push_back("--replay has its own map: leave out --map");
     if (has("--capture-frames") && (unattended() || integer("--ticks", 0) > 0))
         errors_.push_back("--capture-frames needs a window to draw in: leave out "
                           "--ticks and the tests");

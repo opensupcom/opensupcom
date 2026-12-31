@@ -77,6 +77,7 @@ public:
     const std::string& nickname() const { return nickname_; }
     void set_nickname(const std::string& n) { nickname_ = n; }
 
+    /// From 1, as brain:GetFactionIndex answers.
     i32 faction() const { return faction_; }
     void set_faction(i32 f) { faction_ = f; }
 
@@ -91,6 +92,10 @@ public:
     bool is_civilian() const { return is_civilian_; }
     void set_civilian(bool c) { is_civilian_ = c; }
 
+    /// Whether the score has a row for it (SetArmyShowScore, exe 0x0071114e).
+    bool shows_score() const { return shows_score_; }
+    void set_shows_score(bool shown) { shows_score_ = shown; }
+
     // The result the scripts have announced for this army (Sync.GameResult).
     BrainState state() const { return state_; }
     void set_state(BrainState s) { state_ = s; }
@@ -99,6 +104,17 @@ public:
     /// winners as well when the game is over.
     bool is_out_of_game() const { return out_of_game_; }
     void set_out_of_game() { out_of_game_ = true; }
+
+    /// Whose orders it takes: bit n is the player with the number n (SimInput::source, retail's
+    /// valid command sources). The first player's until the session says more.
+    u32 command_sources() const { return command_sources_; }
+    void set_command_sources(u32 sources) { command_sources_ = sources; }
+    bool obeys(u32 source) const { return source < 32 && (command_sources_ >> source & 1) != 0; }
+    void set_obeys(u32 source, bool on) {
+        if (source >= 32) return;
+        const u32 bit = 1u << source;
+        command_sources_ = on ? command_sources_ | bit : command_sources_ & ~bit;
+    }
 
     int lua_table_ref() const { return lua_table_ref_; }
     void set_lua_table_ref(int ref) { lua_table_ref_ = ref; }
@@ -390,6 +406,7 @@ private:
 
     BrainState state_ = BrainState::InProgress;
     bool out_of_game_ = false;
+    u32 command_sources_ = 1;
     int lua_table_ref_ = -2; // LUA_NOREF
 
     EconomyState economy_;
@@ -417,6 +434,7 @@ private:
     std::vector<StatsTrigger> stats_triggers_;
     InfluenceMap influence_;
     bool ignores_playable_rect_ = false;
+    bool shows_score_ = true;
     std::vector<AttackVector> attack_vectors_;
 
     std::vector<std::unique_ptr<Platoon>> platoons_;

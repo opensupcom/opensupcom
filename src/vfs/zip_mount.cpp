@@ -83,6 +83,7 @@ ZipMount::ZipMount(const std::filesystem::path& archive_path)
             ZipEntryInfo entry;
             entry.original_name = name;
             entry.uncompressed_size = file_info.uncompressed_size;
+            entry.crc = static_cast<u32>(file_info.crc);
             // Noted, so that it need not be searched for again.
             unz_file_pos pos{};
             if (unzGetFilePos(static_cast<unzFile>(zip_handle_), &pos) == UNZ_OK) {
@@ -213,6 +214,12 @@ std::optional<FileInfo> ZipMount::get_file_info(
     info.size_bytes = it->second.uncompressed_size;
     info.is_folder = false;
     return info;
+}
+
+std::optional<u32> ZipMount::checksum(std::string_view relative_path) const {
+    const auto it = entries_.find(normalize_key(relative_path));
+    if (it == entries_.end()) return std::nullopt;
+    return it->second.crc;
 }
 
 } // namespace osc::vfs

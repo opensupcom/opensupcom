@@ -178,6 +178,8 @@ session_gate_faf	engine,install-faf
 session_gate_vanilla	engine,install-vanilla
 start_gate_faf	engine,install-faf
 start_gate_vanilla	engine,install-vanilla
+mission_gate_vanilla	engine,install-vanilla
+campaign_flow_gate_vanilla	engine,install-vanilla
 first_start_faf	install-faf,install-vanilla,render
 first_start_vanilla	install-vanilla,render
 shadow_pan_capture	install-faf,render
@@ -239,6 +241,10 @@ sim_seed_gate_faf	install-faf
 sim_seed_gate_vanilla	install-vanilla
 watched_match_gate_faf	install-faf
 watched_match_gate_vanilla	install-vanilla
+replay_gate_faf	install-faf
+replay_gate_vanilla	install-vanilla
+replay_menu_gate_faf	install-faf
+replay_menu_gate_vanilla	install-vanilla
 suspend_thread_gate_faf	install-faf
 suspend_thread_gate_vanilla	install-vanilla
 wait_ticks_gate_faf	install-faf

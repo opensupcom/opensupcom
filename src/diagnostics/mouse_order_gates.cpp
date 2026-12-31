@@ -292,7 +292,7 @@ int run_build_click_test(const osc::BootContext& ctx) {
         spdlog::info("[PASS] refresh vanilla: RefreshUI did not fire during the "
                      "click — the vanilla item branch has no RefreshUI call");
     }
-    osc::lua::drain_sim_callbacks(click_queue, *sim_state, sL);
+    osc::lua::drain_sim_callbacks(click_queue, *sim_state);
 
     auto* fac_e = sim_state->entity_registry().find(fac_id);
     if (!fac_e || !fac_e->is_unit()) {
@@ -617,7 +617,7 @@ int run_assist_gate(const osc::BootContext& ctx) {
             dispatch.dispatch_events(uL, ui_registry);
             dispatch.on_mouse_button(0, 0, 0);
             dispatch.dispatch_events(uL, ui_registry);
-            osc::lua::drain_sim_callbacks(click_queue, *sim_state, sL);
+            osc::lua::drain_sim_callbacks(click_queue, *sim_state);
             const auto c = order_path_front(*sim_state, a_id);
             if (c.type != osc::sim::CommandType::Guard || c.target_id != b_id) {
                 spdlog::error("[FAIL] assist phase 2 target: the armed assist "

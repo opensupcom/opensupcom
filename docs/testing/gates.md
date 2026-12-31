@@ -65,6 +65,7 @@ nothing is recorded.
 cmake --build build-rel
 ctest --test-dir build-rel --output-on-failure
 python3 tools/include_boundary.py check
+python3 tools/audit_sim_writes.py --check
 python3 tools/audit_unordered_iteration.py --check
 python3 tools/binding_ledger.py --check
 ```
@@ -86,6 +87,18 @@ window. A new test is a row there, which says what it needs, and one in `kGates`
 A test, `--ticks` and a capture never show a window; `CommandLine::screen()` decides
 it for every run. A plain start does show one, unless `OSC_NO_WINDOW=1` is set: then
 it ends with exit code 2. Every ctest row sets it, and an agent's shell should.
+
+A mission of the campaign can be played to its end by a machine that shoots at what the objectives name; it says what
+could not be fulfilled that way, and fails when a script raises an error. That takes from half a minute to several and is no part of
+`ctest`:
+
+```bash
+./build-rel/opensupcom --init "$OSC_VANILLA_INIT" --fa-path "$OSC_FA_PATH" --config /tmp/mission/config.json \
+  --map /maps/X1CA_004/X1CA_004_scenario.lua --difficulty 3 --faction 2 --mission-play-test
+```
+
+The machine shoots 20 seconds after it has been told what to shoot at. With `OSC_MISSION_PATIENCE=900` it waits a quarter of
+an hour each time, so that the enemy builds and attacks as long as with a player.
 
 The type-aware unordered-iteration audit also needs Python libclang and the
 compile database generated during CMake configuration:
@@ -123,8 +136,8 @@ to repeat only that. Leak checking is not available with AppleClang.
 ## Hostile files and packets
 
 Maps and mods are downloaded, and LAN messages come from other machines. The
-readers for them are tested in `tests/test_hostile_{files,mounts,packets}.cpp`
-with inputs built in the test; run them under AddressSanitizer, where most of
+readers for them are tested in `tests/test_hostile_{files,mounts,packets}.cpp`, and that of
+replays in `tests/test_replay.cpp` and `tests/test_input_codec.cpp`, with inputs built in the test; run them under AddressSanitizer, where most of
 the original errors show:
 
 ```bash

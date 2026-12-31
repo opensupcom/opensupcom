@@ -278,7 +278,7 @@ int run_uipanels_test(const osc::BootContext& ctx) {
         ++failures;
     } else {
         lua_pop(uL, 1);
-        osc::lua::drain_sim_callbacks(ui_queue, *sim_state, sL);
+        osc::lua::drain_sim_callbacks(ui_queue, *sim_state);
         const int after = sim_build_commands(nullptr);
         if (after != sim_total - 1) {
             spdlog::error("[FAIL] uipanels Q3: "

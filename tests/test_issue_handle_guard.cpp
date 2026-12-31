@@ -37,6 +37,7 @@ using osc::sim::UnitCommand;
 
 /// With the table that the engine makes for it, as a global.
 osc::u32 bind_unit(osc::lua::LuaState& lua, SimState& sim, const char* global) {
+    if (sim.army_count() == 0) sim.add_army("ARMY_1", "ARMY_1");
     auto u = std::make_unique<Unit>();
     u->set_army(0);
     u->set_motion_type("RULEUMT_Land");
@@ -197,12 +198,13 @@ TEST_CASE("command receivers are sorted and deduplicated by entity id",
     REQUIRE(a < b);
     std::vector<osc::u32> routed;
     int calls=0;
-    f.sim.set_focus_army(0);
-    f.sim.set_human_input_active(true);
-    f.sim.set_local_command_sink([&](const auto& ids,const auto&,bool) {
-        routed=ids; ++calls;
+    // From a player's callback in a network match an order goes to everybody.
+    f.sim.set_network_sink([&](const osc::sim::SimInput& input) {
+        routed=input.unit_ids; ++calls;
     });
-    REQUIRE(f.lua.do_string("IssueMove({ub, ua, ub}, {10,0,20})").ok());
+    REQUIRE(f.lua.do_string("import = function() return {DoCallback = function() "
+                            "IssueMove({ub, ua, ub}, {10,0,20}) end} end").ok());
+    f.sim.send_input({.what = osc::sim::SimInput::Callback{"Go", {}}});
     CHECK(calls == 1);
     CHECK(routed == std::vector<osc::u32>{a,b});
 }

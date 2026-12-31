@@ -72,7 +72,7 @@ bool Unit::find_station_work(SimContext& ctx) {
         const Unit* unit = live_unit(registry, id);
         if (!unit || unit == this || unit->has_moved() || unit->has_unit_state("BeingReclaimed") ||
             (unit->army() != army() && !ctx.sim->is_ally(unit->army(), army())) ||
-            !ctx.sim->on_playable_ground(unit->position()) ||
+            !ctx.sim->on_army_ground(army(), unit->position()) ||
             gap_squared(world_collision_box(*unit), position()) > reach * reach)
             continue;
         if (!unit->is_being_built() && unit->health() >= unit->max_health()) {

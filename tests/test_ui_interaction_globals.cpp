@@ -27,6 +27,7 @@
 #include "sim/command_codec.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
+#include "sim/thread_manager.hpp"
 #include "sim/unit.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/unit_command.hpp"
@@ -194,6 +195,7 @@ struct UiInteractFixture {
 
     osc::sim::Unit* spawn(int army, osc::f32 x, osc::f32 z,
                           const char* category) {
+        while (static_cast<int>(sim.army_count()) <= army) sim.add_army("ARMY", "ARMY");
         auto unit = std::make_unique<osc::sim::Unit>();
         unit->set_army(army);
         unit->add_category(category);
@@ -439,19 +441,19 @@ TEST_CASE("A change of the queue is an order, and reaches every player's sim",
 
     std::vector<osc::u8> wire;
     size_t sent = 0;
-    f.sim.set_local_command_sink([&](const std::vector<osc::u32>& ids, const osc::sim::UnitCommand& cmd,
-                                     bool clear) {
+    f.sim.set_network_sink([&](const osc::sim::SimInput& input) {
+        const auto& given = std::get<osc::sim::SimInput::Order>(input.what);
         osc::sim::ScheduledCommand order;
-        order.unit_ids = ids;
-        order.command = cmd;
-        order.clear_existing = clear;
+        order.unit_ids = input.unit_ids;
+        order.command = given.command;
+        order.clear_existing = given.clear_existing;
         osc::sim::write_command(wire, order);
         ++sent;
     });
     REQUIRE(f.lua.do_string("IncreaseBuildCountInQueue(1, 2) DecreaseBuildCountInQueue(1, 4)").ok());
     CHECK(UiInteractFixture::row_count(factory, 1) == 5); // not before its tick
     REQUIRE(sent == 4); // two more for the last order; one, two and one fewer
-    f.sim.clear_local_command_sink();
+    f.sim.clear_network_sink();
 
     osc::ByteReader reader(wire);
     std::vector<int> counts;
@@ -947,7 +949,7 @@ TEST_CASE("ToggleScriptBit reaches the sim through the queue, and only for "
     lua_pushboolean(L, 0);
     REQUIRE(lua_pcall(L, 3, 0, 0) == 0);
     CHECK_FALSE(off->get_script_bit(0)); // nothing until the sim drains it
-    osc::lua::drain_sim_callbacks(queue, f.sim, L);
+    osc::lua::drain_sim_callbacks(queue, f.sim);
     CHECK(on->get_script_bit(0));
     CHECK(off->get_script_bit(0));
     CHECK_FALSE(foreign->get_script_bit(0)); // not the player's to order
@@ -1006,8 +1008,12 @@ TEST_CASE("The idle engineers are not the commander, the idle factories stand",
     // With nobody idle it is nil: the panel asks `if engineers then`.
     f.sim.entity_registry().unregister_entity(plain->entity_id());
     REQUIRE(f.lua.do_string("assert(GetIdleEngineers() == nil)").ok());
-    // An observer has no army, so none of its lists either.
+    // Nor has an army without a commander an empty list: at the start of a mission gamemain.lua
+    // would take the first of nobody.
     REQUIRE(f.lua.do_string("assert(table.getn(GetArmyAvatars()) == 1)").ok());
+    osc::lua::set_focus_army(f.lua.raw(), 1);
+    CHECK(f.lua.do_string("assert(GetArmyAvatars() == nil)").ok());
+    // An observer has no army, so none of its lists either.
     osc::lua::set_focus_army(f.lua.raw(), -1);
     const auto none = f.lua.do_string("assert(GetArmyAvatars() == nil and "
                                       "GetIdleFactories() == nil)");
@@ -1059,6 +1065,59 @@ TEST_CASE("UIZoomTo shows all the units, in the time it is given", "[bindings][u
     CHECK(f.cam.distance() == Approx(60 + 2 * 20));
     zoom_to({}, 0);
     CHECK(f.cam.target_x() == Approx(115));
+}
+
+TEST_CASE("the interface's threads wait until a camera has arrived", "[bindings][ui][camera]") {
+    // As usercamera.lua does it for the films of the missions.
+    UiInteractFixture f;
+    f.wv.register_camera("WorldCamera", &f.cam);
+    f.registry.add_world_view(&f.wv);
+    osc::sim::ThreadManager threads(f.lua.raw());
+    f.stash("__osc_ui_thread_manager", &threads);
+    auto *lead = f.spawn(0, 40, 50, "AIR"), *next = f.spawn(0, 60, 50, "AIR");
+    const std::string ids = std::to_string(lead->entity_id()) + "', '" + std::to_string(next->entity_id());
+    const auto lua = [&](const std::string& chunk) {
+        const auto r = f.lua.do_string(chunk);
+        INFO((r ? std::string() : r.error().message));
+        REQUIRE(r.ok());
+    };
+    int frame = 0;
+    const auto done = [&](float seconds) {
+        f.cam.frame(seconds);
+        threads.resume_all(++frame);
+        lua("return done");
+        const int n = static_cast<int>(lua_tonumber(f.lua.raw(), -1));
+        lua_settop(f.lua.raw(), 0);
+        return n;
+    };
+    lua("done = 0\n"
+        "local function wait() WaitFor(GetCamera('WorldCamera')) done = done + 1 end\n"
+        "ForkThread(function() wait()\n" // it is there: at once
+        "    GetCamera('WorldCamera'):TrackEntities({'" + ids + "'}, 30, 2)\n"
+        "    ForkThread(wait) wait() end)");
+    CHECK(done(0) == 1);
+    CHECK(f.cam.followed() == lead->entity_id());
+    CHECK(done(1.5f) == 1);
+    CHECK(done(1) == 3); // both of them
+    CHECK((f.cam.target_x() == Approx(40) && f.cam.distance() == Approx(30)));
+
+    // Whoever is gone is left out, and without anybody there is nothing to wait for.
+    f.sim.entity_registry().unregister_entity(lead->entity_id());
+    lua("GetCamera('WorldCamera'):TrackEntities({'" + ids + "'}, 30, 0)");
+    CHECK(f.cam.followed() == next->entity_id());
+    f.sim.entity_registry().unregister_entity(next->entity_id());
+    lua("ForkThread(function() GetCamera('WorldCamera'):TrackEntities({'" + ids + "'}, 30, 2)\n"
+        "    WaitFor(GetCamera('WorldCamera')) done = done + 1 end)");
+    CHECK(done(0) == 4);
+
+    // Its view is gone while somebody waits: they go on, as without a camera.
+    lua("ForkThread(function() GetCamera('WorldCamera'):MoveTo({9, 0, 9}, {0, 1, 0}, 30, 2)\n"
+        "    WaitFor(GetCamera('WorldCamera')) done = done + 1 end)");
+    CHECK(done(0) == 4);
+    f.wv.register_camera("WorldCamera", nullptr);
+    lua("ForkThread(function() WaitFor(GetCamera('WorldCamera')) done = done + 1 end)");
+    CHECK(done(0) == 5);
+    f.stash("__osc_ui_thread_manager", nullptr);
 }
 
 // -- UnProject --
@@ -1369,7 +1428,7 @@ TEST_CASE("ToggleFireState advances the shared fire state modulo 3",
         lua_pushnumber(L, current);
         REQUIRE(lua_pcall(L, 2, 0, 0) == 0);
         CHECK(unit->fire_state() == before);  // nothing until a tick
-        osc::lua::drain_sim_callbacks(queue, f.sim, L);
+        osc::lua::drain_sim_callbacks(queue, f.sim);
     };
 
     // (current + 1) % 3 for every unit (exe 0x008c1510).
@@ -1404,7 +1463,7 @@ TEST_CASE("ToggleFireState applies one target to every unit in the list",
     lua_rawseti(L, -2, 2);
     lua_pushnumber(L, 0);
     REQUIRE(lua_pcall(L, 2, 0, 0) == 0);
-    osc::lua::drain_sim_callbacks(queue, f.sim, L);
+    osc::lua::drain_sim_callbacks(queue, f.sim);
     CHECK(a->fire_state() == 1);
     CHECK(b->fire_state() == 1);
 

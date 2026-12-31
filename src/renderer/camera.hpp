@@ -1,10 +1,12 @@
 #pragma once
 
 #include "core/types.hpp"
+#include "sim/waitable.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -91,9 +93,17 @@ public:
     /// Where the scripts send it, at once or on the way for so many seconds. TargetBox (exe
     /// 0x007af970): the middle of the box, and as wide as its longer side. TargetManual (exe
     /// 0x007b02d0): turned and tilted too, and that stays like after a spin, until
-    /// revert_rotation() or reset().
+    /// revert_rotation() or reset(). A place above the ground is seen in the middle of the
+    /// picture; without a height it is on the ground.
     void target_box(f32 x0, f32 z0, f32 x1, f32 z1, f32 seconds = 0);
-    void target_manual(f32 x, f32 z, f32 heading, f32 pitch, f32 zoom, f32 seconds = 0);
+    struct Aim {
+        f32 x = 0, z = 0;
+        std::optional<f32> y;
+    };
+    void target_manual(const Aim& at, f32 heading, f32 pitch, f32 zoom, f32 seconds = 0);
+    void target_manual(f32 x, f32 z, f32 heading, f32 pitch, f32 zoom, f32 seconds = 0) {
+        target_manual({x, z, {}}, heading, pitch, zoom, seconds);
+    }
     /// SetZoom (Moho 0x103720c0): TargetManual where it is or is going, tilted as it is.
     void zoom_to(f32 zoom, f32 seconds = 0);
     /// TargetEntities (exe 0x007afbd0), UI_TrackUnit: it looks at the first of these units
@@ -101,6 +111,9 @@ public:
     /// changed, and does not make for the mouse meanwhile. Whatever else moves the camera ends
     /// it.
     void follow(std::vector<u32> units);
+    /// The same for Camera:TrackEntities: the first of them is at `at`, and in so many seconds
+    /// the camera is there and has this zoom.
+    void follow(std::vector<u32> units, const Aim& at, f32 zoom, f32 seconds);
     void follow_nothing() { followed_.clear(); }
     u32 followed() const { return followed_.empty() ? 0 : followed_.front(); }
     /// The unit followed is here in this frame, or it is gone (exe 0x007b06a0).
@@ -113,6 +126,36 @@ public:
     }
     /// CameraHoldRotation: turned and tilted as it is now.
     void hold_rotation();
+    /// Camera:Spin (exe 0x007b4ea0): by itself so many times round in a second, as it was last
+    /// turned by target_manual(), and so many ogrids farther out. Until something else moves it.
+    void turn_by_itself(f32 rounds, f32 zoom);
+    /// Camera:UseGameClock and UseSystemClock (exe 0x007b50a0, 0x007b51d0): it goes by the time of
+    /// the match, with its speed and its pauses, or by the clock on the wall.
+    void use_game_clock(bool on) { game_clock_ = on; }
+    /// EnableEaseInOut (0x007b5300), and SetAccMode (0x007ae400): how a move begins and ends.
+    enum class Pace { Linear, FastInSlowOut, SlowInOut };
+    void set_ease(bool on) { ease_ = on; }
+    void set_pace(Pace pace) { pace_ = pace; }
+
+    /// What WaitFor(camera) waits for (CameraImpl +0xc): that the last move with a time has come to
+    /// its end. An order without a time takes its place and no end comes, until that of the next
+    /// (0x007aea50, 0x007b1130).
+    class Arrival final : public sim::Waitable {
+    public:
+        Arrival() = default;
+        Arrival(const Arrival& other) : Waitable(), there(other.there) {}
+        Arrival& operator=(const Arrival& other) {
+            there = other.there;
+            return *this;
+        }
+        bool is_done() const override { return there; }
+        bool is_cancelled() const override { return false; }
+        bool polled() const override { return true; }
+        std::string describe() const override { return "a camera on its way"; }
+        bool there = true;
+    };
+    const Arrival& arrival() const { return arrival_; }
+    Arrival& arrival() { return arrival_; }
     /// A capture that says where the camera stands is not taken to the commander by the start
     /// of the match: no move that takes time begins.
     void hold_still() { still_ = true; }
@@ -184,7 +227,7 @@ public:
     /// travel.
     void spin(f32 dx, f32 dy, f32 viewport_w);
     void pan(f32 dx, f32 dy, f32 viewport_w);
-    void revert_rotation() { reverting_ = spinning_; }
+    void revert_rotation();
     /// `Cam_Free`, Ctrl-V: the edge of the map holds it no more (exe 0x007b0dab), and it may be
     /// spun from any height and stays as it was turned (0x00876562, 0x008760e9).
     void set_free(bool on) { free_ = on; }
@@ -193,8 +236,10 @@ public:
     bool spinning() const { return spinning_; }
 
     /// One frame: the move under way, or the zoom's ease and the way back from a spin. The keys
-    /// and the sides of the screen are the world view's (UIDispatch::drive_views).
-    void frame(f32 dt);
+    /// and the sides of the screen are the world view's (UIDispatch::drive_views). `match_dt` is
+    /// what has passed in the match, 0 in a pause.
+    void frame(f32 dt, f32 match_dt);
+    void frame(f32 dt) { frame(dt, dt); }
 
     /// World-to-view matrix of the frame, camera shake included. Rows 0 and 1 are the camera's
     /// right and up axes in world space.
@@ -264,6 +309,8 @@ public:
         target_x_ = x;
         target_z_ = z;
         move_ = {};
+        turning_ = false;
+        back_to_the_ground();
         follow_nothing();
     }
 
@@ -321,18 +368,40 @@ public:
 private:
     std::array<f32, 4> width_plane(f32 aspect, f32 times) const;
 
-    /// A move under way (TimedMoveInit, exe 0x007aea50): from where, and to where. The zoom
-    /// goes to target_distance_, which the wheel can still change.
-    struct Pose {
-        f32 x = 0, z = 0, heading = 0, pitch = 0, zoom = 0;
-    };
+    using Place = std::array<f32, 3>;
+    /// A move under way (TimedMoveInit, exe 0x007aea50), and from where. It goes to aim_,
+    /// target_distance_, goal_heading_ and goal_pitch_, all of which can still change.
     struct Move {
         f32 seconds = 0, passed = 0; ///< none with 0 seconds
-        bool turns = false;
-        Pose from, to;
+        Place from{};
+        f32 heading = 0, pitch = 0, zoom = 0;
     } move_;
-    void go(const Pose& to, bool turns, f32 seconds);
+    bool go(const Aim& to, f32 zoom, f32 seconds);
     void step_move(f32 dt);
+    /// This place in the middle of the picture: the ground on the line of sight through it is
+    /// looked at (ClampFocusPos, exe 0x007b0a00). On its way the camera looks at a place under the
+    /// ground itself (0x007b184c).
+    void look_at(const Place& place, bool on_its_way);
+    void look_at_aim();
+    f32 ground_at(f32 x, f32 z) const;
+    /// What it was sent to or follows (+0x380), as long as that need not be on the ground.
+    std::optional<Aim> aim_;
+    /// The height of what is looked at, when that is under the ground: a move is a straight line
+    /// and goes through hills.
+    std::optional<f32> under_ground_;
+    void back_to_the_ground() {
+        aim_.reset();
+        under_ground_.reset();
+    }
+    /// Turned by the scripts (+0x37c is 4), and how: heading and pitch go to these (+0x350, +0x348),
+    /// and by so much on in each second (+0x374, +0x378).
+    bool turning_ = false;
+    f32 goal_heading_ = 0, goal_pitch_ = 0;
+    f32 rounds_per_second_ = 0, zoom_per_second_ = 0;
+    bool game_clock_ = false; // +0x3bc
+    bool ease_ = true;        // +0x3cc
+    Pace pace_ = Pace::Linear; // +0x450
+    Arrival arrival_;
     bool still_ = false;
     /// Pan: a move under way ends beside its goal.
     void shift_target(f32 dx, f32 dz);

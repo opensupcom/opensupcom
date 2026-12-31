@@ -378,20 +378,14 @@ int live_GetCommandQueue(lua_State* L) {
     for (const auto& cmd : u->command_queue())
         rows.push_back({sim::describe_command(cmd).command, shown_target(L, *sim, *u, cmd)});
     if (const auto* sent = get_callback_queue(L))
-        for (const auto& order : sent->pending()) {
-            const auto* command = order.args.find("command");
-            const auto* name = command ? command->as_string() : nullptr;
-            if (!name || std::find(order.unit_ids.begin(), order.unit_ids.end(),
-                                   u->entity_id()) == order.unit_ids.end())
+        for (const auto& input : sent->pending()) {
+            const auto* order = std::get_if<sim::SimInput::Order>(&input.what);
+            if (!order || std::find(input.unit_ids.begin(), input.unit_ids.end(),
+                                    u->entity_id()) == input.unit_ids.end())
                 continue;
-            constexpr std::string_view kPrefix = "UNITCOMMAND_";
-            const std::string type = name->starts_with(kPrefix)
-                                         ? name->substr(kPrefix.size()) : *name;
-            const auto* clear = order.args.find("clear");
-            const bool* replace = clear ? clear->as_bool() : nullptr;
-            if (replace ? *replace : order.func_name == "UnitCommand")
-                rows.clear();
-            if (type != "Stop") rows.push_back({type, {}});
+            if (order->clear_existing) rows.clear();
+            if (order->command.type != sim::CommandType::Stop)
+                rows.push_back({sim::describe_command(order->command).command, {}});
         }
     for (const auto& row : rows) add(row.type.c_str(), row.position);
     return 1;

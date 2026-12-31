@@ -412,10 +412,7 @@ std::optional<Vector3> place_beside(const Unit& unit, const Vector3& site,
     const auto free = [&](f32 x, f32 z) {
         if (touch({x, z, x + 1, z + 1}, keep_out)) return false;
         const Vector3 at{x + fx * 0.5f, site.y, z + fz * 0.5f};
-        if (ctx.sim && ctx.sim->has_playable_rect() &&
-            (at.x - margin < ctx.sim->playable_x0() || at.z - margin < ctx.sim->playable_z0() ||
-             at.x + margin > ctx.sim->playable_x1() || at.z + margin > ctx.sim->playable_z1()))
-            return false;
+        if (ctx.sim && !ctx.sim->on_army_ground(unit.army(), at, margin)) return false;
         if (grid && (!grid->may_stand(body, body.origin(at.x, at.z)) ||
                      unit.claimed_by_another(*grid, at, body)))
             return false;
@@ -2186,14 +2183,7 @@ void Unit::fly_attack(u64 order, const Entity* target, const Vector3& aim,
     if (terrain) {
         const f32 width = static_cast<f32>(terrain->map_width()),
                   height = static_cast<f32>(terrain->map_height());
-        const f32 x0 = sim->has_playable_rect() ? sim->playable_x0() : 0.0f,
-                  z0 = sim->has_playable_rect() ? sim->playable_z0() : 0.0f,
-                  x1 = sim->has_playable_rect() ? sim->playable_x1() : width,
-                  z1 = sim->has_playable_rect() ? sim->playable_z1() : height;
-        in.on_the_map = [=](f32 margin) {
-            return pos.x - margin >= x0 && pos.z - margin >= z0 && pos.x + margin <= x1 &&
-                   pos.z + margin <= z1;
-        };
+        in.on_the_map = [this, sim, pos](f32 margin) { return sim->on_army_ground(army(), pos, margin); };
         in.map_centre = {width * 0.5f, 0, height * 0.5f};
     }
     auto& random = ctx.registry.sim_random();
@@ -2378,9 +2368,7 @@ bool Unit::start_staging(SimContext& ctx) {
             !pad.command_queue().empty() || pad.layer()=="Seabed" || pad.layer()=="Sub" ||
             !pad.has_attach_point_bones()) continue;
         const auto& pp=pad.position();
-        if (ctx.sim && ctx.sim->has_playable_rect() &&
-            (pp.x<ctx.sim->playable_x0()+1 || pp.z<ctx.sim->playable_z0()+1 ||
-             pp.x>ctx.sim->playable_x1()-1 || pp.z>ctx.sim->playable_z1()-1)) continue;
+        if (ctx.sim && !ctx.sim->on_army_ground(army(), pp, 1)) continue;
         const f32 dx=pp.x-position().x, dz=pp.z-position().z;
         if (dx*dx+dz*dz>pad.staging_scan_radius()*pad.staging_scan_radius()) continue;
         if (start_staging_on(pad,ctx)) return true;
@@ -5270,10 +5258,7 @@ void Unit::find_patrol_work(const UnitCommand& cmd, const SimContext& ctx) {
             const Vector3 allowed = ctx.sim->clamp_to_no_rush(*this, at);
             if (allowed.x != at.x || allowed.z != at.z) continue;
         }
-        if (ctx.sim->has_playable_rect() &&
-            (at.x < ctx.sim->playable_x0() || at.x > ctx.sim->playable_x1() ||
-             at.z < ctx.sim->playable_z0() || at.z > ctx.sim->playable_z1()))
-            continue;
+        if (!ctx.sim->on_army_ground(army(), at)) continue;
         const f32 distance = away * weight;
         if (distance >= nearest || !box_surface_contact(world_collision_box(*e), leg).intersects ||
             (e->is_prop() && !has_room_for(*e)))

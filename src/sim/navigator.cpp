@@ -575,13 +575,8 @@ std::optional<Vector3> Navigator::standing_place(const Unit& unit, Vector3 targe
                                                  f32 margin, bool free) const {
     if (!sim_ || !sim_->pathfinding_grid()) return target;
     const auto& grid = *sim_->pathfinding_grid();
-    const float x0 = sim_->has_playable_rect() ? sim_->playable_x0() : 0;
-    const float z0 = sim_->has_playable_rect() ? sim_->playable_z0() : 0;
-    const float x1 = sim_->has_playable_rect() ? sim_->playable_x1() : grid.grid_width();
-    const float z1 = sim_->has_playable_rect() ? sim_->playable_z1() : grid.grid_height();
     // Moho 0x10214f40 asks this for every candidate.
-    if (target.x - margin < x0 || target.z - margin < z0 ||
-        target.x + margin > x1 || target.z + margin > z1) return std::nullopt;
+    if (!sim_->on_army_ground(unit.army(), target, margin)) return std::nullopt;
     // What it answers with is the middle of the cells it checked.
     const auto checked = [&](Vector3 p) -> std::optional<Vector3> {
         if (!unit.formation_terrain_available(grid, p)) return std::nullopt;
@@ -688,16 +683,10 @@ void Navigator::generate_trajectory(Unit& unit, f32 max_speed, Vector3 target,
     }
     if (sim_ && sim_->pathfinding_grid()) {
         environment.blocked = [&](Vector3 p) {
-            const auto& grid = *sim_->pathfinding_grid();
             const float margin = std::max(params.footprint_x,
                                            params.footprint_z);
-            const float x0 = sim_->has_playable_rect() ? sim_->playable_x0() : 0;
-            const float z0 = sim_->has_playable_rect() ? sim_->playable_z0() : 0;
-            const float x1 = sim_->has_playable_rect() ? sim_->playable_x1() : grid.grid_width();
-            const float z1 = sim_->has_playable_rect() ? sim_->playable_z1() : grid.grid_height();
-            return p.x - margin < x0 || p.z - margin < z0 ||
-                   p.x + margin > x1 || p.z + margin > z1 ||
-                   !unit.formation_terrain_available(grid, p);
+            return !sim_->on_army_ground(unit.army(), p, margin) ||
+                   !unit.formation_terrain_available(*sim_->pathfinding_grid(), p);
         };
     }
     if (sim_) environment.occupied = [&](Vector3 p) {
@@ -755,7 +744,7 @@ bool Navigator::update_local_steering(Unit& unit, f32 max_speed, f64 dt,
         local_stop_type_ = 0;
         return status_ == Status::Moving;
     }
-    if (sim_) position = sim_->clamp_to_playable(position);
+    if (sim_) position = sim_->clamp_to_army_ground(unit.army(), position);
     if (!may_step(unit, start, position)) {
         // A step aside that leads where it cannot stand is over.
         rebound(unit, position);
@@ -905,7 +894,7 @@ bool Navigator::update(Unit& unit, f32 max_speed, f64 dt,
     }
     const bool is_final = !ahead || route_->target_is_goal();
 
-    // Settle onto the ground/water surface, keep inside the playable area and off
+    // Settle onto the ground/water surface, keep where its army may go and off
     // what it may not stand on, then write the position back.
     auto commit = [&](Vector3 p) {
         // A push is turned into motion above, never here.
@@ -913,7 +902,7 @@ bool Navigator::update(Unit& unit, f32 max_speed, f64 dt,
             drop_step(unit, p);
             return start;
         }
-        if (sim_) p = sim_->clamp_to_playable(p);
+        if (sim_) p = sim_->clamp_to_army_ground(unit.army(), p);
         const Vector3 wanted = p;
         const bool allowed = may_step(unit, start, p);
         if (!allowed) p = start;

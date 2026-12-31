@@ -3472,26 +3472,23 @@ static int l_CreateTrail(lua_State* L) {
     return 1;
 }
 
-// OkayToMessWithArmy(army) -> bool: may the player here command that army? Always with cheats
-// on. The scripts ask it before they change alliances or hand over units.
+// OkayToMessWithArmy(army) -> bool: may the player whose input this is command that army? The
+// scripts ask it before they change alliances, hand over units or blow them up.
 static int l_OkayToMessWithArmy(lua_State* L) {
     const i32 army = static_cast<i32>(luaL_optnumber(L, 1, -1)) - 1; // Lua is 1-based
-
-    lua_pushstring(L, "__osc_cheats_enabled");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    const bool cheats = lua_toboolean(L, -1) != 0;
-    lua_pop(L, 1);
-    if (cheats) { lua_pushboolean(L, 1); return 1; }
-
-    lua_pushstring(L, "__osc_focus_army");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    const bool have_focus = lua_isnumber(L, -1) != 0;
-    const i32 focus = have_focus ? static_cast<i32>(lua_tonumber(L, -1)) : -1;
-    lua_pop(L, 1);
-
-    // Without an army to watch there is no player whose rights could be exceeded.
-    lua_pushboolean(L, (!have_focus || focus < 0 || army == focus) ? 1 : 0);
+    const auto* sim = get_sim(L);
+    lua_pushboolean(L, sim && sim->source_commands(army) ? 1 : 0);
     return 1;
+}
+
+// SetCommandSource(army, player, on): the army takes that player's orders from now on, or no
+// more. Both count from 0, unlike everything else here (FAF's patch, SimSetCommandSource.cpp).
+static int l_SetCommandSource(lua_State* L) {
+    auto* sim = get_sim(L);
+    auto* brain = sim ? sim->get_army(static_cast<i32>(lua_tonumber(L, 1))) : nullptr;
+    const f64 player = lua_tonumber(L, 2);
+    if (brain && player >= 0) brain->set_obeys(static_cast<u32>(player), lua_toboolean(L, 3) != 0);
+    return 0;
 }
 
 // CreateBeamEmitter(blueprintPath, army)
@@ -4718,7 +4715,9 @@ static int l_Random(lua_State* L) {
 
 void seed_session(sim::SimState& sim) {
     const char* source = "fixed default";
-    if (mp_net_state().transport_ready) {
+    if (sim.replay()) {
+        source = "the recording";
+    } else if (mp_net_state().transport_ready) {
         sim.set_seed(mp_net_state().seed);
         source = "LAN host";
     } else if (sim.seeded()) {
@@ -4825,7 +4824,7 @@ static int l_CheatsEnabled(lua_State* L) {
 static int l_IsBlip(lua_State* L) {
     bool is_blip = false;
     if (lua_istable(L, 1)) {
-        lua_pushstring(L, "_c_req_army");
+        lua_pushstring(L, "_c_blip");
         lua_rawget(L, 1);
         is_blip = !lua_isnil(L, -1);
         lua_pop(L, 1);
@@ -5113,14 +5112,13 @@ static int l_InitializeArmyAI(lua_State* L) {
     return 0;
 }
 
+/// SetArmyFactionIndex(army, faction): from 0 (exe 0x00710b63), though the brain's
+/// GetFactionIndex answers from 1 (0x0058cda4).
 static int l_SetArmyFactionIndex(lua_State* L) {
     auto* sim = get_sim(L);
-    i32 army = resolve_army(L, 1, sim);
-    i32 faction = static_cast<i32>(luaL_checknumber(L, 2));
-    if (sim) {
-        auto* brain = sim->get_army(army);
-        if (brain) brain->set_faction(faction);
-    }
+    const i32 army = resolve_army(L, 1, sim);
+    const i32 faction = static_cast<i32>(luaL_checknumber(L, 2));
+    if (auto* brain = sim ? sim->get_army(army) : nullptr) brain->set_faction(faction + 1);
     return 0;
 }
 
@@ -5135,6 +5133,15 @@ static int l_SetArmyAIPersonality(lua_State* L) {
     const bool human = strcasecmp(personality.c_str(), "Human") == 0;
     brain->set_human(human);
     brain->set_ai_personality(human ? std::string() : personality);
+    return 0;
+}
+
+/// SetArmyShowScore(army, shown): whether the lists of the score have a row for it.
+static int l_SetArmyShowScore(lua_State* L) {
+    auto* sim = get_sim(L);
+    const i32 army = resolve_army(L, 1, sim);
+    if (auto* brain = sim ? sim->get_army(army) : nullptr)
+        brain->set_shows_score(lua_toboolean(L, 2) != 0);
     return 0;
 }
 
@@ -5223,9 +5230,10 @@ static int l_sim_SessionIsMultiplayer(lua_State* L) {
     return 1;
 }
 
-// SessionIsReplay(): never, since replays cannot be played yet.
+// SessionIsReplay(): only FAF has it here (FA-Binary-Patches, section/SimIsReplay.cpp).
 static int l_sim_SessionIsReplay(lua_State* L) {
-    lua_pushboolean(L, 0);
+    const auto* sim = get_sim(L);
+    lua_pushboolean(L, sim && sim->replay());
     return 1;
 }
 
@@ -6836,7 +6844,7 @@ void register_sim_bindings(LuaState& state, sim::SimState& sim) {
     state.register_function("IsAlly", l_IsAlly);
     state.register_function("IsEnemy", l_IsEnemy);
     state.register_function("IsNeutral", l_IsNeutral);
-    state.register_function("SetCommandSource", stub_noop);
+    state.register_function("SetCommandSource", l_SetCommandSource);
     state.register_function("ArmyInitializePrebuiltUnits", [](lua_State* L) -> int {
         // There are none in a skirmish: the scripts make the commander.
         spdlog::debug("ArmyInitializePrebuiltUnits called for army: {}",
@@ -6968,10 +6976,12 @@ void register_sim_bindings(LuaState& state, sim::SimState& sim) {
     state.register_function("SessionIsMultiplayer", l_sim_SessionIsMultiplayer);
     state.register_function("SessionIsReplay", l_sim_SessionIsReplay);
     state.register_function("SessionGetScenarioInfo", l_SessionGetScenarioInfo);
-    // The number of whoever sent the message that is being worked on. There is only one player
-    // here; it must be the number that SessionGetLocalCommandSource gives.
+    // The number of whoever sent the message that is being worked on, from 1; nil for nobody (exe
+    // 0x00752b50). At their own machine SessionGetLocalCommandSource gives the same.
     state.register_function("GetCurrentCommandSource", [](lua_State* L) -> int {
-        lua_pushnumber(L, kLocalCommandSource);
+        const auto* sim = get_sim(L);
+        if (sim && sim->current_source() != sim::kNoSource) lua_pushnumber(L, sim->current_source() + 1);
+        else lua_pushnil(L);
         return 1;
     });
 
@@ -6984,6 +6994,7 @@ void register_sim_bindings(LuaState& state, sim::SimState& sim) {
     state.register_function("GenerateArmyStart", l_GenerateArmyStart);
     state.register_function("SetArmyPlans", l_SetArmyPlans);
     state.register_function("SetArmyFactionIndex", l_SetArmyFactionIndex);
+    state.register_function("SetArmyShowScore", l_SetArmyShowScore);
     state.register_function("SetArmyColorIndex", l_SetArmyColorIndex);
     state.register_function("SetArmyAIPersonality", l_SetArmyAIPersonality);
     state.register_function("SetIgnoreArmyUnitCap", l_Sim_SetIgnoreArmyUnitCap);
