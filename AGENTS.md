@@ -54,7 +54,8 @@ ctest --test-dir build-rel --output-on-failure -R <name>
 
 - The game's Lua is not standard: `^` is a bitwise XOR, `lua_Number` is a 32-bit float, reading a field of nil gives nil.
 - Armies count from 1 in Lua and from 0 in C++. Bones count from 0 in both.
-- `src/sim/` has to calculate the same on every computer: no clock, no result that depends on the order of a hash table.
+- `src/sim/` has to calculate the same on every computer: no clock, no result that depends on the order of a hash table, no
+  `std::sin` and the like, but `maths::sin`. All the rules: [docs/same-on-every-system.md](docs/same-on-every-system.md).
 - `tests/data/*-audit.tsv` judge single places in the code, known by the text around them. If you change such a place, its test
   fails until you have looked at it again and written a new row.
 - A function for Lua that neither the original nor FAF has on that class fails `binding_ledger_check`.

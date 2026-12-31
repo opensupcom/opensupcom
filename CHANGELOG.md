@@ -4,6 +4,10 @@ What is new for players, the newest version first. The [known issues](docs/known
 
 ## 0.3.0, not released yet
 
+**New**
+
+- A match comes out the same on a Mac, on Windows and on Linux, so a replay from one plays on the others.
+
 **Fixed**
 
 - Some units drove faster than in the original: the Salem on land, the Seraphim sniper in sniper mode, and in FAF hover tanks

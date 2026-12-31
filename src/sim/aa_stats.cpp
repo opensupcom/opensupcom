@@ -5,6 +5,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdlib>
+#include <numbers>
 #include <utility>
 
 namespace osc::sim {
@@ -529,8 +530,8 @@ void AaStats::observe_led_aim(const LedShot& s, bool air) {
         // Retail's quadratic, (v2-s2)t2 - 2Bt + d2 = 0 (Moho 0x1021aef5). Its B is a sine of a
         // dot product where a cosine law has the product itself, so its guns fall a little
         // short of a fast crossing target.
-        const double angle = 2 * std::atan(1.0) - dot(d, v) / std::sqrt(d2 * v2);
-        const double b = angle * (1 - 0.16605 * angle * angle + 0.00761 * std::pow(angle, 4)) *
+        const double angle = std::numbers::pi / 2 - dot(d, v) / std::sqrt(d2 * v2), square = angle * angle;
+        const double b = angle * (1 - 0.16605 * square + 0.00761 * square * square) *
                          std::sqrt(d2 * v2);
         const double a = v2 - speed * speed;
         const bool solvable = a * a > 1e-4 && b * b - a * d2 >= 0;

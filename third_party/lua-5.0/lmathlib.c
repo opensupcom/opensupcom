@@ -15,6 +15,9 @@
 #include "lauxlib.h"
 #include "lualib.h"
 
+/* sin, pow and their like give the same float on every system */
+#include "core/maths.h"
+
 
 #undef PI
 #define PI (3.14159265358979323846)
@@ -41,37 +44,37 @@ static int math_abs (lua_State *L) {
 }
 
 static int math_sin (lua_State *L) {
-  lua_pushnumber(L, sin(TORAD(luaL_checknumber(L, 1))));
+  lua_pushnumber(L, cr_sinf(TORAD(luaL_checknumber(L, 1))));
   return 1;
 }
 
 static int math_cos (lua_State *L) {
-  lua_pushnumber(L, cos(TORAD(luaL_checknumber(L, 1))));
+  lua_pushnumber(L, cr_cosf(TORAD(luaL_checknumber(L, 1))));
   return 1;
 }
 
 static int math_tan (lua_State *L) {
-  lua_pushnumber(L, tan(TORAD(luaL_checknumber(L, 1))));
+  lua_pushnumber(L, cr_tanf(TORAD(luaL_checknumber(L, 1))));
   return 1;
 }
 
 static int math_asin (lua_State *L) {
-  lua_pushnumber(L, FROMRAD(asin(luaL_checknumber(L, 1))));
+  lua_pushnumber(L, FROMRAD(osc_asinf(luaL_checknumber(L, 1))));
   return 1;
 }
 
 static int math_acos (lua_State *L) {
-  lua_pushnumber(L, FROMRAD(acos(luaL_checknumber(L, 1))));
+  lua_pushnumber(L, FROMRAD(osc_acosf(luaL_checknumber(L, 1))));
   return 1;
 }
 
 static int math_atan (lua_State *L) {
-  lua_pushnumber(L, FROMRAD(atan(luaL_checknumber(L, 1))));
+  lua_pushnumber(L, FROMRAD(cr_atanf(luaL_checknumber(L, 1))));
   return 1;
 }
 
 static int math_atan2 (lua_State *L) {
-  lua_pushnumber(L, FROMRAD(atan2(luaL_checknumber(L, 1), luaL_checknumber(L, 2))));
+  lua_pushnumber(L, FROMRAD(cr_atan2f(luaL_checknumber(L, 1), luaL_checknumber(L, 2))));
   return 1;
 }
 
@@ -96,32 +99,32 @@ static int math_sqrt (lua_State *L) {
 }
 
 static int math_pow (lua_State *L) {
-  lua_pushnumber(L, pow(luaL_checknumber(L, 1), luaL_checknumber(L, 2)));
+  lua_pushnumber(L, osc_powf(luaL_checknumber(L, 1), luaL_checknumber(L, 2)));
   return 1;
 }
 
 static int math_log (lua_State *L) {
-  lua_pushnumber(L, log(luaL_checknumber(L, 1)));
+  lua_pushnumber(L, cr_logf(luaL_checknumber(L, 1)));
   return 1;
 }
 
 static int math_log10 (lua_State *L) {
-  lua_pushnumber(L, log10(luaL_checknumber(L, 1)));
+  lua_pushnumber(L, cr_log10f(luaL_checknumber(L, 1)));
   return 1;
 }
 
 static int math_exp (lua_State *L) {
-  lua_pushnumber(L, exp(luaL_checknumber(L, 1)));
+  lua_pushnumber(L, osc_expf(luaL_checknumber(L, 1)));
   return 1;
 }
 
 static int math_deg (lua_State *L) {
-  lua_pushnumber(L, luaL_checknumber(L, 1)/RADIANS_PER_DEGREE);
+  lua_pushnumber(L, luaL_checknumber(L, 1)*(lua_Number)(180.0/PI));
   return 1;
 }
 
 static int math_rad (lua_State *L) {
-  lua_pushnumber(L, luaL_checknumber(L, 1)*RADIANS_PER_DEGREE);
+  lua_pushnumber(L, luaL_checknumber(L, 1)*(lua_Number)RADIANS_PER_DEGREE);
   return 1;
 }
 
@@ -167,10 +170,24 @@ static int math_max (lua_State *L) {
 }
 
 
+/*
+** The numbers of Visual C++'s rand (exe 0x00accaa7), which are the same on
+** every system. The original has a row for each thread, so what the interface
+** draws does not move the match; here each Lua state has its own.
+*/
+#define OSC_RAND_MAX	0x7fff
+
+static int next_random (lua_State *L) {
+  unsigned int *row = (unsigned int *)lua_touserdata(L, lua_upvalueindex(1));
+  *row = *row * 214013u + 2531011u;
+  return (int)((*row >> 16) & OSC_RAND_MAX);
+}
+
+
+/* exe 0x009856e0 */
 static int math_random (lua_State *L) {
-  /* the `%' avoids the (rare) case of r==1, and is needed also because on
-     some systems (SunOS!) `rand()' may return a value larger than RAND_MAX */
-  lua_Number r = (lua_Number)(rand()%RAND_MAX) / (lua_Number)RAND_MAX;
+  /* the `%' avoids the (rare) case of r==1 */
+  lua_Number r = (lua_Number)(next_random(L)%OSC_RAND_MAX) * (1.0f/OSC_RAND_MAX);
   switch (lua_gettop(L)) {  /* check number of arguments */
     case 0: {  /* no arguments */
       lua_pushnumber(L, r);  /* Number between 0 and 1 */
@@ -179,14 +196,14 @@ static int math_random (lua_State *L) {
     case 1: {  /* only upper limit */
       int u = luaL_checkint(L, 1);
       luaL_argcheck(L, 1<=u, 1, "interval is empty");
-      lua_pushnumber(L, (int)floor(r*u)+1);  /* int between 1 and `u' */
+      lua_pushnumber(L, floorf((lua_Number)((double)r*u))+1);  /* int between 1 and `u' */
       break;
     }
     case 2: {  /* lower and upper limits */
       int l = luaL_checkint(L, 1);
       int u = luaL_checkint(L, 2);
       luaL_argcheck(L, l<=u, 2, "interval is empty");
-      lua_pushnumber(L, (int)floor(r*(u-l+1))+l);  /* int between `l' and `u' */
+      lua_pushnumber(L, (double)floorf((lua_Number)((double)r*(u-l+1)))+l);  /* int between `l' and `u' */
       break;
     }
     default: return luaL_error(L, "wrong number of arguments");
@@ -196,7 +213,8 @@ static int math_random (lua_State *L) {
 
 
 static int math_randomseed (lua_State *L) {
-  srand(luaL_checkint(L, 1));
+  unsigned int *row = (unsigned int *)lua_touserdata(L, lua_upvalueindex(1));
+  *row = lua_numbertobits(luaL_checknumber(L, 1));
   return 0;
 }
 
@@ -224,6 +242,11 @@ static const luaL_reg mathlib[] = {
   {"deg",   math_deg},
   {"pow",   math_pow},
   {"rad",   math_rad},
+  {NULL, NULL}
+};
+
+
+static const luaL_reg randomlib[] = {
   {"random",     math_random},
   {"randomseed", math_randomseed},
   {NULL, NULL}
@@ -235,6 +258,8 @@ static const luaL_reg mathlib[] = {
 */
 LUALIB_API int luaopen_math (lua_State *L) {
   luaL_openlib(L, LUA_MATHLIBNAME, mathlib, 0);
+  *(unsigned int *)lua_newuserdata(L, sizeof(unsigned int)) = 1;  /* as in a new thread */
+  luaL_openlib(L, NULL, randomlib, 1);
   lua_pushliteral(L, "pi");
   lua_pushnumber(L, PI);
   lua_settable(L, -3);

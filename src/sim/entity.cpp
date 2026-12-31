@@ -1,4 +1,5 @@
 #include "sim/entity.hpp"
+#include "core/maths.h"
 #include "sim/entity_registry.hpp"
 #include "sim/aa_stats.hpp"
 
@@ -60,9 +61,9 @@ void Entity::set_collision_shape(const CollisionShape& s) {
     collision_shape_ = s;
     const f32 radius = s.type == CollisionShapeType::NONE     ? 0.0f
                        : s.type == CollisionShapeType::SPHERE ? s.sx
-                                                              : std::hypot(s.sx, s.sy, s.sz);
+                                                              : maths::length(s.sx, s.sy, s.sz);
     // A little more, for the rounding of a turned box.
-    collision_reach_ = (std::hypot(s.cx, s.cy, s.cz) + radius) * 1.0001f + 0.001f;
+    collision_reach_ = (maths::length(s.cx, s.cy, s.cz) + radius) * 1.0001f + 0.001f;
     if (!registry_) return;
     registry_->notify_collision_shape_changed(*this);
     registry_->update_collision_cells(*this);

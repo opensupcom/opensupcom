@@ -401,10 +401,13 @@ local function shoot(u, id, bp, targets, x, z, by)
                     local tick = GetGameTick() - start
                     if tick == 1000 then
                         -- The original keeps a unit busy while a salvo runs, and who is busy picks no
-                        -- missile (exe 0x005deb1b). One whose salvos never pause has them silent now.
+                        -- missile (exe 0x005deb1b). One whose salvos never pause has them silent now. So has one
+                        -- with several guns against the same shots those that have had their turn, or the last of
+                        -- FAF's xas0306, which has four alike, may wait for ever.
                         for _, arm in all do
-                            local gun = not arm.against and u.EveryUnitArms and arm.gun
-                            for _, known in u.EveryUnitArms do if known.key == arm.key and not arm.against then gun = known.gun end end
+                            local over = not arm.against or did.shot[arm.key]
+                            local gun = over and u.EveryUnitArms and arm.gun
+                            for _, known in u.EveryUnitArms do if known.key == arm.key and over then gun = known.gun end end
                             if gun and alive(u) then gun:SetEnabled(false) end
                         end
                         for _, arm in some do if not shot(arm) then helped[arm.key] = 'silent' end end

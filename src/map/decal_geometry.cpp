@@ -1,4 +1,5 @@
 #include "map/decal_geometry.hpp"
+#include "core/maths.h"
 
 #include <algorithm>
 #include <array>
@@ -8,8 +9,7 @@
 namespace osc::map {
 
 DecalBounds decal_footprint_bounds(const Heightmap& hm, const DecalInfo& d) {
-    const f32 c = std::cos(d.rotation_y);
-    const f32 s = std::sin(d.rotation_y);
+    const auto [s, c] = maths::sincos(d.rotation_y);
     // The position is the corner, not the middle (Moho 0x10343590). The other corners are that
     // plus the two turned sides and their sum.
     const std::array<f32, 4> offsets_x{
@@ -41,8 +41,7 @@ DecalPlace decal_place(const Heightmap& hm, const DecalInfo& d) {
         !std::isfinite(d.scale_x) || !std::isfinite(d.scale_z) ||
         std::abs(d.scale_x) <= 1.0e-6f || std::abs(d.scale_z) <= 1.0e-6f)
         return out;
-    const f32 c = std::cos(d.rotation_y);
-    const f32 s = std::sin(d.rotation_y);
+    const auto [s, c] = maths::sincos(d.rotation_y);
     out.corner = {d.position_x, d.position_z};
     out.across = {c / d.scale_x, s / d.scale_x};
     out.along = {-s / d.scale_z, c / d.scale_z};
@@ -120,8 +119,7 @@ StaticDecalLod static_decal_lod(f32 cut_off_lod, f32 near_cut_off_lod,
 
 DecalInfo runtime_decal_footprint(f32 centre_x, f32 centre_y, f32 centre_z,
                                   f32 rotation_y, f32 size_x, f32 size_z) {
-    const f32 c = std::cos(rotation_y);
-    const f32 s = std::sin(rotation_y);
+    const auto [s, c] = maths::sincos(rotation_y);
     // The middle is the corner + (axisX + axisZ) / 2, with axisX = (c, s) * size_x and axisZ =
     // (-s, c) * size_z.
     DecalInfo out{};

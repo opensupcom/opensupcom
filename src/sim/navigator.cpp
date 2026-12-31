@@ -1,5 +1,6 @@
 #include "sim/navigator.hpp"
 #include "core/game_profile.hpp"
+#include "core/maths.h"
 #include "core/profiler.hpp"
 #include <array>
 #include "sim/surface_contact.hpp"
@@ -752,9 +753,9 @@ bool Navigator::update_local_steering(Unit& unit, f32 max_speed, f64 dt,
         return true;
     }
     if (terrain) position.y = unit.standing_height(*terrain, position.x, position.z);
-    const float heading = wrap_heading(std::atan2(sample.forward.x, sample.forward.z));
+    const float heading = wrap_heading(maths::atan2(sample.forward.x, sample.forward.z));
     unit.set_level_orientation(euler_to_quat(heading, 0, 0));
-    current_speed_ = std::hypot(sample.velocity.x, sample.velocity.z) * 10.f;
+    current_speed_ = maths::length(sample.velocity.x, sample.velocity.z) * 10.f;
     if (dt > 0) unit.set_velocity({(position.x - start.x) / float(dt), 0,
                                   (position.z - start.z) / float(dt)});
     unit.set_position(position);
@@ -956,10 +957,10 @@ bool Navigator::update(Unit& unit, f32 max_speed, f64 dt,
         } else {
             const auto& sample = surface_spline_[spline_index_++];
             pos = sample.position;
-            const float heading = wrap_heading(std::atan2(sample.forward.x,
+            const float heading = wrap_heading(maths::atan2(sample.forward.x,
                                                            sample.forward.z));
             unit.set_level_orientation(euler_to_quat(heading, 0, 0));
-            current_speed_ = std::hypot(sample.velocity.x, sample.velocity.z) * 10.f;
+            current_speed_ = maths::length(sample.velocity.x, sample.velocity.z) * 10.f;
         }
     } else {
         // For bodies without acceleration, and for callers with a time step of their own.
@@ -970,7 +971,7 @@ bool Navigator::update(Unit& unit, f32 max_speed, f64 dt,
             quat_rotate(unit.level_orientation(), {0.0f, 0.0f, 1.0f});
         const f32 old_x = old_forward.x;
         const f32 old_z = old_forward.z;
-        const f32 desired_heading = std::atan2(new_x, new_z);
+        const f32 desired_heading = maths::atan2(new_x, new_z);
         const f32 ground_turn_rate =
             unit.turn_rate_rad() > 0 ? unit.turn_rate_rad() : 1.5708f;
         const f32 remaining_turn =
@@ -1019,7 +1020,8 @@ bool Navigator::update(Unit& unit, f32 max_speed, f64 dt,
 
         const f32 fdt = static_cast<f32>(dt);
         const f32 heading = unit.heading();
-        const Vector3 forward{std::sin(heading), 0, std::cos(heading)};
+        const auto [sine, cosine] = maths::sincos(heading);
+        const Vector3 forward{sine, 0, cosine};
         Vector3 displacement{};
         if (accel <= 0.0f && brake <= 0.0f) {
             // Without an acceleration it has its speed at once.
@@ -1139,7 +1141,7 @@ bool Navigator::integrate_air(Unit& unit, Vector3 target, bool landing,
     if (terrain && !unit.air_can_fly_low() && terrain->has_water())
         input.ground=std::max(input.ground,terrain->water_elevation());
     input.lookahead_distance=std::min(input.max_speed*5.f,
-        std::hypot(target.x-input.position.x,target.z-input.position.z));
+        maths::length(target.x-input.position.x,target.z-input.position.z));
     const auto sample=[&](f32 radius) {
         if (!terrain) return 0.f;
         auto h=terrain->heightmap().get_air_lookahead_height(target.x,target.z,radius);
@@ -1197,20 +1199,20 @@ bool Navigator::integrate_air(Unit& unit, Vector3 target, bool landing,
     }
     unit.set_velocity(result.velocity); // instantaneous physical velocity, NOT secant displacement
     const auto forward=quat_rotate(result.orientation,{0,0,1});
-    unit.set_pitch_angle(-std::asin(std::clamp(forward.y,-1.f,1.f)));
+    unit.set_pitch_angle(-maths::asin(std::clamp(forward.y,-1.f,1.f)));
     const auto right=quat_rotate(result.orientation,{1,0,0});
     const auto up=quat_rotate(result.orientation,{0,1,0});
-    unit.set_bank_angle(std::atan2(right.y,up.y));
-    unit.set_current_airspeed(std::hypot(result.velocity.x,result.velocity.z));
+    unit.set_bank_angle(maths::atan2(right.y,up.y));
+    unit.set_current_airspeed(maths::length(result.velocity.x,result.velocity.z));
     const auto ground=terrain ? terrain->get_terrain_height(result.position.x,result.position.z) : 0;
     unit.set_current_altitude(result.position.y-ground);
-    air_moving_down_=landing && std::hypot(target.x-input.position.x,target.z-input.position.z)
+    air_moving_down_=landing && maths::length(target.x-input.position.x,target.z-input.position.z)
         <=unit.air_destination_parameters().start_turn_distance && !result.landed;
     air_landed_=result.landed;
     // A landing that is over (Moho 0x1029e313). FAF leaves out only the branch of the contact.
     const char* next_layer=nullptr;
     if (result.landed || (!faf_air_skips_ground_contact() && ground_contact &&
-        landing && std::hypot(target.x-input.position.x,target.z-input.position.z)<.5f))
+        landing && maths::length(target.x-input.position.x,target.z-input.position.z)<.5f))
         next_layer="Land";
     else next_layer="Air";
     if (next_layer && unit.layer()!=next_layer) {
@@ -1231,7 +1233,7 @@ bool Navigator::update_air(Unit& unit, f64 dt, const map::Terrain* terrain) {
     const auto wp=goal_;
     if (!air_hold_initialized_ || wp.x!=air_hold_target_.x || wp.z!=air_hold_target_.z) {
         const f32 dx=wp.x-unit.position().x,dz=wp.z-unit.position().z;
-        const f32 d=std::hypot(dx,dz);
+        const f32 d=maths::length(dx,dz);
         air_final_forward_=d>0 ? Vector3{dx/d,0,dz/d} : quat_rotate(unit.orientation(),{0,0,1});
     }
     air_hold_target_=wp;
@@ -1244,7 +1246,7 @@ bool Navigator::update_air(Unit& unit, f64 dt, const map::Terrain* terrain) {
         return !air_landed_;
     }
     const auto tolerance=air_arrival_tolerance(unit);
-    if (std::hypot(wp.x-pos.x,wp.z-pos.z)<=tolerance) {
+    if (maths::length(wp.x-pos.x,wp.z-pos.z)<=tolerance) {
         status_=Status::Idle;
         return false;
     }

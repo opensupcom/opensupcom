@@ -3,6 +3,7 @@
 #include "core/types.hpp"
 #include "core/category_index.hpp"
 #include "core/math_types.hpp"
+#include "core/maths.h"
 
 #include <algorithm>
 #include <array>
@@ -96,9 +97,9 @@ inline Quaternion quat_multiply(const Quaternion& a, const Quaternion& b) {
 
 /// Heading about Y, pitch about X, roll about Z, applied in that order (YXZ).
 inline Quaternion euler_to_quat(f32 heading, f32 pitch, f32 roll) {
-    f32 ch = std::cos(heading * 0.5f), sh = std::sin(heading * 0.5f);
-    f32 cp = std::cos(pitch * 0.5f),   sp = std::sin(pitch * 0.5f);
-    f32 cr = std::cos(roll * 0.5f),    sr = std::sin(roll * 0.5f);
+    const auto [sh, ch] = maths::sincos(heading * 0.5f);
+    const auto [sp, cp] = maths::sincos(pitch * 0.5f);
+    const auto [sr, cr] = maths::sincos(roll * 0.5f);
     return {
         ch * sp * cr + sh * cp * sr,  // x
         sh * cp * cr - ch * sp * sr,  // y

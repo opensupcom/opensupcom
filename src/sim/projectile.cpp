@@ -1,5 +1,6 @@
 #include "sim/projectile.hpp"
 #include "core/game_profile.hpp"
+#include "core/maths.h"
 #include "sim/coverage_audit.hpp"
 #include "sim/aa_stats.hpp"
 #include "sim/combat_tally.hpp"
@@ -88,9 +89,9 @@ const char* impact_type_name(ImpactType t) {    switch (t) {
 Quaternion orientation_facing(const Vector3& dir) {
     const f32 flat = std::sqrt(dir.x * dir.x + dir.z * dir.z);
     if (flat < 1e-6f && std::abs(dir.y) < 1e-6f) return Quaternion{};
-    const f32 heading = std::atan2(dir.x, dir.z);
+    const f32 heading = maths::atan2(dir.x, dir.z);
     // Nose down is positive, as euler_to_quat wants it.
-    const f32 pitch = std::atan2(-dir.y, flat);
+    const f32 pitch = maths::atan2(-dir.y, flat);
     return euler_to_quat(heading, pitch, 0.0f);
 }
 
@@ -129,10 +130,11 @@ Quaternion turned_towards(const Quaternion& turn, const Vector3& to, f32 limit) 
                        from.x * d.y - from.y * d.x};
     const f32 side = length(axis);
     if (side < 1e-6f) return turn;
-    const f32 angle = std::atan2(side, from.x * d.x + from.y * d.y + from.z * d.z);
+    const f32 angle = maths::atan2(side, from.x * d.x + from.y * d.y + from.z * d.z);
     const f32 half = std::min(std::abs(limit), angle) * 0.5f;
-    const f32 k = std::sin(half) / side;
-    return quat_multiply(Quaternion{axis.x * k, axis.y * k, axis.z * k, std::cos(half)}, turn);
+    const auto [s, c] = maths::sincos(half);
+    const f32 k = s / side;
+    return quat_multiply(Quaternion{axis.x * k, axis.y * k, axis.z * k, c}, turn);
 }
 
 /// The body that a shot may hit; the projectile itself is a point.
@@ -723,9 +725,8 @@ void Projectile::fly(f64 dt, EntityRegistry& registry, lua_State* L,
                     angular_velocity.z / rate};  // free tumble
         }
         const f32 half = rate * static_cast<f32>(dt) * 0.5f;
-        const f32 s = std::sin(half);
-        const Quaternion delta{axis.x * s, axis.y * s, axis.z * s,
-                               std::cos(half)};
+        const auto [s, c] = maths::sincos(half);
+        const Quaternion delta{axis.x * s, axis.y * s, axis.z * s, c};
         turn = quat_multiply(turn, delta);
     }
     set_orientation(turn);

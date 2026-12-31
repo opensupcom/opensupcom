@@ -88,6 +88,7 @@ jobs:
           python3 tools/include_boundary.py check
           python3 tools/test_audit_sim_writes.py
           python3 tools/audit_sim_writes.py --check
+          python3 tools/audit_system_maths.py --check
 
       # No picture is taken here; this tests how two are compared.
       - name: Render-gate comparison fixtures

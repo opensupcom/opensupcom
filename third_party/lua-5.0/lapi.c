@@ -291,6 +291,17 @@ LUA_API int lua_lessthan (lua_State *L, int index1, int index2) {
 
 
 
+LUA_API int lua_numbertoint (lua_Number n) {
+  return (n >= -2147483648.0f && n < 2147483648.0f) ? (int)n : (-2147483647 - 1);
+}
+
+
+LUA_API unsigned int lua_numbertobits (lua_Number n) {
+  return (n > -9223372036854775808.0f && n < 9223372036854775808.0f) ?
+         (unsigned int)(long long)n : 0;
+}
+
+
 LUA_API lua_Number lua_tonumber (lua_State *L, int idx) {
   TObject n;
   const TObject *o = luaA_indexAcceptable(L, idx);

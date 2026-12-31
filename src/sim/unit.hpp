@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/maths.h"
 #include "map/footprint.hpp"
 #include "sim/build_restrictions.hpp"
 #include "sim/air_destination.hpp"
@@ -1070,7 +1071,7 @@ public:
     // laid on it.
     f32 heading() const {
         const Vector3 f = quat_rotate(level_orientation(), {0, 0, 1});
-        return std::atan2(f.x, f.z);
+        return maths::atan2(f.x, f.z);
     }
     f32 pitch_angle() const { return pitch_; }
     void set_pitch_angle(f32 p) { pitch_ = p; }

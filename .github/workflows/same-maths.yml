@@ -1,0 +1,25 @@
+# What a match calculates with gives the same bits on Linux, Windows and macOS, or a replay from
+# one would not play on the others (docs/same-on-every-system.md). It builds the functions, Lua and
+# one test, without the engine, vcpkg or a graphics card: less than a minute on each system.
+name: same-maths
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  same-maths:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cmake -S tests/same_maths -B build-maths
+      - run: cmake --build build-maths --config Release
+      - run: ctest --test-dir build-maths -C Release --output-on-failure

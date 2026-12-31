@@ -54,7 +54,8 @@ differ: `tests/data/include-boundary.tsv` has which layer includes which,
 `tests/data/unordered-iteration-audit.tsv` has every loop over a hash table, because an
 order that differs between computers would let a match drift apart, and
 `tests/data/sim-writes.tsv` has what the interface and the renderer may change in a match.
-[Verification gates](../testing/gates.md) says how to run them.
+[Verification gates](../testing/gates.md) says how to run them. The rules that keep a match
+[the same on every system](../same-on-every-system.md) have a page of their own.
 
 ## What a picture is made of
 

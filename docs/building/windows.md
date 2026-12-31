@@ -4,9 +4,8 @@
 game's files. Nobody has seen a picture of it there yet.** It was built with Visual C++ 14.51 (Visual Studio 2026) for x64,
 and run on Windows for ARM, which emulates x64, on a computer without Vulkan.
 
-A match is not the same as on a Mac to the last bit. The small one of the test `determinism_digest_pin` is, but a real one
-parts within its first ten seconds, because `sin`, `cos` and others are rounded differently by each system. A replay from a
-Mac therefore stops there after a while, and the other way round.
+What a match calculates with gives the same here as on a Mac, to the last bit, so that a replay from one plays on the other
+([the rules](../same-on-every-system.md)). The functions were checked with Visual C++, whole matches not yet.
 
 Not tried yet:
 

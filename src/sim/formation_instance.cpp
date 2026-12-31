@@ -1,4 +1,5 @@
 #include "sim/formation_instance.hpp"
+#include "core/maths.h"
 #include "lua/category_utils.hpp"
 #include "map/pathfinding_grid.hpp"
 #include "map/terrain.hpp"
@@ -186,8 +187,8 @@ std::vector<FormationInstance::Location> authored_formation_locations(
     }
     const int module = lua_gettop(L);
     const auto desired_forward = quat_rotate(orientation_, {0, 0, 1});
-    float delta = std::atan2(desired_forward.x, desired_forward.z) -
-                  std::atan2(forward.x, forward.z);
+    float delta = maths::atan2(desired_forward.x, desired_forward.z) -
+                  maths::atan2(forward.x, forward.z);
     constexpr float pi = 3.1415927410125732f;
     if (delta > pi)
         delta -= 2 * pi;
@@ -381,7 +382,7 @@ void FormationInstance::advance(const SimContext& ctx) {
             middle.x += std::nearbyint(slot.authored_position.x - unit.footprint_size_x() * .5f);
             middle.z += std::nearbyint(slot.authored_position.z - unit.footprint_size_z() * .5f);
         }
-        widest = std::max(widest, std::hypot(unit.position().x - at.x, unit.position().z - at.z));
+        widest = std::max(widest, maths::length(unit.position().x - at.x, unit.position().z - at.z));
     }
 
     if (guarded_ && !members.empty()) {
@@ -394,18 +395,18 @@ void FormationInstance::advance(const SimContext& ctx) {
     Vector3 ahead{};
     if (const auto to = guarded_ ? std::nullopt : leader.navigator().heading_for()) {
         ahead = {to->x - at.x, 0, to->z - at.z};
-        const f32 way = std::hypot(ahead.x, ahead.z);
+        const f32 way = maths::length(ahead.x, ahead.z);
         if (way > 20.f) ahead = {ahead.x * 20.f / way, 0, ahead.z * 20.f / way};
     }
     const Vector3 last = guarded_ ? at : destination(leader, ctx);
     const auto cell = [&](f32 v, f32 size) { return std::nearbyint(v - size * .5f); };
     const f32 fx = leader.footprint_size_x(), fz = leader.footprint_size_z();
-    const bool under_way = guarded_ || std::hypot(cell(last.x, fx) - cell(at.x, fx),
+    const bool under_way = guarded_ || maths::length(cell(last.x, fx) - cell(at.x, fx),
                                       cell(last.z, fz) - cell(at.z, fz)) >= 5.f;
     const auto looks = quat_rotate(leader.orientation(), {0, 0, 1});
     const auto faces = quat_rotate(orientation_, {0, 0, 1});
     constexpr f32 pi = 3.1415927410125732f;
-    f32 turn = std::atan2(looks.x, looks.z) - std::atan2(faces.x, faces.z);
+    f32 turn = maths::atan2(looks.x, looks.z) - maths::atan2(faces.x, faces.z);
     if (turn > pi) turn -= 2 * pi;
     else if (turn < -pi) turn += 2 * pi;
 
@@ -417,7 +418,7 @@ void FormationInstance::advance(const SimContext& ctx) {
             // The further out, the slower a slot swings round.
             f32 angle = 0;
             if (slot->turned) {
-                const f32 keep = std::hypot(p.x - at.x, p.z - at.z) / widest * 0.05f + 0.94f;
+                const f32 keep = maths::length(p.x - at.x, p.z - at.z) / widest * 0.05f + 0.94f;
                 angle = (1.f - keep) * turn + keep * *slot->turned;
             }
             slot->turned = angle;
@@ -434,7 +435,7 @@ void FormationInstance::advance(const SimContext& ctx) {
             slot->moving_slot = to;
             slot->turned = std::nullopt;
         }
-        slot->behind = std::hypot(p.x - to.x, p.z - to.z);
+        slot->behind = maths::length(p.x - to.x, p.z - to.z);
         nearest = std::min(nearest, slot->behind);
         furthest = std::max(furthest, slot->behind);
     }
@@ -454,7 +455,7 @@ void FormationInstance::advance(const SimContext& ctx) {
 
 bool FormationInstance::near_place(Unit& unit, const SimContext& ctx) {
     const Vector3 at = unit.position(), to = destination(unit, ctx);
-    return std::hypot(at.x - to.x, at.z - to.z) <= near_;
+    return maths::length(at.x - to.x, at.z - to.z) <= near_;
 }
 
 void FormationInstance::leave(u32 member) {

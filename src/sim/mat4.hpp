@@ -2,6 +2,7 @@
 
 // 4x4 matrices as 16 floats, column-major: m[col * 4 + row].
 
+#include "core/maths.h"
 #include "core/types.hpp"
 #include "sim/entity.hpp" // Vector3, Quaternion
 
@@ -45,7 +46,7 @@ inline void mat4_from_quat_pos(f32* out, const Quaternion& q, const Vector3& p) 
 
 /// About 'x', 'y' or 'z', in radians.
 inline void mat4_axis_angle(f32* out, char axis, f32 rad) {
-    f32 c = std::cos(rad), s = std::sin(rad);
+    const auto [s, c] = maths::sincos(rad);
     for (int i = 0; i < 16; i++) out[i] = (i % 5 == 0) ? 1.0f : 0.0f;
     switch (axis) {
     case 'x': case 'X':

@@ -2569,6 +2569,35 @@ TEST_CASE("unled aim = bone + one-tick lead, FAF-conditional",
     osc::set_game_profile(saved);
 }
 
+TEST_CASE("A barrel stands too high for a target below the middle of its arc, as in the original",
+          "[weapon][aim]") {
+    Fixture f;
+    auto* unit = make_unit(f.sim, f.lua, "barrel", {50.0f, 0.0f, 50.0f}, 0);
+    // How far above the direction to the target the barrel comes to stand.
+    const auto too_high = [&](float lowest, float highest, float target) {
+        osc::sim::AimManipulator aim;
+        aim.set_firing_arc(-180.0f, 180.0f, 9999.0f, lowest, highest, 9999.0f);
+        aim.set_owner(unit);
+        aim.set_pitch_bone(0);
+        const float up = target * 3.14159265f / 180.0f;
+        aim.aim_along({0.0f, std::sin(up), std::cos(up)});
+        aim.tick(0.1f);
+        CHECK(aim.on_target()); // it asks the same sum, so it does not mind
+        return aim.pitch() - target;
+    };
+    for (const float target : {0.0f, 20.0f, 45.0f, 80.0f}) {
+        CAPTURE(target);
+        CHECK(std::abs(too_high(-90, 90, target)) < 0.01f);
+    }
+    CHECK(std::abs(too_high(-90, 90, -20) - 0.30f) < 0.01f);
+    CHECK(std::abs(too_high(-90, 90, -45) - 2.91f) < 0.01f);
+    CHECK(std::abs(too_high(-90, 90, -60) - 7.37f) < 0.01f);
+    // It counts from the middle of the arc: a gun against aircraft that reaches from level to
+    // straight up is right above 45 degrees and too high for what flies low.
+    CHECK(std::abs(too_high(0, 90, 60)) < 0.01f);
+    CHECK(std::abs(too_high(0, 90, 0) - 2.91f) < 0.01f);
+}
+
 TEST_CASE("a weapon holds fire until the turret has traversed",
           "[weapon][firecheck][contract]") {
     // A turret that does not point at its target yet holds its fire, and last_refusal says so.

@@ -160,7 +160,6 @@ add_executable(osc_tests
     test_string_bindings.cpp  # characters and colours
     test_key_codes.cpp  # event.KeyCode
     test_sim_rand.cpp
-    test_float_functions.cpp  # the last bit of sin and atan2
     test_mux_transport.cpp
     test_lan_lobby.cpp
     test_video_decoder.cpp
@@ -228,6 +227,9 @@ target_include_directories(osc_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 # first tick and field that differ.
 add_executable(osc_determinism_probe determinism_probe.cpp)
 target_link_libraries(osc_determinism_probe PRIVATE osc::sim osc::lua)
+
+# What a match calculates with, held against the same on every other system.
+add_subdirectory(same_maths)
 
 # Every reader over every real file, or over damaged copies.
 add_executable(osc_parser_sweep parser_sweep.cpp alloc_probe.cpp)
@@ -760,6 +762,14 @@ add_test(
             "${CMAKE_SOURCE_DIR}/tools/audit_unordered_iteration.py" --check
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
+
+# Nothing in a match may calculate with what each system does in its own way (core/maths.h).
+add_test(
+    NAME system_maths_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_system_maths.py")
+add_test(
+    NAME system_maths
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_system_maths.py" --check)
 
 # Which folder may include which. First the test of the checker itself.
 add_test(
