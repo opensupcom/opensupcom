@@ -193,7 +193,7 @@ void keeps_the_arrow(RealWindow& window) {
     renderer.ui_dispatch().on_cursor_pos(100, 100);
     ui::console_var_apply(*ui::find_console_var("ren_Oblivion"), "true"); // without its world
     const auto drawn = [&] {
-        renderer.render(ui.sim, ui.lua.raw(), &ui.registry);
+        renderer.render(ui.lua.raw(), &ui.registry);
         return window.picture().at(110, 110);
     };
     /// What was drawn from now until `last` was, or for so many frames.

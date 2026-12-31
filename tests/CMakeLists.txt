@@ -109,6 +109,7 @@ add_executable(osc_tests
     test_repair_task_lifetime.cpp  # a repair that is broken off
     test_beam_trace.cpp  # the log of beams
     test_mesh_extent_probe.cpp  # by corners, not by origins
+    ${CMAKE_SOURCE_DIR}/src/diagnostics/mesh_extent_probe.cpp
     test_ui_session_lifetime.cpp
     test_motion_coupling.cpp
     test_surface_collision.cpp  # how units push each other
@@ -144,6 +145,7 @@ add_executable(osc_tests
     test_binding_contract_personality.cpp
     test_binding_contract_global.cpp
     test_overlay_context.cpp
+    test_frame_lengths.cpp
     test_frame_meter.cpp
     test_missing_bindings.cpp
     test_map_painting.cpp  # UI_Draw* and OnRenderWorld

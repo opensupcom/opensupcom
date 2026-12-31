@@ -2,7 +2,7 @@
 
 #include "map/decal_geometry.hpp"
 #include "map/terrain_quadtree.hpp"
-#include "picture/picture_maker.hpp"
+#include "picture/picture_source.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/cartographic_renderer.hpp"
 #include "renderer/mesh_cache.hpp"
@@ -31,7 +31,6 @@
 #include "renderer/sky_renderer.hpp"
 #include "renderer/build_squares.hpp"
 #include "renderer/bloom.hpp"
-#include "renderer/decal_sight.hpp"
 #include "renderer/emitter_blueprint.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/selection_renderer.hpp"
@@ -61,15 +60,8 @@ namespace osc::vfs {
 class VirtualFileSystem;
 }
 
-namespace osc::sim {
-class SimState;
-class EntityRegistry;
-}
-
 namespace osc::map {
-class PathfindingGrid;
 class Terrain;
-class VisibilityGrid;
 }
 
 namespace osc::renderer {
@@ -119,19 +111,19 @@ public:
     /// Everything a match needs once: ground, buffers, meshes. Meshes, icons and life bars are
     /// found in the interface's blueprints, `store` with `ui_L`: a registry reference is a
     /// number in one Lua state only, and a screen leaves the simulation's state alone.
-    void build_scene(const sim::SimState& sim, vfs::VirtualFileSystem* vfs,
+    /// All that is drawn of the match afterwards comes from `pictures`, until clear_scene().
+    void build_scene(std::unique_ptr<picture::PictureSource> pictures, vfs::VirtualFileSystem* vfs,
                      lua_State* ui_L, blueprints::BlueprintStore* store);
 
     void clear_scene();
 
     /// After each tick, also when several come in one frame: what is drawn from now on, and where
     /// everything has come from.
-    void take_picture(const sim::SimState& sim);
-    /// Without it render() takes a picture in every frame. Whoever calls take_picture() after each tick
-    /// needs that only after what a player has done, and says look_again() when something else has
-    /// changed the match, as a test may.
-    void take_pictures_by_the_tick() { picture_in_every_frame_ = false; }
-    void look_again() { picture_ = nullptr; }
+    void take_picture();
+    /// Something else than a tick or a player has changed the match, such as a test.
+    void look_again() { if (pictures_) pictures_->look_again(); }
+    /// The ground as it is drawn, or null.
+    const map::Terrain* terrain() const { return ground_.get(); }
     const RenderTransformInterpolator& render_transforms() const {
         return render_transforms_;
     }
@@ -139,8 +131,8 @@ public:
     /// Stage the meshes that scripts of the UI put in the world (rally points).
     void draw_ui_world_meshes(ui::UIControlRegistry& registry, lua_State* ui_L, f32 tick);
 
-    /// One frame. There is no way from here into the simulation's Lua state, see build_scene.
-    void render(sim::SimState& sim, lua_State* ui_L,
+    /// One frame of the match of build_scene(). There is no way from here into the simulation.
+    void render(lua_State* ui_L,
                 ui::UIControlRegistry* ui_registry = nullptr,
                 const std::set<u32>* selected_ids = nullptr,
                 f32 sim_blend_fraction = 0.0f);
@@ -224,7 +216,7 @@ public:
     bool last_ghost_valid() const { return last_ghost_valid_; }
     const GhostTint& last_ghost_tint() const { return last_ghost_tint_; }
     /// Where the last frame drew the building at the mouse, if it did.
-    const std::optional<sim::Vector3>& last_ghost_at() const { return last_ghost_at_; }
+    const std::optional<Vector3>& last_ghost_at() const { return last_ghost_at_; }
     u32 stored_decal_count() const { return static_cast<u32>(stored_decals_.size()); }
     u32 submitted_decal_count(u32 type) const {
         return type < submitted_decal_counts_.size()
@@ -600,7 +592,7 @@ private:
     bool water_enabled_ = true;
     bool last_ghost_valid_ = true;
     GhostTint last_ghost_tint_ = build_ghost_tint(true);
-    std::optional<sim::Vector3> last_ghost_at_;
+    std::optional<Vector3> last_ghost_at_;
 
     VkDescriptorSet decal_mask_ds_ = VK_NULL_HANDLE;
 
@@ -658,14 +650,13 @@ private:
     };
     std::vector<RuntimeDecal> runtime_decals_;
     std::vector<RuntimeDecal> runtime_normal_decals_; ///< types 2 and 7
-    DecalSight decal_sight_;
     /// By path. They stay for the next match, as the textures do, because each call would make
     /// a new set.
     std::unordered_map<std::string, VkDescriptorSet> runtime_decal_texture_sets_;
     u64 runtime_decal_signature_ = 0;
     /// What the set of decals to draw follows from.
     struct DecalInputs {
-        const void* sim = nullptr;
+        picture::Picture::Match match;
         u32 tick = 0, newest = 0;
         i32 army = 0;
         bool fog = false;
@@ -683,7 +674,7 @@ private:
     u32 terrain_refresh_vertices_ = 0;
 
     /// Only when there are others, or the player knows of others.
-    void update_runtime_decals(const sim::SimState& sim);
+    void update_runtime_decals(const picture::Picture& picture);
     /// Retail looks in /env/common/decals/ and /env/common/splats/.
     VkDescriptorSet runtime_decal_texture(const std::string& name,
                                           bool is_splat);
@@ -764,7 +755,7 @@ private:
     SelectionRenderer selection_renderer_;
 
     /// What hides things from the player now, or null.
-    const map::VisibilityGrid* fog(const sim::SimState& sim) const;
+    const picture::Sight* fog(const picture::Picture& picture) const;
 
     // The WorldViews that are drawn as a map: the minimap, and any other whose "Cartographic"
     // box is ticked.
@@ -784,18 +775,18 @@ private:
     SkyRenderer sky_renderer_;
     SquareRenderer square_renderer_;
     RangeOverlays range_overlays_;
-    void update_range_rings(lua_State* L, const sim::SimState& sim,
+    void update_range_rings(lua_State* L, const picture::Picture& picture,
                             const ui::UIControlRegistry* registry,
                             const std::set<u32>* selected, u32 hovered,
                             const PresentationSwitches& switches,
                             const Frustum& frustum);
     /// The squares round buildings. `planned` is what is being placed, or null.
-    void update_squares(lua_State* L, const sim::SimState& sim,
+    void update_squares(lua_State* L, const picture::Picture& picture,
                         const std::vector<OrderedSite>& sites,
                         const std::vector<ui::PlannedBuilding>* planned,
                         const PresentationSwitches& switches,
                         const Frustum& frustum, f32 view_width);
-    bool in_view(const sim::Entity& e, const Frustum& frustum) const;
+    bool in_view(const picture::Unit& unit, const Frustum& frustum) const;
     std::array<SelectionRenderer, MAX_CARTOGRAPHIC_VIEWS>
         cartographic_selection_;
     VkPipeline resource_icon_screen_pipeline_ = VK_NULL_HANDLE;
@@ -808,13 +799,17 @@ private:
 
     // Where everything is between two ticks. Only for drawing.
     RenderTransformInterpolator render_transforms_;
-    picture::PictureMaker picture_maker_;
-    std::shared_ptr<const picture::Picture> picture_;
-    u64 picture_inputs_ = 0; ///< SimState::inputs_taken of it
-    bool picture_in_every_frame_ = true;
-    bool places_taken_ = false; ///< render_transforms_ has the places of picture_
-    /// Makes a new one if something may have changed since the last.
-    const picture::Picture& look_at(const sim::SimState& sim);
+    std::unique_ptr<picture::PictureSource> pictures_;
+    std::shared_ptr<const picture::Picture> picture_;      ///< the last one
+    std::shared_ptr<const picture::Picture> places_taken_; ///< the one that render_transforms_ goes by
+    /// picture_ is the present one after it, and ground_ as it is there.
+    void look();
+    /// A copy, for the match may level its own at any time; it has these heights.
+    std::unique_ptr<map::Terrain> ground_;
+    std::shared_ptr<const picture::Heights> heights_;
+    std::vector<picture::Shake> shakes_; ///< since the last frame
+    u32 shakes_tick_ = ~0u; ///< of which the first shakes_seen_ are in it
+    size_t shakes_seen_ = 0;
 
     // this frame's
     BloomSettings bloom_; // this frame's

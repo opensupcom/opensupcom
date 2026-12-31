@@ -18,9 +18,6 @@
 #include "renderer/sampled_attachment.hpp"
 #include "renderer/terrain_mesh.hpp"
 #include "sim/scm_parser.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/entity.hpp"
-#include "sim/unit.hpp"
 #include "map/terrain.hpp"
 #include "map/decal_geometry.hpp"
 #include "renderer/frustum.hpp"
@@ -2890,12 +2887,16 @@ void Renderer::clear_scene() {
     for (auto& brackets : cartographic_selection_) brackets.forget_blueprints();
     vkDeviceWaitIdle(device_);
 
-    picture_ = nullptr;
-    picture_maker_.forget();
     render_transforms_.clear();
+    ui_dispatch_.set_frame_context(ui_width(), ui_height(), &camera_);
+    picture_ = places_taken_ = nullptr;
+    pictures_ = nullptr;
+    shakes_.clear();
+    shakes_tick_ = ~0u;
 
-    // The match is gone after this, and its ground with it.
     camera_.set_terrain(nullptr);
+    ground_ = nullptr;
+    heights_ = nullptr;
     // The next map can lie at the same address: without this the shadow fit would go on with
     // this one's heights, in a buffer of this one's size.
     shadow_heightfield_source_ = nullptr;
@@ -2938,7 +2939,6 @@ void Renderer::clear_scene() {
     runtime_decal_signature_ = 0;
     runtime_decal_inputs_ = {};
     runtime_decal_id_watermark_ = 0;
-    decal_sight_.clear();
     runtime_decal_census_ = {};
     terrain_revision_ = 0;
     terrain_revision_events_ = 0;
@@ -2956,30 +2956,42 @@ void Renderer::clear_scene() {
               std::end(terrain_strata_normal_scales_), 0.0f);
 }
 
-void Renderer::take_picture(const sim::SimState& sim) {
-    const picture::Picture& picture = look_at(sim);
-    if (places_taken_) return;
+void Renderer::take_picture() {
+    look();
+    if (places_taken_ == picture_) return;
     PROFILE_ZONE("Render::poses");
-    render_transforms_.take(picture);
-    places_taken_ = true;
+    render_transforms_.take(*picture_);
+    places_taken_ = picture_;
+    // Several ticks may go by before the next frame, and each shakes the camera on its own.
+    const bool same_tick = shakes_tick_ == picture_->tick;
+    const auto& now = picture_->shakes;
+    for (size_t i = same_tick ? std::min(shakes_seen_, now.size()) : 0; i < now.size(); ++i)
+        shakes_.push_back(now[i]);
+    shakes_tick_ = picture_->tick;
+    shakes_seen_ = now.size();
 }
 
-const picture::Picture& Renderer::look_at(const sim::SimState& sim) {
-    const picture::Picture::Match match{&sim, sim::SimState::sim_generation()};
-    const bool nothing_new = picture_ && picture_->match == match && picture_->tick == sim.tick_count() &&
-                             picture_->viewer == player_army_ && picture_inputs_ == sim.inputs_taken();
-    if (picture_in_every_frame_ || !nothing_new) {
-        picture_ = picture_maker_.make(sim, player_army_);
-        picture_inputs_ = sim.inputs_taken();
-        places_taken_ = false;
-    }
-    return *picture_;
+void Renderer::look() {
+    picture_ = pictures_->now(player_army_);
+    if (!ground_ || picture_->heights == heights_) return;
+    // Buildings have levelled the ground under them.
+    const auto& squares = picture_->heights->squares;
+    const auto& map = ground_->heightmap();
+    for (size_t i = 0; i < squares.size(); ++i)
+        if (squares[i] && (!heights_ || squares[i] != heights_->squares[i]))
+            ground_->follow_heights(picture::Heights::part(i, map.grid_width(), map.grid_height()), *squares[i]);
+    heights_ = picture_->heights;
 }
 
-void Renderer::build_scene(const sim::SimState& sim,
+void Renderer::build_scene(std::unique_ptr<picture::PictureSource> pictures,
                            vfs::VirtualFileSystem* vfs, lua_State* L,
                            blueprints::BlueprintStore* store) {
-    auto* terrain = sim.terrain();
+    pictures_ = std::move(pictures);
+    picture_ = pictures_->now(player_army_);
+    ground_ = pictures_->ground() ? std::make_unique<map::Terrain>(*pictures_->ground()) : nullptr;
+    heights_ = picture_->heights;
+    particle_system_.set_ground(ground_.get());
+    const auto* terrain = ground_.get();
     if (!terrain) {
         spdlog::warn("No terrain loaded — skipping scene build");
         return;
@@ -2992,10 +3004,7 @@ void Renderer::build_scene(const sim::SimState& sim,
     // To see later whether a building has levelled the ground.
     terrain_revision_ = terrain->heightmap().revision();
     // Everything up to here was made while the map was loaded.
-    runtime_decal_id_watermark_ = 0;
-    for (const auto& fx : sim.effect_registry().all())
-        if (fx && fx->id() > runtime_decal_id_watermark_)
-            runtime_decal_id_watermark_ = fx->id();
+    runtime_decal_id_watermark_ = picture_->newest_effect;
     terrain_revision_events_ = 0;
     terrain_refresh_count_ = 0;
     terrain_refresh_vertices_ = 0;
@@ -3033,7 +3042,7 @@ void Renderer::build_scene(const sim::SimState& sim,
                              texture_ds_layout_, water_clamp_sampler_, vfs);
             caches_initialized_ = true;
         }
-        unit_renderer_.preload_meshes(look_at(sim), mesh_cache_, texture_cache_, L);
+        unit_renderer_.preload_meshes(*picture_, mesh_cache_, texture_cache_, L);
     }
 
     // The bones
@@ -3680,12 +3689,10 @@ void Renderer::build_scene(const sim::SimState& sim,
     }
 
     // From the game's pictures, or simple shapes without them.
-    if (sim.terrain())
-        cartographic_renderer_.set_map(*sim.terrain(), texture_cache_);
-    if (const auto* ground = sim.terrain())
-        sky_renderer_.set_map(ground->sky(), static_cast<f32>(ground->map_width()),
-                              static_cast<f32>(ground->map_height()), allocator_, cmd_pool_, graphics_queue_,
-                              texture_cache_, icon_point_sampler_);
+    cartographic_renderer_.set_map(*terrain, texture_cache_);
+    sky_renderer_.set_map(terrain->sky(), static_cast<f32>(terrain->map_width()),
+                          static_cast<f32>(terrain->map_height()), allocator_, cmd_pool_, graphics_queue_,
+                          texture_cache_, icon_point_sampler_);
     if (store) {
         strategic_icon_renderer_.build_atlas(texture_cache_, *store, L, vfs,
                                              icon_point_sampler_);
@@ -3728,20 +3735,20 @@ VkDescriptorSet Renderer::runtime_decal_texture(const std::string& name,
     return ds;
 }
 
-void Renderer::update_runtime_decals(const sim::SimState& sim) {
-    const auto* terrain = sim.terrain();
-    if (!terrain) return;
+void Renderer::update_runtime_decals(const picture::Picture& picture) {
+    if (!ground_) return;
 
     // Only when it has changed which there are, which of them the player has found, or the
     // ground under them. Between two ticks none of this can happen.
-    const auto& effects = sim.effect_registry().all();
-    const DecalInputs inputs{&sim, sim.tick_count(), effects.empty() ? 0 : effects.back()->id(),
-                             player_army_, fog_enabled_};
+    const DecalInputs inputs{picture.match, picture.tick, picture.newest_effect, player_army_, fog_enabled_};
     const bool looked = inputs == runtime_decal_inputs_;
     runtime_decal_inputs_ = inputs;
-    if (!looked) decal_sight_.update(sim);
-    const auto player_sees = [&](const sim::IEffect& fx) {
-        return !fog_enabled_ || decal_sight_.shown(fx.id(), player_army_);
+    const auto player_sees = [&](const picture::Effect& fx) {
+        return !fog_enabled_ || picture.shows_mark(fx.id);
+    };
+    const auto each_mark = [&](const auto& look) {
+        for (const auto& piece : picture.effects->pieces)
+            for (const auto& fx : piece->marks) look(*fx);
     };
     u64 signature = 1;
     u32 records = 0, unseen = 0;
@@ -3750,15 +3757,11 @@ void Renderer::update_runtime_decals(const sim::SimState& sim) {
         records = runtime_decal_census_.records;
         unseen = runtime_decal_census_.unseen;
     } else {
-        for (const auto& fx : effects) {
-            if (!fx || fx->destroyed()) continue;
-            const auto type = fx->type();
-            if (type != sim::EffectType::DECAL && type != sim::EffectType::SPLAT)
-                continue;
+        each_mark([&](const picture::Effect& fx) {
             ++records;
-            if (!player_sees(*fx)) { ++unseen; continue; }
-            signature = signature * 1000003ull + fx->id();
-        }
+            if (!player_sees(fx)) ++unseen;
+            else signature = signature * 1000003ull + fx.id;
+        });
     }
 
     const bool rebuild = signature != runtime_decal_signature_;
@@ -3771,18 +3774,14 @@ void Renderer::update_runtime_decals(const sim::SimState& sim) {
         runtime_decals_.clear();
         runtime_normal_decals_.clear();
 
-        for (const auto& fx : effects) {
-            if (!fx || fx->destroyed()) continue;
-            const auto type = fx->type();
-            const bool is_splat = type == sim::EffectType::SPLAT;
-            if (type != sim::EffectType::DECAL && !is_splat) continue;
-            if (!player_sees(*fx)) continue;
+        each_mark([&](const picture::Effect& fx) {
+            const bool is_splat = fx.what == picture::Effect::What::Splat;
+            if (!player_sees(fx)) return;
 
             // A splat is always of the first kind. A decal has its kind from the script.
             const u32 decal_type =
                 is_splat ? static_cast<u32>(map::StaticDecalType::Albedo)
-                         : map::static_decal_type_from_name(
-                               fx->ramp_texture());
+                         : map::static_decal_type_from_name(fx.ramp.str());
             const auto pass = map::static_decal_pass(decal_type);
             // These go to the terrain normal target, with the map's own; they have their own
             // three numbers in the census.
@@ -3796,56 +3795,50 @@ void Renderer::update_runtime_decals(const sim::SimState& sim) {
                        pass != map::StaticDecalPass::Glow &&
                        pass != map::StaticDecalPass::GlowMask) {
                 ++runtime_decal_census_.undrawable;
-                continue;
+                return;
             } else {
                 ++runtime_decal_census_.drawable;
             }
 
             // The script gives the middle, and the corner is needed.
-            const f32 rotation =
-                static_cast<f32>(fx->get_param("ROTATION"));
-            const f32 width = static_cast<f32>(fx->get_param("WIDTH"));
-            const f32 length = static_cast<f32>(fx->get_param("HEIGHT"));
+            const f32 rotation = fx.turn, width = fx.width, length = fx.depth;
 
             map::DecalInfo info = map::runtime_decal_footprint(
-                fx->offset_x(), fx->offset_y(), fx->offset_z(), rotation,
-                width, length);
-            info.decal_id = fx->id();
+                fx.offset.x, fx.offset.y, fx.offset.z, rotation, width, length);
+            info.decal_id = fx.id;
             info.decal_type = decal_type;
-            info.cut_off_lod =
-                static_cast<f32>(fx->get_param("LOD_CUTOFF"));
+            info.cut_off_lod = fx.lod_cutoff;
             if (!(info.cut_off_lod > 0.0f)) info.cut_off_lod = 1000.0f;
 
-            const auto place = map::decal_place(terrain->heightmap(), info);
+            const auto place = map::decal_place(ground_->heightmap(), info);
             if (place.empty()) {
                 if (!normals) ++runtime_decal_census_.no_geometry;
-                continue;
+                return;
             }
 
             RuntimeDecal rd;
-            rd.effect_id = fx->id();
+            rd.effect_id = fx.id;
             rd.decal_type = decal_type;
-            rd.texture_ds =
-                runtime_decal_texture(fx->blueprint_path(), is_splat);
+            rd.texture_ds = runtime_decal_texture(fx.blueprint, is_splat);
             if (!rd.texture_ds) {
                 if (!normals) ++runtime_decal_census_.texture_missing;
-                continue;
+                return;
             }
-            rd.post_scene = fx->id() > runtime_decal_id_watermark_;
+            rd.post_scene = fx.id > runtime_decal_id_watermark_;
             if (normals) {
                 rd.rotation_y = rotation;
                 ++runtime_decal_census_.normal_stored;
             } else {
                 const VkDescriptorSet spec =
-                    runtime_decal_texture(fx->glow_texture(), is_splat);
+                    runtime_decal_texture(fx.texture, is_splat);
                 rd.texture2_ds =
                     spec ? spec : texture_cache_.specteam_fallback_descriptor();
                 ++runtime_decal_census_.stored;
                 if (rd.post_scene) ++runtime_decal_census_.post_scene;
             }
-            rd.position_x = fx->offset_x();
-            rd.position_y = fx->offset_y();
-            rd.position_z = fx->offset_z();
+            rd.position_x = fx.offset.x;
+            rd.position_y = fx.offset.y;
+            rd.position_z = fx.offset.z;
             rd.cut_off_lod = info.cut_off_lod;
             rd.place = place;
             // Only those of the running match, because a battle leaves very many.
@@ -3853,12 +3846,11 @@ void Renderer::update_runtime_decals(const sim::SimState& sim) {
               spdlog::debug("runtime decal id={} type={} tex='{}' spec='{}' "
                             "centre=({:.2f},{:.2f},{:.2f}) size={:.2f}x{:.2f} "
                             "rot={:.3f} lod={:.1f}",
-                            fx->id(), decal_type, fx->blueprint_path(),
-                            fx->glow_texture(), fx->offset_x(), fx->offset_y(),
-                            fx->offset_z(), width, length, rotation,
+                            fx.id, decal_type, fx.blueprint.str(), fx.texture.str(), fx.offset.x, fx.offset.y,
+                            fx.offset.z, width, length, rotation,
                             info.cut_off_lod);
             (normals ? runtime_normal_decals_ : runtime_decals_).push_back(rd);
-        }
+        });
 
         runtime_decal_census_.rebuild_us = static_cast<u32>(
             std::chrono::duration_cast<std::chrono::microseconds>(
@@ -3948,11 +3940,11 @@ void Renderer::draw_ui_world_meshes(ui::UIControlRegistry& registry, lua_State* 
     for (auto& mark : registry.command_marks()) draw(mark.mesh);
 }
 
-const map::VisibilityGrid* Renderer::fog(const sim::SimState& sim) const {
-    return map::fog_of(fog_enabled_ ? sim.visibility_grid() : nullptr, player_army_);
+const picture::Sight* Renderer::fog(const picture::Picture& picture) const {
+    return fog_enabled_ ? picture.sight.get() : nullptr;
 }
 
-void Renderer::render(sim::SimState& sim, lua_State* L,
+void Renderer::render(lua_State* L,
                       ui::UIControlRegistry* ui_registry,
                       const std::set<u32>* selected_ids,
                       f32 sim_blend_fraction) {
@@ -3988,22 +3980,21 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     runtime_decal_census_.post_scene_submitted = 0;
     runtime_decal_census_.normal_submitted = 0;
 
-    take_picture(sim);
+    take_picture();
     {
         PROFILE_ZONE("Render::poses");
         render_transforms_.begin_frame(sim_blend_fraction);
-        if (ui_registry) ui::follow_units(*ui_registry, sim, render_transforms_);
+        if (ui_registry) ui::follow_units(*ui_registry, *picture_, render_transforms_);
     }
     // The water moves by the match's clock, tick and part of a tick, as in retail. Not by the
     // computer's: it follows the speed of the game and stops in a pause.
     const f32 water_animation_time =
-        WaterRenderer::animation_time(sim.tick_count(), sim_blend_fraction);
+        WaterRenderer::animation_time(picture_->tick, sim_blend_fraction);
 
     // The match's clock and not the computer's, also for particles: they follow the speed of
     // the game, stop when it is paused, and a capture is the same each time.
     const f64 presentation_seconds =
-        static_cast<f64>(water_animation_time) *
-        sim::SimState::SECONDS_PER_TICK;
+        static_cast<f64>(water_animation_time) * picture::BEAT_SECONDS;
     presentation_dt_ =
         (last_presentation_seconds_ < 0.0)
             ? 0.0f
@@ -4045,16 +4036,15 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     vkResetFences(device_, 1, &render_fence_[fi]);
 
     // A building levels the ground under it. Only what has moved is sent.
-    if (auto* live_terrain = sim.terrain()) {
-        const u64 revision = live_terrain->heightmap().revision();
+    if (ground_) {
+        const auto& heights = ground_->heightmap();
+        const u64 revision = heights.revision();
         if (revision != terrain_revision_) {
             PROFILE_ZONE("Render::terrain_refresh");
-            const auto changed =
-                live_terrain->heightmap().changed_since(terrain_revision_);
+            const auto changed = heights.changed_since(terrain_revision_);
             terrain_revision_ = revision;
             ++terrain_revision_events_;
-            const u32 moved =
-                terrain_mesh_.refresh(live_terrain->heightmap(), changed);
+            const u32 moved = terrain_mesh_.refresh(heights, changed);
             if (moved > 0) {
                 ++terrain_refresh_count_;
                 terrain_refresh_vertices_ += moved;
@@ -4065,26 +4055,23 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     // The match's own marks lie on it, so they come after it.
     {
         PROFILE_ZONE("Render::runtime_decals");
-        update_runtime_decals(sim);
+        update_runtime_decals(*picture_);
     }
 
     // The shaking of explosions.
-    {
-        auto shakes = sim.camera_shake_events(); // copy before clear
-        if (!shakes.empty()) {
-            sim.clear_camera_shake_events();
-            f32 total_intensity = 0;
-            for (const auto& ev : shakes) {
-                f32 dx = camera_.target_x() - ev.x;
-                f32 dz = camera_.target_z() - ev.z;
-                f32 dist = std::sqrt(dx * dx + dz * dz);
-                if (dist < ev.radius) {
-                    f32 t = 1.0f - dist / ev.radius;
-                    total_intensity += ev.min_shake + t * (ev.max_shake - ev.min_shake);
-                }
+    if (!shakes_.empty()) {
+        f32 total_intensity = 0;
+        for (const auto& shake : shakes_) {
+            const f32 dx = camera_.target_x() - shake.where.x;
+            const f32 dz = camera_.target_z() - shake.where.z;
+            const f32 dist = std::sqrt(dx * dx + dz * dz);
+            if (dist < shake.where.radius) {
+                const f32 t = 1.0f - dist / shake.where.radius;
+                total_intensity += shake.least + t * (shake.most - shake.least);
             }
-            camera_.apply_shake(total_intensity * presentation.camera_shake);
         }
+        shakes_.clear();
+        camera_.apply_shake(total_intensity * presentation.camera_shake);
     }
 
     // Textures that have arrived, before anything is drawn with them.
@@ -4162,7 +4149,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         ui_dt = (last_shown_ > 0.0) ? static_cast<f32>(now - last_shown_) : 0.0f;
         last_shown_ = now;
         frame_dt_ = ui_dt;
-        ui_dispatch_.set_frame_context(ui_width(), ui_height(), &camera_, &render_transforms_);
+        ui_dispatch_.set_frame_context(ui_width(), ui_height(), &camera_, &render_transforms_, pictures_.get());
         if (ui_dt > 0.0f) {
             PROFILE_ZONE("Render::ui_anim");
             ui_renderer_.advance_animations(L, *ui_registry, ui_dt);
@@ -4179,21 +4166,22 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     // The interface may have given an order just now, and what it has changed is shown at once. Where
     // everything is stays as it was at the beginning of the frame.
-    look_at(sim);
+    look();
     const auto shown = picture_; // held, whatever a script does until the frame is done
     const picture::Picture& picture = *shown;
+    const picture::Sight* const sight = fog(picture);
 
     // The units
     {
         PROFILE_ZONE("Render::unit_update");
         unit_renderer_.update(picture, mesh_cache_, L, &texture_cache_, &camera_,
-                              selected_ids, &frustum, fog(sim),
+                              selected_ids, &frustum, sight,
                               &strategic_icon_renderer_, render_transforms_);
     }
 
     // The frame around the map, as uiutil.lua has chosen it: one mesh over the whole map, by
     // its width and the mesh's own scale (exe 0x007df7b0).
-    if (sim.terrain()) {
+    if (ground_) {
         const auto border_paths = world_border_paths(L);
         u32 resolved = 0;
         for (const auto& path : border_paths) {
@@ -4231,65 +4219,40 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     // Only shown. Asking the match for a formation would reserve places.
     ui_dispatch_.update_formation_preview(L);
-    if (sim.terrain() && ui_dispatch_.formation_drag().visible()) {
+    if (ground_ && ui_dispatch_.formation_drag().visible()) {
         const auto& preview = ui_dispatch_.formation_drag();
         for (const auto& slot : preview.locations()) {
-            const auto* e = sim.entity_registry().find(slot.entity_id);
-            if (!e || !e->is_unit() || e->destroyed() || e->is_killed() ||
-                e->army() != player_army_) continue;
-            const auto* mesh = mesh_cache_.get(e->blueprint_id(), L);
+            const auto* unit = picture.find_unit(slot.entity_id);
+            if (!unit || unit->destroyed || unit->killed || unit->army != player_army_) continue;
+            const auto* mesh = mesh_cache_.get(unit->blueprint, L);
             if (!mesh) continue;
             const auto p = slot.position;
             unit_renderer_.inject_ghost(mesh, p.x, p.y, p.z,
                 216.f/255.f, 216.f/255.f, 216.f/255.f, .2f, &texture_cache_,
-                preview.command().formation_heading, true);
+                preview.heading(), true);
         }
     }
 
-    // The building at the mouse.
-    const auto& in_hand = ui::build_in_hand(L);
-    const auto& ghost_bp = in_hand.blueprint;
-    bool placing = false;
-    std::vector<ui::PlannedBuilding> planned;
-    if (!ghost_bp.empty() && sim.terrain()) {
-        f32 wx, wy, wz;
-        // In points, as the interface counts. On the ground and not at height 0, or it would
-        // stand beside the mouse. Over the minimap it stands where the minimap says the mouse
-        // is.
-        const auto* under = ui_registry
-            ? static_cast<const ui::WorldView*>(ui_registry->world_cursor().view)
-            : nullptr;
-        const bool own_view = under && under->has_own_camera();
-        const f32 vw = static_cast<f32>(ui_width()), vh = static_cast<f32>(ui_height());
-        const bool row = in_hand.press.has_value();
-        const auto sx = static_cast<f32>(ui_dispatch_.mouse_x());
-        const auto sy = static_cast<f32>(ui_dispatch_.mouse_y());
-        if (!own_view ? ui::pick_terrain_point(camera_, sim.terrain(), sx, sy, vw, vh, wx, wy, wz)
-            : row     ? under->get_mouse_world_pos(sx, sy, wx, wy, wz)
-                      : ui::place_under_mouse(L, sim, *under, sx, sy, wx, wy, wz)) {
-            if (!own_view && !row) ui::draw_to_deposit(L, sim, camera_, vw, vh, wx, wy, wz);
-            // What letting go of the button here would order, all of it, and red what would be
-            // left out.
-            const sim::Vector3 press = in_hand.press.value_or(sim::Vector3{wx, wy, wz});
-            planned = ui::planned_buildings(L, sim, press.x, press.z, wx, wz, player_army_);
-            placing = true;
-            for (const auto& b : planned) {
-                last_ghost_valid_ = b.allowed;
-                last_ghost_tint_ = build_ghost_tint(b.allowed);
-                last_ghost_at_ = b.at;
-                if (const GPUMesh* mesh = mesh_cache_.get(b.blueprint, L))
-                    unit_renderer_.inject_ghost(mesh, b.at.x, b.at.y, b.at.z, last_ghost_tint_.r,
-                                                last_ghost_tint_.g, last_ghost_tint_.b,
-                                                last_ghost_tint_.a, &texture_cache_);
-            }
-        }
+    // The building at the mouse: what letting go of the button here would order, all of it, and red
+    // what would be left out. On the ground and not at height 0, or it would stand beside the mouse.
+    const auto planned = ui::buildings_at_mouse(
+        L, ui_registry, camera_, static_cast<f32>(ui_width()), static_cast<f32>(ui_height()),
+        static_cast<f32>(ui_dispatch_.mouse_x()), static_cast<f32>(ui_dispatch_.mouse_y()), player_army_);
+    if (planned) for (const auto& b : *planned) {
+        last_ghost_valid_ = b.allowed;
+        last_ghost_tint_ = build_ghost_tint(b.allowed);
+        last_ghost_at_ = b.at;
+        if (const GPUMesh* mesh = mesh_cache_.get(b.blueprint, L))
+            unit_renderer_.inject_ghost(mesh, b.at.x, b.at.y, b.at.z, last_ghost_tint_.r,
+                                        last_ghost_tint_.g, last_ghost_tint_.b,
+                                        last_ghost_tint_.a, &texture_cache_);
     }
 
     // What is ordered to be built.
     std::vector<OrderedSite> sites;
-    if (sim.terrain()) {
+    if (ground_) {
         PROFILE_ZONE("Render::pending_builds");
-        sites = ordered_sites(sim, player_army_);
+        sites = ordered_sites(picture, player_army_);
         const auto& drag = ui_dispatch_.mark_drag();
         const auto lod_plane = camera_.lod_plane();
         for (const auto& site : sites) {
@@ -4327,17 +4290,10 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
         // DrawCircle and DrawLine of the simulation are drawn in the same way. They last a
         // tick.
-        for (const auto& primitive : sim.debug_draw_primitives()) {
-            const std::array<f32, 3> from{
-                primitive.from.x, primitive.from.y, primitive.from.z};
-            if (primitive.kind == sim::SimDebugDrawPrimitive::Kind::Circle) {
-                queue_map_paint_circle(from, primitive.radius,
-                                       primitive.color, 0.15f);
-            } else {
-                const std::array<f32, 3> to{
-                    primitive.to.x, primitive.to.y, primitive.to.z};
-                queue_map_paint_line(from, to, primitive.color, 0.15f);
-            }
+        for (const auto& drawn : picture.drawn) {
+            const std::array<f32, 3> from{drawn.from.x, drawn.from.y, drawn.from.z};
+            if (drawn.circle) queue_map_paint_circle(from, drawn.radius, drawn.color, 0.15f);
+            else queue_map_paint_line(from, {drawn.to.x, drawn.to.y, drawn.to.z}, drawn.color, 0.15f);
         }
 
         // Films in the interface, at their own speed.
@@ -4398,7 +4354,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     // nothing uses.
     if (fog_enabled_ && map::has_fog(player_army_)) {
         PROFILE_ZONE("Render::vision_update");
-        vision_renderer_.update(sim, static_cast<u32>(player_army_), fi);
+        vision_renderer_.update(picture.looks, fi);
     }
 
     u32 hovered = 0;
@@ -4414,7 +4370,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                                  ui_w, ui_h,
                                  presentation_dt_,
                                  &frustum,
-                                 fog(sim), render_transforms_,
+                                 sight, render_transforms_,
                                  presentation, ui_view.pixel_scale, hovered, &font_cache_);
     }
 
@@ -4422,10 +4378,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     {
         PROFILE_ZONE("Render::particle_update");
         particle_system_.set_view(effect_view);
-        particle_system_.sync_effects(sim, shared_emitter_blueprints(), L,
-                                      &render_transforms_, water_animation_time,
-                                      fog(sim),
-                                      player_army_);
+        particle_system_.sync_effects(picture, shared_emitter_blueprints(), L,
+                                      render_transforms_, water_animation_time, sight);
         particle_system_.update(presentation_dt_);
     }
     f32 p_eye_x, p_eye_y, p_eye_z;
@@ -4447,10 +4401,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     }
     {
         PROFILE_ZONE("Render::beam_update");
-        beam_renderer_.update(sim, shared_emitter_blueprints(), L, texture_cache_, fi,
-                              &render_transforms_,
-                              fog(sim), player_army_,
-                              &effect_view);
+        beam_renderer_.update(picture, shared_emitter_blueprints(), L, texture_cache_, fi,
+                              render_transforms_, sight, &effect_view);
     }
     {
         PROFILE_ZONE("Render::command_update");
@@ -4458,15 +4410,15 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                                  texture_cache_, presentation_dt_, fi);
     }
 
-    update_squares(L, sim, sites, placing ? &planned : nullptr, presentation, frustum,
+    update_squares(L, picture, sites, planned ? &*planned : nullptr, presentation, frustum,
                    static_cast<f32>(ui_w));
 
     {
         PROFILE_ZONE("Render::icon_update");
-        strategic_icon_renderer_.update(picture, sim.terrain(), camera_, vp, selected_ids,
+        strategic_icon_renderer_.update(picture, ground_.get(), camera_, vp, selected_ids,
                                         texture_cache_,
                                         ui_w, ui_h,
-                                        fog(sim), render_transforms_,
+                                        sight, render_transforms_,
                                         static_cast<f32>(ui_dispatch_.mouse_x()),
                                         static_cast<f32>(ui_dispatch_.mouse_y()),
                                         PresentationSwitches::current()
@@ -4475,7 +4427,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     {
         PROFILE_ZONE("Render::range_update");
-        update_range_rings(L, sim, ui_registry, selected_ids, hovered, presentation,
+        update_range_rings(L, picture, ui_registry, selected_ids, hovered, presentation,
                            frustum);
     }
     collect_cartographic_views(ui_registry, ui_view);
@@ -4487,15 +4439,15 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         const bool inside = v.view->contains(mx, my);
         constexpr f32 ELSEWHERE = std::numeric_limits<f32>::quiet_NaN();
         v.icons = strategic_icon_renderer_.add_view(
-            picture, sim.terrain(), *v.view->camera(), v.view->view_proj_matrix(), selected_ids,
+            picture, ground_.get(), *v.view->camera(), v.view->view_proj_matrix(), selected_ids,
             v.ui.layout_w, v.ui.layout_h,
-            fog(sim), render_transforms_, inside ? mx - v.view->left() : ELSEWHERE,
+            sight, render_transforms_, inside ? mx - v.view->left() : ELSEWHERE,
             inside ? my - v.view->top() : ELSEWHERE,
             presentation.strategic_icon_scale);
         // No glow: these views lie over the finished picture.
         v.marks = overlay_renderer_.add_projectile_view(
             picture, *v.view->camera(), v.view->view_proj_matrix(), v.ui.layout_w, v.ui.layout_h,
-            v.ui.pixel_scale, std::nullopt, fog(sim), render_transforms_,
+            v.ui.pixel_scale, std::nullopt, sight, render_transforms_,
             presentation);
         cartographic_selection_[i].update(
             picture, presentation.select_boxes ? selected_ids : nullptr,
@@ -4545,7 +4497,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     vkBeginCommandBuffer(cmd_buf_[fi], &begin_info);
     gpu_timer_.begin(physical_device_, device_, graphics_queue_family_, cmd_buf_[fi], fi);
     std::array<f32, 16> light_vp{};
-    if (const auto* ground = sim.terrain()) {
+    if (const auto* ground = ground_.get()) {
         PROFILE_ZONE("Render::ground");
         terrain_mesh_.upload(cmd_buf_[fi], allocator_, fi, ground->heightmap());
         light_vp = compute_light_vp(*ground);
@@ -4791,7 +4743,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     // -- Shadows --
     if (shadow_render_pass_ && shadow_framebuffer_[fi] &&
         light_ubo_mapped_[fi] &&
-        sim.terrain()) {
+        ground_) {
         PROFILE_ZONE("Render::shadow_pass");
         const bool shadows = presentation.draws_shadows(camera_.distance());
         std::array<f32, 20> light_ubo{};
@@ -5759,8 +5711,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     VkDescriptorSet bloom_result = do_bloom ? bloom_bright_ds_ : scene_ds_;
     bloom_drawn_ = do_bloom;
     if (do_bloom) {
-        if (const auto* terrain = sim.terrain())
-            bloom_ = bloom_settings(terrain->lighting());
+        if (ground_)
+            bloom_ = bloom_settings(ground_->lighting());
         u32 half_w = std::max(window_width_ / 2, 1u);
         u32 half_h = std::max(window_height_ / 2, 1u);
 

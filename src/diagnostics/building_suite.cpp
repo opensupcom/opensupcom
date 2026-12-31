@@ -8,7 +8,7 @@
 #include "core/types.hpp"
 #include "lua/lua_state.hpp"
 #include "map/terrain.hpp"
-#include "renderer/mesh_extent_probe.hpp"
+#include "diagnostics/mesh_extent_probe.hpp"
 #include "sim/ieffect.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
@@ -270,7 +270,7 @@ int test_buildbeam(TestContext& ctx) {
             return 1;
         }
         lua_settop(ctx.L, 0);
-        renderer::MeshExtentProbe mesh_probe(ctx.vfs, ctx.store, ctx.L);
+        diagnostics::MeshExtentProbe mesh_probe(ctx.vfs, ctx.store, ctx.L);
         struct ExtentTotals {
             u32 samples=0, build_samples=0, below_samples=0, missing=0, invalid=0;
             u32 build_below=0, post_below=0, worst_tick=0;

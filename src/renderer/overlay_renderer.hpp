@@ -22,12 +22,9 @@ class BlueprintStore;
 }
 
 namespace osc::picture {
+class Sight;
 struct Picture;
 struct Unit;
-}
-
-namespace osc::map {
-class VisibilityGrid;
 }
 
 namespace osc::renderer {
@@ -143,7 +140,7 @@ public:
                 u32 viewport_w, u32 viewport_h,
                 f32 dt,
                 const Frustum* frustum,
-                const map::VisibilityGrid* vis,
+                const picture::Sight* vis,
                 const RenderTransformInterpolator& transforms,
                 const PresentationSwitches& switches = {},
                 f32 framebuffer_scale = 1.0f,
@@ -157,7 +154,7 @@ public:
     u32 add_projectile_view(const picture::Picture& picture, const Camera& camera,
                             const std::array<f32, 16>& vp_matrix, u32 viewport_w,
                             u32 viewport_h, f32 pixel_scale, std::optional<f32> glow_dt,
-                            const map::VisibilityGrid* vis,
+                            const picture::Sight* vis,
                             const RenderTransformInterpolator& transforms,
                             const PresentationSwitches& switches);
 
@@ -235,7 +232,7 @@ private:
         const ProjectileMarkerStyle* style;
         std::array<f32, 3> color;
     };
-    void find_shots(const picture::Picture& picture, const map::VisibilityGrid* vis,
+    void find_shots(const picture::Picture& picture, const picture::Sight* vis,
                     const RenderTransformInterpolator& transforms,
                     const PresentationSwitches& switches);
     std::vector<Shot> shots_; // of this frame, once a view asked

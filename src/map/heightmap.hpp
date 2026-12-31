@@ -50,6 +50,10 @@ public:
     /// it is outside the map, and then nothing is changed.
     bool flatten_rect(i32 x0, i32 z0, i32 x1, i32 z1, f32 elevation);
 
+    /// Another map's stored heights in that block, a row at a time: how a copy follows it. Only the
+    /// part in which some are others counts as written.
+    void follow(const GridRect& where, const std::vector<u16>& heights);
+
     u32 grid_width() const { return grid_width_; }
     u32 grid_height() const { return grid_height_; }
     u32 map_width() const { return grid_width_ - 1; }

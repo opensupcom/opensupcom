@@ -4,7 +4,8 @@
 
 struct lua_State;
 namespace osc::sim { class SimState; }
-namespace osc::renderer { class Renderer; class InputHandler; }
+namespace osc::renderer { class Renderer; }
+namespace osc::ui { class InputHandler; }
 
 namespace osc::diagnostics {
 // Only for --capture-formation, in a hidden window.
@@ -14,7 +15,7 @@ public:
                      renderer::Renderer& renderer, const std::string& blueprint,
                      float scale, float x, float z);
     void step(int frame, renderer::Renderer& renderer, lua_State* ui_L,
-              renderer::InputHandler& input);
+              ui::InputHandler& input);
 private:
     sim::SimState* sim_ = nullptr;
     ui::WorldView view_;

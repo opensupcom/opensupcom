@@ -34,6 +34,7 @@ public:
     i32 army() const { return army_; }
     bool append() const { return append_; }
     const sim::UnitCommand& command() const;
+    f32 heading() const;
     const std::vector<u32>& members() const { return members_; }
     const std::vector<FormationPreviewLocation>& locations() const {
         return locations_;

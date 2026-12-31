@@ -78,7 +78,7 @@ struct SnapFixture {
     osc::sim::EntityRegistry& reg() { return sim.entity_registry(); }
 };
 
-std::array<osc::f32, 16> matrix_for(const RenderTransformInterpolator& history,
+std::array<osc::f32, 16> matrix_for(const DrawnMatch& history,
                                     const Unit& unit) {
     std::array<osc::f32, 16> matrix{};
     build_render_model_matrix(matrix.data(), history.transform(unit),
@@ -566,7 +566,8 @@ TEST_CASE("SetOrientation honours retail's immediate argument",
 TEST_CASE("bone -1 is the middle of the body",
           "[renderer][shield][presentation]") {
     // Half of SizeY up, whatever its collision body is (exe 0x006b1101).
-    Unit owner;
+    Fixture fixture;
+    Unit& owner = *fixture.unit;
     owner.set_position({100.0f, 20.0f, 300.0f});
     owner.set_blueprint_size(3.0f, 8.0f, 5.0f);
     osc::sim::CollisionShape box;
@@ -577,15 +578,14 @@ TEST_CASE("bone -1 is the middle of the body",
     box.sx = box.sy = box.sz = 1.0f;
     owner.set_collision_shape(box);
 
-    const osc::renderer::RenderTransform root{owner.position(),
-                                               owner.orientation()};
-    const auto anchor = osc::renderer::presentation_bone_position(
-        owner, -1, root);
+    DrawnMatch drawn;
+    drawn.capture_sim_tick(fixture.sim);
+    const auto anchor = drawn.bone_position(owner, -1);
     CHECK(anchor.x == Approx(100.0f));
     CHECK(anchor.y == Approx(24.0f));
     CHECK(anchor.z == Approx(300.0f));
     // -2 is the origin of the body, not its middle.
-    CHECK(osc::renderer::presentation_bone_position(owner, -2, root).y == Approx(20.0f));
+    CHECK(drawn.bone_position(owner, -2).y == Approx(20.0f));
 }
 
 TEST_CASE("What hangs on a unit is drawn where the simulation has it",

@@ -5,9 +5,7 @@
 #include "renderer/shader_utils.hpp"
 #include "renderer/texture_cache.hpp"
 #include "renderer/render_transform.hpp"
-#include "sim/command_names.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
+#include "picture/picture.hpp"
 #include "ui/console_var.hpp"
 #include <spdlog/spdlog.h>
 #include <algorithm>
@@ -27,77 +25,57 @@ namespace {
 using V=std::array<f32,3>;
 
 /// The orders retail draws lines for, by unit; the rest of what a mark needs is asked of the
-/// graph. Whose place the player does not know is left out.
+/// graph.
 struct OrderReader {
-    const sim::SimState& sim;
+    const picture::Picture& picture;
     const RenderTransformInterpolator* transforms;
     const ShownOrders& shown;
-    i32 army = shown.army;
 
-    V position(const sim::Entity& e) const {
-        const auto p=transforms ? transforms->position(e) : e.position(); return {p.x,p.y,p.z};
+    V position(const picture::Thing& e) const {
+        const auto p=transforms ? transforms->position(e) : e.place.position; return {p.x,p.y,p.z};
     }
-    std::optional<V> place(const sim::UnitCommand& cmd) const {
-        // It leads nowhere, or nobody may know where.
-        if(cmd.blip_lost || cmd.out_of_view || cmd.type==sim::CommandType::AssistCommander) return {};
-        const V ground{cmd.target_pos.x,cmd.target_pos.y,cmd.target_pos.z};
-        if(!cmd.target_id) return ground;
-        const auto* t=sim.entity_registry().find(cmd.target_id);
-        if(const auto* record=sim.recon_presentation_for(cmd.target_id,army)) {
-            const auto p=record->last_known_position; return V{p.x,p.y,p.z};
-        }
-        if(t && !t->destroyed() && (army<0 || t->army()==army || sim.is_ally(t->army(),army) ||
-                                    sim.has_visual_intel(t,u32(army)))) return position(*t);
-        if(t && t->is_unit() && !sim.interface_has(*t,army)) return {}; // aircraft give chase
-        if(ground==V{}) return {};
-        return ground;
+    std::optional<V> place(const picture::Order& order) const {
+        using Goal=picture::Order::Goal;
+        if(order.goal==Goal::Place) return V{order.place.x,order.place.y,order.place.z};
+        const auto* thing=order.goal==Goal::Thing ? picture.find(order.thing) : nullptr;
+        return thing ? std::optional{position(*thing)} : std::nullopt;
     }
-    CommandQueue::Order read(const sim::Unit& unit,const sim::UnitCommand& cmd) const {
+    CommandQueue::Order read(const picture::Order& order) const {
         CommandQueue::Order out;
-        // An order that no script and no player gave is its unit's alone.
-        out.id=cmd.made ? cmd.made : 1ull<<63 | u64(unit.entity_id())<<32 | (cmd.queue_serial & 0xffffffff);
-        const auto known=sim::describe_command(cmd);
-        const auto at=!command_is_drawn(known.number) ? std::nullopt
-                      : out.id==shown.dragged ? std::optional{shown.drag_to} : place(cmd);
+        out.id=order.id;
+        const auto at=!command_is_drawn(order.number) ? std::nullopt
+                      : out.id==shown.dragged ? std::optional{shown.drag_to} : place(order);
         if(!at) return out;
-        out.name=known.command;
+        out.name=order.name;
         out.place=*at;
-        out.ferry=cmd.type==sim::CommandType::Ferry;
-        // Points of a patrol, places to shoot at, and guarding (exe 0x0082c011).
-        out.goes_round=cmd.type==sim::CommandType::Patrol || cmd.type==sim::CommandType::Guard ||
-                       (cmd.type==sim::CommandType::Attack && !cmd.target_id && !cmd.blip);
+        out.ferry=order.ferry;
+        out.goes_round=order.goes_round;
         return out;
     }
     /// The units whose orders are shown (exe 0x0082c2e0), and with a factory that stands still
     /// what it tells its products, from itself on.
     std::vector<CommandQueue> queues() const {
         std::vector<CommandQueue> out;
-        for(const u32 id:sim.entity_registry().ordered_unit_ids()) {
-            const auto* found=sim.entity_registry().find(id);
-            if(!found || !found->is_unit() || found->destroyed() || found->is_killed() ||
-               (army>=0 && found->army()!=army)) continue;
-            const auto& e=*found;
-            const auto& unit=static_cast<const sim::Unit&>(e);
-            const bool factory=!unit.factory_orders().empty() && unit.has_category("FACTORY") &&
-                               !unit.has_category("MOBILE");
-            if((unit.command_queue().empty() && !factory) || unit.has_category("INSIGNIFICANTUNIT") ||
-               unit.has_unit_state("BeingUpgraded")) continue;
-            const auto add=[&](const auto& orders) {
-                CommandQueue q{position(e),shown.selected && shown.selected->contains(id),{}};
-                for(const auto& cmd:orders) q.orders.push_back(read(unit,cmd));
+        for(const auto& unit:picture.units) {
+            if(!unit.orders || !unit.orders->shown || unit.destroyed || unit.killed || unit.being_upgraded ||
+               (shown.army>=0 && unit.army!=shown.army)) continue;
+            const auto add=[&](const std::vector<picture::Order>& orders) {
+                CommandQueue q{position(unit),shown.selected && shown.selected->contains(unit.id),{}};
+                for(const auto& order:orders) q.orders.push_back(read(order));
                 out.push_back(std::move(q));
             };
-            add(unit.command_queue());
-            if(factory) add(unit.factory_orders());
+            const auto& orders=*unit.orders;
+            if(orders.queue.empty() && orders.of_products.empty()) continue;
+            add(orders.queue);
+            if(!orders.of_products.empty()) add(orders.of_products);
         }
         return out;
     }
     std::set<u64> orders_of(u32 id) const {
         std::set<u64> out;
-        const auto* e=id ? sim.entity_registry().find(id) : nullptr;
-        if(!e || !e->is_unit() || e->destroyed()) return out;
-        const auto& unit=static_cast<const sim::Unit&>(*e);
-        for(const auto& cmd:unit.command_queue()) out.insert(read(unit,cmd).id);
+        const auto* unit=id ? picture.find_unit(id) : nullptr;
+        if(!unit || !unit->orders || unit->destroyed) return out;
+        for(const auto& order:unit->orders->queue) out.insert(order.id);
         return out;
     }
 };
@@ -140,9 +118,9 @@ void main() { outColor=vec4(0,0,0,texture(texSampler,tex).a==0 ? 0 : bloom); }
 )glsl";
 }
 
-CommandGraph graph_of_orders(const sim::SimState& sim,const RenderTransformInterpolator* transforms,
+CommandGraph graph_of_orders(const picture::Picture& picture,const RenderTransformInterpolator* transforms,
                              const ShownOrders& shown) {
-    const OrderReader reader{sim,transforms,shown};
+    const OrderReader reader{picture,transforms,shown};
     return build_command_graph(reader.queues(),shown.under_mouse,reader.orders_of(shown.hovered),
                                int(ui::console_var_int("ui_CommandGraphMaxNodeUnits",1)));
 }

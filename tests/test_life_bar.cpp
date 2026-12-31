@@ -109,7 +109,7 @@ struct LifeBarWorld {
         int army = 0, osc::f32 pixel_scale = 1.0f) {
         camera.set_distance(zoom);
         overlay.update(*osc::picture::picture_of(sim, army), camera, camera.view_proj(ASPECT),
-                       textures, W, H, 0.0f, nullptr, sim.visibility_grid(), {},
+                       textures, W, H, 0.0f, nullptr, osc::test::sight_in(sim.visibility_grid(), army).get(), {},
                        switches, pixel_scale, under_mouse);
     }
 };
@@ -286,7 +286,7 @@ TEST_CASE("Every view has the marks of shots, by its own zoom",
     const auto add = [&](const renderer::Camera& c, f32 scale = 1.0f) {
         return world.overlay.add_projectile_view(
             *picture::picture_of(world.sim, 0), c, c.view_proj(1.0f), 200, 200, scale, std::nullopt,
-            world.sim.visibility_grid(), {}, switches);
+            test::sight_in(world.sim.visibility_grid(), 0).get(), {}, switches);
     };
     const auto of = [&](u32 view) {
         std::vector<renderer::ProjectileMarkerProbe> out;
@@ -367,7 +367,7 @@ TEST_CASE("The minimap shows shots, and nothing of them beside it",
         test::RealWindow window(400, 300, scale);
         auto& renderer = window.renderer();
         renderer.set_player_army(0);
-        renderer.build_scene(world.sim, nullptr, world.lua.raw(), &world.store);
+        renderer.build_scene(std::make_unique<picture::PictureSource>(world.sim), nullptr, world.lua.raw(), &world.store);
         renderer.camera().init(256, 256);
         renderer.camera().set_terrain(world.sim.terrain());
         renderer.camera().set_target(200, 200);
@@ -387,8 +387,8 @@ TEST_CASE("The minimap shows shots, and nothing of them beside it",
         /// How many pixels are yellow, and the box round them.
         struct Yellow { int count = 0; u32 left = ~0u, top = ~0u, right = 0, bottom = 0; };
         const auto yellow = [&] {
-            for (int frame = 0; frame < 20; ++frame)
-                renderer.render(world.sim, world.lua.raw(), &registry);
+            renderer.look_again();
+            for (int frame = 0; frame < 20; ++frame) renderer.render(world.lua.raw(), &registry);
             const auto shot = window.picture();
             Yellow out;
             for (u32 y = 0; y < shot.height; ++y)

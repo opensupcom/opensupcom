@@ -14,7 +14,7 @@
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_callbacks.hpp"
 #include "map/terrain.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
@@ -60,7 +60,7 @@ int run_build_click_test(const osc::BootContext& ctx) {
 
     // Begins as --reload-select-test does: a new match from the lobby on SCMP_039, with the
     // shipped interface.
-    osc::renderer::InputHandler input_handler;
+    osc::ui::InputHandler input_handler;
     input_handler.set_player_army(0);
     {
         lua_State* uL = ui_lua_state.raw();
@@ -433,7 +433,7 @@ int run_assist_gate(const osc::BootContext& ctx) {
     }
     spdlog::info("=== Assist gate ===");
 
-    osc::renderer::InputHandler input_handler;
+    osc::ui::InputHandler input_handler;
     if (!order_path_boot(ctx, input_handler, "assist")) return 1;
     lua_State* uL = ui_lua_state.raw();
     lua_State* sL = sim_lua_state->raw();
@@ -780,7 +780,7 @@ int run_linebuild_gate(const osc::BootContext& ctx) {
         }
     }
 
-    osc::renderer::InputHandler input_handler;
+    osc::ui::InputHandler input_handler;
     if (!order_path_boot(ctx, input_handler, "linebuild")) return 1;
     lua_State* uL = ui_lua_state.raw();
 

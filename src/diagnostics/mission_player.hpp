@@ -6,6 +6,7 @@
 
 #include "lua/lua_value.hpp"
 #include "lua/session_config.hpp"
+#include "picture/picture_maker.hpp"
 #include "renderer/render_transform.hpp"
 #include "scripts/game.hpp"
 #include "ui/world_view.hpp"
@@ -94,7 +95,7 @@ struct MissionPlayer : MenuPlayer {
                 if (c && !c->destroyed() && c->movie_playing() && c->video_decoder())
                     c->video_decoder()->advance(kFrame);
             open_eyes();
-            ui::follow_units(ctx.ui_registry, *ctx.sim_state, {});
+            ui::follow_units(ctx.ui_registry, *picture::picture_of(*ctx.sim_state, -1), {});
             camera.frame(kFrame, kFrame);
             pump_ui_frames_with_controls(ctx.ui_lua_state, ctx.ui_thread_manager, ctx.ui_registry, 1,
                                          ctx.ui_frame_count);
@@ -190,7 +191,7 @@ struct MissionPlayer : MenuPlayer {
 private:
     /// What it calls the simulation by, and what holds the selection. Without the second no click on the
     /// world does anything.
-    void give_interface(sim::SimCallbackQueue* queue, renderer::InputHandler* selection) {
+    void give_interface(sim::SimCallbackQueue* queue, ui::InputHandler* selection) {
         lua_State* L = ctx.ui_lua_state.raw();
         const auto put = [&](const char* key, void* value) {
             lua_pushstring(L, key);

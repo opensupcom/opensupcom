@@ -2,8 +2,6 @@
 
 #include "sim/bone_data.hpp"
 #include "sim/mat4.hpp"
-#include "sim/projectile.hpp"
-#include "sim/unit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,23 +12,11 @@ namespace {
 
 using picture::Matrix;
 
-RenderTransform authoritative_transform(const sim::Entity& entity) {
-    RenderTransform result{entity.position(), entity.orientation()};
-
-    // A shot that is about to hit is drawn where it hits. Its own place is already at the end
-    // of the tick, beyond that.
-    if (entity.is_projectile()) {
-        const auto& projectile = static_cast<const sim::Projectile&>(entity);
-        if (projectile.impact_pending) result.position = projectile.pending_position;
-    }
-    return result;
-}
-
-sim::Quaternion nlerp_shortest(const sim::Quaternion& a,
-                               const sim::Quaternion& b, f32 t) {
+Quaternion nlerp_shortest(const Quaternion& a,
+                               const Quaternion& b, f32 t) {
     const f32 dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     const f32 sign = dot < 0.0f ? -1.0f : 1.0f;
-    sim::Quaternion result{
+    Quaternion result{
         a.x + t * (sign * b.x - a.x),
         a.y + t * (sign * b.y - a.y),
         a.z + t * (sign * b.z - a.z),
@@ -52,7 +38,7 @@ sim::Quaternion nlerp_shortest(const sim::Quaternion& a,
 
 struct LocalTransform {
     Vector3 position{};
-    sim::Quaternion orientation{};
+    Quaternion orientation{};
     Vector3 scale{1.0f, 1.0f, 1.0f};
 };
 
@@ -78,7 +64,7 @@ LocalTransform decompose_local(const Matrix& matrix) {
               m21 = matrix[6] / sy;
     const f32 m02 = matrix[8] / sz, m12 = matrix[9] / sz,
               m22 = matrix[10] / sz;
-    sim::Quaternion q{};
+    Quaternion q{};
     const f32 trace = m00 + m11 + m22;
     if (trace > 0.0f) {
         const f32 s = std::sqrt(trace + 1.0f) * 2.0f;
@@ -108,9 +94,9 @@ LocalTransform decompose_local(const Matrix& matrix) {
     const f32 qlen = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z +
                                q.w * q.w);
     result.orientation = qlen > 1.0e-8f
-                             ? sim::Quaternion{q.x / qlen, q.y / qlen,
+                             ? Quaternion{q.x / qlen, q.y / qlen,
                                                q.z / qlen, q.w / qlen}
-                             : sim::Quaternion{};
+                             : Quaternion{};
     return result;
 }
 
@@ -335,112 +321,71 @@ RenderTransform RenderTransformInterpolator::transform(const picture::Thing& thi
     return history ? history->rendered : thing.place;
 }
 
-RenderTransform RenderTransformInterpolator::transform(
-    const sim::Entity& entity) const {
-    if (entity.is_prop()) return authoritative_transform(entity); // it has no history
-    const History* history = history_of(entity.entity_id());
-    return history ? history->rendered : authoritative_transform(entity);
-}
-
-Vector3 RenderTransformInterpolator::position(const sim::Entity& entity) const {
-    return transform(entity).position;
-}
-
-BoneFrame RenderTransformInterpolator::bone_frame(const Body& body, i32 bone_index, bool axes) {
-    const auto& root = body.root;
-    const auto* bone = body.bones && body.bones->is_valid(bone_index)
-                           ? &body.bones->bones[static_cast<size_t>(bone_index)] : nullptr;
-    const Matrix* posed = bone && body.posed && static_cast<size_t>(bone_index) < body.posed->size()
-                              ? &(*body.posed)[static_cast<size_t>(bone_index)] : nullptr;
+BoneFrame RenderTransformInterpolator::bone_frame(const picture::Thing& thing, i32 bone_index,
+                                                  bool axes) const {
+    const History* history = thing.is_prop() ? nullptr : history_of(thing.id);
+    const RenderTransform& root = history ? history->rendered : thing.place;
+    const auto* bone = thing.bones && thing.bones->is_valid(bone_index)
+                           ? &thing.bones->bones[static_cast<size_t>(bone_index)] : nullptr;
+    const std::vector<Matrix>* pose = nullptr;
+    if (bone && thing.is_unit()) {
+        const auto& own = static_cast<const picture::Unit&>(thing).pose;
+        if (history && !world_pose(history->pose).empty()) pose = &world_pose(history->pose);
+        else if (own && !own->local.empty()) pose = &world_pose(alone(own));
+        else if (own) pose = &own->world;
+    }
+    const Matrix* posed = pose && static_cast<size_t>(bone_index) < pose->size()
+                              ? &(*pose)[static_cast<size_t>(bone_index)] : nullptr;
 
     BoneFrame frame;
     // -1 is the middle of the body and -2 its origin (Moho 0x1025e7ff, 0x10289bde).
     Vector3 local{};
     if (bone_index == -1) {
         // Turned with what is drawn: a dome follows its turning owner between two ticks too.
-        local = body.middle;
+        local = thing.middle;
     } else if (bone) {
         local = bone->world_position;
         if (posed) local = {(*posed)[12], (*posed)[13], (*posed)[14]};
-        local.x *= body.bones->model_scale;
-        local.y *= body.bones->model_scale;
-        local.z *= body.bones->model_scale;
+        local.x *= thing.bones->model_scale;
+        local.y *= thing.bones->model_scale;
+        local.z *= thing.bones->model_scale;
     }
     frame.position = root.position;
     if (bone || bone_index == -1) {
-        const auto offset = sim::quat_rotate(root.orientation, local);
+        const auto offset = quat_rotate(root.orientation, local);
         frame.position = {root.position.x + offset.x, root.position.y + offset.y,
                           root.position.z + offset.z};
     }
     for (int axis = 0; axes && axis < 3; ++axis) {
         Vector3 direction{axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f,
                           axis == 2 ? 1.0f : 0.0f};
-        if (bone) direction = sim::quat_rotate(bone->world_rotation, direction);
+        if (bone) direction = quat_rotate(bone->world_rotation, direction);
         if (posed) {
             const auto& m = *posed;
             const Vector3 col{m[axis * 4], m[axis * 4 + 1], m[axis * 4 + 2]};
             const f32 length = std::sqrt(col.x * col.x + col.y * col.y + col.z * col.z);
             if (length > 1e-6f) direction = {col.x / length, col.y / length, col.z / length};
         }
-        frame.axes[static_cast<size_t>(axis)] = sim::quat_rotate(root.orientation, direction);
+        frame.axes[static_cast<size_t>(axis)] = quat_rotate(root.orientation, direction);
     }
     return frame;
 }
 
-BoneFrame RenderTransformInterpolator::bone_frame(const picture::Thing& thing, i32 bone_index,
-                                                  bool axes) const {
-    const History* history = thing.is_prop() ? nullptr : history_of(thing.id);
-    Body body{history ? history->rendered : thing.place, thing.bones, nullptr, thing.middle};
-    if (thing.is_unit() && bone_index >= 0) {
-        const auto& pose = static_cast<const picture::Unit&>(thing).pose;
-        if (history && !world_pose(history->pose).empty()) {
-            body.posed = &world_pose(history->pose);
-        } else if (pose && !pose->local.empty()) {
-            body.posed = &world_pose(alone(pose));
-        } else if (pose) {
-            body.posed = &pose->world;
-        }
-    }
-    return bone_frame(body, bone_index, axes);
-}
-
-BoneFrame RenderTransformInterpolator::bone_frame(const sim::Entity& entity,
-                                                  i32 bone_index, bool axes) const {
-    const History* history = entity.is_prop() ? nullptr : history_of(entity.entity_id());
-    Body body{history ? history->rendered : authoritative_transform(entity), entity.bone_data(), nullptr,
-              bone_index == -1 ? sim::entity_middle(entity) : Vector3{}};
-    if (entity.is_unit() && bone_index >= 0) {
-        const auto* drawn = history ? &world_pose(history->pose) : nullptr;
-        body.posed = drawn && !drawn->empty() ? drawn : &static_cast<const sim::Unit&>(entity).world_pose();
-    }
-    return bone_frame(body, bone_index, axes);
-}
-
-Vector3 RenderTransformInterpolator::bone_position(
-    const sim::Entity& entity, i32 bone_index) const {
-    return bone_frame(entity, bone_index, false).position;
-}
-
-Vector3 RenderTransformInterpolator::bone_axis(
-    const sim::Entity& entity, i32 bone_index, int axis) const {
-    return bone_frame(entity, bone_index).axes[static_cast<size_t>(axis)];
-}
-
 std::array<Vector3, 2> RenderTransformInterpolator::spatial_bounds(
-    const sim::Entity& entity, Vector3 lo, Vector3 hi, f32 scale) const {
-    const RenderTransform fallback{entity.position(), entity.orientation()};
-    const History* history = history_of(entity.entity_id());
-    const auto& previous = history ? history->previous : fallback;
-    const auto& current = history ? history->current : fallback;
+    u32 id, const RenderTransform& otherwise, const std::array<f32, 3>& own_scale, Vector3 lo, Vector3 hi,
+    f32 scale) const {
+    const History* history = history_of(id);
+    const auto& previous = history ? history->previous : otherwise;
+    const auto& current = history ? history->current : otherwise;
     std::array<Vector3, 2> result{};
     bool first = true;
     for (const auto* root : {&previous, &current}) {
         for (int corner = 0; corner < 8; ++corner) {
             const Vector3 local{
-                ((corner & 1) ? hi.x : lo.x) * scale * entity.scale_x(),
-                ((corner & 2) ? hi.y : lo.y) * scale * entity.scale_y(),
-                ((corner & 4) ? hi.z : lo.z) * scale * entity.scale_z()};
-            auto p = sim::quat_rotate(root->orientation, local);
+                ((corner & 1) ? hi.x : lo.x) * scale * own_scale[0],
+                ((corner & 2) ? hi.y : lo.y) * scale * own_scale[1],
+                ((corner & 4) ? hi.z : lo.z) * scale * own_scale[2]};
+            auto p = quat_rotate(root->orientation, local);
             p.x += root->position.x; p.y += root->position.y; p.z += root->position.z;
             if (first) { result = {p,p}; first = false; }
             else {
@@ -451,19 +396,6 @@ std::array<Vector3, 2> RenderTransformInterpolator::spatial_bounds(
         }
     }
     return result;
-}
-
-Vector3 presentation_bone_position(const sim::Entity& entity,
-                                   i32 bone_index,
-                                   const RenderTransform& root) {
-    // -1 is the middle of the body and -2 its origin (Moho 0x1025e7ff, 0x10289bde).
-    if (bone_index != -1) return root.position;
-
-    // Turned with what is drawn: a dome follows its turning owner between two ticks too.
-    const Vector3 local = sim::entity_middle(entity);
-    const auto offset = sim::quat_rotate(root.orientation, local);
-    return {root.position.x + offset.x, root.position.y + offset.y,
-            root.position.z + offset.z};
 }
 
 const std::vector<Matrix>& RenderTransformInterpolator::bone_matrices(const picture::Unit& unit) const {

@@ -90,28 +90,28 @@ bool Terrain::intersect_surface(const std::array<f32, 3>& from,
 
 void Terrain::set_strata(std::vector<StratumInfo> strata,
                          std::vector<char> blend0, std::vector<char> blend1) {
-    strata_ = std::move(strata);
-    blend_dds_0_ = std::move(blend0);
-    blend_dds_1_ = std::move(blend1);
+    fixed_->strata = std::move(strata);
+    fixed_->blend_dds_0 = std::move(blend0);
+    fixed_->blend_dds_1 = std::move(blend1);
 }
 
 void Terrain::set_decals(std::vector<DecalInfo> decals) {
-    decals_ = std::move(decals);
+    fixed_->decals = std::move(decals);
 }
 
 void Terrain::set_normal_decals(std::vector<NormalDecalInfo> decals) {
-    normal_decals_ = std::move(decals);
+    fixed_->normal_decals = std::move(decals);
 }
 
 void Terrain::set_terrain_types(std::vector<u8> codes) {
-    terrain_types_ = std::move(codes);
+    fixed_->terrain_types = std::move(codes);
 }
 
 void Terrain::set_terrain_blocking(const std::array<bool, 256>& blocking) {
-    terrain_blocking_ = blocking;
-    any_terrain_blocking_ = false;
-    for (bool b : terrain_blocking_) {
-        if (b) { any_terrain_blocking_ = true; break; }
+    fixed_->terrain_blocking = blocking;
+    fixed_->any_terrain_blocking = false;
+    for (bool b : fixed_->terrain_blocking) {
+        if (b) { fixed_->any_terrain_blocking = true; break; }
     }
 }
 
@@ -123,14 +123,14 @@ bool Terrain::terrain_blocks_at(i32 cx, i32 cz) const {
     if (static_cast<u32>(cx) >= w || static_cast<u32>(cz) >= h) return true;
 
     // A map without types blocks nowhere.
-    if (terrain_types_.empty()) return false;
+    if (fixed_->terrain_types.empty()) return false;
     const size_t idx = static_cast<size_t>(cz) * w + static_cast<size_t>(cx);
-    if (idx >= terrain_types_.size()) return false;
-    return terrain_blocking_[terrain_types_[idx]];
+    if (idx >= fixed_->terrain_types.size()) return false;
+    return fixed_->terrain_blocking[fixed_->terrain_types[idx]];
 }
 
 i32 Terrain::terrain_type_code_at(f32 x, f32 z) const {
-    if (terrain_types_.empty()) return -1;
+    if (fixed_->terrain_types.empty()) return -1;
 
     // Towards 0 and then without a sign, as retail does, so a negative number is outside.
     const f64 tx = static_cast<f64>(x);
@@ -144,8 +144,8 @@ i32 Terrain::terrain_type_code_at(f32 x, f32 z) const {
     if (cx >= w || cz >= h) return -1;
 
     const size_t idx = static_cast<size_t>(cz * w + cx);
-    if (idx >= terrain_types_.size()) return -1;
-    return static_cast<i32>(terrain_types_[idx]);
+    if (idx >= fixed_->terrain_types.size()) return -1;
+    return static_cast<i32>(fixed_->terrain_types[idx]);
 }
 
 } // namespace osc::map

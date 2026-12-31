@@ -1,11 +1,11 @@
-#include "renderer/mesh_extent_probe.hpp"
+#include "diagnostics/mesh_extent_probe.hpp"
 #include "renderer/render_transform.hpp"
 #include "sim/unit.hpp"
 #include "vfs/virtual_file_system.hpp"
 #include <algorithm>
 #include <limits>
 
-namespace osc::renderer {
+namespace osc::diagnostics {
 namespace {
 Vector3 point(const f32* m, Vector3 p) {
     return {m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12],
@@ -21,7 +21,7 @@ MeshExtentSample measure_mesh_extent(const sim::Unit& unit, const sim::SCMMesh& 
     result.root_clearance = root.y - height(root.x, root.z);
     result.min_clearance = std::numeric_limits<f32>::infinity();
     f32 model[16];
-    build_render_model_matrix(model, {root, unit.orientation()},
+    renderer::build_render_model_matrix(model, {root, unit.orientation()},
         unit.scale_x()*uniform_scale, unit.scale_y()*uniform_scale, unit.scale_z()*uniform_scale);
     const auto& palette = unit.animated_bone_matrices();
     for (const auto& vertex : mesh.vertices) {
@@ -49,7 +49,7 @@ MeshExtentProbe::MeshExtentProbe(vfs::VirtualFileSystem& vfs,
 
 std::optional<MeshExtentSample> MeshExtentProbe::sample(const sim::Unit& unit,
     const std::function<f32(f32, f32)>& height) {
-    const auto load = [&](const std::string& id) -> std::pair<const sim::SCMMesh*, MeshCache::ProbeSource> {
+    const auto load = [&](const std::string& id) -> std::pair<const sim::SCMMesh*, renderer::MeshCache::ProbeSource> {
         if (!sources_.contains(id)) sources_[id] = resolver_.probe_source(id, L_);
         const auto source = sources_.at(id);
         if (!meshes_.contains(source.path)) {
@@ -74,4 +74,4 @@ std::optional<MeshExtentSample> MeshExtentProbe::sample(const sim::Unit& unit,
     result.path = source.path; result.shader = source.shader;
     return result;
 }
-} // namespace osc::renderer
+} // namespace osc::diagnostics

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/include_boundary.py on a small src/ made here, with one change each time:
   1. a new include across a line that is forbidden: a fault
-  2. a new sim:: reference without const in renderer/: a fault
+  2. a way from renderer/ to the match, by a header or a name: a fault, also in the baseline
   3. any other new one: a fault until the baseline is written again
   4. one that is gone: the same, so that it cannot come back
 Without a change it passes, and an include without a folder (lua.h) is none of these.
@@ -28,10 +28,9 @@ FIXTURE = {
     "audio/sound_manager.hpp": '#include "sim/entity.hpp"\n',
     "ui/world_view.cpp":    '#include "renderer/camera.hpp"\n#include "sim/unit.hpp"\n',
     "renderer/camera.hpp":  "#pragma once\n",
-    "renderer/hud.hpp":     '#include "sim/sim_state.hpp"\n'
-                            "void update(const sim::SimState& s);\n",
-    "renderer/input.hpp":   '#include "sim/sim_state.hpp"\n'
-                            "void update(sim::SimState& s);\n",
+    "sim/bone_data.hpp":    "struct BoneData {};\n",
+    "renderer/hud.hpp":     '#include "sim/bone_data.hpp"\n'
+                            "void pose(const sim::BoneData& bones); // sim::SimState has them\n",
     "vfs/zip_mount.cpp":    '#include "core/log.hpp"\n',
     "core/log.hpp":         "#pragma once\n",
     "sim/unit.hpp":         "#pragma once\n",
@@ -105,16 +104,18 @@ case("an extra include from a file already on the edge is not a new dependency",
                                  '#include "sim/unit.hpp"\n'},
      expect_ok=True, expect_in="OK")
 
-case("new mutable sim access in renderer is a hard error",
-     {"renderer/hud.hpp": '#include "sim/sim_state.hpp"\n'
-                          "void update(sim::SimState& s);\n"},
-     expect_ok=False, expect_in="new mutable sim access in renderer")
+case("the renderer may not include the match",
+     {"renderer/hud.hpp": '#include "sim/sim_state.hpp"\n'},
+     expect_ok=False, expect_in="the renderer reaches the match: renderer/hud.hpp includes sim/sim_state.hpp")
 
-case("const sim access in renderer stays clean",
-     {"renderer/hud.hpp": '#include "sim/sim_state.hpp"\n'
-                          "void update(const sim::SimState& s);\n"
-                          "void also(const sim::SimState& s);\n"},
-     expect_ok=True, expect_in="OK")
+case("nor name it, whoever has included it",
+     {"renderer/hud.hpp": '#include "sim/bone_data.hpp"\n'
+                          "void update(const sim::SimState& s);\n"},
+     expect_ok=False, expect_in="the renderer reaches the match: renderer/hud.hpp names sim::SimState")
+
+case("nor get it by one of the headers it may include",
+     {"sim/bone_data.hpp": '#include "sim/unit.hpp"\nstruct BoneData {};\n'},
+     expect_ok=False, expect_in="the renderer reaches the match: sim/bone_data.hpp includes sim/unit.hpp")
 
 case("new non-forbidden cross-layer edge is drift",
      {"vfs/zip_mount.cpp": '#include "core/log.hpp"\n#include "map/pathfinder.hpp"\n'},

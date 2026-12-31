@@ -1,7 +1,7 @@
 #pragma once
 
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
+#include "picture/picture.hpp"
+#include "sim/skirt.hpp"
 #include "ui/ui_dispatch.hpp"
 
 #include <functional>
@@ -14,9 +14,9 @@ namespace osc::renderer {
 
 /// A building that is ordered: once, however many units have the order.
 struct OrderedSite {
-    u64 order = 0; ///< UnitCommand::made
+    u64 order = 0; ///< picture::Order::id
     std::string blueprint;
-    sim::Vector3 at;
+    Vector3 at;
     bool begun = false; ///< somebody is building it
 
     /// A ghost of it stands there: always until it is begun (exe 0x008590e0, every frame), and
@@ -25,12 +25,12 @@ struct OrderedSite {
 };
 /// What this army has ordered to be built, or with -1 everybody has: a player's interface knows
 /// no other orders than those.
-std::vector<OrderedSite> ordered_sites(const sim::SimState& sim, i32 army);
+std::vector<OrderedSite> ordered_sites(const picture::Picture& picture, i32 army);
 
 /// The line round the room of a building, its skirt (exe 0x008607c0).
 struct BuildSquare {
     sim::GroundRect room;
-    sim::Vector3 at;        ///< of the building, which the width of the line goes by
+    Vector3 at;             ///< of the building, which the width of the line goes by
     bool on_ground = false; ///< each corner lies on the ground; else all are as high as `at`
     u32 colour = 0;         ///< ARGB
 
@@ -52,10 +52,10 @@ struct SquaresShown {
     /// and round the player's own that stand. Null while none is.
     const std::vector<ui::PlannedBuilding>* planned = nullptr;
     /// Is a building of the player's in the view, and near enough for one?
-    std::function<bool(const sim::Unit&)> near;
+    std::function<bool(const picture::Unit&)> near;
 };
 /// In the order they are drawn.
-std::vector<BuildSquare> build_squares(lua_State* L, const sim::SimState& sim,
+std::vector<BuildSquare> build_squares(lua_State* L, const picture::Picture& picture,
                                        const SquaresShown& shown);
 
 } // namespace osc::renderer

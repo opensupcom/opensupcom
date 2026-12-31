@@ -11,6 +11,7 @@
 #include "sim/unit.hpp"
 #include "ui/console_var.hpp"
 #include "ui/control_layout.hpp"
+#include "ui/drawn_entity.hpp"
 #include "ui/lua_call.hpp"
 
 #include <algorithm>
@@ -156,9 +157,9 @@ std::vector<u32> same_type_selection(const WorldView& wv,
             // origin counts (Moho 0x1047b221).
             const auto* mesh = e->bone_data();
             const auto box = mesh && mesh->has_mesh_bounds
-                ? transforms.spatial_bounds(*e, mesh->mesh_min, mesh->mesh_max,
+                ? drawn_bounds(transforms, *e, mesh->mesh_min, mesh->mesh_max,
                                             mesh->model_scale)
-                : transforms.spatial_bounds(*e, {}, {}, 1);
+                : drawn_bounds(transforms, *e, {}, {}, 1);
             if (!frustum.is_box_visible(box[0].x,box[0].y,box[0].z,
                                         box[1].x,box[1].y,box[1].z)) continue;
         }
@@ -211,9 +212,9 @@ std::vector<u32> WorldView::units_in_box(const sim::SimState& sim, i32 army,
             continue;
         const auto* mesh = e->bone_data();
         const auto b = mesh && mesh->has_mesh_bounds
-            ? transforms.spatial_bounds(*e, mesh->mesh_min, mesh->mesh_max,
+            ? drawn_bounds(transforms, *e, mesh->mesh_min, mesh->mesh_max,
                                         mesh->model_scale)
-            : transforms.spatial_bounds(*e, {}, {}, 1);
+            : drawn_bounds(transforms, *e, {}, {}, 1);
         if (volume.is_box_visible(b[0].x, b[0].y, b[0].z,
                                   b[1].x, b[1].y, b[1].z))
             units.push_back(id);
@@ -224,7 +225,7 @@ std::vector<u32> WorldView::units_in_box(const sim::SimState& sim, i32 army,
 bool WorldView::mesh_in_box(const sim::Entity& e, const SelectionBox& box,
                             const std::array<f32, 3>& scale) const {
     if (!camera_ || !viewport_w_ || !viewport_h_) return false;
-    const auto root = transforms_of(*this).transform(e);
+    const auto root = drawn_place(transforms_of(*this), e);
     sim::Vector3 centre{}, half{};
     if (const auto* mesh = e.bone_data(); mesh && mesh->has_mesh_bounds) {
         const auto &lo = mesh->mesh_min, &hi = mesh->mesh_max;
@@ -326,13 +327,13 @@ bool show_playable_rect(const UIControlRegistry& registry) {
     return shown;
 }
 
-void follow_units(const UIControlRegistry& registry, const sim::SimState& sim,
+void follow_units(const UIControlRegistry& registry, const picture::Picture& picture,
                   const renderer::RenderTransformInterpolator& drawn) {
     for (auto* c : registry.world_views()) {
         auto* camera = static_cast<WorldView*>(c)->camera();
         while (camera && camera->followed()) {
-            const auto* unit = sim.entity_registry().find(camera->followed());
-            if (unit && !unit->destroyed()) {
+            const auto* unit = picture.find(camera->followed());
+            if (unit && !unit->destroyed) {
                 const auto at = drawn.position(*unit);
                 camera->look_at_followed(at.x, at.y, at.z);
                 break;
@@ -711,7 +712,7 @@ u32 entity_under_mouse(const WorldView& view, const sim::SimState& sim, i32 army
     };
     const auto as_it_is = [&](const sim::Entity& e, const sim::BlipSnapshot* blip,
                               const sim::BoneData* mesh) {
-        return Shown{e.entity_id(), &e, blip, transforms.transform(e), mesh,
+        return Shown{e.entity_id(), &e, blip, drawn_place(transforms, e), mesh,
                      {e.scale_x(), e.scale_y(), e.scale_z()}};
     };
 
@@ -739,7 +740,7 @@ u32 entity_under_mouse(const WorldView& view, const sim::SimState& sim, i32 army
             Shown s{blip->entity_id, nullptr, blip,
                     {blip->last_known_position, blip->last_known_orientation}, nullptr,
                     {blip->scale_x, blip->scale_y, blip->scale_z}};
-            if (decoy) s.at = transforms.transform(*decoy);
+            if (decoy) s.at = drawn_place(transforms, *decoy);
             s.mesh = live ? live->bone_data() : blueprints.mesh(sim, s.blueprint());
             if (ball_near_cursor(s.at.position, s.mesh, s.scale[0], s.scale[1], s.scale[2], 0))
                 consider(s);

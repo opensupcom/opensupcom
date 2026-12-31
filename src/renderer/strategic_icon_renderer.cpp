@@ -4,7 +4,6 @@
 #include "blueprints/blueprint_store.hpp"
 #include "core/color.hpp"
 #include "map/terrain.hpp"
-#include "map/visibility_grid.hpp"
 #include "picture/picture.hpp"
 #include "renderer/army_colors.hpp"
 #include "renderer/camera.hpp"
@@ -933,7 +932,7 @@ bool StrategicIconRenderer::update(
     const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
     const std::array<f32, 16>& vp_matrix,
     const std::set<u32>* selected_ids, TextureCache& texture_cache,
-    u32 viewport_w, u32 viewport_h, const map::VisibilityGrid* vis,
+    u32 viewport_w, u32 viewport_h, const picture::Sight* vis,
     const RenderTransformInterpolator& transforms,
     f32 mouse_x, f32 mouse_y,
     f32 icon_scale) {
@@ -966,7 +965,7 @@ std::array<f32, 3> StrategicIconRenderer::icon_color(const picture::Picture& pic
 u32 StrategicIconRenderer::add_view(
     const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
     const std::array<f32, 16>& vp_matrix, const std::set<u32>* selected_ids,
-    u32 viewport_w, u32 viewport_h, const map::VisibilityGrid* vis,
+    u32 viewport_w, u32 viewport_h, const picture::Sight* vis,
     const RenderTransformInterpolator& transforms,
     f32 mouse_x, f32 mouse_y, f32 icon_scale) {
     const bool main_view_zoomed_out = strategic_zoom_active_;
@@ -979,10 +978,9 @@ u32 StrategicIconRenderer::add_view(
 void StrategicIconRenderer::collect_view(
     const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
     const std::array<f32, 16>& vp_matrix, const std::set<u32>* selected_ids,
-    u32 viewport_w, u32 viewport_h, const map::VisibilityGrid* vis,
+    u32 viewport_w, u32 viewport_h, const picture::Sight* vis,
     const RenderTransformInterpolator& transforms,
     f32 mouse_x, f32 mouse_y, f32 icon_scale) {
-    vis = map::fog_of(vis, picture.viewer);
     View out;
     out.first_icon = quad_count_;
     const bool main_view = views_.empty();
@@ -1103,7 +1101,7 @@ void StrategicIconRenderer::collect_view(
         const bool own_or_ally = picture.friendly(unit.army);
         if (stowed(unit, !vis || own_or_ally)) continue;
         const auto position = transforms.position(unit);
-        if (vis && (unit.as_blip || !fow_should_draw(vis, static_cast<u32>(picture.viewer), position.x, position.z,
+        if (vis && (unit.as_blip || !fow_should_draw(vis, position.x, position.z,
                                                      own_or_ally, false, unit.detected))) {
             fog_culled++;
             continue;

@@ -1,6 +1,6 @@
 #include "diagnostics/formation_capture.hpp"
 #include "renderer/renderer.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit_command.hpp"
 #include <spdlog/spdlog.h>
@@ -48,7 +48,7 @@ FormationCapture::FormationCapture(bool capturing, sim::SimState* sim, lua_State
 }
 
 void FormationCapture::step(int frame, renderer::Renderer& renderer,
-                            lua_State* L, renderer::InputHandler& input) {
+                            lua_State* L, ui::InputHandler& input) {
     if (!sim_ || ids_.empty() ||
         (frame != 20 && frame != 60 && frame != 120 && frame != 180)) return;
     view_.set_viewport(static_cast<u32>(renderer.width() / scale_),

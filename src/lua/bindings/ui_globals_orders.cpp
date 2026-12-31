@@ -7,10 +7,11 @@
 #include "ui/ui_control.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/console_var.hpp"
+#include "ui/drawn_entity.hpp"
 #include "ui/world_view.hpp"
 #include "renderer/renderer.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/command_names.hpp"
 #include "sim/sim_state.hpp"
@@ -46,10 +47,10 @@
 
 namespace osc::lua {
 
-renderer::InputHandler* get_input_handler(lua_State* L) {
+ui::InputHandler* get_input_handler(lua_State* L) {
     lua_pushstring(L, "__osc_input_handler");
     lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* ih = static_cast<renderer::InputHandler*>(lua_touserdata(L, -1));
+    auto* ih = static_cast<ui::InputHandler*>(lua_touserdata(L, -1));
     lua_pop(L, 1);
     return ih;
 }
@@ -595,9 +596,9 @@ static std::array<osc::Vector3, 2> camera_box(const ui::WorldView* wv,
         ? wv->renderer()->render_transforms() : empty_history;
     const auto* mesh = e.bone_data();
     return mesh && mesh->has_mesh_bounds
-        ? transforms.spatial_bounds(e, mesh->mesh_min, mesh->mesh_max,
+        ? ui::drawn_bounds(transforms, e, mesh->mesh_min, mesh->mesh_max,
                                     mesh->model_scale)
-        : transforms.spatial_bounds(e, {}, {}, 1);
+        : ui::drawn_bounds(transforms, e, {}, {}, 1);
 }
 
 /// The main view's, or the renderer's before there is a view.

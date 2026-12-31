@@ -574,8 +574,8 @@ public:
     void snap_to_deposit(const std::string& blueprint_id, f32& x, f32& z) const;
 
     void add_camera_shake(const CameraShakeEvent& e) { camera_shake_events_.push_back(e); }
+    /// Those of the last tick.
     const std::vector<CameraShakeEvent>& camera_shake_events() const { return camera_shake_events_; }
-    void clear_camera_shake_events() { camera_shake_events_.clear(); }
 
     void queue_debug_line(const Vector3& from, const Vector3& to,
                           const std::array<f32, 4>& color) {

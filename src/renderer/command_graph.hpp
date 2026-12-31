@@ -9,7 +9,7 @@
 
 struct lua_State;
 
-namespace osc::sim { class SimState; }
+namespace osc::picture { struct Picture; }
 namespace osc::renderer {
 class Camera;
 class RenderTransformInterpolator;
@@ -88,9 +88,9 @@ struct ShownOrders {
     u64 dragged = 0;                        ///< its mark is at `drag_to` instead of its place
     std::array<f32, 3> drag_to{};
 };
-/// The graph of the orders the sim has now. Without `transforms` units are where they are, not
-/// where they are drawn between two ticks.
-CommandGraph graph_of_orders(const sim::SimState& sim, const RenderTransformInterpolator* transforms,
+/// The graph of the orders in that picture, which is made for `shown.army`. Without `transforms`
+/// units are where they are, not where they are drawn between two ticks.
+CommandGraph graph_of_orders(const picture::Picture& picture, const RenderTransformInterpolator* transforms,
                              const ShownOrders& shown);
 /// The order whose mark is at (x, y) of a view of that size, or 0: the nearest, but a ferry's
 /// before one at the same place, and one of a selected unit before all others (exe 0x0082f3a0).

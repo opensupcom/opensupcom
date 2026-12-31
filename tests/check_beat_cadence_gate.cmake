@@ -5,6 +5,8 @@
 #   beats == ticks + paused    none is lost, and none comes from elsewhere
 #   frames > beats
 #   5.0 <= frames/beats <= 7.0
+# The game is paused from frame 60 to frame 120. The figures of how even the frames were have
+# those 60 apart, and all others but the few before the first tick and the last.
 # Arguments: ENGINE, PROFILE (faf | vanilla). The paths come from the environment, see
 # osc_game_env.cmake.
 cmake_minimum_required(VERSION 3.26)
@@ -17,7 +19,10 @@ set(capdir "${CMAKE_CURRENT_BINARY_DIR}/beat-cadence-${PROFILE}")
 file(REMOVE_RECURSE "${capdir}")
 
 execute_process(
-    COMMAND "${ENGINE}"
+    COMMAND "${CMAKE_COMMAND}" -E env
+            "OSC_STAGE_UI_LUA=if osc_stage_run == 1 then SessionRequestPause() else SessionResume() end"
+            "OSC_STAGE_UI_FRAME=60,120"
+            "${ENGINE}"
             --init "${INIT}"
             --fa-path "${FA_PATH}"
             --map /maps/SCMP_009/SCMP_009_scenario.lua
@@ -81,6 +86,25 @@ if(NOT beats EQUAL expect)
         "beat cadence gate (${PROFILE}): OnBeat ran ${beats} time(s) for "
         "${ticks} sim tick(s) + ${pbeats} paused beat(s) = ${expect}. "
         "gamemain.lua:436 — 'this function is called whenever the sim beats'.")
+endif()
+
+if(pbeats LESS 1)
+    message(FATAL_ERROR "beat cadence gate (${PROFILE}): the pause had no beats, so it was none")
+endif()
+
+string(REGEX MATCH "\\[frames\\] playing: ([0-9]+) in " m "${all}")
+set(playing "${CMAKE_MATCH_1}")
+string(REGEX MATCH "\\[frames\\] paused: ([0-9]+) in " m "${all}")
+set(standing "${CMAKE_MATCH_1}")
+if(NOT standing EQUAL 60)
+    message(FATAL_ERROR
+        "beat cadence gate (${PROFILE}): the pause lasted 60 frames, and the log says '${standing}'")
+endif()
+math(EXPR uncounted "${frames} - ${playing} - ${standing}")
+if(uncounted LESS 1 OR uncounted GREATER 10)
+    message(FATAL_ERROR
+        "beat cadence gate (${PROFILE}): of ${frames} frames ${playing} played and ${standing} paused. "
+        "Only those up to the first tick, about 7, and the last are not counted.")
 endif()
 
 if(NOT frames GREATER beats)

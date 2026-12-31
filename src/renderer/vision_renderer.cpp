@@ -5,7 +5,6 @@
 #include "renderer/pipeline_builder.hpp"
 #include "renderer/shader_utils.hpp"
 #include "renderer/vk_types.hpp"
-#include "sim/sim_state.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -168,10 +167,7 @@ void VisionRenderer::init(VkDevice device, VmaAllocator allocator,
                  "capacity {} circles", SLICES, MAX_CIRCLES);
 }
 
-void VisionRenderer::update(const sim::SimState& sim, u32 army,
-                            u32 frame_index) {
-    std::vector<sim::VisionVolumeCircle> circles;
-    sim.collect_vision_volume_circles(army, circles);
+void VisionRenderer::update(const std::vector<picture::Circle>& circles, u32 frame_index) {
     source_count_ = static_cast<u32>(circles.size());
     circle_count_ = std::min(source_count_, MAX_CIRCLES);
     min_radius_ = max_radius_ = 0.0f;

@@ -99,7 +99,7 @@ void sync_build_ghost(lua_State* L);
 
 // Would something of this blueprint beside the unit help one of them? What gamemain.lua's
 // OnDetectAdjacencyBonus(unit, blueprint) says, and that is yes as shipped (exe 0x00844a10).
-bool adjacency_helps(lua_State* L, const sim::Unit& unit, const std::string& blueprint);
+bool adjacency_helps(lua_State* L, u32 unit, const std::string& blueprint);
 
 // Footprint.SizeX and SizeZ of a blueprint, by which its site is snapped: 1 without one.
 struct BuildFootprint {

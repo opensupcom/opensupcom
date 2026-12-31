@@ -5,6 +5,7 @@ add_library(osc_core STATIC
     preferences.cpp
     localization.cpp
     game_state.cpp
+    frame_lengths.cpp
     frame_meter.cpp
     front_end_data.cpp
     game_profile.cpp

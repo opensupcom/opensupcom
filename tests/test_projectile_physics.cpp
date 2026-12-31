@@ -702,14 +702,15 @@ TEST_CASE("A projectile without a mesh and without an effect is not seen",
     Fixture f;
     flat_terrain(f.sim);
     renderer.set_player_army(0);
-    renderer.build_scene(f.sim, nullptr, f.lua.raw(), nullptr);
+    renderer.build_scene(std::make_unique<osc::picture::PictureSource>(f.sim), nullptr, f.lua.raw(), nullptr);
     auto& camera = renderer.camera();
     camera.init(128, 128);
     camera.set_terrain(f.sim.terrain());
     camera.set_target(64, 64);
     camera.set_distance(20);
     const auto shot = [&] {
-        for (int frame = 0; frame < 20; ++frame) renderer.render(f.sim, f.lua.raw());
+        renderer.look_again();
+        for (int frame = 0; frame < 20; ++frame) renderer.render(f.lua.raw());
         return window.picture();
     };
     const auto without = shot();

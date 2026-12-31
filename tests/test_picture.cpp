@@ -5,9 +5,12 @@
 #include "lua/lua_state.hpp"
 #include "map/heightmap.hpp"
 #include "map/terrain.hpp"
+#include "map/visibility_grid.hpp"
 #include "picture/picture_difference.hpp"
 #include "picture/picture_maker.hpp"
+#include "picture/picture_source.hpp"
 #include "sim/bone_data.hpp"
+#include "sim/ieffect.hpp"
 #include "sim/manipulator.hpp"
 #include "sim/mat4.hpp"
 #include "sim/projectile.hpp"
@@ -15,6 +18,7 @@
 #include "sim/shield.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
+#include "sim/weapon.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -68,7 +72,25 @@ struct Match {
         u.set_health(80);
         u.set_bone_data(&bones);
         u.init_animated_bones();
+        // What accepts_order() asks for.
+        u.set_motion_type("RULEUMT_Land");
+        u.add_category("RECLAIM");
+        u.add_command_cap("RULEUCC_Guard");
         return u;
+    }
+    sim::IEffect& effect(sim::EffectType type, u32 on = 0, u32 to = 0) {
+        auto& fx = *sim.effect_registry().create();
+        fx.set_type(type);
+        fx.set_entity_id(on);
+        fx.set_target_entity_id(to);
+        return fx;
+    }
+    void order(u32 unit, sim::CommandType type, Vector3 at, u32 target = 0) {
+        sim::UnitCommand cmd;
+        cmd.type = type;
+        cmd.target_pos = at;
+        cmd.target_id = target;
+        sim.route_command({unit}, cmd, false);
     }
     /// Its second bone goes there.
     void pose(sim::Unit& u, f32 x) {
@@ -213,23 +235,333 @@ TEST_CASE("what has not changed is the same object in the next picture, and an o
     CHECK(maker.make(m.sim, 0)->props == two->props);
 }
 
+TEST_CASE("a picture says of each effect what a script has set", "[picture][effects]") {
+    using What = picture::Effect::What;
+    Match m;
+    auto& tank = m.unit(20, 30, 0);
+    auto& tree = m.put<sim::Prop>(60, 60);
+    auto& smoke = m.effect(sim::EffectType::ATTACHED_EMITTER, tank.entity_id());
+    smoke.set_blueprint_path("/smoke.bp");
+    smoke.set_bone_index(1);
+    smoke.set_offset(1, 2, 3);
+    smoke.set_army(2);
+    smoke.set_emitter_param(sim::EmitterParam::Lifetime, 7);
+    auto& beam = m.effect(sim::EffectType::BEAM_ENTITY_TO_ENTITY, tank.entity_id(), tree.entity_id());
+    beam.set_param("THICKNESS", 0);
+    auto& mark = m.effect(sim::EffectType::SPLAT);
+    mark.set_param("WIDTH", 12);
+    mark.set_birth_time(0.3);
+    auto& gone = m.effect(sim::EffectType::DECAL);
+    gone.mark_destroyed();
+
+    PictureMaker maker;
+    const auto one = maker.make(m.sim, 0);
+    REQUIRE(one->effects->pieces.size() == 1);
+    const auto& piece = *one->effects->pieces[0];
+    REQUIRE((piece.emitters.size() == 1 && piece.beams.size() == 1 && piece.marks.size() == 1));
+    const auto& e = *piece.emitters[0];
+    CHECK((e.id == smoke.id() && e.what == What::Emitter && e.blueprint.str() == "/smoke.bp"));
+    CHECK((e.on == tank.entity_id() && e.bone == 1 && e.offset == Vector3{1, 2, 3}));
+    CHECK(e.army == 1); // scripts count from one
+    CHECK(e.params == smoke.emitter_params());
+    CHECK((piece.beams[0]->thickness == 0.0f && !piece.beams[0]->length)); // set, and set to nothing
+    CHECK((piece.marks[0]->width == 12 && piece.marks[0]->made == 3u && piece.marks[0]->what == What::Splat));
+    CHECK(one->newest_effect == gone.id());
+    // What a beam leads to can be asked about, also when it is a tree.
+    REQUIRE(one->find(tree.entity_id()));
+    CHECK(one->find(tree.entity_id())->place.position == tree.position());
+
+    // What has not changed is the same object.
+    CHECK(maker.make(m.sim, 0)->effects == one->effects);
+    smoke.set_scale(2);
+    const auto two = maker.make(m.sim, 0);
+    CHECK(two->effects->pieces[0]->emitters[0]->params.size() == 2);
+    CHECK(two->effects->pieces[0]->emitters[0]->revision != e.revision);
+    CHECK(two->effects->pieces[0]->beams[0] == piece.beams[0]);
+    CHECK(e.params.size() == 1);
+
+    // Of many only the piece that has changed is another.
+    for (u32 i = 0; i < 5 * picture::Effects::PIECE; ++i) m.effect(sim::EffectType::DECAL);
+    const auto many = maker.make(m.sim, 0);
+    beam.mark_destroyed();
+    const auto fewer = maker.make(m.sim, 0);
+    REQUIRE(fewer->effects->pieces.size() == many->effects->pieces.size());
+    CHECK(fewer->effects->pieces[0] != many->effects->pieces[0]);
+    for (size_t i = 1; i < many->effects->pieces.size(); ++i)
+        CHECK(fewer->effects->pieces[i] == many->effects->pieces[i]);
+}
+
+TEST_CASE("what an army sees is what the grids say", "[picture][fog]") {
+    std::mt19937 random(7);
+    const auto any = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+    map::VisibilityGrid grid(300, 200); // no side is a whole number of squares
+    const u32 army = 1;
+    grid.set_sharing(army, 1u << 3);
+    picture::SightMaker maker;
+    struct Eye { u32 army; map::IntelLayer layer; f32 x, z; u32 radius; };
+    std::vector<Eye> eyes;
+    const auto anywhere = [&](int size) { return static_cast<f32>(any(size * 10 + 200)) / 10 - 10; };
+    size_t seen = 0;
+    std::shared_ptr<const picture::Sight> before;
+    for (int beat = 0; beat < 60; ++beat) {
+        const auto paint = [&](const Eye& e, bool add) { grid.raster(e.army, e.layer, e.x, e.z, e.radius, add); };
+        if (eyes.size() > 8) {
+            paint(eyes.front(), false);
+            eyes.erase(eyes.begin());
+        }
+        eyes.push_back({static_cast<u32>(any(4)), any(3) ? map::IntelLayer::Vision : map::IntelLayer::WaterVision,
+                        anywhere(300), anywhere(200), static_cast<u32>(any(60))});
+        paint(eyes.back(), true);
+        grid.set_fog(beat != 30);
+        if (beat == 40) grid.set_sharing(army, 1u << 0);
+        const auto sight = maker.make(grid, army);
+        CHECK(maker.make(grid, army) == sight);
+        CHECK(*sight == *picture::SightMaker{}.make(grid, army));
+        for (int i = 0; i < 400; ++i) {
+            const f32 x = anywhere(300), z = anywhere(200);
+            INFO("beat " << beat << " at " << x << ", " << z);
+            const bool there = grid.has_vision(x, z, army);
+            seen += there;
+            CHECK(sight->has_vision(x, z) == there);
+            CHECK(sight->has_layer_vision(x, z, true) == grid.has_layer_vision(x, z, army, true));
+            CHECK(sight->has_layer_vision(x, z, false) == grid.has_layer_vision(x, z, army, false));
+            CHECK(sight->ever_seen(x, z) == grid.ever_seen(x, z, army));
+        }
+        before = sight;
+    }
+    CHECK((seen > 2000 && seen < 20000)); // both were asked about
+
+    // Of a rectangle as a whole, against cell by cell (exe 0x005c4b50).
+    int some = 0;
+    for (int i = 0; i < 2000; ++i) {
+        const int x0 = any(300), z0 = any(200), x1 = std::min(x0 + any(14) - 1, 300), z1 = std::min(z0 + any(14) - 1, 200);
+        const bool below = any(2) != 0;
+        const int cell = below ? map::VisibilityGrid::CELL_SIZE : map::VisibilityGrid::FOG_CELL_SIZE;
+        bool found = false;
+        for (int z = z0 / cell * cell; z < z1; z += cell)
+            for (int x = x0 / cell * cell; x < x1; x += cell)
+                found |= grid.has_layer_vision(static_cast<f32>(x), static_cast<f32>(z), army, below);
+        INFO(x0 << ", " << z0 << " to " << x1 << ", " << z1 << (below ? " below" : " above"));
+        CHECK(grid.has_layer_vision_in(x0, z0, x1, z1, army, below) == found);
+        some += found;
+    }
+    CHECK((some > 200 && some < 1800));
+}
+
+TEST_CASE("a picture leads each order where the player may know it leads", "[picture][orders]") {
+    using Goal = picture::Order::Goal;
+    using Type = sim::CommandType;
+    Match m;
+    auto& tank = m.unit(20, 30, 0);
+    auto& ally = m.unit(24, 30, 2);
+    auto& hidden = m.unit(110, 110, 1);
+    auto& tree = m.put<sim::Prop>(60, 60);
+    tree.add_category("RECLAIMABLE");
+    auto& idle = m.unit(28, 30, 0);
+    auto& theirs = m.unit(112, 110, 1);
+    auto& rock = m.put<sim::Prop>(100, 20);
+    rock.add_category("RECLAIMABLE");
+    tank.init_intel("Vision", 60); // the tree, and nothing else that is not its own
+    tank.enable_intel("Vision");
+    m.sim.tick();
+    m.order(tank.entity_id(), Type::Move, {40, 0, 40});
+    m.order(tank.entity_id(), Type::Guard, {}, ally.entity_id());
+    m.order(tank.entity_id(), Type::Reclaim, {}, tree.entity_id());
+    m.order(tank.entity_id(), Type::Attack, {}, hidden.entity_id());
+    m.order(tank.entity_id(), Type::Reclaim, {101, 0, 21}, rock.entity_id());
+    m.order(theirs.entity_id(), Type::Move, {40, 0, 40});
+
+    PictureMaker maker;
+    const auto one = maker.make(m.sim, 0);
+    const auto orders = one->find_unit(tank.entity_id())->orders;
+    REQUIRE((orders && orders->queue.size() == 5 && orders->shown));
+    const auto& q = orders->queue;
+    CHECK((q[0].goal == Goal::Place && q[0].place == Vector3{40, 0, 40} && std::string(q[0].name) == "Move"));
+    CHECK((q[1].goal == Goal::Thing && q[1].thing == ally.entity_id() && q[1].goes_round)); // wherever it is drawn
+    CHECK((q[2].goal == Goal::Place && q[2].place == tree.position()));
+    CHECK(q[3].goal == Goal::Nowhere); // nobody has seen it
+    CHECK((q[4].goal == Goal::Place && q[4].place == Vector3{101, 0, 21})); // where the order was given
+    CHECK(q[0].id != q[1].id);
+    CHECK_FALSE(one->find_unit(idle.entity_id())->orders);
+    CHECK_FALSE(one->find_unit(theirs.entity_id())->orders); // not the player's to know
+    CHECK(picture::picture_of(m.sim, -1)->find_unit(theirs.entity_id())->orders);
+
+    CHECK(maker.make(m.sim, 0)->find_unit(tank.entity_id())->orders == orders);
+    m.order(tank.entity_id(), Type::Move, {50, 0, 40});
+    CHECK(maker.make(m.sim, 0)->find_unit(tank.entity_id())->orders->queue.size() == 6);
+    CHECK(orders->queue.size() == 5);
+}
+
+TEST_CASE("a picture has the ranges of a unit as they are", "[picture][ranges]") {
+    Match m;
+    auto& tower = m.unit(20, 30, 0);
+    auto gun = std::make_unique<sim::Weapon>();
+    gun->min_range = 2;
+    gun->max_range = 30;
+    auto* const barrel = gun.get();
+    tower.add_weapon(std::move(gun));
+    tower.init_intel("Radar", 77);
+    tower.init_intel("CloakField", 5);
+    tower.init_intel("SonarStealthField", 9);
+    PictureMaker maker;
+    const auto ranges = [&] { return maker.make(m.sim, 0)->find_unit(tower.entity_id())->ranges; };
+    const auto one = ranges();
+    REQUIRE(one);
+    CHECK(one->weapons == std::vector<std::array<f32, 2>>{{2, 30}});
+    CHECK((one->radar == 77 && one->sonar == 0 && one->stealth == 9 && !one->intel_off));
+    CHECK(ranges() == one);
+
+    barrel->max_range = 35;
+    CHECK(ranges()->weapons[0][1] == 35);
+    tower.set_intel_radius("Radar", 80);
+    CHECK(ranges()->radar == 80);
+    tower.set_script_bit(3, true);
+    CHECK_FALSE(ranges()->intel_off); // it has no such switch
+    tower.add_toggle_cap("RULEUTC_IntelToggle");
+    CHECK(ranges()->intel_off);
+    CHECK((one->radar == 77 && one->weapons[0][1] == 30));
+    // Only one's own are ever shown.
+    CHECK_FALSE(picture::picture_of(m.sim, 1)->find_unit(tower.entity_id())->ranges);
+}
+
+TEST_CASE("a copy of the ground follows it from picture to picture", "[picture][terrain]") {
+    Match m;
+    std::mt19937 random(3);
+    const auto any = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+    PictureMaker maker;
+    CHECK_FALSE(maker.make(m.sim, 0)->heights);
+    map::Terrain copy = *m.sim.terrain();
+    const auto& map = m.sim.terrain()->heightmap();
+    std::shared_ptr<const picture::Heights> has;
+    int followed = 0, kept = 0;
+    for (int beat = 0; beat < 40; ++beat) {
+        for (int i = any(3); i > 0; --i) {
+            const int x = any(140) - 8, z = any(140) - 8;
+            m.sim.terrain()->flatten_rect(x, z, x + any(20), z + any(20), static_cast<f32>(any(90)) / 10);
+        }
+        const auto now = maker.make(m.sim, 0);
+        if (any(3) == 0) continue; // a picture may be passed over
+        for (size_t i = 0; now->heights && i < now->heights->squares.size(); ++i) {
+            const auto& square = now->heights->squares[i];
+            if (has && square == has->squares[i]) { kept += square != nullptr; continue; }
+            if (square) copy.follow_heights(picture::Heights::part(i, map.grid_width(), map.grid_height()), *square);
+            ++followed;
+        }
+        has = now->heights;
+        CHECK(copy.heightmap().samples() == map.samples());
+    }
+    CHECK((followed > 10 && kept > 10)); // most squares are the same object
+    CHECK(maker.make(m.sim, 0)->heights == maker.make(m.sim, 0)->heights);
+    // To level the same ground again changes nothing.
+    const auto before = maker.make(m.sim, 0)->heights;
+    m.sim.terrain()->flatten_rect(20, 20, 30, 30, 3);
+    const auto once = maker.make(m.sim, 0)->heights;
+    m.sim.terrain()->flatten_rect(20, 20, 30, 30, 3);
+    CHECK(maker.make(m.sim, 0)->heights->squares == once->squares);
+    CHECK(once->squares != before->squares);
+}
+
+TEST_CASE("what lasts for one tick is in the pictures of that tick", "[picture]") {
+    Match m;
+    m.sim.tick();
+    m.sim.add_camera_shake({30, 40, 25, 2, 1, 0.5f});
+    m.sim.queue_debug_circle({1, 2, 3}, 4, {1, 0, 0, 1});
+    PictureMaker maker;
+    const auto now = maker.make(m.sim, 0);
+    REQUIRE((now->shakes.size() == 1 && now->drawn.size() == 1));
+    CHECK((now->shakes[0].where.radius == 25 && now->shakes[0].most == 2 && now->shakes[0].least == 1));
+    CHECK((now->drawn[0].circle && now->drawn[0].radius == 4));
+    m.sim.tick();
+    const auto next = maker.make(m.sim, 0);
+    CHECK((next->shakes.empty() && next->drawn.empty()));
+}
+
+TEST_CASE("a source makes a picture when there is something new", "[picture]") {
+    Match m;
+    auto& tank = m.unit(20, 30, 0);
+    picture::PictureSource source(m.sim);
+    const auto one = source.now(0);
+    CHECK(source.now(0) == one);
+    CHECK(source.now(1) != one); // for somebody else
+    const auto again = source.now(0);
+    sim::UnitCommand cmd;
+    cmd.type = sim::CommandType::Move;
+    cmd.target_pos = {50, 0, 50};
+    m.sim.send_input({.unit_ids = {tank.entity_id()}, .what = sim::SimInput::Order{cmd, false}});
+    const auto ordered = source.now(0); // in the same frame
+    CHECK(ordered != again);
+    CHECK(ordered->find_unit(tank.entity_id())->orders);
+    m.sim.tick();
+    CHECK(source.now(0) != ordered);
+    const auto last = source.now(0);
+    tank.set_health(3);
+    CHECK(source.now(0) == last); // nobody has told it
+    source.look_again();
+    CHECK(source.now(0)->find(tank.entity_id())->health == 3);
+}
+
 TEST_CASE("a picture that was carried on equals one that is made anew", "[picture]") {
     Match m;
     std::mt19937 random(20261231);
     const auto any = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
     const auto place = [&] { return Vector3{static_cast<f32>(any(128)), static_cast<f32>(any(9)), static_cast<f32>(any(128))}; };
     const char* const names[] = {"a", "b", "a_blueprint_with_a_name_that_is_long", ""};
-    std::vector<u32> units, props, others;
+    std::vector<u32> units, props, others, effects;
     PictureMaker carried;
     std::vector<std::shared_ptr<const picture::Picture>> kept;
-    int differences = 0;
+    int differences = 0, ordered = 0;
     for (int beat = 0; beat < 300; ++beat) {
         for (int i = any(4); i > 0; --i) {
             const auto at = place();
             switch (any(3)) {
-            case 0: units.push_back(m.unit(at.x, at.z, any(3), names[any(3)]).entity_id()); break;
+            case 0: {
+                auto& u = m.unit(at.x, at.z, any(3), names[any(3)]);
+                u.init_intel(any(4) ? "Vision" : "WaterVision", static_cast<f32>(4 + any(20)));
+                u.enable_intel(any(4) ? "Vision" : "WaterVision");
+                u.add_weapon(std::make_unique<sim::Weapon>());
+                units.push_back(u.entity_id());
+                break;
+            }
             case 1: props.push_back(m.put<sim::Prop>(at.x, at.z, -1, names[any(3)]).entity_id()); break;
             default: others.push_back(m.put<sim::Shield>(at.x, at.z, any(3), names[any(3)]).entity_id());
+            }
+        }
+        for (int i = any(6); i > 0; --i) {
+            const auto someone = [&](const std::vector<u32>& ids) {
+                return ids.empty() ? 0 : ids[static_cast<size_t>(any(static_cast<int>(ids.size())))];
+            };
+            auto& fx = m.effect(static_cast<sim::EffectType>(any(10)), any(2) ? someone(units) : someone(props),
+                                any(3) ? 0 : someone(props));
+            effects.push_back(fx.id());
+        }
+        for (int i = 0; i < 8 && !effects.empty(); ++i) {
+            auto* fx = m.sim.effect_registry().find(effects[static_cast<size_t>(any(static_cast<int>(effects.size())))]);
+            if (!fx) continue;
+            const f32 n = static_cast<f32>(any(9));
+            switch (any(12)) {
+            case 0: fx->set_offset(n, 1, 2); break;
+            case 1: fx->set_emitter_param(sim::EmitterParam::Scale, n); break;
+            case 2: fx->set_emitter_curve(sim::EmitterCurveId::EmitRate, n, 1); break;
+            case 3: fx->set_param("THICKNESS", n); break;
+            case 4: fx->set_param("ROTATION", n); break;
+            case 5: fx->set_army(any(4) - 1); break;
+            case 6: fx->set_blueprint_path(names[any(4)]); break;
+            case 7: fx->set_glow_texture(names[any(4)]); break;
+            case 8: fx->set_light_size(n); break;
+            case 9: fx->set_bone_index(any(3) - 2); break;
+            case 10: fx->set_frame({{n, n, n}, {}}); break;
+            default: fx->mark_destroyed();
+            }
+        }
+        for (int i = 0; i < 3 && !units.empty(); ++i) {
+            const u32 id = units[static_cast<size_t>(any(static_cast<int>(units.size())))];
+            auto& u = static_cast<sim::Unit&>(*m.sim.entity_registry().find(id));
+            switch (any(5)) {
+            case 0: m.order(id, sim::CommandType::Move, place()); break;
+            case 1: m.order(id, sim::CommandType::Attack, place(), units[0]); break;
+            case 2: u.clear_commands(); break;
+            case 3: u.weapons()[0]->max_range = static_cast<f32>(any(30)); break;
+            default: u.set_intel_radius("Vision", static_cast<f32>(4 + any(20)));
             }
         }
         for (auto* ids : {&units, &props, &others}) {
@@ -269,6 +601,7 @@ TEST_CASE("a picture that was carried on equals one that is made anew", "[pictur
         const auto now = carried.make(m.sim, viewer);
         const auto anew = picture::picture_of(m.sim, viewer);
         const auto found = first_difference(*now, *anew);
+        for (const auto& u : now->units) ordered += u.orders != nullptr;
         INFO("beat " << beat << " of army " << viewer << ": " << found);
         CHECK(found.empty());
         // It does notice what is different.
@@ -280,6 +613,6 @@ TEST_CASE("a picture that was carried on equals one that is made anew", "[pictur
         kept.push_back(now);
         if (kept.size() > static_cast<size_t>(1 + any(3))) kept.erase(kept.begin());
     }
-    CHECK(differences > 20);
+    CHECK((differences > 20 && ordered > 50));
     CHECK(props.size() > 20);
 }

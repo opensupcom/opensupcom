@@ -8,10 +8,11 @@
 #include "lua/moho_bindings.hpp"
 #include "map/heightmap.hpp"
 #include "map/terrain.hpp"
+#include "picture/picture_source.hpp"
 #include "real_window.hpp"
 #include "renderer/build_squares.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/square_renderer.hpp"
 #include "sim/manipulator.hpp"
 #include "sim/sim_state.hpp"
@@ -87,12 +88,13 @@ struct Field {
     }
     std::vector<BuildSquare> squares(bool ordered, bool placing,
                                      const ui::UIDispatch::MarkDrag* drag = nullptr, i32 army = 0) {
-        sites = renderer::ordered_sites(sim, army);
-        return renderer::build_squares(L, sim, {army, ordered ? &sites : nullptr, drag,
+        const auto picture = picture::picture_of(sim, army);
+        sites = renderer::ordered_sites(*picture, army);
+        return renderer::build_squares(L, *picture, {army, ordered ? &sites : nullptr, drag,
                                           placing ? &planned : nullptr,
-                                          [this](const sim::Unit& u) { return near(u); }});
+                                          [this](const picture::Unit& u) { return near(u); }});
     }
-    std::function<bool(const sim::Unit&)> near = [](const sim::Unit&) { return true; };
+    std::function<bool(const picture::Unit&)> near = [](const picture::Unit&) { return true; };
 };
 
 bool same(const sim::GroundRect& a, const sim::GroundRect& b) {
@@ -181,7 +183,7 @@ TEST_CASE("While a building is placed the player's own have squares, and a neigh
     auto& far = f.unit("small", 0, 60.5f, 30.5f);
     f.unit("small", 1, 40.5f, 30.5f);
     f.unit("tank", 0, 20, 20, "RULEUMT_Land");
-    f.near = [&](const sim::Unit& u) { return &u != &far; };
+    f.near = [&](const picture::Unit& u) { return u.id != far.entity_id(); };
 
     CHECK(f.squares(true, false).empty()); // Shift alone shows none of these
     const auto alone = f.squares(false, true);
@@ -312,7 +314,7 @@ TEST_CASE("A frame shows the squares of what is ordered while a building is plac
     auto& builder = f.unit("tank", 0, 20, 20, "RULEUMT_Land");
     f.order({builder.entity_id()}, "large", 60.5f, 60.5f);
     renderer.set_player_army(0);
-    renderer.build_scene(f.sim, nullptr, f.L, nullptr);
+    renderer.build_scene(std::make_unique<picture::PictureSource>(f.sim), nullptr, f.L, nullptr);
     auto& camera = renderer.camera();
     camera.init(128, 128);
     camera.set_terrain(f.sim.terrain());
@@ -322,7 +324,8 @@ TEST_CASE("A frame shows the squares of what is ordered while a building is plac
 
     /// How many pixels are as blue as the line.
     const auto blue = [&] {
-        for (int frame = 0; frame < 20; ++frame) renderer.render(f.sim, f.L);
+        renderer.look_again();
+        for (int frame = 0; frame < 20; ++frame) renderer.render(f.L);
         const auto shot = window.picture();
         int found = 0;
         for (u32 y = 0; y < shot.height; ++y)

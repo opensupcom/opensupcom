@@ -12,7 +12,7 @@
 #include "lua/lua_state.hpp"
 #include "map/terrain.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/selection_renderer.hpp"
 #include "sim/bone_cache.hpp"
@@ -126,7 +126,7 @@ struct Scene {
     osc::lua::LuaState lua;
     lua_State* L = lua.raw();
     osc::sim::SimState sim{L, nullptr};
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     osc::renderer::Camera camera;
     osc::ui::WorldView view;
     osc::ui::UIDispatch dispatch;
@@ -1358,7 +1358,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         s.view.register_camera("WorldCamera", &camera);
         s.view.set_viewport(renderer.ui_width(), renderer.ui_height());
         renderer.set_player_army(0);
-        renderer.build_scene(s.sim, nullptr, s.L, nullptr);
+        renderer.build_scene(std::make_unique<osc::picture::PictureSource>(s.sim), nullptr, s.L, nullptr);
         s.place("house");
         auto& builder = s.engineer();
         const Scene::Pixel here{300, 300, true}, there{500, 200, true}, last{200, 400, true};
@@ -1374,7 +1374,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         const auto drawn_at = [&](Scene::Pixel p) {
             window.point_at(p.x, p.y);
             for (int frame = 0; frame < 20; ++frame) {
-                renderer.render(s.sim, s.L);
+                renderer.render(s.L);
                 if (renderer.last_ghost_at()) break;
             }
             REQUIRE(renderer.last_ghost_at());
@@ -1483,13 +1483,13 @@ TEST_CASE("the building in hand is drawn where it is planned, also over deep wat
         s.view.register_camera("WorldCamera", &camera);
         s.view.set_viewport(renderer.ui_width(), renderer.ui_height());
         renderer.set_player_army(0);
-        renderer.build_scene(s.sim, nullptr, s.L, nullptr);
+        renderer.build_scene(std::make_unique<osc::picture::PictureSource>(s.sim), nullptr, s.L, nullptr);
         s.place(building);
         f32 mx = 0, my = 0, x = 0, y = 0, z = 0;
         REQUIRE(s.view.project(60.5f, 20, 256.5f, mx, my));
         window.point_at(mx, my);
-        renderer.render(s.sim, s.L);
-        for (int frame = 0; frame < 20 && !renderer.last_ghost_at(); ++frame) renderer.render(s.sim, s.L);
+        renderer.render(s.L);
+        for (int frame = 0; frame < 20 && !renderer.last_ghost_at(); ++frame) renderer.render(s.L);
         REQUIRE(renderer.last_ghost_at());
         REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, mx, my, x, y, z));
         const auto planned = osc::ui::planned_buildings(s.L, s.sim, x, z, x, z, 0);

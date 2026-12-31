@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/types.hpp"
-#include "sim/entity.hpp"
+#include "picture/picture.hpp"
 
 #include <array>
 #include <functional>
@@ -12,11 +12,6 @@
 #include <vector>
 
 struct lua_State;
-
-namespace osc::sim {
-class SimState;
-class Unit;
-} // namespace osc::sim
 
 namespace osc::renderer {
 
@@ -64,19 +59,20 @@ public:
         bool render_highlighted = false;
         bool render_build = false;
         /// Where a unit is drawn.
-        std::function<Vector3(const sim::Entity&)> position;
+        std::function<Vector3(const picture::Unit&)> position;
         /// Whether the main camera has the unit in view: its mesh, not its ring (exe
         /// 0x007e4b60).
-        std::function<bool(const sim::Entity&)> in_view;
+        std::function<bool(const picture::Unit&)> in_view;
     };
 
-    /// The groups to draw, in retail's order. `L` is the interface's state.
+    /// The groups to draw, in retail's order. `L` is the interface's state, and the picture is made
+    /// for `request.army`.
     const std::vector<RangeRingGroup>& collect(lua_State* L,
-                                               const sim::SimState& sim,
+                                               const picture::Picture& picture,
                                                const Request& request);
 
 private:
-    void collect_overlays(lua_State* L, const sim::SimState& sim, const Request& request);
+    void collect_overlays(lua_State* L, const picture::Picture& picture, const Request& request);
     /// What a unit's blueprint says about its ranges.
     struct WeaponRange {
         int category = 0; ///< RangeCategory's number
@@ -106,7 +102,7 @@ private:
     static bool of_blueprint(const std::string& overlay, const Ranges& ranges,
                              RangeRing& out);
     static bool of_unit(const std::string& overlay, const Ranges& ranges,
-                        const sim::Unit& unit, RangeRing& out);
+                        const picture::Ranges& now, RangeRing& out);
 
     std::vector<Overlay> overlays_; ///< by name, as retail's map has them
     std::unordered_map<std::string, Ranges> blueprints_;

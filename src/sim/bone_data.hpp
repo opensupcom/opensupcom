@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/types.hpp"
-#include "sim/entity.hpp" // Vector3, Quaternion
+#include "sim/vectors.hpp"
 
 #include <array>
 #include <string>

@@ -2,8 +2,7 @@
 
 #include "core/types.hpp"
 #include "core/category_index.hpp"
-#include "core/math_types.hpp"
-#include "core/quaternion.hpp"
+#include "sim/vectors.hpp"
 
 #include <algorithm>
 #include <array>
@@ -42,17 +41,6 @@ struct PaintedIntel {
     u32 revision = 0;    // the intel_revision() these circles are from
     bool stopped = true; // a unit's motion state at the last look
 };
-
-/// Only another name for osc::Vector3.
-using Vector3 = osc::Vector3;
-
-/// The same as in osc, for all that stands in osc::sim.
-using osc::Quaternion;
-using osc::euler_to_quat;
-using osc::quat_multiply;
-using osc::quat_nlerp;
-using osc::quat_rotate;
-using osc::rot_matrix_to_quat;
 
 /// What moves an entity's tread or panel texture (Moho CTextureScroller).
 /// An entity has one; adding another kind replaces what the first one does

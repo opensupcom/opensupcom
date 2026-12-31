@@ -21,7 +21,7 @@
 #include "lua/sim_callbacks.hpp"
 #include "lua/sync_channel.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "map/terrain.hpp"
 #include "core/byte_reader.hpp"
 #include "sim/command_codec.hpp"
@@ -155,7 +155,7 @@ struct UiInteractFixture {
     osc::lua::LuaState lua;
     osc::sim::SimState sim{lua.raw(), nullptr};
     osc::ui::UIControlRegistry registry;
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     osc::lua::FactoryQueueDisplay fq;
     osc::renderer::Camera cam;
     osc::ui::WorldView wv;

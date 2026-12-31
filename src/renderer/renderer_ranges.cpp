@@ -6,24 +6,22 @@
 #include "renderer/frustum.hpp"
 #include "renderer/presentation_switches.hpp"
 #include "sim/bone_data.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
 #include "ui/build_in_hand.hpp"
 #include "ui/ui_control.hpp"
 
 namespace osc::renderer {
 
-bool Renderer::in_view(const sim::Entity& e, const Frustum& frustum) const {
-    const auto* mesh = e.bone_data();
+bool Renderer::in_view(const picture::Unit& unit, const Frustum& frustum) const {
+    const auto* mesh = unit.bones;
     const auto box = mesh && mesh->has_mesh_bounds
-        ? render_transforms_.spatial_bounds(e, mesh->mesh_min, mesh->mesh_max,
+        ? render_transforms_.spatial_bounds(unit, mesh->mesh_min, mesh->mesh_max,
                                             mesh->model_scale)
-        : render_transforms_.spatial_bounds(e, {}, {}, 1);
+        : render_transforms_.spatial_bounds(unit, {}, {}, 1);
     return frustum.is_box_visible(box[0].x, box[0].y, box[0].z,
                                   box[1].x, box[1].y, box[1].z);
 }
 
-void Renderer::update_range_rings(lua_State* L, const sim::SimState& sim,
+void Renderer::update_range_rings(lua_State* L, const picture::Picture& picture,
                                   const ui::UIControlRegistry* registry,
                                   const std::set<u32>* selected, u32 hovered,
                                   const PresentationSwitches& switches,
@@ -45,19 +43,17 @@ void Renderer::update_range_rings(lua_State* L, const sim::SimState& sim,
     request.render_selected = switches.render_selected_ranges;
     request.render_highlighted = switches.render_highlighted_ranges;
     request.render_build = switches.render_build_ranges;
-    request.position = [&](const sim::Entity& e) {
-        return render_transforms_.position(e);
-    };
-    request.in_view = [&](const sim::Entity& e) { return in_view(e, frustum); };
-    range_renderer_.update(range_overlays_.collect(L, sim, request), frame_index_);
+    request.position = [&](const picture::Unit& unit) { return render_transforms_.position(unit); };
+    request.in_view = [&](const picture::Unit& unit) { return in_view(unit, frustum); };
+    range_renderer_.update(range_overlays_.collect(L, picture, request), frame_index_);
 }
 
-void Renderer::update_squares(lua_State* L, const sim::SimState& sim,
+void Renderer::update_squares(lua_State* L, const picture::Picture& picture,
                               const std::vector<OrderedSite>& sites,
                               const std::vector<ui::PlannedBuilding>* planned,
                               const PresentationSwitches& switches,
                               const Frustum& frustum, f32 view_width) {
-    if (!sim.terrain()) return;
+    if (!ground_) return;
     SquaresShown shown;
     if (switches.draws_ui()) {
         shown.army = player_army_;
@@ -70,11 +66,11 @@ void Renderer::update_squares(lua_State* L, const sim::SimState& sim,
     const auto lod_plane = camera_.lod_plane();
     const auto* icon = strategic_icon_renderer_.blueprint_icon(ui::build_in_hand(L).blueprint);
     const f32 reach = icon ? icon->fade_in_zoom : 0;
-    shown.near = [&](const sim::Unit& unit) {
-        const auto& at = unit.position();
+    shown.near = [&](const picture::Unit& unit) {
+        const auto& at = unit.place.position;
         return lod_metric(lod_plane, at.x, at.y, at.z) < reach && in_view(unit, frustum);
     };
-    square_renderer_.update(build_squares(L, sim, shown), *sim.terrain(), camera_,
+    square_renderer_.update(build_squares(L, picture, shown), *ground_, camera_,
                             view_width, switches.square_min_pixels, frame_index_);
 }
 

@@ -1,17 +1,16 @@
 #pragma once
 
 #include "core/types.hpp"
+#include "picture/picture.hpp"
 #include "renderer/vk_types.hpp"
 
 #include <vulkan/vulkan.h>
-
-namespace osc::sim { class SimState; }
 
 namespace osc::renderer {
 
 /// The fog as in retail: an upright cylinder for everything that sees is counted into the
 /// stencil (vision.fx), and where the count is 0 the picture gets darker by 0.33 (frame.fx,
-/// Vision). What is seen is for the simulation to say.
+/// Vision).
 class VisionRenderer {
 public:
     static constexpr u32 FRAMES_IN_FLIGHT = 2;
@@ -21,7 +20,8 @@ public:
               VkCommandPool command_pool, VkQueue queue,
               VkRenderPass scene_render_pass,
               VkDescriptorSetLayout scene_ubo_layout);
-    void update(const sim::SimState& sim, u32 army, u32 frame_index);
+    /// Picture::looks.
+    void update(const std::vector<picture::Circle>& circles, u32 frame_index);
     void render(VkCommandBuffer cmd, VkDescriptorSet scene_ubo,
                 u32 frame_index) const;
     void destroy(VkDevice device, VmaAllocator allocator);

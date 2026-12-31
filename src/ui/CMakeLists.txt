@@ -13,6 +13,7 @@ add_library(osc_ui STATIC
     ui_control.cpp
     ui_dispatch.cpp
     font_metrics_provider.cpp
+    input_handler.cpp
     typeface.cpp
     keymap.cpp
     wld_ui_provider.cpp

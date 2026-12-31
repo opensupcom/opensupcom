@@ -3,7 +3,7 @@
 #include "drawn_match.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/frustum.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/render_transform.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/manipulator.hpp"
@@ -24,7 +24,7 @@ struct SelectionFixture {
     osc::lua::LuaState lua;
     lua_State* L = lua.raw();
     osc::sim::SimState sim{L, nullptr};
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     osc::renderer::Camera camera;
     osc::ui::WorldView view;
     osc::ui::UIDispatch dispatch;

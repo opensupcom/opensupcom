@@ -73,7 +73,7 @@
 #include "app/app_runtime.hpp"
 #include "app/match_start.hpp"
 #include "app/session_runtime.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/shader_utils.hpp"
 #include "map/heightmap.hpp"
 #include "map/pathfinding_grid.hpp"

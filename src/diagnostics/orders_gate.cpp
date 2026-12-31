@@ -1689,7 +1689,7 @@ void check_follow_key(Fixture& f) {
             drawn.take(*pictures.make(f.sim(), 0));
         }
         drawn.begin_frame(1);
-        osc::ui::follow_units(f.ctx.ui_registry, f.sim(), drawn);
+        osc::ui::follow_units(f.ctx.ui_registry, *pictures.make(f.sim(), 0), drawn);
         osc::ui::frame_world_views(f.ui(), osc::lua::LuaState::get_blueprint_store(f.ui()), f.ctx.ui_registry, 0.1f);
     };
     const auto off = [&](osc::u32 id) {

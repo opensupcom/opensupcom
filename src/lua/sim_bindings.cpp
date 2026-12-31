@@ -42,7 +42,7 @@
 #include "blueprints/blueprint_store.hpp"
 #include "core/maths.h"
 // For DebugGetSelection.
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "renderer/emitter_blueprint.hpp"  // emitter Lifetime (shared with the renderer)
 #include "lua/lua_shape.hpp"
@@ -74,7 +74,7 @@ static void apply_blueprint_collision(lua_State* L, sim::Entity& e,
                                       const std::string& bp_id);
 
 // In ui_globals_orders.cpp. For DebugGetSelection.
-renderer::InputHandler* get_input_handler(lua_State* L);
+ui::InputHandler* get_input_handler(lua_State* L);
 
 // In ui_globals_session.cpp. Localization.lua is loaded in both states.
 int l_AudioSetLanguage(lua_State* L);

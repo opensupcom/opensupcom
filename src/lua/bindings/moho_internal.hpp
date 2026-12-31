@@ -38,10 +38,10 @@ class Waitable;
 namespace osc { class FrontEndData; class GameStateManager; }
 namespace osc::audio { class SoundManager; }
 namespace osc::renderer {
-class InputHandler;
 class Renderer;
 }
 namespace osc::ui {
+class InputHandler;
 class UIControl;
 class WorldView;
 class UIControlRegistry;
@@ -68,7 +68,7 @@ struct MethodEntry {
 
 sim::SimState* get_sim(lua_State* L);
 renderer::Renderer* get_renderer(lua_State* L);
-renderer::InputHandler* get_input_handler(lua_State* L);
+ui::InputHandler* get_input_handler(lua_State* L);
 sim::SimCallbackQueue* get_callback_queue(lua_State* L);
 ui::UIControlRegistry* get_ui_registry(lua_State* L);
 

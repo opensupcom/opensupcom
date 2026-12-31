@@ -14,15 +14,12 @@
 struct lua_State;
 
 namespace osc::picture {
+class Sight;
 struct Picture;
 struct Place;
 struct Prop;
 struct Thing;
 struct Unit;
-}
-
-namespace osc::map {
-class VisibilityGrid;
 }
 
 namespace osc::renderer {
@@ -38,7 +35,7 @@ class RenderTransformInterpolator;
 ///   one's own and an ally's always
 ///   props once their place has been seen
 ///   all else only while the army detects it (picture::Thing::detected)
-bool fow_should_draw(const map::VisibilityGrid* vis, u32 player_army,
+bool fow_should_draw(const picture::Sight* vis,
                      f32 wx, f32 wz, bool own_or_ally, bool is_prop,
                      bool has_intel);
 
@@ -181,7 +178,7 @@ public:
                 const Camera* camera,
                 const std::set<u32>* selected_ids,
                 const Frustum* frustum,
-                const map::VisibilityGrid* vis,
+                const picture::Sight* vis,
                 const StrategicIconRenderer* strategic_icons,
                 const RenderTransformInterpolator& transforms);
 
