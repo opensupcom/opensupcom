@@ -11,6 +11,7 @@
 #include "lua/mp_net_state.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "ui/build_in_hand.hpp"
+#include "ui/saved_options.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -213,6 +214,7 @@ void teardown_match(const BootContext& ctx, renderer::Renderer* renderer,
     if (end_user_session(L)) {
         lua::bind_root_frame_class(ctx.ui_lua_state); // with the new modules
         publish_uimain(ctx.ui_lua_state);
+        ui::offer_device_options(L);
     }
     if (auto* sound =
             registry_pointer<audio::SoundManager>(L, "osc_sound_manager")) {

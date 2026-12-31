@@ -2372,7 +2372,7 @@ add_test(
 set_tests_properties(bloom_sync_capture PROPERTIES
     SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
 
-# The same without bloom, which is how both games begin: ten frames.
+# The same without bloom: ten frames.
 foreach(osc_bs_game faf vanilla)
     add_test(NAME default_picture_capture_${osc_bs_game}
         COMMAND "${Python3_EXECUTABLE}"

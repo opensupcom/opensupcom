@@ -150,16 +150,16 @@ def ground(args: argparse.Namespace) -> None:
 
 
 def fidelity(args: argparse.Namespace) -> None:
-    """Medium has a plain water, and one reading of the shadow map on what High shades with five:
+    """Normal has a plain water, and one reading of the shadow map on what High shades with five:
     here on trees, with a coarse map, or the difference would be smaller than a pixel."""
     water = ["--camera-x", "256", "--camera-z", "256", "--camera-dist", "120", "--camera-pitch", "0.9"]
     trees = ["--camera-x", "205", "--camera-z", "560", "--camera-dist", "40", "--camera-pitch", "0.9"]
     steps = [f"set('fidelity', {n}) set('shadow_resolution', 512)" for n in (2, 1, 2)]
     for place, view in (("water", water), ("trees", trees)):
-        high, medium, again = Match(args, steps, view).pictures
-        share = len(high.changed(medium)) / (high.width * high.height)
-        print(f"picture-quality: Medium differs from High in {share:.1%} of a picture of {place}")
-        assert share > 0.9 if place == "water" else 0 < share < 0.5, f"not what Medium does with {place}"
+        high, normal, again = Match(args, steps, view).pictures
+        share = len(high.changed(normal)) / (high.width * high.height)
+        print(f"picture-quality: Normal differs from High in {share:.1%} of a picture of {place}")
+        assert share > 0.9 if place == "water" else 0 < share < 0.5, f"not what Normal does with {place}"
         assert not high.changed(again), "set back, something is left"
 
 

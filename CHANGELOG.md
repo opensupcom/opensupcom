@@ -10,9 +10,11 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The option *Anti-Aliasing* smooths the edges of units, buildings and hills.
 - The option *Shadow Fidelity* has its three steps. FAF: *Shadow Resolution* works, and goes up to 4096.
 - The option *Texture Detail* has its three steps. Low and Medium need less memory.
-- The option *Fidelity*: Medium has the plain water of the original and simpler shadows on units.
+- The option *Fidelity* has two steps. Normal has the plain water of the original and simpler shadows on units.
 - How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
 - Mac: macOS can turn on its Game Mode when you play in full screen.
+- A new player begins with the finest picture: units keep their details further away, the ground has more of them, and in FAF
+  shadows are seen from higher up. If you have played before, your options stay as you have them.
 
 **Fixed**
 

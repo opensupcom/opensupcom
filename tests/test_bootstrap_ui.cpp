@@ -1175,9 +1175,9 @@ TEST_CASE("full screen is saved when somebody ticks it, and only then", "[first-
 }
 
 TEST_CASE("whoever comes back to the setup screen can choose the detail of the ground", "[first-run][bootstrap]") {
-    // Each click is the next step, and after the last comes the first.
+    // Each click is the next step, and after the last comes the first. We begin with the last.
     osc::f32 before = 0;
-    for (const int clicks : {2, 0, 1, 3}) {
+    for (const int clicks : {1, 2, 0, 3}) {
         INFO(clicks << " clicks");
         Fixture fx("ground-detail");
         HostServices services;
@@ -1212,7 +1212,7 @@ TEST_CASE("whoever comes back to the setup screen can choose the detail of the g
 
         // From low over normal to high the ground is drawn nearer to its heights.
         const osc::f32 scale = osc::ground_error_scale(read.config);
-        if (clicks != 2 && clicks != 3) CHECK(scale < before);
+        if (clicks == 2 || clicks == 0) CHECK(scale < before);
         before = scale;
     }
 }
