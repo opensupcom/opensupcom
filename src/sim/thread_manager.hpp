@@ -144,6 +144,9 @@ private:
     size_t resumed_last_tick_ = 0;
     u64 lua_resume_us_total_ = 0;
     std::vector<ThreadEntry> threads_;
+    /// Of threads_, one for one: the scripts end threads all the time, and each time all are
+    /// searched.
+    std::vector<const lua_State*> coroutines_;
     std::vector<ThreadEntry> pending_threads_; // buffered during resume_all
     bool resuming_ = false; // true while inside resume_all loop
     ThreadEntry* running_ = nullptr; // the entry inside lua_resume
@@ -163,6 +166,9 @@ private:
     /// Clear a sleeping entry's wait and move it behind every other thread,
     /// which is where retail relinks it (SupremeCommander.exe 0x004d1840).
     void rouse(size_t index);
+
+    /// Which of threads_ it is; their number if it is none.
+    size_t index_of(const lua_State* co) const;
 
     void cleanup_dead_threads();
 
