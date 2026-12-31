@@ -71,6 +71,7 @@ jobs:
         run: |
           ./build-rel/tests/osc_first_run_tests --reporter compact
           ./build-rel/tests/osc_tests --order lex --reporter compact
+          ./build-rel/tests/same_maths/osc_same_maths
           python3 tools/determinism_digest.py --probe build-rel/tests/osc_determinism_probe --check
           python3 tools/audit_command_line.py
           python3 tools/check_refs.py

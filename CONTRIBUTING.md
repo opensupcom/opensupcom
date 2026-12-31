@@ -30,6 +30,9 @@ it: [Linux](docs/building/linux.md), [Windows](docs/building/windows.md).
    script and are never pasted into its text. Up to eight lines without values may stay in C++.
    `tools/audit_lua_in_cpp.py --check` looks after this. The unit tests in `tests/` keep their Lua beside what they check.
 
+7. A match comes out the same on every system, to the last bit. What a change in the simulation must not use for that, and
+   what to write instead, is in [docs/same-on-every-system.md](docs/same-on-every-system.md).
+
 Four rules decide most discussions about behaviour:
 
 - **The original program is the measure.** If OpenSupcom and the game differ, the game is right, unless FAF changed it on
