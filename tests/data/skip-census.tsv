@@ -434,7 +434,6 @@ a file that has a second name elsewhere is not written to	symlink
 Folder mount: links are followed, and a broken one is not there	symlink
 a read-only config directory fails the write without a partial file	nonroot
 shape 6: chmod 000 fa-path -> fa_path_unreadable	nonroot
-an unreadable existing fa_path.lua is a diagnosis, not a clobber	nonroot
 naval_ai_census_gate_faf	install-faf
 quiet_log_faf	install-faf
 naval_gate_faf	install-faf

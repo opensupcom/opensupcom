@@ -31,11 +31,6 @@ struct PersistOutcome {
 using PersistConfigFn = std::function<PersistOutcome(
     const std::filesystem::path& path, const config::HostConfig& config)>;
 
-// Writes <fafRoot>/fa_path.lua, see fa_path_record.hpp.
-using RecordFaPathFn = std::function<PersistOutcome(
-    const std::filesystem::path& faf_root,
-    const std::filesystem::path& fa_path)>;
-
 // The questions about folders, from osc::content unless a test hands in others.
 using ValidateRootFn = std::function<content::RootValidation(
     content::RootKind, const std::filesystem::path&)>;
@@ -52,9 +47,8 @@ struct HostServices {
     // Required: the dialog. A ScriptedPicker in tests.
     platform::DirectoryPicker* picker = nullptr;
 
-    // If nothing is handed in these fail and say so.
+    // If nothing is handed in this fails and says so.
     PersistConfigFn persist_config;
-    RecordFaPathFn record_fa_path;
 
     // From osc::content unless something else is handed in.
     ValidateRootFn validate_root;

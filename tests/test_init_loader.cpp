@@ -1,5 +1,6 @@
-// The init file against folders that a test makes: what it mounts, and what the
-// player's own fa_path.lua can and cannot change about it. No game is needed.
+// The init file against folders that a test makes: what it mounts, what the fa_path.lua of
+// FAF's client can and cannot change about it, and what it cannot do to the player's files. No
+// game is needed.
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
@@ -45,6 +46,10 @@ struct Folders {
 
     void start(const std::string& fa_path_lua) {
         write(faf / "fa_path.lua", fa_path_lua + "GameType = 'faf'\n");
+        run();
+    }
+
+    void run() {
         osc::lua::LuaState init(osc::lua::StandardLibraries::OsIo);
         const auto done = osc::lua::InitLoader().execute_init(
             init, {faf / "bin" / "init_faf.lua", game, faf, ours}, vfs);
@@ -72,16 +77,31 @@ TEST_CASE("without a vault there is none, whatever fa_path.lua says", "[init][vf
     CHECK_FALSE(f.vfs.file_exists("/vault/map.txt"));
 }
 
-TEST_CASE("folders in fa_path.lua that are here do count", "[init][vfs]") {
+TEST_CASE("the game is where our settings say, and the maps where FAF's client has them", "[init][vfs]") {
     Folders f("named-here");
     write(f.vault / "map.txt", "x");
     write(f.root / "maps" / "mine.txt", "x");
     f.start("fa_path = '" + f.other.generic_string() + "'\ncustom_vault_path = '" +
             (f.root / "maps").generic_string() + "'\n");
-    CHECK(f.vfs.file_exists("/other.txt"));
-    CHECK_FALSE(f.vfs.file_exists("/ours.txt"));
+    CHECK(f.vfs.file_exists("/ours.txt"));
+    CHECK_FALSE(f.vfs.file_exists("/other.txt"));
     CHECK(f.vfs.file_exists("/vault/mine.txt"));
     CHECK_FALSE(f.vfs.file_exists("/vault/map.txt"));
+}
+
+TEST_CASE("without fa_path.lua, or with half of it, FAF starts and nobody writes that file", "[init][vfs]") {
+    Folders f("no-client");
+    write(f.vault / "map.txt", "x");
+    // The rest of the init file asks for GameType, which the engine has set as well.
+    for (const std::string half : {"", "fa_path = \"C:\\\\Games\\\\Forg"}) {
+        fs::remove(f.faf / "fa_path.lua");
+        if (!half.empty()) write(f.faf / "fa_path.lua", half);
+        f.vfs = {};
+        f.run();
+        CHECK(f.vfs.file_exists("/ours.txt"));
+        CHECK(f.vfs.file_exists("/vault/map.txt"));
+        CHECK(fs::exists(f.faf / "fa_path.lua") == !half.empty());
+    }
 }
 
 TEST_CASE("an init file that empties a folder in LOCAL_APPDATA empties ours", "[init][sandbox]") {

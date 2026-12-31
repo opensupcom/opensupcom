@@ -33,8 +33,9 @@ when you host or join a game with the client for the first time.
 copy from a stranger. `bin/init_faf.lua` and what it loads can read all your files. They cannot change them or start programs,
 and the scripts of a match can do neither; [SECURITY.md](../SECURITY.md) says more.
 
-In this folder OpenSupcom writes one line, `fa_path` in `fa_path.lua`, which tells FAF's scripts where the game is. So the folder
-must not be write-protected.
+This folder is only read as well, so the FAF client can go on using it. Its `fa_path.lua`, in which the client writes where the
+game is, may be missing or name a folder of another computer: OpenSupcom goes by the folder that you have chosen in its own
+setup screen. Version 0.2 still wrote a line into that file; it does no harm there.
 
 ## Choosing other folders later
 

@@ -23,15 +23,6 @@ const char* key_for(content::RootKind kind) {
 
 int kind_index(content::RootKind kind) { return static_cast<int>(kind); }
 
-PersistOutcome record_fa_path_not_implemented(
-    const std::filesystem::path& faf_root,
-    const std::filesystem::path& fa_path) {
-    (void)faf_root;
-    (void)fa_path;
-    return {false, "record_fa_path_not_wired",
-            "recording the FA location in fa_path.lua is not wired up"};
-}
-
 }  // namespace
 
 PersistOutcome persist_config_not_implemented(
@@ -53,9 +44,6 @@ DefaultBootstrapHost::DefaultBootstrapHost(HostServices services,
       resolver_report_(std::move(report)) {
     if (!services_.persist_config) {
         services_.persist_config = persist_config_not_implemented;
-    }
-    if (!services_.record_fa_path) {
-        services_.record_fa_path = record_fa_path_not_implemented;
     }
     if (!services_.validate_root) services_.validate_root = content::validate_root;
     if (!services_.validate_pair) services_.validate_pair = content::validate_pair;
@@ -233,7 +221,6 @@ bool DefaultBootstrapHost::apply() {
         return false;
     }
 
-    // config.json first: if the second fails, the first is still right.
     const PersistOutcome saved = services_.persist_config(path, config_);
     if (!saved.ok) {
         config::FieldDiagnosis d;
@@ -245,26 +232,6 @@ bool DefaultBootstrapHost::apply() {
         d.origin = path.string();
         report_.add(std::move(d));
         return false;
-    }
-
-    const bool wants_faf =
-        config_.content.profile.value == config::ContentProfile::Faf &&
-        !config_.content.faf_path.value.empty();
-    if (wants_faf) {
-        const PersistOutcome recorded = services_.record_fa_path(
-            config_.content.faf_path.value, config_.content.fa_path.value);
-        if (!recorded.ok) {
-            config::FieldDiagnosis d;
-            d.field = kFafKey;
-            d.severity = config::Severity::Error;
-            d.code = recorded.code.empty() ? "fa_path_record_failed"
-                                           : recorded.code;
-            d.message = recorded.message;
-            d.source = config_.content.faf_path.source;
-            d.origin = config_.content.faf_path.origin;
-            report_.add(std::move(d));
-            return false;
-        }
     }
 
     state_ = BootState::Validated;
@@ -336,16 +303,6 @@ void DefaultBootstrapHost::rebuild_report() {
                         "Forged Alliance only";
             d.source = config_.content.profile.source;
             d.origin = config_.content.profile.origin;
-            fresh.add(std::move(d));
-        } else if (!faf_result.can_record_fa_path) {
-            config::FieldDiagnosis d;
-            d.field = kFafKey;
-            d.severity = config::Severity::Error;
-            d.code = "faf_root_not_recordable";
-            d.message = "OpenSupcom must write fa_path.lua in the FAF data "
-                        "folder, and that folder is not writable";
-            d.source = config_.content.faf_path.source;
-            d.origin = config_.content.faf_path.origin;
             fresh.add(std::move(d));
         }
     }

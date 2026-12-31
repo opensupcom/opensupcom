@@ -46,32 +46,65 @@ void report_mounted_game_tree(const std::filesystem::path& faf_data_path) {
                  static_cast<unsigned long long>(bytes));
 }
 
-/// The dofile of the init file, with the shipped one as upvalue 1. FAF's init file runs
-/// ../fa_path.lua, which its client has written, often on another computer. A folder it names
-/// that is not here does not count, and the one the engine has set stays.
+/// Whether the global `name` is a folder that is here.
+bool names_a_folder(lua_State* L, const char* name) {
+    lua_getglobal(L, name);
+    const char* folder = lua_isstring(L, -1) ? lua_tostring(L, -1) : nullptr;
+    std::error_code ec;
+    const bool here = folder && *folder && std::filesystem::is_directory(folder, ec);
+    lua_pop(L, 1);
+    return here;
+}
+
+/// The dofile of the init file, with the shipped one as upvalue 1. FAF's init file runs ../fa_path.lua, where
+/// FAF's client writes what the original needs to know. OpenSupcom writes nothing there: it has the folder of
+/// the game in its own settings, and puts it in here. All else counts as it stands, but for a folder of maps
+/// that is not on this computer. The file may be missing, or half written, for the client can be at work.
 int l_dofile_of_init(lua_State* L) {
-    static constexpr const char* kFolders[] = {"fa_path", "custom_vault_path"};
     lua_settop(L, 1);
-    for (const char* name : kFolders) lua_getglobal(L, name); // at 2 and 3
+    bool of_client = false;
+    if (const char* asked = lua_isstring(L, 1) ? lua_tostring(L, 1) : nullptr) {
+        std::string path(asked);
+        std::replace(path.begin(), path.end(), '\\', '/');
+        of_client = path.ends_with("/fa_path.lua");
+        if (of_client) {
+            lua_pushstring(L, path.c_str());
+            lua_replace(L, 1);
+        }
+    }
+    if (!of_client) {
+        lua_pushvalue(L, lua_upvalueindex(1));
+        lua_insert(L, 1);
+        lua_call(L, 1, LUA_MULTRET);
+        return lua_gettop(L);
+    }
+
+    lua_getglobal(L, "fa_path");           // at 2: ours
+    lua_getglobal(L, "custom_vault_path"); // at 3: where we have found one
+    std::error_code ec;
+    if (!std::filesystem::exists(lua_tostring(L, 1), ec)) {
+        spdlog::info("[init] There is no {}; the game is where our settings say", lua_tostring(L, 1));
+        return 0;
+    }
     lua_pushvalue(L, lua_upvalueindex(1));
     lua_pushvalue(L, 1);
-    lua_call(L, 1, LUA_MULTRET);
-    const int results = lua_gettop(L) - 3;
-    for (int i = 0; i < 2; ++i) {
-        lua_getglobal(L, kFolders[i]);
-        const char* folder = lua_isstring(L, -1) ? lua_tostring(L, -1) : nullptr;
-        std::error_code ec;
-        if (folder && !lua_equal(L, -1, 2 + i) && !std::filesystem::is_directory(folder, ec)) {
-            const char* ours = lua_isstring(L, 2 + i) ? lua_tostring(L, 2 + i) : "none";
-            spdlog::warn("[init] {} names '{}' as {}, and there is no such folder here; "
-                         "it stays: {}", lua_isstring(L, 1) ? lua_tostring(L, 1) : "?", folder,
-                         kFolders[i], ours);
-            lua_pushvalue(L, 2 + i);
-            lua_setglobal(L, kFolders[i]);
-        }
-        lua_pop(L, 1);
+    if (lua_pcall(L, 1, 0, 0) != 0) {
+        spdlog::warn("[init] {} is not read to its end: {}", lua_tostring(L, 1),
+                     lua_isstring(L, -1) ? lua_tostring(L, -1) : "?");
     }
-    return results;
+    if (lua_isstring(L, 2) && lua_strlen(L, 2) > 0) {
+        lua_pushvalue(L, 2);
+        lua_setglobal(L, "fa_path");
+    }
+    if (!names_a_folder(L, "custom_vault_path")) {
+        lua_getglobal(L, "custom_vault_path");
+        if (lua_isstring(L, -1) && !lua_equal(L, -1, 3))
+            spdlog::warn("[init] {} names '{}' for maps, and there is no such folder here; it stays: {}",
+                         lua_tostring(L, 1), lua_tostring(L, -1), lua_isstring(L, 3) ? lua_tostring(L, 3) : "none");
+        lua_pushvalue(L, 3);
+        lua_setglobal(L, "custom_vault_path");
+    }
+    return 0;
 }
 
 void keep_our_folders(lua_State* L) {
@@ -98,7 +131,6 @@ Result<void> InitLoader::execute_init(LuaState& state,
     std::replace(init_dir.begin(), init_dir.end(), '\\', '/');
     state.set_global_string("InitFileDir", init_dir.c_str());
 
-    // Before the init file runs, which would read fa_path.lua otherwise.
     keep_our_folders(state.raw());
     auto fa_path_str = config.fa_path.string();
     std::replace(fa_path_str.begin(), fa_path_str.end(), '\\', '/');
@@ -157,8 +189,7 @@ Result<void> InitLoader::execute_init(LuaState& state,
 
 Result<void> InitLoader::build_vfs_from_path_table(
     lua_State* L, vfs::VirtualFileSystem& vfs, const fs::path& fa_path) {
-    // FAF's init file may have found another copy of the game than the one we were started
-    // with.
+    // An init file can have found another copy of the game than the one we were started with.
     lua_getglobal(L, "fa_path");
     const fs::path script_fa_path = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
     lua_pop(L, 1);

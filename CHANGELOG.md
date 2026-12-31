@@ -15,6 +15,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - Mac: macOS can turn on its Game Mode when you play in full screen.
 - A new player begins with the finest picture: units keep their details further away, the ground has more of them, and in FAF
   shadows are seen from higher up. If you have played before, your options stay as you have them.
+- Nothing outside of OpenSupcom's own folders is changed any more. The folders of the game and of FAF are only read.
 
 **Fixed**
 

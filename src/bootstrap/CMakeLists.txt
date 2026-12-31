@@ -13,7 +13,6 @@ add_library(osc_bootstrap STATIC
     bootstrap_host.cpp
     bootstrap_audio.cpp
     bootstrap_bindings.cpp
-    fa_path_record.cpp
     setup_shell.cpp
 )
 add_library(osc::bootstrap ALIAS osc_bootstrap)
