@@ -505,7 +505,7 @@ void main() {
 "    Effect = 41u, NukeQuantum = 42u, PhalanxEffect = 43u,\n" \
 "    UEFQuantumGate = 44u, EditorMarker = 45u, AeonPhaseShield = 46u,\n" \
 "    AeonBuildNoAnimation = 47u, CommandFeedbackStill = 48u,\n" \
-"    CommandFeedback = 49u;\n"
+"    CommandFeedback = 49u, SonanceFade = 50u;\n"
 
 // What places the points of a mesh, for the picture and for its shadow alike. A vertex hangs on
 // one bone: the format has no weights.
@@ -1477,6 +1477,11 @@ vec4 quantumGate() {
     vec3 two = texture(texNormal, slid(4.0 * fragUV, vec2(0.025))).rgb;
     return vec4(one - two, 0.4 * texture(texAlbedo, fragUV).a);
 }
+// A glow that is added to what is behind it. How far it has come up is in the instance.
+vec4 mote() {
+    vec4 glow = texture(texAlbedo, fragUV);
+    return vec4(3.0 * fragColor.a * glow.rgb, glow.a);
+}
 // The marks of an order and of a rally point. How much is left of one is in the instance.
 vec4 orderMark() {
     vec4 mark = texture(texAlbedo, fragUV);
@@ -1548,6 +1553,7 @@ vec4 seen() {
     case UEFQuantumGate: return quantumGate();
     case CommandFeedbackStill: return texture(texAlbedo, fragUV);
     case CommandFeedback: return orderMark();
+    case SonanceFade: return mote();
     }
     return painted();
 }

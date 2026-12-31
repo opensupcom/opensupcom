@@ -61,6 +61,11 @@ CommandMarkLook command_mark_look(const TechniquePass& pass, ParamRouting parame
     return {(1.0f + 14.0f * (away - 10.5f) * 0.001f) * (1.0f + (goes_to - 1.0f) * t), fades ? 1.0f - t : 1.0f};
 }
 
+CommandMarkLook mote_look(f32 scale) {
+    const f32 size = scale - std::floor(scale);
+    return {size, std::clamp(1.0f - 0.1f * (scale - size), 0.0f, 1.0f)};
+}
+
 bool scrolls_texture(const TechniquePass& pass) {
     constexpr std::string_view kPrograms[] = {
         "FlatVS",        "VertexNormalVS",         "NormalMappedVS",
@@ -148,6 +153,7 @@ constexpr MeshMaterial MCS = MeshMaterial::CommandFeedbackStill;
 constexpr MeshMaterial MCF = MeshMaterial::CommandFeedback;
 constexpr MeshMaterial MAS = MeshMaterial::AeonPhaseShield;
 constexpr MeshMaterial MAN = MeshMaterial::AeonBuildNoAnimation;
+constexpr MeshMaterial MSD = MeshMaterial::SonanceFade;
 
 // clang-format off
 // name, renderStage, environment, parameter, depthTechnique, program, passes,
@@ -436,6 +442,9 @@ const TechniqueRecord kFafTechniques[] = {
      {{{"vs_1_1 ShieldNormalVS(5,1,1,11,-0.00153,-0.0159,0,0,0.003,-0.0045,-0.005,-0.045)",
        "ps_2_0 ShieldSeraphimPS()",
        Add, RGB, ZTest, NoCull}}}},
+    {"SonanceFade", TW|TE, "<default>", Unused, "None", MSD, 1,
+     {{{"vs_1_1 SonanceFadeVS()",
+       "ps_2_0 SonanceFadePS(3.0)", Add, RGB, ZTest, NoCull}}}},
 };
 // clang-format on
 
@@ -577,6 +586,7 @@ const char* material_family_name(MeshMaterial material) {
     case MeshMaterial::CommandFeedbackStill:
         return "CommandFeedbackStill";
     case MeshMaterial::CommandFeedback: return "CommandFeedback";
+    case MeshMaterial::SonanceFade: return "SonanceFade";
     case MeshMaterial::Generic: break;
     }
     return "generic fallback (unimplemented)";

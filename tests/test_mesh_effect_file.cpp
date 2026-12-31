@@ -224,6 +224,14 @@ std::string program(const std::string& text) {
     return out;
 }
 
+/// Both move the four textures of a dome alike, and the second hands the normal on besides. FAF 3841 has given
+/// up the first.
+std::string dome_program(std::string call) {
+    const std::string former = "FourUVTexShiftScaleVS";
+    if (const auto at = call.find(former); at != std::string::npos) call.replace(at, former.size(), "ShieldNormalVS");
+    return call;
+}
+
 /// The vertex programs that pass texcoord0 through ComputeScrolledTexcoord.
 std::set<std::string> scrolling_programs(const std::string& source) {
     static const std::regex head(R"(^\w+\s+(\w+)\s*\()");
@@ -281,7 +289,7 @@ void compare(const TechniqueRecord& row, const FxTechnique& fx) {
         const Fields& is = fx.passes[i];
         const TechniquePass& ours = row.passes[i];
         if (!faf_program(is)) {
-            CHECK(ours.vertex == program(field(is, "vertexshader", "")));
+            CHECK(dome_program(ours.vertex) == dome_program(program(field(is, "vertexshader", ""))));
             CHECK(ours.pixel == program(field(is, "pixelshader", "")));
         }
         // What a pass leaves out is what the engine sets before every
@@ -437,14 +445,21 @@ TEST_CASE("every technique row says what the game's own mesh.fx says",
             scrolling_programs(text_of(effects, "/effects/mesh.fx"));
         REQUIRE(scrolling.contains("NormalMappedVS"));
 
+        const auto names = shader_names(gamedata, game.content);
+        REQUIRE(names.size() > 40);
+
         set_game_profile(game.profile);
         for (const auto* row :
              technique_rows(game.profile == GameProfile::FafExe)) {
             INFO("row " << row->name);
             CHECK(find_technique(row->name) == row);
             const auto fx = techniques.find(lower(row->name));
-            CHECK(fx != techniques.end());
-            if (fx == techniques.end()) continue;
+            if (fx == techniques.end()) {
+                // An older FAF has not all that a newer one has. Then nothing in it asks for it.
+                CHECK(game.profile == GameProfile::FafExe);
+                CHECK(std::ranges::none_of(names, [&](const auto& name) { return lower(name) == lower(row->name); }));
+                continue;
+            }
             compare(*row, fx->second);
             for (size_t i = 0; i < static_cast<size_t>(row->pass_count); ++i) {
                 const std::string call = program(
@@ -457,8 +472,6 @@ TEST_CASE("every technique row says what the game's own mesh.fx says",
             ++compared;
         }
 
-        const auto names = shader_names(gamedata, game.content);
-        REQUIRE(names.size() > 40);
         for (const auto& name : names) {
             INFO("shipped ShaderName " << name);
             const auto* row = find_technique(name);

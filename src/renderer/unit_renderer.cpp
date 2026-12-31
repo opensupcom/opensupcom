@@ -413,6 +413,12 @@ void UnitRenderer::update(const picture::Picture& picture, MeshCache& mesh_cache
             f32 sx = thing.scale[0] * us;
             f32 sy = thing.scale[1] * us;
             f32 sz = thing.scale[2] * us;
+            std::optional<f32> faded_in;
+            if (gpu->material == blueprints::MeshMaterial::SonanceFade) {
+                const auto look = blueprints::mote_look(sx);
+                sx = sy = sz = look.size;
+                faded_in = look.opacity;
+            }
             if (sx == 0 && sy == 0 && sz == 0) return true; // no picture and no shadow
             build_render_model_matrix(inst.model, transform, sx, sy, sz);
             // What is selected is brighter.
@@ -427,6 +433,7 @@ void UnitRenderer::update(const picture::Picture& picture, MeshCache& mesh_cache
                                thing.max_health > 0.0f
                                    ? thing.health / thing.max_health
                                    : 1.0f);
+            if (faded_in) inst.a = *faded_in;
             if (gpu->scrolling) {
                 const f32 blend = transforms.blend_fraction();
                 for (size_t strip = 0; strip < 2; ++strip)

@@ -133,6 +133,7 @@ enum class MeshMaterial : u32 {
     AeonBuildNoAnimation = 47, // FAF
     CommandFeedbackStill = 48, // CommandFeedback3 and 4
     CommandFeedback = 49,      // and CommandFeedback2 and RallyPoint
+    SonanceFade = 50,          // FAF since 3841
 };
 
 /// One technique-table row: what one technique of the shipped mesh.fx says, at
@@ -174,6 +175,11 @@ struct CommandMarkLook {
 };
 CommandMarkLook command_mark_look(const TechniquePass& pass, ParamRouting parameter, f32 away, f32 age,
                                   f32 lifetime);
+
+/// What SonanceFadeVS makes of the scale of a mote: the whole part is how far it is still faded out,
+/// in tenths, and only the rest is its size. FAF's shell of the Aeon's heavy artillery draws in some
+/// hundreds of them, which would be ten ogrids large otherwise.
+CommandMarkLook mote_look(f32 scale);
 
 /// The rows for one game. FAF ships its own mesh.fx; its rows are the vanilla
 /// ones except where that file says something else.
