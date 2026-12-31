@@ -50,38 +50,41 @@ namespace {
 
 constexpr f32 kBallisticGravity = 4.9f;
 
-/// The way a shot leaves the muzzle, as a unit vector. One function for the turret and for the
-/// shot, as in retail (Moho 0x1021b320), or a turret would aim along another curve than the
-/// shell flies. `solve_arc`: only for a projectile that falls and does not home (0x1021b7f8).
-/// Anything else, and a shot without a solution, goes straight at the target.
-Vector3 shot_direction(const Vector3& from, const Vector3& to, f32 speed,
-                       bool solve_arc, bool high_arc) {
+/// Straight at the target, as a unit vector.
+Vector3 straight_at(const Vector3& from, const Vector3& to) {
+    const Vector3 way{to.x - from.x, to.y - from.y, to.z - from.z};
+    const f32 flat = std::max(0.001f, std::sqrt(way.x * way.x + way.z * way.z));
+    const f32 slant = std::sqrt(flat * flat + way.y * way.y);
+    const f32 by = slant > 0.001f ? 1.0f / slant : 0.0f;
+    return {way.x * by, way.y * by, way.z * by};
+}
+
+/// The way a shot leaves the muzzle, as a unit vector (Moho 0x1021b320). `solve_arc`: only for a
+/// projectile that falls and does not home (0x1021b7f8). Anything else goes straight at the
+/// target. None if no arc of that speed reaches it.
+std::optional<Vector3> shot_direction(const Vector3& from, const Vector3& to, f32 speed,
+                                      bool solve_arc, bool high_arc) {
+    if (!solve_arc || speed <= 0.001f) return straight_at(from, to);
     const f32 dx = to.x - from.x;
     const f32 dy = to.y - from.y;
     const f32 dz = to.z - from.z;
     f32 flat = std::sqrt(dx * dx + dz * dz);
     if (flat < 0.001f) flat = 0.001f;
 
-    // The straight line, height included.
-    const f32 slant = std::sqrt(flat * flat + dy * dy);
-    const f32 inv_slant = slant > 0.001f ? 1.0f / slant : 0.0f;
-    Vector3 dir{dx * inv_slant, dy * inv_slant, dz * inv_slant};
-
-    if (!solve_arc || speed <= 0.001f) return dir;
-
     // Moho 0x101c3730. With t = tan(pitch) and a = g*d^2/(2v^2) over the ground distance d:
     //   a*t^2 - d*t + (dy + a) = 0
     // The smaller root is the low arc; only RULEUBA_HighArc takes the larger one (0x1021b86c).
     const f32 a = kBallisticGravity * flat * flat / (2.0f * speed * speed);
     const f32 disc = flat * flat - 4.0f * a * (dy + a);
-    if (disc < 0 || a <= 1e-6f) return dir;  // no solution — straight aim
+    if (disc < 0) return std::nullopt;
+    if (a <= 1e-6f) return straight_at(from, to);
     const f32 root = std::sqrt(disc);
     const f32 t = high_arc ? (flat + root) / (2.0f * a)
                            : (flat - root) / (2.0f * a);
     const f32 pitch = maths::atan(t);
     const auto [sp, cp] = maths::sincos(pitch);
     const f32 inv_flat = 1.0f / flat;
-    return {dx * inv_flat * cp, sp, dz * inv_flat * cp};
+    return Vector3{dx * inv_flat * cp, sp, dz * inv_flat * cp};
 }
 
 /// For TargetRestrictOnlyAllow and its like.
@@ -809,78 +812,7 @@ void Weapon::update(f64 dt, Unit& owner, EntityRegistry& registry,
         last_refusal = terrain_blocked_candidates > 0
                            ? FireRefusal::TerrainBlocked
                            : FireRefusal::NoTarget;
-        if (target_entity_id != 0)
-            for (auto& ac : aim_controllers)
-                if (ac.manip) ac.manip->hold();
         return;
-    }
-
-    // The turret is pointed along the way the shot will take, from the muzzle, and nothing is
-    // fired until it is there.
-    if (!aim_controllers.empty()) {
-        if (const Entity* const t = target; t || target_ground) {
-            // First the muzzle and the speed, which the lead needs. The speed is reduced for a
-            // near target by the distance to where it stands (Moho 0x1021b647), and has nothing
-            // random in it.
-            const auto aim_from = [&](i32 bone, Vector3& from, Vector3& at) {
-                from = entity_bone_world_position(owner, bone);
-                f32 speed = muzzle_velocity;
-                const Vector3 raw = t ? compute_aim_point_unled(*t, registry)
-                                      : target_ground_position;
-                const f32 rdx = raw.x - from.x, rdz = raw.z - from.z;
-                const f32 raw2d = std::sqrt(rdx * rdx + rdz * rdz);
-                if (muzzle_velocity_reduce_distance > 0 &&
-                    raw2d < muzzle_velocity_reduce_distance)
-                    speed *= std::sqrt(raw2d / muzzle_velocity_reduce_distance);
-                at = t ? compute_aim_point(*t, registry, from,
-                                           entity_bone_world_axis(owner, bone, 2),
-                                           speed, L)
-                       : raw; // a place does not move
-                return shot_direction(from, at, speed, solves_ballistic_arc(L),
-                                      high_ballistic_arc());
-            };
-
-            // Every controller aims from its own origin in the frame of its own bones. On a
-            // dual mount the arms make up what the torso lacks.
-            Vector3 from = owner.position();
-            for (auto& ac : aim_controllers) {
-                if (!ac.manip) continue;
-                Vector3 origin, at;
-                ac.manip->set_firing_tolerance(firing_tolerance);
-                ac.manip->set_yaw_only(yaw_only_on_target);
-                ac.manip->aim_along(
-                    aim_from(ac.manip->origin_bone(), origin, at));
-                if (ac.manip != aim_manip) continue;
-                from = origin;
-                tick_aim_position = at;
-                tick_aim_tick = registry.current_tick();
-            }
-
-            // For the tests: how fast the target makes the turret turn. Taken on every tick
-            // with a target, since a turret that is too slow never fires.
-            if (AaStats::instance().enabled() && t && t->is_unit() && aim_manip) {
-                const auto* tu = static_cast<const Unit*>(t);
-                const auto& tv = tu->tick_velocity();
-                const f32 dx = tu->position().x - from.x;
-                const f32 dz = tu->position().z - from.z;
-                const f32 r = std::sqrt(dx * dx + dz * dz);
-                f32 demand = 0.0f, approach_cos = 0.0f;
-                if (r > 1e-3f) {
-                    // From ogrids a tick to a second.
-                    const f32 vx = tv.x * 10.0f, vz = tv.z * 10.0f;
-                    const f32 v_perp = std::abs(dx * vz - dz * vx) / r;
-                    demand = (v_perp / r) * (180.0f / 3.14159265f);
-                    const f32 vlen = std::sqrt(vx * vx + vz * vz);
-                    if (vlen > 1e-3f)
-                        approach_cos = (dx * vx + dz * vz) / (r * vlen);
-                }
-                const int band = approach_cos < -0.5f ? 0
-                                 : (approach_cos > 0.5f ? 2 : 1);
-                AaStats::instance().record_track(
-                    owner.blueprint_id(), label, demand, aim_manip->yaw_speed(),
-                    aim_manip->on_target(), band, tu->layer() == "Air");
-            }
-        }
     }
 
     // OSC_REFUSALS logs how often a weapon does not fire because its barrel is not there yet.
@@ -981,6 +913,142 @@ void Weapon::update(f64 dt, Unit& owner, EntityRegistry& registry,
         // Also when the script did nothing with it.
         fire_cooldown_ticks = reload_ticks();
     }
+}
+
+/// The turret's turn begins (exe 0x00637880): where its barrel is to point. That is reckoned here and
+/// nowhere else; the next shot leaves the way that was found, from where the barrel is by then.
+void Weapon::aim(const Unit& owner, const EntityRegistry& registry, lua_State* L) {
+    if (aim_controllers.empty()) return;
+    // One that is stunned stays as it is (0x00637930).
+    const bool frozen = owner.is_stunned() || owner.is_being_built();
+    const Entity* const target = live_target(registry);
+    // Ours: one that is switched off, or fires only on an order, does not follow its target.
+    const bool follows = (target || target_ground) && enabled && !fire_on_death && !manual_fire && max_range > 0;
+    for (auto& ac : aim_controllers) {
+        auto* turret = ac.manip;
+        if (!turret || !(turret->enabled() || turret->ticks_disabled())) continue;
+        if (frozen) {
+            turret->hold();
+            continue;
+        }
+        const bool fires = turret == aim_manip;
+        ac.way.reset();
+        if (fires) has_arc = true;
+        if (!follows || !turret->enabled()) {
+            if (!target && target_entity_id != 0) turret->hold();
+            continue;
+        }
+        turret->set_firing_tolerance(firing_tolerance);
+        turret->set_yaw_only(yaw_only_on_target);
+
+        // Every controller aims from its own origin in the frame of its own bones. On a dual
+        // mount the arms make up what the torso lacks. The speed comes first, since the lead
+        // needs it. It is reduced for a near target by the distance to where that stands (Moho
+        // 0x1021b647), and has nothing random in it.
+        const i32 bone = turret->origin_bone();
+        const Vector3 from = entity_bone_world_position(owner, bone);
+        const Vector3 forward = entity_bone_world_axis(owner, bone, 2);
+        const f32 speed = reduced_speed(from, target ? compute_aim_point_unled(*target, registry)
+                                                     : target_ground_position);
+        const Vector3 at = target ? compute_aim_point(*target, registry, from, forward, speed, L)
+                                  : target_ground_position; // a place does not move
+        ac.way = shot_direction(from, at, speed, solves_ballistic_arc(L), high_ballistic_arc());
+        if (ac.way) turret->aim_along(*ac.way);
+        else turret->hold();
+        // Ours: the shot is led by a tick more. In the original it meets a body where that was a tick
+        // before, for places are published at the end (0x0067f9a0); here it meets the body itself, and
+        // would pass behind what is fast. Vanilla has that tick already for what has moved.
+        if (ac.way && target &&
+            (faf_aim_velocity_lead_conditional() || target->last_update_tick() != registry.current_tick())) {
+            const Vector3 v = Unit::tick_velocity_of(*target);
+            ac.way = shot_direction(from, {at.x + v.x, at.y + v.y, at.z + v.z}, speed,
+                                    solves_ballistic_arc(L), high_ballistic_arc())
+                         .value_or(*ac.way);
+        }
+        if (!fires) continue;
+        has_arc = ac.way.has_value(); // without one it is not on target, and nothing is fired (0x00637aae)
+        last_aim_position = at;
+        last_aim_tick = registry.current_tick();
+        has_aimed = true;
+        if (AaStats::instance().enabled() && target && target->is_unit()) {
+            const auto& unit = static_cast<const Unit&>(*target);
+            observe_traverse(owner, unit, from);
+            // Only what a shot may leave by, so not a beam's.
+            if (turret->on_target() && fire_cooldown_ticks <= 1 && speed > 0)
+                observe_aim(unit, registry, from, forward, speed, L);
+        }
+    }
+}
+
+std::optional<Vector3> Weapon::way_out_of(i32 muzzle, const Unit& owner) const {
+    // On a dual mount the arm that carries it, and not the torso that carries both.
+    const auto* bones = owner.bone_data();
+    for (i32 bone = muzzle; bones && bones->is_valid(bone); bone = bones->bones[static_cast<size_t>(bone)].parent_index)
+        for (const auto& ac : aim_controllers)
+            if (ac.manip && (ac.manip->muzzle_bone() == bone || ac.manip->pitch_bone() == bone ||
+                             ac.manip->yaw_bone() == bone))
+                return ac.way;
+    for (const auto& ac : aim_controllers)
+        if (ac.manip == aim_manip) return ac.way;
+    return std::nullopt;
+}
+
+f32 Weapon::reduced_speed(const Vector3& from, const Vector3& to) const {
+    const f32 x = to.x - from.x, z = to.z - from.z, distance = std::sqrt(x * x + z * z);
+    if (muzzle_velocity_reduce_distance <= 0 || distance >= muzzle_velocity_reduce_distance)
+        return muzzle_velocity;
+    return muzzle_velocity * std::sqrt(distance / muzzle_velocity_reduce_distance);
+}
+
+/// For the tests: how fast the target makes the turret turn. Taken on every tick with a target,
+/// since a turret that is too slow never fires.
+void Weapon::observe_traverse(const Unit& owner, const Unit& target, const Vector3& from) const {
+    const auto& tv = target.tick_velocity();
+    const f32 dx = target.position().x - from.x;
+    const f32 dz = target.position().z - from.z;
+    const f32 r = std::sqrt(dx * dx + dz * dz);
+    f32 demand = 0.0f, approach_cos = 0.0f;
+    if (r > 1e-3f) {
+        // From ogrids a tick to a second.
+        const f32 vx = tv.x * 10.0f, vz = tv.z * 10.0f;
+        const f32 v_perp = std::abs(dx * vz - dz * vx) / r;
+        demand = (v_perp / r) * (180.0f / 3.14159265f);
+        const f32 vlen = std::sqrt(vx * vx + vz * vz);
+        if (vlen > 1e-3f)
+            approach_cos = (dx * vx + dz * vz) / (r * vlen);
+    }
+    const int band = approach_cos < -0.5f ? 0
+                     : (approach_cos > 0.5f ? 2 : 1);
+    AaStats::instance().record_track(
+        owner.blueprint_id(), label, demand, aim_manip->yaw_speed(),
+        aim_manip->on_target(), band, target.layer() == "Air");
+}
+
+/// For the tests: `last_aim_position` against what it was reckoned from. They do not ask the
+/// function that worked it out.
+void Weapon::observe_aim(const Unit& target, const EntityRegistry& registry, const Vector3& from,
+                         const Vector3& forward, f32 speed, lua_State* L) const {
+    const Vector3 bone = vanilla_bone_aim_point(target, aim_bone_index);
+    const Vector3& tv = target.tick_velocity();
+    const bool tick = !faf_aim_velocity_lead_conditional() ||
+                      target.last_update_tick() != registry.current_tick();
+    const bool air = target.layer() == "Air";
+    if (!lead_target) {
+        AaStats::instance().observe_unled_aim(last_aim_position, bone, tv, tick, air);
+        return;
+    }
+    const auto shot = read_projectile_physics(L, projectile_bp_id);
+    const bool homes = !projectile_bp_id.empty() && shot.track_target;
+    const f32 k = tick ? 1.0f : 0.0f;
+    AaStats::instance().observe_led_aim(
+        {last_aim_position,
+         {bone.x + tv.x * k, bone.y + tv.y * k, bone.z + tv.z * k},
+         {tv.x * 10, tv.y * 10, tv.z * 10},
+         from,
+         forward,
+         homes && shot.max_speed > 0 ? shot.max_speed : speed,
+         !projectile_bp_id.empty() && !homes && shot.use_gravity},
+        air);
 }
 
 std::optional<Weapon::FireRefusal> Weapon::held_back(const Unit& owner) const {
@@ -1826,52 +1894,23 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
                      spawn_pos.y - ground, owner.heading());
     }
 
-    Vector3 aim_at = last_aim_position;
-    if (target_live) {
-        // The speed first, reduced by the distance to where the target stands.
-        f32 aim_speed = muzzle_velocity;
-        if (muzzle_velocity_reduce_distance > 0) {
-            const Vector3 raw = compute_aim_point_unled(*target, registry);
-            const f32 rdx = raw.x - spawn_pos.x, rdz = raw.z - spawn_pos.z;
-            const f32 raw2d = std::sqrt(rdx * rdx + rdz * rdz);
-            if (raw2d < muzzle_velocity_reduce_distance)
-                aim_speed *= std::sqrt(raw2d / muzzle_velocity_reduce_distance);
-        }
-        aim_at = compute_aim_point(*target, registry, spawn_pos,
-                                   entity_bone_world_axis(owner, muzzle_bone, 2),
-                                   aim_speed, L);
-        if (AaStats::instance().enabled() && target->is_unit()) {
-            const auto& tu = static_cast<const Unit&>(*target);
-            // Before OnCreate, which may change things. The check must not ask the same
-            // function for its own answer.
-            const Vector3 bone = vanilla_bone_aim_point(tu, aim_bone_index);
-            const Vector3& tv = tu.tick_velocity();
-            const bool tick = !faf_aim_velocity_lead_conditional() ||
-                              tu.last_update_tick() != registry.current_tick();
-            const bool air = tu.layer() == "Air";
-            if (!lead_target) {
-                AaStats::instance().observe_unled_aim(aim_at, bone, tv, tick, air);
-            } else {
-                const auto shot = read_projectile_physics(L, projectile_bp_id);
-                const bool homes = !projectile_bp_id.empty() && shot.track_target;
-                const f32 k = tick ? 1.0f : 0.0f;
-                AaStats::instance().observe_led_aim(
-                    {aim_at,
-                     {bone.x + tv.x * k, bone.y + tv.y * k, bone.z + tv.z * k},
-                     {tv.x * 10, tv.y * 10, tv.z * 10},
-                     spawn_pos,
-                     entity_bone_world_axis(owner, muzzle_bone, 2),
-                     homes && shot.max_speed > 0 ? shot.max_speed : aim_speed,
-                     !projectile_bp_id.empty() && !homes && shot.use_gravity},
-                    air);
-            }
-        }
-        last_aim_position = aim_at;
+    // A turret has reckoned where the shot goes (exe 0x006dd090). Without one that is done here, for
+    // what leaves along a barrel nobody turns, and for what only an order fires.
+    const bool by_turret = turreted && aim_manip && !manual_fire;
+    if (!by_turret && target_live) {
+        const Vector3 forward = entity_bone_world_axis(owner, muzzle_bone, 2);
+        const f32 aim_speed = reduced_speed(spawn_pos, compute_aim_point_unled(*target, registry));
+        last_aim_position = compute_aim_point(*target, registry, spawn_pos, forward, aim_speed, L);
+        last_aim_tick = registry.current_tick();
         has_aimed = true;
-    } else if (target_ground) {
-        aim_at = last_aim_position = target_ground_position;
+        if (AaStats::instance().enabled() && target->is_unit())
+            observe_aim(static_cast<const Unit&>(*target), registry, spawn_pos, forward, aim_speed, L);
+    } else if (!by_turret && target_ground) {
+        last_aim_position = target_ground_position;
+        last_aim_tick = registry.current_tick();
         has_aimed = true;
     }
+    const Vector3 aim_at = last_aim_position;
     // OSC_LAUNCHDIR logs the angle between the muzzle bone and the way of the shot.
     static const bool dir_census = std::getenv("OSC_LAUNCHDIR") != nullptr;
     if (dir_census) {
@@ -2015,13 +2054,15 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
     // Along the barrel or along the solution? What homes leaves along the barrel, turret or
     // not, as every shot does in the original unless the blueprint asks for the solution (exe
     // 0x006dd04e, 0x006dd082). So does a weapon without a turret, whose muzzle is fixed to the
-    // hull, and one that never had a target. Forward is the bone's +Z; in a silo that points
-    // straight up, and the missile's script turns it over.
+    // hull, and one whose turret has found no way to a target. Forward is the bone's +Z; in a
+    // silo that points straight up, and the missile's script turns it over.
     // Ours: shells from turrets leave along the solution. In the original they leave along the
     // barrel too, with what is left of the traverse, but with that vanilla's guns hit clearly
     // less often here.
+    const auto way = by_turret ? way_out_of(muzzle_bone, owner) : std::nullopt;
+    const bool solved = by_turret ? way.has_value() : has_aimed;
     const bool bone_launch = muzzle_resolved &&
-        (!turreted || !has_aimed || (phys.track_target && !use_firing_solution));
+        (!turreted || !solved || (phys.track_target && !use_firing_solution));
     if (bone_launch) {
         const Vector3 fwd = entity_bone_world_axis(owner, muzzle_bone, 2);
         vel.x = fwd.x * launch_speed;
@@ -2029,12 +2070,13 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
         vel.z = fwd.z * launch_speed;
     }
 
-    const bool solve_arc = !bone_launch && !projectile_bp_id.empty() &&
+    const bool solve_arc = !by_turret && !bone_launch && !projectile_bp_id.empty() &&
                            !phys.track_target && phys.use_gravity;
     f32 solve_pitch_deg = 0.0f;
-    if (solve_arc && launch_speed > 0.001f) {
-        const Vector3 dir = shot_direction(spawn_pos, aim_at, launch_speed,
-                                           true, high_ballistic_arc());
+    if (!bone_launch && launch_speed > 0.001f && (solve_arc || way)) {
+        const Vector3 dir = way ? *way
+                                : shot_direction(spawn_pos, aim_at, launch_speed, true, high_ballistic_arc())
+                                      .value_or(straight_at(spawn_pos, aim_at));
         solve_pitch_deg = maths::asin(std::clamp(dir.y, -1.0f, 1.0f)) /
                           3.14159265f * 180.0f;
         vel.x = dir.x * launch_speed;
@@ -2120,7 +2162,7 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
     // It takes over the weapon's target as it is, be that dead by now or none at all (exe
     // 0x006dd274): what homes is then gone at once (Projectile::may_begin).
     proj->target_entity_id = target_entity_id;
-    proj->target_position = aim_at;
+    proj->target_position = target_ground ? target_ground_position : aim_at;
     proj->has_target_position = target_ground;
     proj->at_blip = target_entity_id != 0 && target_entity_id == command_target.entity &&
                     !owner.command_queue().empty() && owner.command_queue().front().blip != 0;

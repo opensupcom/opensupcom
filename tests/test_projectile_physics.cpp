@@ -2611,7 +2611,7 @@ TEST_CASE("a weapon holds fire until the turret has traversed",
     target->set_fraction_complete(1.0f);
     takes_any_unit(*w, f.lua.raw());
 
-    // As the scripts make it, so that Weapon::update does the aiming.
+    // As the scripts make it, so that Weapon::aim says where it points.
     osc::sim::AimManipulator aim;
     // Slow: 10 degrees a second, so it is not there after a few ticks.
     aim.set_firing_arc(-180.0f, 180.0f, 10.0f, -90.0f, 90.0f, 10.0f);
@@ -2625,8 +2625,9 @@ TEST_CASE("a weapon holds fire until the turret has traversed",
 
     // In the order of a real tick.
     auto step = [&]() {
-        aim.tick(0.1f);
         w->update(0.1, *turret, f.sim.entity_registry(), f.lua.raw(), nullptr);
+        w->aim(*turret, f.sim.entity_registry(), f.lua.raw());
+        aim.tick(0.1f);
     };
 
     // While it turns it does not fire, and for that reason.

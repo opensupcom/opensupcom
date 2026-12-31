@@ -2035,9 +2035,11 @@ bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset, f6
     // What cannot walk there has failed (exe 0x005fa9fd, 0x005faa1f).
     if (status != Weapon::RangeStatus::InRange && !can_walk(*this)) return false;
     // It has closed in when the weapon could shoot, so not with one that is switched
-    // off (0x005ddb77). What cannot walk does not ask (0x005fa14a).
+    // off (0x005ddb77), and one that no arc brings to the target goes on (0x005dfb3e). Ours: not
+    // one that would have to pack for that. What cannot walk does not ask (0x005fa14a).
+    const bool ready = lead->enabled && (lead->has_arc || lead->target() != what || need_unpack_);
     const bool here = status == Weapon::RangeStatus::TooClose ||
-                      (status == Weapon::RangeStatus::InRange && (lead->enabled || !can_walk(*this)));
+                      (status == Weapon::RangeStatus::InRange && (ready || !can_walk(*this)));
     if (here) {
         close_in();
         navigator_.abort_move();
@@ -2511,13 +2513,45 @@ bool Unit::follow_parent(const SimContext& ctx) {
 }
 
 void Unit::update(f64 dt, SimContext& ctx) {
+    begin_turn(ctx);
+    if (motion_ballistic_) return fall(dt, ctx);
+    if (destroyed()) return;
+    if (is_killed()) return lie_dead(dt, ctx);
+    if (is_being_built() && !decay(ctx.registry.current_tick(), ctx.L)) return;
+
+    // Fuel comes before the return for what is carried (exe 0x006b9e83).
+    update_fuel(static_cast<f32>(dt), ctx.registry, ctx.L);
+    // Only a finished unit heals (0x006afb86), and whoever carries it: the same
+    // function has just noted that it is carried (0x006afb8d) and does not ask.
+    if (!is_being_built() && regen_rate() > 0 && health() > 0)
+        adjust_health(regen_rate() * static_cast<f32>(dt), ctx.L);
+    const bool on_its_way_to_a_pad = update_staging(dt, ctx);
+    settle_pod(ctx);
+    if (is_killed() || destroyed()) return;
+
+    if (transport_id_ != 0) return be_carried(dt, ctx);
+    // What hangs on a bone is carried by it and has no motion of its own: a product on its
+    // factory, a victim in the Colossus's claw. The scripts attach and detach it. Only for what
+    // can move (exe 0x006b1ea0): a factory that FAF hangs on its Fatboy goes on working.
+    if (follow_parent(ctx) && is_mobile()) {
+        // What a factory builds comes out of its pool, or is folded, by these.
+        tick_manipulators(static_cast<f32>(dt), ctx.L);
+        return;
+    }
+
+    if (!carry_out_orders(dt, on_its_way_to_a_pad, ctx)) return;
+    move(dt, ctx);
+    use_weapons(dt, ctx);
+    for (auto& weapon : weapons_) weapon->aim(*this, ctx.registry, ctx.L);
+    tick_manipulators(static_cast<f32>(dt), ctx.L);
+    sync_reservation(ctx.pathfinding_grid);
+}
+
+void Unit::begin_turn(SimContext& ctx) {
     navigator_.set_sim_state(ctx.sim);
     economy_.reclaim_mass = economy_.reclaim_energy = 0;
     // For the lead in FAF: has the target already moved this tick?
     set_last_update_tick(ctx.registry.current_tick());
-    // The motion of this unit, measured once a tick before anything reads it, and before the
-    // early returns, so that something that falls has it too. What aims at the unit uses it.
-    sample_tick_velocity();
     on_attack_run_ = making_attack_run(air_combat_.phase);
     navigator_.begin_motion_tick();
     if (ctx.sim) follow_blips(*ctx.sim);
@@ -2526,145 +2560,125 @@ void Unit::update(f64 dt, SimContext& ctx) {
     // A falling aircraft only falls. When it meets the ground the engine has to tell the
     // script, OnImpact, because everything that ends it begins there.
     if (is_killed()) fall_if_flying(ctx);
-    if (motion_ballistic_) {
-        const f32 dtf = static_cast<f32>(dt);
-        velocity_.y -= 4.9f * dtf;
-        auto p = position();
-        p.x += velocity_.x * dtf;
-        p.y += velocity_.y * dtf;
-        p.z += velocity_.z * dtf;
-        // Whether it is ground or water decides if the wreck sinks, so the two heights are
-        // looked up apart.
-        const f32 terrain_h =
-            ctx.terrain ? ctx.terrain->get_terrain_height(p.x, p.z) : 0.0f;
-        const bool over_water =
-            ctx.terrain && ctx.terrain->has_water() &&
-            ctx.terrain->water_elevation() > terrain_h;
-        // What walks on the bottom falls to it (DLL 0x1029ed31).
-        const f32 ground = over_water && motion_type_ != "RULEUMT_Amphibious"
-                               ? ctx.terrain->water_elevation() : terrain_h;
-        if (p.y <= ground) {
-            p.y = ground;
-            velocity_ = {0, 0, 0};
-            motion_ballistic_ = false;
-            // First put it where it fell: OnImpact does its damage around that place.
-            set_position(p);
-            if (!is_killed()) {
-                touch_down(over_water, ctx);
-                return;
-            }
-            dispatch_on_impact(ctx.L, ctx.registry,
-                               over_water ? "Water" : "Terrain");
-            return;
-        }
-        if (!set_position(p)) {
-            // It would hang there for ever. Without that speed it falls.
-            velocity_ = {};
-            angular_velocity_ = {};
-            return;
-        }
-        if (angular_velocity_.x != 0 || angular_velocity_.y != 0 ||
-            angular_velocity_.z != 0) {
-            set_orientation(euler_to_quat(angular_velocity_.y * dtf,
-                                          angular_velocity_.x * dtf,
-                                          angular_velocity_.z * dtf));
-        }
-        tick_manipulators(dtf, ctx.L);
-        return;
-    }
+}
 
-    if (destroyed()) return;
-
-    // Of a dead unit only the bones move. The rest, to the wreck and to Destroy, is the
-    // scripts'.
-    if (is_killed()) {
-        // Nothing moves it any more, and this speed is read by others.
+void Unit::fall(f64 dt, SimContext& ctx) {
+    const f32 dtf = static_cast<f32>(dt);
+    velocity_.y -= 4.9f * dtf;
+    auto p = position();
+    p.x += velocity_.x * dtf;
+    p.y += velocity_.y * dtf;
+    p.z += velocity_.z * dtf;
+    // Whether it is ground or water decides if the wreck sinks, so the two heights are
+    // looked up apart.
+    const f32 terrain_h =
+        ctx.terrain ? ctx.terrain->get_terrain_height(p.x, p.z) : 0.0f;
+    const bool over_water =
+        ctx.terrain && ctx.terrain->has_water() &&
+        ctx.terrain->water_elevation() > terrain_h;
+    // What walks on the bottom falls to it (DLL 0x1029ed31).
+    const f32 ground = over_water && motion_type_ != "RULEUMT_Amphibious"
+                           ? ctx.terrain->water_elevation() : terrain_h;
+    if (p.y <= ground) {
+        p.y = ground;
         velocity_ = {0, 0, 0};
-        if (transport_id_ != 0 && !storage_engaged_) {
-            const auto* t = ctx.registry.find(transport_id_);
-            const bool there = t && t->is_unit() && !t->gone();
-            if (!there) drop_from_transport(ctx.registry, ctx.L);
-            else if (static_cast<const Unit*>(t)->is_air_transport())
-                ride(static_cast<const Unit&>(*t), ctx);
+        motion_ballistic_ = false;
+        // First put it where it fell: OnImpact does its damage around that place.
+        set_position(p);
+        if (!is_killed()) {
+            touch_down(over_water, ctx);
+            return;
         }
-        follow_parent(ctx); // FAF's dead hang on a projectile that sinks (Unit.StartSinking)
-        tick_manipulators(static_cast<f32>(dt), ctx.L);
+        dispatch_on_impact(ctx.L, ctx.registry,
+                           over_water ? "Water" : "Terrain");
         return;
     }
+    if (!set_position(p)) {
+        // It would hang there for ever. Without that speed it falls.
+        velocity_ = {};
+        angular_velocity_ = {};
+        return;
+    }
+    if (angular_velocity_.x != 0 || angular_velocity_.y != 0 ||
+        angular_velocity_.z != 0) {
+        set_orientation(euler_to_quat(angular_velocity_.y * dtf,
+                                      angular_velocity_.x * dtf,
+                                      angular_velocity_.z * dtf));
+    }
+    tick_manipulators(dtf, ctx.L);
+}
+
+/// Of a dead unit only the bones move. The rest, to the wreck and to Destroy, is the scripts'.
+void Unit::lie_dead(f64 dt, SimContext& ctx) {
+    // Nothing moves it any more, and this speed is read by others.
+    velocity_ = {0, 0, 0};
+    if (transport_id_ != 0 && !storage_engaged_) {
+        const auto* t = ctx.registry.find(transport_id_);
+        const bool there = t && t->is_unit() && !t->gone();
+        if (!there) drop_from_transport(ctx.registry, ctx.L);
+        else if (static_cast<const Unit*>(t)->is_air_transport())
+            ride(static_cast<const Unit&>(*t), ctx);
+    }
+    follow_parent(ctx); // FAF's dead hang on a projectile that sinks (Unit.StartSinking)
+    tick_manipulators(static_cast<f32>(dt), ctx.L);
+}
+
+/// On a transport it does nothing else.
+void Unit::be_carried(f64 dt, SimContext& ctx) {
     auto& registry = ctx.registry;
     auto* L = ctx.L;
-
-    if (is_being_built() && !decay(registry.current_tick(), L)) return;
-
-    // Fuel comes before the return for what is carried (exe 0x006b9e83).
-    update_fuel(static_cast<f32>(dt), registry, L);
-    // Only a finished unit heals (0x006afb86), and whoever carries it: the same
-    // function has just noted that it is carried (0x006afb8d) and does not ask.
-    if (!is_being_built() && regen_rate() > 0 && health() > 0)
-        adjust_health(regen_rate() * static_cast<f32>(dt), L);
-    const bool staging_owns_motion=update_staging(dt,ctx);
-    settle_pod(ctx);
-    if (is_killed() || destroyed()) return;
-
-    // On a transport nothing else is done.
-    if (transport_id_ != 0) {
-        auto* transport_entity = registry.find(transport_id_);
-        // One that has been destroyed this tick still has its cargo: they part when it
-        // goes, and both hear of it (Unit::OnDestroy, DLL 0x10287f80).
-        if (transport_entity && !transport_entity->gone()) {
-            // Pads place it exactly; transports and carriers as before.
-            const auto* transport = transport_entity->is_unit()
-                ? static_cast<const Unit*>(transport_entity) : nullptr;
-            const bool on_bone = !storage_engaged_ && transport &&
-                ((transport->has_category("AIRSTAGINGPLATFORM") &&
-                  transport->has_category("STRUCTURE")) ||
-                 transport->has_category("PODSTAGINGPLATFORM"));
-            if (!storage_engaged_ && transport && transport->is_air_transport()) {
-                ride(*transport, ctx);
-            } else if (!on_bone) {
-                set_position(transport_entity->position());
-            } else {
-                const auto* bones = transport_entity->bone_data();
-                const i32 bone = bones ? bones->find_bone(attach_bone_) : -1;
-                set_position(entity_bone_world_position(*transport_entity, bone));
-                set_velocity({});
-                const f32 ground=ctx.terrain ? ctx.terrain->get_terrain_height(position().x,position().z) : 0;
-                set_current_altitude(position().y-ground);
-                if (bone >= 0) {
-                    const auto right = entity_bone_world_axis(*transport_entity, bone, 0);
-                    const auto up = entity_bone_world_axis(*transport_entity, bone, 1);
-                    const auto forward = entity_bone_world_axis(*transport_entity, bone, 2);
-                    const f32 matrix[9] = {right.x, up.x, forward.x,
-                                           right.y, up.y, forward.y,
-                                           right.z, up.z, forward.z};
-                    set_orientation(rot_matrix_to_quat(matrix));
-                }
-            }
+    auto* transport_entity = registry.find(transport_id_);
+    // One that has been destroyed this tick still has its cargo: they part when it
+    // goes, and both hear of it (Unit::OnDestroy, DLL 0x10287f80).
+    if (transport_entity && !transport_entity->gone()) {
+        // Pads place it exactly; transports and carriers as before.
+        const auto* transport = transport_entity->is_unit()
+            ? static_cast<const Unit*>(transport_entity) : nullptr;
+        const bool on_bone = !storage_engaged_ && transport &&
+            ((transport->has_category("AIRSTAGINGPLATFORM") &&
+              transport->has_category("STRUCTURE")) ||
+             transport->has_category("PODSTAGINGPLATFORM"));
+        if (!storage_engaged_ && transport && transport->is_air_transport()) {
+            ride(*transport, ctx);
+        } else if (!on_bone) {
+            set_position(transport_entity->position());
         } else {
-            // Gone without having let go of it, which its end sees to. Without a
-            // carrier there is nobody to name to a script.
-            transport_id_ = 0;
-            storage_engaged_ = false;
-            set_unit_state("Attached", false);
-            restore_layer_after_transport(L);
+            const auto* bones = transport_entity->bone_data();
+            const i32 bone = bones ? bones->find_bone(attach_bone_) : -1;
+            set_position(entity_bone_world_position(*transport_entity, bone));
+            set_velocity({});
+            const f32 ground=ctx.terrain ? ctx.terrain->get_terrain_height(position().x,position().z) : 0;
+            set_current_altitude(position().y-ground);
+            if (bone >= 0) {
+                const auto right = entity_bone_world_axis(*transport_entity, bone, 0);
+                const auto up = entity_bone_world_axis(*transport_entity, bone, 1);
+                const auto forward = entity_bone_world_axis(*transport_entity, bone, 2);
+                const f32 matrix[9] = {right.x, up.x, forward.x,
+                                       right.y, up.y, forward.y,
+                                       right.z, up.z, forward.z};
+                set_orientation(rot_matrix_to_quat(matrix));
+            }
         }
-        tick_manipulators(static_cast<f32>(dt), L); // whoever carries it (DLL 0x10288756)
-        // At home a drone goes on looking for something to do.
-        if (pod_.order != 0 && transport_id_ == pod_.home && !assist_commander(dt, 0, ctx)) {
-            drop_front_order();
-            settle_pod(ctx);
-        }
-        return; // Skip commands and weapons while loaded
+    } else {
+        // Gone without having let go of it, which its end sees to. Without a
+        // carrier there is nobody to name to a script.
+        transport_id_ = 0;
+        storage_engaged_ = false;
+        set_unit_state("Attached", false);
+        restore_layer_after_transport(L);
     }
+    tick_manipulators(static_cast<f32>(dt), L); // whoever carries it (DLL 0x10288756)
+    // At home a drone goes on looking for something to do.
+    if (pod_.order != 0 && transport_id_ == pod_.home && !assist_commander(dt, 0, ctx)) {
+        drop_front_order();
+        settle_pod(ctx);
+    }
+}
 
-    // What hangs on a bone is carried by it and has no motion of its own: a product on its
-    // factory, a victim in the Colossus's claw. The scripts attach and detach it. Only for what
-    // can move (exe 0x006b1ea0): a factory that FAF hangs on its Fatboy goes on working.
-    if (follow_parent(ctx) && is_mobile()) {
-        // What a factory builds comes out of its pool, or is folded, by these.
-        tick_manipulators(static_cast<f32>(dt), L);
-        return;
-    }
+/// Its work and its orders, which move it on the way. False if that was its end.
+bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
+    auto& registry = ctx.registry;
+    auto* L = ctx.L;
 
     // What it works with: its own share. A unit without a script asks for nothing.
     const f32 econ_eff = lua_table_ref() >= 0 ? economy_.share : 1.0f;
@@ -2689,7 +2703,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
         else queue_replaced = true;
         settle_task(L, registry, ctx.pathfinding_grid);
     };
-    if (staging_owns_motion) goto done_commands;
+    if (on_its_way_to_a_pad) return true;
     // A pause holds work, not orders (exe 0x0059f950). It is asked for right before something
     // is begun (0x005fe687, 0x0060131b, 0x005ff409, 0x00600623) and in the work itself
     // (0x005fc6e7), so a paused engineer walks up to its site and waits there.
@@ -2745,7 +2759,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
         case CommandType::AggressiveMove:
             // The same task as a patrol, which ends where it arrives (exe
             // 0x006102f9): it stops to fight and to work.
-            if (patrols_on(cmd, move_destination, dt, econ_eff, ctx)) goto done_commands;
+            if (patrols_on(cmd, move_destination, dt, econ_eff, ctx)) return true;
             drop_order(cmd);
             continue;
 
@@ -2755,7 +2769,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands; // Still moving — break out of while
+            return true; // still moving
 
         case CommandType::Attack: {
             const Vector3 offset{move_destination.x - cmd.target_pos.x, 0,
@@ -2771,7 +2785,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 if (!goes_round) continue;
                 enqueue(cmd);
             }
-            goto done_commands;
+            return true;
         }
 
         case CommandType::BuildMobile: {
@@ -2788,7 +2802,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                         if (is_current_order(cmd))
                             command_queue_.front().target_pos = cmd.target_pos;
                     }
-                    if (clears_site(cmd, dt, ctx)) goto done_commands;
+                    if (clears_site(cmd, dt, ctx)) return true;
                     const GroundRect site = skirt_rect(L, cmd.blueprint_id, cmd.target_pos);
                     std::optional<Vector3> to;
                     if (can_walk(*this) &&
@@ -2799,7 +2813,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     begin_work_walk(cmd.queue_serial, 0, to, ctx);
                     begin_task(Work::Build, 0, L, registry, ctx.pathfinding_grid);
                 }
-                if (walking_to_work(dt, ctx)) goto done_commands;
+                if (walking_to_work(dt, ctx)) return true;
                 if (!builder_in_build_range(L, *this, cmd.blueprint_id, cmd.target_pos)) {
                     drop_order(cmd);
                     continue;
@@ -2813,7 +2827,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     if (ctx.sim) middle.y = ctx.sim->build_height(cmd.blueprint_id, middle.x, middle.z);
                     middle.y += height * 0.5f;
                     prepare_arm(L, middle);
-                    if (!is_current_order(cmd)) goto done_commands;
+                    if (!is_current_order(cmd)) return true;
                 }
 
                 // Now it is begun.
@@ -2826,7 +2840,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 // twelfth time the order has failed.
                 const bool anew = ctx.sim && !unfinished_at(registry, cmd);
                 if (anew) {
-                    if (work_walk_.look_again > ctx.sim->tick_count()) goto done_commands;
+                    if (work_walk_.look_again > ctx.sim->tick_count()) return true;
                     const GroundRect site =
                         skirt_rect(L, cmd.blueprint_id, cmd.target_pos, /*foot_only=*/true);
                     const auto there = walkers_in(registry, site);
@@ -2840,12 +2854,12 @@ void Unit::update(f64 dt, SimContext& ctx) {
                         send_off({site.x0, site.z0 - 1, site.x1 + 1, site.z1}, army(), ctx);
                         ++work_walk_.asked;
                         work_walk_.look_again = ctx.sim->tick_count() + 50;
-                        goto done_commands;
+                        return true;
                     }
                 }
                 // What is new it begins when its arm points there (0x005fe66b).
-                if (anew && !builder_ready_) goto done_commands;
-                if (paused_ || (anew && !has_room(cmd, ctx))) goto done_commands;
+                if (anew && !builder_ready_) return true;
+                if (paused_ || (anew && !has_room(cmd, ctx))) return true;
                 const bool started = start_build(cmd, registry, L);
                 if (!started) {
                     build_order_fate().start_failed++;
@@ -2855,7 +2869,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     drop_order(cmd);
                     continue;
                 }
-                if (!is_current_order(cmd)) goto done_commands;
+                if (!is_current_order(cmd)) return true;
             }
             // And goes on until it is done.
             if (!progress_build(dt, registry, L, ctx.pathfinding_grid, econ_eff)) {
@@ -2867,7 +2881,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands;
+            return true;
         }
 
         case CommandType::BuildFactory: {
@@ -2875,7 +2889,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
             // product off the pad (Moho 0x101e63e7). Beginning the next one earlier would take
             // the pad from it.
             if (cmd.factory_finish_pending) {
-                if (busy()) goto done_commands;
+                if (busy()) return true;
                 const bool still_current = is_current_order(cmd);
                 drop_order(cmd);
                 if (still_current)
@@ -2891,7 +2905,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     drop_order(cmd);
                     continue;
                 }
-                if (paused_ || !has_room(cmd, ctx)) goto done_commands;
+                if (paused_ || !has_room(cmd, ctx)) return true;
                 if (!start_build(cmd, registry, L)) {
                     spdlog::warn("[ai-fac] start_build FAILED for factory #{} "
                                  "'{}' building '{}' — order dropped",
@@ -2899,15 +2913,15 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     drop_order(cmd);
                     continue;
                 }
-                if (!is_current_order(cmd)) goto done_commands;
+                if (!is_current_order(cmd)) return true;
             }
-            if (lost_product(cmd, ctx)) goto done_commands;
+            if (lost_product(cmd, ctx)) return true;
             if (!progress_build(dt, registry, L, ctx.pathfinding_grid, econ_eff)) {
                 if (is_current_order(cmd))
                     command_queue_.front().factory_finish_pending = true;
-                goto done_commands;
+                return true;
             }
-            goto done_commands;
+            return true;
         }
 
         case CommandType::Patrol: {
@@ -2918,7 +2932,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
             // of them, here and there.
             if (start_staging(ctx)) {
                 update_staging(dt,ctx);
-                goto done_commands;
+                return true;
             }
             if (!patrols_on(cmd, move_destination, dt, econ_eff, ctx)) {
                 const bool goes_round = is_current_order(cmd) && command_queue_.size() > 1;
@@ -2926,7 +2940,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 if (!goes_round) continue;
                 enqueue(cmd);
             }
-            goto done_commands;
+            return true;
         }
 
         case CommandType::Reclaim:
@@ -2934,11 +2948,11 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands;
+            return true;
 
         case CommandType::Upgrade: {
             if (!is_building()) {
-                if (paused_ || waits_to_begin(cmd, ctx)) goto done_commands;
+                if (paused_ || waits_to_begin(cmd, ctx)) return true;
                 if (build_blocked_by_lobby_rules(*this, cmd, ctx)) {
                     drop_order(cmd);
                     continue;
@@ -2947,14 +2961,14 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     drop_order(cmd);
                     continue;
                 }
-                if (!is_current_order(cmd)) goto done_commands;
+                if (!is_current_order(cmd)) return true;
             }
-            if (lost_product(cmd, ctx)) goto done_commands;
+            if (lost_product(cmd, ctx)) return true;
             if (!progress_build(dt, registry, L, ctx.pathfinding_grid, econ_eff)) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands;
+            return true;
         }
 
         case CommandType::Repair:
@@ -2962,19 +2976,19 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands;
+            return true;
 
         case CommandType::Capture:
             if (!capture(cmd.target_id, dt, ctx)) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands;
+            return true;
 
         case CommandType::Guard: {
             if (start_staging(ctx)) {
                 update_staging(dt,ctx);
-                goto done_commands;
+                return true;
             }
             if (cmd.target_id == 0 && guard_is_over(cmd, nullptr, ctx)) {
                 navigator_.abort_move(); // (0x0061843b)
@@ -2985,7 +2999,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
             if (cmd.target_id == 0 && is_mobile()) {
                 if (is_air_unit()) {
                     fly_round(cmd.target_pos, 2.0f, dt, ctx.terrain);
-                    goto done_commands;
+                    return true;
                 }
                 if (post_.order != cmd.queue_serial) {
                     post_ = {cmd.queue_serial, cmd.target_pos, true};
@@ -2993,7 +3007,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 }
                 if (navigator_.is_moving()) nav_update(dt, ctx.terrain);
                 if (!navigator_.is_under_way()) post_.walks_up = false;
-                goto done_commands;
+                return true;
             }
             // It guards itself: dropped, like an order whose target is dead. The unit that was
             // clicked is often in the selection.
@@ -3005,7 +3019,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
             // (0x0061ae57).
             if (has_category("FACTORY") && !is_mobile() &&
                 help_factory(cmd, !gone, dt, econ_eff, ctx))
-                goto done_commands;
+                return true;
             if (gone) {
                 drop_order(cmd);
                 continue;
@@ -3022,8 +3036,8 @@ void Unit::update(f64 dt, SimContext& ctx) {
             if (looked && !helper) find_guard_work(*target_unit, helper, ctx);
             const u32 errand = errand_.target;
             const bool busy = run_errand(dt, econ_eff, ctx);
-            if (!is_current_order(cmd)) goto done_commands;
-            if (busy && errand_.type == CommandType::Attack) goto done_commands;
+            if (!is_current_order(cmd)) return true;
+            if (busy && errand_.type == CommandType::Attack) return true;
             // Who is there to help looks round in the tick its last work ends, too, and begins
             // with what it finds on the next one (0x0061b20d). So does any other whose guard
             // may be over then.
@@ -3034,7 +3048,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 if (errand_.target != 0 && !is_air_unit()) {
                     navigator_.abort_move(); // (0x0061ac40)
                     post_ = {cmd.queue_serial, std::nullopt};
-                    goto done_commands;
+                    return true;
                 }
             }
             // It has looked and there is nothing: now the guard may be over, and the next order
@@ -3057,7 +3071,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
             } else if (!busy) {
                 stand_guard(*target_unit, cmd, dt, ctx);
             }
-            goto done_commands;
+            return true;
         }
 
         case CommandType::Dive: {
@@ -3069,15 +3083,15 @@ void Unit::update(f64 dt, SimContext& ctx) {
         case CommandType::Pause: { // exe 0x0060fa80
             set_paused(!paused_);
             drop_order(cmd);
-            if (paused_) goto done_commands;
+            if (paused_) return true;
             continue;
         }
 
         case CommandType::AssistCommander:
-            if (assist_commander(dt, econ_eff, ctx)) goto done_commands;
+            if (assist_commander(dt, econ_eff, ctx)) return true;
             drop_order(cmd);
             settle_pod(ctx);
-            if (is_killed() || destroyed()) return;
+            if (is_killed() || destroyed()) return false;
             continue;
 
         // The upgrade of a commander is a task of the scripts, EnhanceTask.lua.
@@ -3087,14 +3101,14 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands;
+            return true;
         }
 
         case CommandType::Dock: {
             // A carrier takes it into its storage, as when it is told to load.
             const auto* pad = registry.find(cmd.target_id);
             if (!pad || !pad->is_unit() || static_cast<const Unit*>(pad)->storage_slots() <= 0) {
-                if (progress_dock(cmd, dt, ctx)) goto done_commands;
+                if (progress_dock(cmd, dt, ctx)) return true;
                 drop_order(cmd);
                 continue;
             }
@@ -3114,7 +3128,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
             auto* transport = static_cast<Unit*>(target);
             if (transport->is_air_transport() || transport->has_category("FERRYBEACON") ||
                 (transport->has_category("FACTORY") && !transport->has_category("AIRSTAGINGPLATFORM"))) {
-                if (progress_transport_order(cmd, dt, ctx)) goto done_commands;
+                if (progress_transport_order(cmd, dt, ctx)) return true;
                 drop_order(cmd);
                 continue;
             }
@@ -3148,7 +3162,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     navigator_.set_goal(transport->position());
                 }
                 nav_update(dt, ctx.terrain);
-                goto done_commands;
+                return true;
             }
             navigator_.abort_move();
 
@@ -3163,7 +3177,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 drop_order(cmd);
                 continue;
             }
-            goto done_commands;
+            return true;
 
         case CommandType::BuildSiloNuke:
         case CommandType::BuildSiloTactical:
@@ -3204,7 +3218,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     navigator_.set_goal(target->position());
                 }
                 nav_update(dt, ctx.terrain);
-                goto done_commands;
+                return true;
             }
             navigator_.abort_move();
             // The script fires it: it checks the energy, puts the damage in and starts the
@@ -3242,7 +3256,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                                     skirt_rect(L, at->blueprint_id(), at->position()), 1, ctx);
                     begin_work_walk(cmd.queue_serial, cmd.target_id, to, ctx);
                 }
-                if (walking_to_work(dt, ctx)) goto done_commands;
+                if (walking_to_work(dt, ctx)) return true;
                 if (gap() > max_build_distance(L, *this)) {
                     drop_order(cmd);
                     continue;
@@ -3250,13 +3264,13 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 begin_task(Work::Sacrifice, cmd.target_id, L, registry, ctx.pathfinding_grid);
                 sacrifice_ticks_ = 10;
                 call_lua_method_with_entity(L, "OnStartSacrifice", target);
-                goto done_commands;
+                return true;
             }
-            if (--sacrifice_ticks_ > 0) goto done_commands;
+            if (--sacrifice_ticks_ > 0) return true;
             sacrifice_to(*target, registry, L, ctx.pathfinding_grid);
             call_script(L, *this, "OnStopSacrifice", target);
             retire_through_lua(L, *this, registry);
-            return; // unit is dead, stop processing
+            return false;
         }
 
         case CommandType::Teleport: {
@@ -3273,9 +3287,9 @@ void Unit::update(f64 dt, SimContext& ctx) {
                 }
                 begin_task(Work::Teleport, 0, L, registry, ctx.pathfinding_grid);
                 osc::lua::call_on_teleport_unit(L, *this, place->x, place->z);
-                goto done_commands;
+                return true;
             }
-            if (immobile_) goto done_commands;
+            if (immobile_) return true;
             clear_task(); // it has arrived
             drop_order(cmd);
             continue;
@@ -3286,7 +3300,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
         case CommandType::TransportUnload:
         case CommandType::TransportUnloadSpecific:
         case CommandType::AssistMove:
-            if (progress_transport_order(cmd, dt, ctx)) goto done_commands;
+            if (progress_transport_order(cmd, dt, ctx)) return true;
             drop_order(cmd);
             continue;
 
@@ -3295,7 +3309,13 @@ void Unit::update(f64 dt, SimContext& ctx) {
             continue;
         }
     }
-done_commands:
+    return true;
+}
+
+/// What moves it when no order has, and what follows from where it is now.
+void Unit::move(f64 dt, SimContext& ctx) {
+    auto& registry = ctx.registry;
+    auto* L = ctx.L;
 
     // Without an order an aircraft comes down after its AutoLandTime; a move is gone from the
     // list as soon as it has arrived. One that is not finished does not fly, though its layer
@@ -3364,6 +3384,11 @@ done_commands:
 
     // By here the unit has moved, so this tick's motion is known.
     if (is_air_unit()) update_air_turn_event(L);
+}
+
+void Unit::use_weapons(f64 dt, SimContext& ctx) {
+    auto& registry = ctx.registry;
+    auto* L = ctx.L;
 
     // A unit that has to pack before it can go lets go of its target when it is
     // sent somewhere (exe 0x0061fed1, FAF 0x00619401; to attack 0x005f9b36). That is
@@ -3382,10 +3407,6 @@ done_commands:
             weapon->update(dt, *this, registry, L, ctx.terrain, ctx.sim);
         }
     }
-
-    tick_manipulators(static_cast<f32>(dt), L);
-
-    sync_reservation(ctx.pathfinding_grid);
 }
 
 void Unit::dispatch_motion_state(lua_State* L, bool step_alive) {

@@ -1632,6 +1632,7 @@ foreach(osc_script
     build_on_wreck
     beat_order
     speed_multiplier
+    shell_and_barrel
 )
     foreach(osc_script_profile faf vanilla)
         add_test(
