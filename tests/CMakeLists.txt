@@ -1619,6 +1619,7 @@ foreach(osc_script
     wet_layers
     out_of_sight
     build_on_wreck
+    speed_multiplier
 )
     foreach(osc_script_profile faf vanilla)
         add_test(
