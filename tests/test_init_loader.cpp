@@ -2,6 +2,7 @@
 // player's own fa_path.lua can and cannot change about it. No game is needed.
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -112,4 +113,33 @@ TEST_CASE("an init file that empties a folder in LOCAL_APPDATA empties ours", "[
     f.start(empty_it);
     CHECK(fs::is_directory(f.ours));
     CHECK(fs::exists(theirs / "mesh.1.5.3841"));
+}
+
+TEST_CASE("folders and files have names in any letters", "[init][vfs]") {
+    // Jörg is in the code page of a Western Windows, the other two are not. What a script
+    // sees, what the environment says and what the disk has must be the same name.
+    const std::string name = "J\xc3\xb6rg \xc5\x81ukasz \xe6\x97\xa5\xe6\x9c\xac";
+    const fs::path exact = u8"J\u00f6rg \u0141ukasz \u65e5\u672c";
+    REQUIRE(fs::path(name) == exact);
+    CHECK(exact.string() == name);
+
+    Folders f("letters");
+    const fs::path home = f.root / exact;
+    write(home / "maps" / exact / "map.txt", "a map");
+    write(home / "gone" / exact, "x");
+    const osc::test::ScopedEnv environment("OSC_TEST_HOME", home.string().c_str());
+    CHECK(fs::path(std::getenv("OSC_TEST_HOME")) == home);
+
+    // As FAF's client writes it, and what FAF's init file does with it.
+    f.start("custom_vault_path = '" + home.generic_string() + "/maps'\n"
+            "local found = io.dir(custom_vault_path .. '/*')\n"
+            "if found[1] != '" + name + "' or found[2] then error('io.dir') end\n"
+            "local file = io.open(custom_vault_path .. '/' .. found[1] .. '/map.txt', 'rb')\n"
+            "if not file or file:read('*a') != 'a map' then error('io.open') end\n"
+            "file:close()\n"
+            "if not os.remove('" + home.generic_string() + "/gone/" + name + "') then error('os.remove') end\n");
+    CHECK_FALSE(fs::exists(home / "gone" / exact));
+    CHECK(f.vfs.file_exists("/vault/" + name + "/map.txt"));
+    const auto map = f.vfs.read_file("/vault/" + name + "/map.txt");
+    CHECK((map && std::string(map->begin(), map->end()) == "a map"));
 }
