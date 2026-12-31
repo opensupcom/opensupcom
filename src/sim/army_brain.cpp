@@ -182,7 +182,6 @@ void ArmyBrain::update_economy(const EntityRegistry& registry, f64 dt,
         // paid for, whoever asked (0x007790e0, Moho 0x1033cff0).
         if (auto* request=unit->capture_request()) requests.push_back(request);
         if (auto* request=unit->silo_request()) requests.push_back(request);
-        unit->economy().silo_spent = {};
     }
 
     // Plain f64 sums in id order: every machine gets the same, and the values are retail's.

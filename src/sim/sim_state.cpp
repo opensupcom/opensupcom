@@ -1123,16 +1123,16 @@ void SimState::tick() {
         pathfinder_->tick();
     }
 
-    {
-        PROFILE_ZONE("Sim::threads");
-        // In the original the threads have their turn after the orders, and see a unit in the tick
-        // it is finished in (exe 0x007514db, 0x005fcc74). Here they see it in the next one.
-        thread_manager_.resume_all(tick_count_);
-    }
-
     update_economies();
+    // The weapons, the orders, the threads of the scripts, and then everything moves (exe 0x007514c3
+    // to 0x007514e6). So a thread that OnFire or OnStopBuild starts has its turn at once, one that a
+    // hit starts in the next tick, and an order that a thread gives begins in the next tick.
     update_weapons();
     update_orders();
+    {
+        PROFILE_ZONE("Sim::threads");
+        thread_manager_.resume_all(tick_count_);
+    }
     update_entities();
     grants_in_hand_ = false;
 
@@ -1564,7 +1564,6 @@ void SimState::update_orders() {
         id = e->entity_id();
         if (!e->is_unit() || e->destroyed()) continue;
         static_cast<Unit*>(e)->take_orders(SECONDS_PER_TICK, ctx);
-        thread_manager_.run_in_this_beat(tick_count_);
     }
 }
 

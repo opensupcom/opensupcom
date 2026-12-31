@@ -60,10 +60,11 @@ ForkThread(function()
     for _, unit in helpers do away = math.max(away, far(unit, hall)) end
     gate.row(away < 2 * helpers[1]:GetBlueprint().Economy.MaxBuildDistance + 6 and spread(helpers) >= 0.9 and moving(helpers) == 0,
         'four engineers beside a factory: at most ' .. away .. ' away, ' .. spread(helpers) .. ' from each other, ' .. moving(helpers) .. ' still moving')
-    -- A site right where they stand, and clear of the factory's own ground. Nothing lies on it that
-    -- would have to be reclaimed first.
+    -- A site right where they stand, and clear of the factory's own ground. The building takes one
+    -- ogrid, and that has to be one that somebody is in. Nothing lies on it that would have to be
+    -- reclaimed first.
     local p = helpers[1]:GetPosition()
-    local spot = at(math.floor(p[1] - x) + 1, math.floor(p[3] - z))
+    local spot = at(math.floor(p[1] - x) + 1.5, math.floor(p[3] - z) + 0.5)
     for _, prop in GetReclaimablesInRect(Rect(spot[1] - 6, spot[3] - 6, spot[1] + 6, spot[3] + 6)) or {} do
         if IsProp(prop) then prop:Destroy() end
     end

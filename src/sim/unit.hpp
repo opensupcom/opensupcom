@@ -175,7 +175,7 @@ struct UnitEconomy {
     // that and has not used (CUnit+0x534), and the share it works with (+0x53c).
     ResourceRequest request;
     f32 share = 0.0f;
-    ResourcePair silo_spent{}; // and what has gone into its missile since the last grants
+    ResourcePair silo_spent{}; // and what went into its missile in its last turn
 
     /// The end of a beat, before the next grants (exe 0x006b1550): its share is the smallest
     /// part it has of the things it asks for, and all if it asks for nothing (0x0077ad00).

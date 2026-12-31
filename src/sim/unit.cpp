@@ -1024,14 +1024,7 @@ void Unit::engage(lua_State* L, Entity& target, const char* order) {
     task_.build_order = order;
     focus_entity_id_ = target.entity_id(); // (DLL 0x101e171f)
     trace_build_task(L, *this, true);
-    // In the original a beat is the orders, then the threads of the scripts, then all that
-    // moves (exe 0x00706909, 0x007514db, 0x007514e6); ours has the threads first. So the
-    // threads that begin with the work have their turn here, before a shot of this beat can
-    // take the product away.
-    auto* sim = sim_of(L);
-    const u32 first = sim ? sim->thread_manager().next_thread_id() : 0;
     dispatch_on_start_build(L, lua_table_ref(), &target, order);
-    if (sim) sim->thread_manager().still_in_this_beat(first);
 }
 
 void Unit::disengage(lua_State* L, EntityRegistry& registry) {
@@ -2566,6 +2559,7 @@ void Unit::move(f64 dt, SimContext& ctx) {
     if (motion_ballistic_) return fall(dt, ctx);
     if (destroyed()) return;
     if (is_killed()) return lie_dead(dt, ctx);
+    economy_.silo_spent = {};
     if (transport_id_ == 0 && !(is_mobile() && hangs_on(ctx.registry))) tick_silo(ctx);
     if (is_being_built() && !decay(ctx.registry.current_tick(), ctx.L)) return;
 

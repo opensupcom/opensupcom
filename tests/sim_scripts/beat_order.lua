@@ -1,27 +1,12 @@
 -- The order of a tick, as a script can see it. In the original first the weapons of all armies have
 -- their turn, then the orders of all units, then the threads of the scripts, then all that moves
--- (exe 0x007514c3 to 0x007514e6). Before the weapons an army is granted what it asked for in the
--- tick before. Each part goes on until its list is empty (0x00409ac0): what a
--- weapon, an order or a thread starts still runs in the same tick, and what a hit starts in the next.
---
--- Each row says what the original does. Those in `not_yet` ours does not do yet. Such a row is red
--- when ours does do it, or when what it asks about has not happened: whoever mends one takes its
--- name out here.
-local not_yet = {
-    got_target = true, shot = true, target_there = true,
-    order_waits = true, finished = true, stop_build = true,
-    start_reclaim = true, stop_reclaim = true, boarded = true, chain = true, granted = true,
-}
+-- (exe 0x007514c3 to 0x007514e6). Before the weapons an army is granted what it asked for in the tick
+-- before. Each part goes on until its list is empty (0x00409ac0): what a weapon, an order or a thread
+-- starts still runs in the same tick, and what a hit starts in the next.
 gate.want = 15
 gate.ticks = 3500
 
-local function row(name, happened, as_in_the_original, text)
-    if not_yet[name] then
-        gate.row(happened and not as_in_the_original, 'not yet: ' .. text)
-    else
-        gate.row(happened and as_in_the_original, 'holds: ' .. text)
-    end
-end
+local function row(happened, as_in_the_original, text) gate.row(happened and as_in_the_original, text) end
 
 local function site(size)
     for z = 40, 984 - size, 8 do
@@ -71,8 +56,8 @@ local function within(ticks, test)
     end
 end
 
-local function at_once(name, what, seen)
-    row(name, seen.ran, seen.ran == seen.called,
+local function at_once(what, seen)
+    row(seen.ran, seen.ran == seen.called,
         what .. ' is called in tick ' .. tostring(seen.called) .. ', and a thread that it starts runs in ' .. tostring(seen.ran))
 end
 
@@ -115,12 +100,12 @@ ForkThread(function()
     local tank = place('url0107', 'ARMY_2', 10, 24)
     tank:SetCanBeKilled(false)
     within(200, function() return hit and hit.ran end)
-    at_once('got_target', 'OnGotTarget', got)
-    row('shot', made, made == fired, 'a gun fires in tick ' .. tostring(fired) .. ', and its script makes the shot in ' .. tostring(made))
-    row('hit', hit and hit.ran, hit and hit.ran == hit.called + 1,
+    at_once('OnGotTarget', got)
+    row(made, made == fired, 'a gun fires in tick ' .. tostring(fired) .. ', and its script makes the shot in ' .. tostring(made))
+    row(hit and hit.ran, hit and hit.ran == hit.called + 1,
         'a shot hits in tick ' .. tostring(hit and hit.called) .. ', and a thread that this starts runs in ' .. tostring(hit and hit.ran))
 
-    row('granted', after, after and after >= before + 300,
+    row(after, after and after >= before + 300,
         'what an army gets in a tick is there for the threads of the next: ' .. tostring(before) .. ' and then ' .. tostring(after))
 
     -- Again, and the target is destroyed in the tick the gun fires in. It goes at the end of the tick.
@@ -130,7 +115,7 @@ ForkThread(function()
         listen(gun, 'CreateProjectileAtMuzzle', function(self) asked, there = true, self:GetCurrentTarget() == tank end)
     end)
     within(200, function() return asked end)
-    row('target_there', asked, there, 'what is destroyed in the tick a gun fires at it is there for the script that makes the shot: ' .. tostring(there))
+    row(asked, there, 'what is destroyed in the tick a gun fires at it is there for the script that makes the shot: ' .. tostring(there))
     tower:Destroy()
     WaitTicks(5)
 
@@ -145,7 +130,7 @@ ForkThread(function()
     tank = place('url0107', 'ARMY_2', 10, 45)
     tank:SetCanBeKilled(false)
     within(200, function() return fired and found.called end)
-    row('looks_after_firing', fired and found.called, fired and found.called and fired > found.called,
+    row(fired and found.called, fired and found.called and fired > found.called,
         'a gun without a turret finds a target in tick ' .. tostring(found.called) .. ' and fires in ' .. tostring(fired))
     rack:Destroy()
     tank:Destroy()
@@ -170,13 +155,13 @@ ForkThread(function()
     IssueBuildFactory({ hall }, 'uel0201', 1)
     local ordered = GetGameTick()
     within(900, function() return stopped.ran and finished and finished.ran end)
-    row('order_waits', began.called, began.called == ordered + 1,
+    row(began.called, began.called == ordered + 1,
         'a thread orders in tick ' .. ordered .. ', and the factory begins in ' .. tostring(began.called))
-    at_once('start_build', 'OnStartBuild', began)
-    row('product_moves', turned, turned and turned ~= 0,
+    at_once('OnStartBuild', began)
+    row(turned, turned and turned ~= 0,
         'what is begun in a tick has a turn in it: a tick later a rotator on it stands at ' .. tostring(turned))
-    at_once('finished', 'OnStopBeingBuilt', finished or {})
-    at_once('stop_build', 'OnStopBuild', stopped)
+    at_once('OnStopBeingBuilt', finished or {})
+    at_once('OnStopBuild', stopped)
     WaitTicks(60)
 
     -- An engineer that takes a building apart.
@@ -185,8 +170,8 @@ ForkThread(function()
     local starts, stops = watch(mule, 'OnStartReclaim'), watch(mule, 'OnStopReclaim')
     IssueReclaim({ mule }, heap)
     within(300, function() return stops.ran end)
-    at_once('start_reclaim', 'OnStartReclaim', starts)
-    at_once('stop_reclaim', 'OnStopReclaim', stops)
+    at_once('OnStartReclaim', starts)
+    at_once('OnStopReclaim', stops)
 
     -- A transport and who boards it.
     local ship, guest = place('uea0107', 'ARMY_1', 52, 10), place('uel0201', 'ARMY_1', 52, 14)
@@ -194,7 +179,7 @@ ForkThread(function()
     local boarded = watch(ship, 'OnTransportAttach')
     IssueTransportLoad({ guest }, ship)
     within(600, function() return boarded.ran end)
-    at_once('boarded', 'OnTransportAttach', boarded)
+    at_once('OnTransportAttach', boarded)
 
     -- Threads that start threads.
     local first, last = GetGameTick()
@@ -203,6 +188,6 @@ ForkThread(function()
     end
     chain(20)
     within(20, function() return last end)
-    row('chain', last, last == first, 'the last of twenty threads, each started by the one before, runs ' .. tostring(last and last - first) .. ' ticks after the first')
+    row(last, last == first, 'the last of twenty threads, each started by the one before, runs ' .. tostring(last and last - first) .. ' ticks after the first')
     gate.done()
 end)

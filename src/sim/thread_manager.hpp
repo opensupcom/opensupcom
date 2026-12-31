@@ -21,7 +21,7 @@ struct ThreadEntry {
     int lua_ref = -2;       // LUA_NOREF — no registry ref yet
     /// Unused since ForkThread returns the coroutine itself.
     int wrapper_ref = -2;
-    i32 wait_until_tick = 0; // Tick at which to resume (0 = resume next tick)
+    i32 wait_until_tick = 0; // Tick at which to resume (0 = at the threads' next turn)
     /// Asleep until ResumeThread or, when `parked`, until the waitable it
     /// handed to WaitFor completes. wait_until_tick is INT32_MAX meanwhile.
     bool suspended = false;
@@ -86,12 +86,6 @@ public:
     /// Resume all eligible threads for the given tick.
     void resume_all(u32 current_tick);
 
-    /// What was forked since `next_thread_id()` was `first` has its turn in this beat still
-    /// (run_in_this_beat). For a fork in the scripts' own turn that is so anyway.
-    void still_in_this_beat(u32 first);
-
-    void run_in_this_beat(u32 current_tick);
-
     /// Number of active (non-dead) threads.
     size_t active_count() const;
 
@@ -153,7 +147,6 @@ private:
     std::vector<ThreadEntry> pending_threads_; // buffered during resume_all
     bool resuming_ = false; // true while inside resume_all loop
     ThreadEntry* running_ = nullptr; // the entry inside lua_resume
-    u32 this_beat_first_ = 0, this_beat_end_ = 0; // ids, see still_in_this_beat
     i32 instruction_budget_ = DEFAULT_INSTRUCTION_BUDGET;
     size_t error_count_ = 0; // forked-thread Lua errors since last reset
     size_t forks_orphaned_ = 0;

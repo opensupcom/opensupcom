@@ -288,7 +288,7 @@ int ThreadManager::fork_thread(lua_State* L) {
             entry.captured_unit_ref = luaL_ref(L, LUA_REGISTRYINDEX);
         }
     }
-    entry.wait_until_tick = 0; // resume immediately on next tick
+    entry.wait_until_tick = 0; // at once, when the threads have their turn
     entry.dead = false;
     entry.source = std::move(source_info);
     entry.origin = CombatTally::current();
@@ -477,37 +477,6 @@ void ThreadManager::take_turn(ThreadEntry& t, u32 current_tick, u64& lua_us_tota
     }
 }
 
-void ThreadManager::still_in_this_beat(u32 first) {
-    if (resuming_ || first == next_thread_id_) return;
-    if (this_beat_first_ == 0) this_beat_first_ = first;
-    this_beat_end_ = next_thread_id_;
-}
-
-void ThreadManager::run_in_this_beat(u32 current_tick) {
-    if (this_beat_first_ == 0) return;
-    const u32 first = std::exchange(this_beat_first_, 0);
-    size_t at = threads_.size();
-    while (at > 0 && threads_[at - 1].id != first) --at;
-    if (at == 0) return; // it has had its turn
-    --at;
-    const size_t there = threads_.size();
-    u64 lua_us = 0;
-    resuming_ = true;
-    for (;;) {
-        for (; at < threads_.size(); ++at) {
-            auto& t = threads_[at];
-            const bool asked = at >= there || (t.id >= first && t.id < this_beat_end_);
-            if (asked && !t.dead && t.wait_until_tick <= static_cast<i32>(current_tick))
-                take_turn(t, current_tick, lua_us);
-        }
-        if (pending_threads_.empty()) break;
-        threads_.insert(threads_.end(), pending_threads_.begin(), pending_threads_.end());
-        pending_threads_.clear();
-    }
-    resuming_ = false;
-    lua_resume_us_total_ += lua_us;
-}
-
 void ThreadManager::resume_all(u32 current_tick) {
     // Only lua_resume is timed here. What the scheduler itself costs is the rest of
     // Sim::threads.
@@ -517,16 +486,11 @@ void ThreadManager::resume_all(u32 current_tick) {
 
     resuming_ = true;
     resumed_last_tick_ = 0;
-    this_beat_first_ = 0;
 
-    // Threads that are forked here still have their turn in this pass. FAF's PlatoonDisband
-    // depends on it, by comparing CreationTime with the present time. The limit keeps a storm
-    // of forks from stopping the game.
-    constexpr int kMaxDrainPasses = 8;
-    int drain_passes = 0;
-    size_t i = 0;
-    for (;;) {
-    for (; i < threads_.size(); i++) {
+    // What is forked here has its turn in this pass too, and so on until nobody is left (exe
+    // 0x00409ac0). FAF's PlatoonDisband depends on it, by comparing CreationTime with the present
+    // time.
+    for (size_t i = 0; i < threads_.size(); ++i) {
         auto& t = threads_[i];
         if (!t.dead) ++live_this_tick;
         if (t.until && (!Waitable::is_live(Side::Watcher, t.until) || t.until->is_done())) {
@@ -534,27 +498,14 @@ void ThreadManager::resume_all(u32 current_tick) {
             t.suspended = t.parked = false;
             t.wait_until_tick = 0;
         }
-        if (t.dead || t.wait_until_tick > static_cast<i32>(current_tick))
-            continue;
-        take_turn(t, current_tick, lua_us_this_tick);
+        if (!t.dead && t.wait_until_tick <= static_cast<i32>(current_tick))
+            take_turn(t, current_tick, lua_us_this_tick);
+        if (i + 1 == threads_.size()) {
+            threads_.insert(threads_.end(), pending_threads_.begin(), pending_threads_.end());
+            pending_threads_.clear();
+        }
     }
-
-        if (pending_threads_.empty()) break;
-        if (++drain_passes > kMaxDrainPasses) break;
-        // i already sits at threads_.size(), i.e. the first new entry.
-        threads_.insert(threads_.end(), pending_threads_.begin(),
-                        pending_threads_.end());
-        pending_threads_.clear();
-    }
-
     resuming_ = false;
-
-    // The rest has its turn on the next tick.
-    if (!pending_threads_.empty()) {
-        threads_.insert(threads_.end(), pending_threads_.begin(),
-                        pending_threads_.end());
-        pending_threads_.clear();
-    }
 
     cleanup_dead_threads();
 

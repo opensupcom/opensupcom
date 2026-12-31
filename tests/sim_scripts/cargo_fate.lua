@@ -133,6 +133,7 @@ ForkThread(function()
     local down = within(900, function() return other:GetCurrentLayer() == 'Land' end)
     IssueReclaim(workers, other)
     local took = within(3000, function() return gone(other) end)
+    WaitTicks(1) -- it lets go of them when it goes, at the end of that tick
     gate.row(took and heard.n == 2,
         'the other is down after ' .. tostring(down) .. ' ticks, reclaimed after ' .. tostring(took) .. ', and hears of ' .. heard.n)
     fate(others, 'its cargo:')
