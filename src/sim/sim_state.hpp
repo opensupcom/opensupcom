@@ -11,6 +11,7 @@
 #include "sim/ieffect.hpp"
 #include "sim/match_recorder.hpp"
 #include "sim/sim_input.hpp"
+#include "sim/sync_parts.hpp"
 #include "sim/thread_manager.hpp"
 
 #include <array>
@@ -512,9 +513,9 @@ public:
     /// told, as in retail (exe 0x00707a60), and knows what follows.
     void abandon_army(i32 army);
 
-    /// Of every entity and army, of how often chance was asked, and of the next numbers. Two
-    /// simulations with the same inputs have the same: the peers of a network match compare it, and
-    /// a replay with its recording.
+    /// Two simulations with the same inputs have the same: a replay compares it with its recording.
+    SyncParts compute_sync_parts() const;
+    /// All of it but the scripts, for the peers of a network match.
     u32 compute_sync_checksum() const;
 
     /// For comparing two runs: with the random numbers, orders, weapons and the scripts' tables

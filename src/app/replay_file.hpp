@@ -4,6 +4,7 @@
 #include "core/types.hpp"
 #include "lua/session_config.hpp"
 #include "sim/sim_input.hpp"
+#include "sim/sync_parts.hpp"
 
 #include <string>
 #include <string_view>
@@ -16,8 +17,8 @@
 namespace osc {
 
 /// Another one whenever the layout changes, here or in what it is made of (command_codec.hpp,
-/// lua_value.hpp). 1 and 2 had orders only.
-inline constexpr u32 kReplayFormat = 3;
+/// lua_value.hpp) or in what the checksums are of. 1 and 2 had orders only, 3 one number for the whole match.
+inline constexpr u32 kReplayFormat = 4;
 
 inline constexpr u32 kTicksPerChecksum = 10;
 
@@ -49,15 +50,15 @@ struct Replay {
     };
 
     ReplayHead head;
-    std::vector<Input> inputs;  ///< in their order
-    std::vector<u32> checksums; ///< the first before the first tick, then after every tenth
+    std::vector<Input> inputs;             ///< in their order
+    std::vector<sim::SyncParts> checksums; ///< the first before the first tick, then after every tenth
     u32 last_tick = 0;
     End end = End::BrokeOff;
 };
 
 std::vector<u8> replay_head(const ReplayHead& head);
 std::vector<u8> replay_input(u32 tick, const sim::SimInput& input);
-std::vector<u8> replay_checksum(u32 tick, u32 checksum);
+std::vector<u8> replay_checksum(u32 tick, const sim::SyncParts& parts);
 std::vector<u8> replay_end(u32 tick, Replay::End end);
 
 /// What is behind a place that makes no sense is left out, as if the file ended there: so a match

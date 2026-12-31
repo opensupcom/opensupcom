@@ -41,6 +41,7 @@ add_library(osc_sim STATIC
     net_transport.cpp
     sim_input.cpp
     sim_state.cpp
+    sync_parts.cpp
     build_site.cpp
     influence_map.cpp
     decoy.cpp

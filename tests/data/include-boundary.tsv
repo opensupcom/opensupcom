@@ -760,6 +760,8 @@ edge	sim	core	sim/starting_layer.hpp
 edge	sim	core	sim/surface_spline.hpp
 edge	sim	core	sim/surface_steering.cpp
 edge	sim	core	sim/surface_steering.hpp
+edge	sim	core	sim/sync_parts.cpp
+edge	sim	core	sim/sync_parts.hpp
 edge	sim	core	sim/terrain_types.hpp
 edge	sim	core	sim/thread_manager.cpp
 edge	sim	core	sim/thread_manager.hpp

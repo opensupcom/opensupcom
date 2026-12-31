@@ -108,6 +108,14 @@ public:
     /// By ascending id. The pointers are for looking and never hashed.
     std::vector<ThreadSyncSnapshot> sync_snapshot() const;
 
+    /// The tick in which each living thread wakes and how often it has run, in the order of their turns.
+    template <typename F>
+    void for_each_thread(F&& fn) const {
+        for (const auto* list : {&threads_, &pending_threads_})
+            for (const ThreadEntry& t : *list)
+                if (!t.dead) fn(t.wait_until_tick, t.resumes);
+    }
+
     /// Threads that have died of an error since the last reset.
     size_t error_count() const { return error_count_; }
 

@@ -33,5 +33,8 @@ usual again.
 The logs are in `~/Library/Logs/OpenSupcom`, on Linux in `~/.local/state/opensupcom` and on Windows in
 `%LOCALAPPDATA%\OpenSupcom\logs`.
 
+**If a replay stops because it became another match,** the log has a line that begins with `From tick`. It says when it happened
+and in which part of the match, and it helps us most together with the replay itself.
+
 **If it is about speed,** add a picture of the game's window with the chart that `Cmd+P` shows when you press it twice. It also
 says which map, how many armies and what computer.
