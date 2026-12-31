@@ -1619,6 +1619,7 @@ foreach(osc_script
     wet_layers
     out_of_sight
     build_on_wreck
+    beat_order
     speed_multiplier
 )
     foreach(osc_script_profile faf vanilla)
@@ -1634,6 +1635,17 @@ foreach(osc_script
             TIMEOUT 300)
     endforeach()
 endforeach()
+
+add_test( # Only FAF's Loyalist has the script that this is about.
+    NAME loyalists_gate_faf
+    COMMAND "${CMAKE_COMMAND}"
+            -DENGINE=$<TARGET_FILE:opensupcom>
+            -DPROFILE=faf
+            -DSCRIPT=loyalists.lua
+            -P ${CMAKE_SOURCE_DIR}/tests/check_sim_script_gate.cmake)
+set_tests_properties(loyalists_gate_faf PROPERTIES
+    SKIP_RETURN_CODE 77
+    TIMEOUT 300)
 
 # From the death of the commanders to the end of the match, for each way to win.
 foreach(osc_victory demoralization domination eradication sandbox)
