@@ -13,6 +13,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The option *Fidelity*: Medium has the plain water of the original and simpler shadows on units.
 - How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
 - Mac: macOS can turn on its Game Mode when you play in full screen.
+- FAF: made for today's version, 3841, as well as for the one of July: the new chat with its commands, and the shell of
+  the Aeon's heavy artillery that drills through a shield.
 
 **Fixed**
 
@@ -21,6 +23,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - Artillery no longer shoots flat over the ground at what no shell of it can reach. It holds its fire.
 - FAF: a Loyalist under heavy fire of tactical missiles goes on turning them away. It could stop for the rest of the match.
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.
+- FAF: holding `Alt` or `Ctrl` counts, in *Hold alt to force attack move*, in the hotbuild keys and when you paint on the map.
 
 ## 0.2.0, 31 December 2026
 
