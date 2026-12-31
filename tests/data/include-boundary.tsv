@@ -757,6 +757,7 @@ edge	sim	core	sim/sim_random.hpp
 edge	sim	core	sim/sim_state.cpp
 edge	sim	core	sim/sim_state.hpp
 edge	sim	core	sim/starting_layer.hpp
+edge	sim	core	sim/surface_contact.cpp
 edge	sim	core	sim/surface_spline.hpp
 edge	sim	core	sim/surface_steering.cpp
 edge	sim	core	sim/surface_steering.hpp

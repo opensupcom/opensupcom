@@ -1,6 +1,7 @@
 #include "sim/surface_contact.hpp"
 #include "sim/unit.hpp"
 #include "sim/entity_registry.hpp"
+#include "core/maths.h"
 
 #include <algorithm>
 #include <cmath>
@@ -172,6 +173,22 @@ bool body_in_box(const Entity& entity, const ContactBox& upright) {
     const ContactBox body = world_collision_box(entity);
     return shape.type == CollisionShapeType::BOX ? box_surface_contact(body, upright).intersects
                                                  : ball_touches(body.center, shape.sx, upright);
+}
+
+bool collision_box_in(const Entity& entity, const ContactBox& upright) {
+    // Who is well inside or well outside need not be measured on all fifteen axes: his box is
+    // within `reach` of where he is, with an ogrid to spare for the rounding.
+    const auto& s = entity.collision_shape();
+    const f32 reach = maths::length(s.cx, s.cy, s.cz) + maths::length(s.sx, s.sy, s.sz) + 1.f;
+    const Vector3 at{entity.position().x - upright.center.x, entity.position().y - upright.center.y,
+                     entity.position().z - upright.center.z};
+    const f32 across = std::abs(at.x * upright.axis[0].x + at.z * upright.axis[0].z),
+              along = std::abs(at.x * upright.axis[2].x + at.z * upright.axis[2].z);
+    if (across > upright.extent[0] + reach || along > upright.extent[2] + reach) return false;
+    if (across < upright.extent[0] - reach && along < upright.extent[2] - reach &&
+        std::abs(at.y) < upright.extent[1] - reach)
+        return true;
+    return box_surface_contact(world_collision_box(entity), upright).intersects;
 }
 
 bool same_footprint_cell(const Vector3 &a, const Vector3 &b,

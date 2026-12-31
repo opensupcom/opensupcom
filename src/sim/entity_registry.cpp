@@ -18,14 +18,15 @@ EntityRegistry::EntityRegistry() = default;
 EntityRegistry::~EntityRegistry() = default;
 
 EntityRegistry::Kind EntityRegistry::kind_of(const Entity& e) {
-    return e.is_unit() ? kUnit : e.is_prop() ? kProp : kOther;
+    return e.is_unit() ? kUnit : e.is_prop() ? kProp : e.is_decoy() ? kDecoy : kOther;
 }
 
 bool EntityRegistry::in(Among among, Kind kind) {
     switch (among) {
     case Among::All: return true;
     case Among::Units: return kind == kUnit;
-    case Among::Others: return kind == kOther;
+    case Among::UnitsAndDecoys: return kind == kUnit || kind == kDecoy;
+    case Among::Others: return kind != kUnit && kind != kProp;
     case Among::AllButProps: return kind != kProp;
     }
     return true;
@@ -506,7 +507,7 @@ void EntityRegistry::visit_near(f32 x0, f32 z0, f32 x1, f32 z1, Among among, Ask
             for (i32 cx = x_first; cx <= x_last; ++cx) at(raster.index(cx, cz));
     };
     each_cell(bodies_in_, [&](size_t cell) {
-        for (const Kind kind : {kUnit, kOther})
+        for (const Kind kind : {kUnit, kDecoy, kOther})
             if (in(among, kind)) visit(body_cells_[cell][kind]);
     });
     if (in(among, kProp)) each_cell(props_in_, [&](size_t cell) { visit(grid_cells_[cell].props); });
@@ -523,6 +524,23 @@ std::vector<u32> EntityRegistry::collect_in_radius(f32 x, f32 z, f32 radius,
                },
                [&](const GridEntry& at) { result.push_back(at.id); });
     sort_canonical(result);
+    return result;
+}
+
+std::vector<EntityRegistry::Found> EntityRegistry::find_in_radius(
+        f32 x, f32 z, f32 radius, Among among,
+        const std::function<bool(const Entity&)>& wanted) const {
+    std::vector<Found> result;
+    const f32 r2 = radius * radius;
+    visit_near(x - radius, z - radius, x + radius, z + radius, among,
+               [&](const GridEntry& at) {
+                   const f32 dx = at.x - x, dz = at.z - z;
+                   return dx * dx + dz * dz <= r2;
+               },
+               [&](const GridEntry& at) {
+                   if (wanted(*at.e)) result.push_back({at.id, at.e});
+               });
+    std::sort(result.begin(), result.end(), [](const Found& a, const Found& b) { return a.id < b.id; });
     return result;
 }
 

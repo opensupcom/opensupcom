@@ -68,8 +68,8 @@ public:
     /// What a query looks for. Most look for units, and most of what stands about
     /// is trees and rocks, so the grid keeps the three apart. `Others` is what is
     /// neither a unit nor a prop: projectiles, shields, beams, scripted entities, and
-    /// decoys, which are no units but are taken for one.
-    enum class Among : u8 { All, Units, Others, AllButProps };
+    /// decoys, which are no units but are taken for one: `UnitsAndDecoys`.
+    enum class Among : u8 { All, Units, UnitsAndDecoys, Others, AllButProps };
 
     /// Every body whose bounds touch the rectangle, props included, as area damage asks for
     /// them (exe 0x00503a20). Large, turned and off-centre bodies are found too.
@@ -88,6 +88,14 @@ public:
     /// Distance over the ground.
     std::vector<u32> collect_in_radius(f32 x, f32 z, f32 radius,
                                        Among among = Among::All) const;
+
+    /// The same, but only those of which `wanted` says so, and the entities with their ids.
+    struct Found {
+        u32 id;
+        Entity* e;
+    };
+    std::vector<Found> find_in_radius(f32 x, f32 z, f32 radius, Among among,
+                                      const std::function<bool(const Entity&)>& wanted) const;
 
     /// Collect entity IDs within an axis-aligned rectangle (2D, ignoring Y).
     /// `with_going`: also what was destroyed this tick and is still there, for scripts.
@@ -255,7 +263,7 @@ private:
     };
     bool grid_initialized_ = false;
     u32 current_tick_ = 0;
-    enum Kind : u8 { kUnit, kOther, kProp };
+    enum Kind : u8 { kUnit, kDecoy, kOther, kProp };
     static Kind kind_of(const Entity& e);
     static bool in(Among among, Kind kind);
     struct GridCell {

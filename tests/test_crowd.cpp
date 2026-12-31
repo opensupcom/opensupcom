@@ -3,14 +3,21 @@
 /// its layer: another answer is another match.
 #include <catch2/catch_test_macros.hpp>
 
+#include "lua/lua_state.hpp"
+#include "sim/decoy.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/manipulator.hpp" // Unit's unique_ptr members need the complete type
 #include "sim/projectile.hpp"
 #include "sim/surface_contact.hpp"
 #include "sim/unit.hpp"
 
+extern "C" {
+#include <lua.h>
+}
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <random>
 #include <utility>
@@ -149,6 +156,14 @@ TEST_CASE("who stands on a place or on a way is found as if everybody were looke
             return std::pair(taken, stood_on);
         };
         REQUIRE(ask(crowd.gridded) == ask(crowd.plain));
+        const auto turn = osc::euler_to_quat(crowd.any(-3, 3), 0, 0);
+        const ContactBox leg{{(from.x + to.x) * .5f, 5, (from.z + to.z) * .5f},
+                             {{osc::quat_rotate(turn, {1, 0, 0}), {0, 1, 0}, osc::quat_rotate(turn, {0, 0, 1})}},
+                             {crowd.any(1, 40), crowd.any(3, 100), crowd.any(1, 40)}};
+        for (u32 id : crowd.gridded.ordered_unit_ids()) {
+            const Entity& e = *crowd.gridded.find(id);
+            REQUIRE(collision_box_in(e, leg) == box_surface_contact(world_collision_box(e), leg).intersects);
+        }
         const f32 reach = crowd.any(0, 30);
         REQUIRE(ids_of(crowd.gridded.units_touching(from.x, from.z, reach)) ==
                 ids_of(crowd.plain.units_touching(from.x, from.z, reach)));
@@ -163,4 +178,98 @@ TEST_CASE("who stands on a place or on a way is found as if everybody were looke
     }
     CHECK((on_way > ways / 20 && on_way < ways * 19 / 20));
     CHECK(on_place > 50);
+}
+
+TEST_CASE("a weapon takes the target that it would take if it looked at everybody",
+          "[determinism][weapon][crowd]") {
+    osc::lua::LuaState lua;
+    lua_State* L = lua.raw();
+    Crowd crowd(77);
+    for (int i = 0; i < 220; ++i) crowd.add();
+    const auto say = [&](std::initializer_list<const char*> names) {
+        lua_newtable(L);
+        int n = 0;
+        for (const char* name : names) lua_pushstring(L, name), lua_rawseti(L, -2, ++n);
+    };
+    int taken = 0, other_than_nearest = 0;
+    for (int round = 0; round < 3000; ++round) {
+        crowd.something_happens();
+        if (round % 50 == 0) { // a decoy counts for its unit
+            const u32 id = crowd.anybody();
+            for (EntityRegistry* reg : {&crowd.gridded, &crowd.plain}) {
+                auto decoy = std::make_unique<Decoy>(static_cast<const Unit&>(*reg->find(id)), Vector3{3, 0, 4});
+                reg->register_entity(std::move(decoy));
+            }
+        }
+        Weapon weapon;
+        weapon.max_range = crowd.any(5, 60);
+        if (crowd.one_in(3)) weapon.min_range = weapon.max_range * .3f;
+        if (crowd.one_in(3)) weapon.tracking_radius = 1.4f;
+        if (crowd.one_in(4)) weapon.heading_arc_range = 70;
+        if (crowd.one_in(5)) weapon.fire_target_layer_caps = 0x10; // aircraft
+        weapon.turreted = crowd.one_in(2);
+        weapon.auto_initiate_attack = crowd.one_in(4);
+        if (crowd.one_in(2)) weapon.target_entity_id = crowd.anybody();
+        if (crowd.one_in(5)) weapon.given_up.push_back({crowd.anybody(), 10});
+        if (crowd.one_in(3)) say({"COMMAND", "TANK", "MOBILE"});
+        else if (crowd.one_in(2)) say({"MOBILE"});
+        else say({"GUN", "TANK"});
+        weapon.set_targeting_priorities(L, lua_gettop(L));
+        lua_pop(L, 1);
+
+        const u32 who = crowd.anybody();
+        const auto& reg = crowd.gridded;
+        const auto& owner = static_cast<const Unit&>(*reg.find(who));
+        const Vector3 at = owner.position(), forward = osc::quat_rotate(owner.orientation(), {0, 0, 1});
+        u32 best = 0, nearest = 0;
+        i32 best_place = 9999;
+        auto best_status = Weapon::RangeStatus::TooFar;
+        f32 best_score = std::numeric_limits<f32>::infinity(), nearest_at = best_score;
+        for (u32 id : reg.ordered_ids()) {
+            const Entity& e = *reg.find(id);
+            const Vector3 back{at.x - e.position().x, at.y - e.position().y, at.z - e.position().z};
+            const f32 flat = back.x * back.x + back.z * back.z;
+            const Unit* unit = taken_for(e);
+            if (flat > weapon.sweep_radius() * weapon.sweep_radius() || !unit || unit->is_killed() ||
+                e.army() == owner.army())
+                continue;
+            if (std::any_of(weapon.given_up.begin(), weapon.given_up.end(),
+                            [&](const Weapon::GivenUp& g) { return g.target == id; }))
+                continue;
+            const i32 place = weapon.priority_place(*unit, L);
+            if (place < 0 || place > best_place) continue;
+            if (e.is_decoy()) { // found with its unit
+                const f32 x = at.x - unit->position().x, z = at.z - unit->position().z;
+                const f32 looks = owner.lookout(L);
+                if (x * x + z * z > looks * looks) continue;
+            }
+            const auto status = weapon.range_status(owner, e.position());
+            if ((unit->layer() == "Air" && unit->transport_id() != 0) || !weapon.is_valid_target(e, L) ||
+                ((status == Weapon::RangeStatus::TooClose || status == Weapon::RangeStatus::OutOfArc) &&
+                 !(owner.is_mobile() && weapon.auto_initiate_attack)) ||
+                (best != 0 && status > best_status))
+                continue;
+            f32 score = flat;
+            if (weapon.turreted) {
+                const f32 length = std::sqrt(back.x * back.x + back.y * back.y + back.z * back.z);
+                const f32 inverse = length > 0 ? 1.0f / length : 0.0f;
+                score = (back.x * forward.x + back.y * forward.y + back.z * forward.z) * inverse;
+            }
+            if (status != Weapon::RangeStatus::InRange && !weapon.auto_initiate_attack)
+                score = weapon.turreted ? score + 4.0f : score * 4.0f;
+            if (flat < nearest_at) nearest = id, nearest_at = flat;
+            const u32 present = weapon.target_entity_id;
+            if (place < best_place || (present == 0 ? score < best_score
+                                                    : best != present && (score < best_score || id == present))) {
+                best = id, best_place = place, best_status = status, best_score = score;
+            }
+        }
+        REQUIRE(weapon.pick_unit(owner, crowd.gridded, L, nullptr, nullptr) == best);
+        REQUIRE(weapon.pick_unit(static_cast<const Unit&>(*crowd.plain.find(who)), crowd.plain, L, nullptr,
+                                 nullptr) == best);
+        taken += best != 0;
+        other_than_nearest += best != nearest;
+    }
+    CHECK(taken > 500);
+    CHECK(other_than_nearest > 100);
 }
