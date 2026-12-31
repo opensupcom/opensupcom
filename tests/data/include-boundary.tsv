@@ -728,6 +728,7 @@ edge	sim	core	sim/command_codec.hpp
 edge	sim	core	sim/command_scheduler.hpp
 edge	sim	core	sim/coverage_audit.hpp
 edge	sim	core	sim/economy_event.hpp
+edge	sim	core	sim/effect_changes.hpp
 edge	sim	core	sim/emitter_params.hpp
 edge	sim	core	sim/entity.cpp
 edge	sim	core	sim/entity.hpp

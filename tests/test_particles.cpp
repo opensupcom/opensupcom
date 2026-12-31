@@ -460,7 +460,7 @@ TEST_CASE("transient effect families share the current-vision boundary",
     CHECK(particles.visible_light_particle_count() == 3);
 
     // A beam needs both its ends in sight.
-    u64 changes = 0;
+    sim::EffectChanges changes;
     sim::IEffect beam{changes};
     beam.set_type(sim::EffectType::BEAM_ENTITY_TO_ENTITY);
     beam.set_entity_id(enemy_visible);
@@ -542,15 +542,21 @@ TEST_CASE("An emitter attached to a dead entity is reaped without a renderer",
 }
 
 TEST_CASE("each match counts the changes of its own effects", "[particles][headless]") {
+    constexpr auto PIECE = osc::sim::EffectChanges::PIECE;
     osc::sim::IEffectRegistry one, other;
+    for (osc::u32 i = 0; i < PIECE; ++i) one.create();
     auto* effect = one.create();
     other.create();
-    const auto before = one.changes(), beside = other.changes();
+    const auto before = one.changes().clock(), beside = other.changes().clock();
     effect->set_offset(1, 2, 3);
     effect->set_scale(2);
     effect->mark_destroyed();
-    CHECK(one.changes() == before + 3);
-    CHECK(other.changes() == beside);
+    CHECK(one.changes().clock() == before + 3);
+    CHECK(other.changes().clock() == beside);
+    // And which of them: the pieces that were not touched have an older clock.
+    CHECK(one.changes().last(effect->id() / PIECE) == before + 3);
+    CHECK(one.changes().last(0) < before);
+    CHECK(one.changes().last(effect->id() / PIECE + 1) == 0);
 }
 
 TEST_CASE("A stamped blueprint lifetime expires in the sim",
