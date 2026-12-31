@@ -1,8 +1,6 @@
 -- Something that drives or flies past is hit as often whether it is older than the gun or
--- younger. In the original nothing has moved when a shot leaves. In ours a unit moves when its
--- turn comes, so a target that is older than the gun has moved already in the tick the gun
--- fires in, and one that is younger has not. Whoever changes when a shot is made has to lead
--- both alike.
+-- younger. The turret reckons when its unit moves (exe 0x00637880). By then what is older than the gun
+-- has moved in this tick and what is younger has not. Whoever changes that has to lead both alike.
 gate.want = 6
 gate.ticks = 6000
 

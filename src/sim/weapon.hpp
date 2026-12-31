@@ -397,8 +397,8 @@ public:
         return static_cast<i32>(std::nearbyint(10.0f / rate_of_fire));
     }
 
-    /// `terrain` is for ground in the way. `sim` answers who is an enemy of whom; without one
-    /// every other army is.
+    /// Its turn in a tick, before the orders. `terrain` is for ground in the way. `sim` answers who
+    /// is an enemy of whom; without one every other army is.
     void update(f64 dt, Unit& owner, EntityRegistry& registry,
                 lua_State* L,
                 const map::Terrain* terrain = nullptr,
@@ -406,6 +406,9 @@ public:
 
     /// Before the turret's turn, when its unit has moved: tells it where to point.
     void aim(const Unit& owner, const EntityRegistry& registry, lua_State* L);
+    /// And after it: the script hears when one begins to turn and when it is there (exe 0x0063744f,
+    /// 0x00637494).
+    void tell_of_turrets(const Unit& owner, lua_State* L);
 
     /// Makes one projectile, as `weapon:CreateProjectile(bone)`; null if it could not. The
     /// damage is put in by the script. `bone` is the muzzle, -1 for the first one.
@@ -450,6 +453,7 @@ public:
     u32 terrain_blocked_candidates = 0;
 
 private:
+    void fire(Unit& owner, EntityRegistry& registry, lua_State* L, const map::Terrain* terrain);
     /// The speed at which it is fired at something so near.
     f32 reduced_speed(const Vector3& from, const Vector3& to) const;
     /// The way that was found for the barrel this bone is on.

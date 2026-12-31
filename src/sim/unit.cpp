@@ -2519,7 +2519,6 @@ bool Unit::follow_parent(const SimContext& ctx) {
 void Unit::take_orders(f64 dt, SimContext& ctx) {
     navigator_.set_sim_state(ctx.sim);
     economy_.reclaim_mass = economy_.reclaim_energy = 0;
-    on_attack_run_ = making_attack_run(air_combat_.phase);
     navigator_.begin_motion_tick();
     motion_ = {};
     if (ctx.sim) follow_blips(*ctx.sim);
@@ -2542,6 +2541,16 @@ void Unit::take_orders(f64 dt, SimContext& ctx) {
     // Only what can move (exe 0x006b1ea0): a factory that FAF hangs on its Fatboy goes on working.
     if (is_mobile() && hangs_on(ctx.registry)) return;
     carry_out_orders(dt, on_its_way_to_a_pad, ctx);
+    // A unit that has to pack before it can go lets go of its target when it is
+    // sent somewhere (exe 0x0061fed1, FAF 0x00619401; to attack 0x005f9b36). That is
+    // what makes its script pack the weapon and set it free.
+    const bool travels = navigator_.is_under_way();
+    if (travels && !travelled_ && need_unpack_ && immobile_)
+        for (auto& weapon : weapons_) {
+            weapon->set_target({}, *this, ctx.registry, ctx.L);
+            weapon->target_check_countdown = weapon->look_interval();
+        }
+    travelled_ = travels;
     // Whoever looks for a place after it has to know where this one is going to stand.
     sync_reservation(ctx.pathfinding_grid);
 }
@@ -2577,9 +2586,9 @@ void Unit::move(f64 dt, SimContext& ctx) {
     }
 
     move_body(dt, ctx);
-    use_weapons(dt, ctx);
     for (auto& weapon : weapons_) weapon->aim(*this, ctx.registry, ctx.L);
     tick_manipulators(dtf, ctx.L);
+    for (size_t i = 0; i < weapons_.size() && !destroyed(); ++i) weapons_[i]->tell_of_turrets(*this, ctx.L);
     sync_reservation(ctx.pathfinding_grid);
 }
 
@@ -3408,26 +3417,11 @@ void Unit::move_body(f64 dt, SimContext& ctx) {
 }
 
 void Unit::use_weapons(f64 dt, SimContext& ctx) {
-    auto& registry = ctx.registry;
-    auto* L = ctx.L;
-
-    // A unit that has to pack before it can go lets go of its target when it is
-    // sent somewhere (exe 0x0061fed1, FAF 0x00619401; to attack 0x005f9b36). That is
-    // what makes its script pack the weapon and set it free.
-    const bool travels = navigator_.is_under_way();
-    if (travels && !travelled_ && need_unpack_ && immobile_)
-        for (auto& weapon : weapons_) {
-            weapon->set_target({}, *this, registry, L);
-            weapon->target_check_countdown = weapon->look_interval();
-        }
-    travelled_ = travels;
-
-    if (!weapons_.empty()) {
-        PROFILE_ZONE("Sim::weapons");
-        for (auto& weapon : weapons_) {
-            weapon->update(dt, *this, registry, L, ctx.terrain, ctx.sim);
-        }
-    }
+    // Neither what is carried nor what hangs on a bone.
+    if (weapons_.empty() || destroyed() || is_killed() || motion_ballistic_ || transport_id_ != 0 ||
+        (is_mobile() && hangs_on(ctx.registry)))
+        return;
+    for (auto& weapon : weapons_) weapon->update(dt, *this, ctx.registry, ctx.L, ctx.terrain, ctx.sim);
 }
 
 void Unit::dispatch_motion_state(lua_State* L, bool step_alive) {

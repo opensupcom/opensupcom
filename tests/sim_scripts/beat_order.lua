@@ -8,7 +8,7 @@
 -- when ours does do it, or when what it asks about has not happened: whoever mends one takes its
 -- name out here.
 local not_yet = {
-    got_target = true, shot = true, target_there = true, looks_after_firing = true,
+    got_target = true, shot = true, target_there = true,
     order_waits = true, finished = true, stop_build = true,
     start_reclaim = true, stop_reclaim = true, boarded = true, chain = true, granted = true,
 }

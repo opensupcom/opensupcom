@@ -545,8 +545,9 @@ public:
                         side(footprint_size_z_, skirt_size_z_, skirt_offset_z_));
     }
 
-    /// The two halves of a tick. All units take their orders before anything moves (exe 0x007514d0,
-    /// 0x007514e6).
+    /// The three parts of a tick. First the weapons of all have their turn, then the orders of all,
+    /// and then everything moves (exe 0x007514c3, 0x007514d0, 0x007514e6).
+    void use_weapons(f64 dt, SimContext& ctx);
     void take_orders(f64 dt, SimContext& ctx);
     void move(f64 dt, SimContext& ctx);
     /// Take the place where it hangs on something. False if it hangs on nothing.
@@ -783,12 +784,11 @@ public:
     /// How far it moved in the last tick, in ogrids a tick (Unit::GetVelocity). What aims at it
     /// uses this and not velocity(), which may hold a push that has not moved it yet.
     const Vector3& tick_velocity() const { return tick_velocity_; }
-    /// Was it on a bomb run when this tick began? In the original the weapons look
-    /// before the bodies move (command stage and motion stage, Moho 0x1031911e,
-    /// 0x10319134), so they know the run and the speed of the same tick, the last.
-    /// A bomb that goes with the run's first tick has the speed from before it: none
-    /// over the ground, for a bomber that climbs from where it was parked.
-    bool was_on_attack_run() const { return on_attack_run_; }
+    /// Is it on a bomb run? The weapons ask before the bodies move (Moho 0x1031911e, 0x10319134), so
+    /// they know the run and the speed of the same tick, the last. A bomb that goes with the run's
+    /// first tick has the speed from before it: none over the ground, for a bomber that climbs from
+    /// where it was parked.
+    bool on_attack_run() const { return making_attack_run(air_combat_.phase); }
     /// What anything at all moved in the last tick: retail's Entity::GetVelocity
     /// (Moho 0x1025d7d0), which a unit answers with its own (0x102892d0). A gun
     /// leads a missile with it as it leads a tank (exe 0x006384c8..eb).
@@ -1417,7 +1417,6 @@ private:
     void carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx);
     void move_body(f64 dt, SimContext& ctx);
     bool hangs_on(const EntityRegistry& registry) const; ///< something that is there
-    void use_weapons(f64 dt, SimContext& ctx);
     void fall_if_flying(SimContext& ctx);
     void update_fuel(f32 dt, EntityRegistry& registry, lua_State* L);
     bool update_staging(SimContext& ctx);
@@ -1847,7 +1846,6 @@ private:
     Vector3 velocity_;              // controller velocity, world units / second
     /// In ogrids a tick, see tick_velocity().
     Vector3 tick_velocity_{};
-    bool on_attack_run_ = false;
     Vector3 prev_tick_position_{};
     bool tick_velocity_valid_ = false;
     bool motion_ballistic_ = false;
