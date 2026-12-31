@@ -160,9 +160,10 @@ bool read_record(ByteReader& r, Replay& replay) {
         break;
     }
     case Record::Checksum: {
-        const u32 checksum = r.read_u32();
+        sim::SyncParts parts;
+        for (u32& part : parts.of) part = r.read_u32();
         if (!r.ok() || r.position() != end) return false;
-        replay.checksums.push_back(checksum);
+        replay.checksums.push_back(parts);
         break;
     }
     case Record::End: {
@@ -203,9 +204,9 @@ std::vector<u8> replay_input(u32 tick, const sim::SimInput& input) {
     return record(Record::Input, tick, body);
 }
 
-std::vector<u8> replay_checksum(u32 tick, u32 checksum) {
+std::vector<u8> replay_checksum(u32 tick, const sim::SyncParts& parts) {
     std::vector<u8> body;
-    put_u32(body, checksum);
+    for (const u32 part : parts.of) put_u32(body, part);
     return record(Record::Checksum, tick, body);
 }
 

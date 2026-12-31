@@ -748,13 +748,15 @@ void Projectile::fly(f64 dt, EntityRegistry& registry, lua_State* L,
             delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
         const f32 hit_dist = terrain_hit_distance(from, pos, *terrain);
         if (hit_dist <= step_len) {
-            terrain_hit = true;
-            terrain_t = step_len > 1e-4f
-                            ? std::clamp(hit_dist / step_len, 0.0f, 1.0f)
-                            : 0.0f;
-            terrain_at = Vector3{from.x + delta.x * terrain_t,
-                                 from.y + delta.y * terrain_t,
-                                 from.z + delta.z * terrain_t};
+            const f32 t = step_len > 1e-4f ? std::clamp(hit_dist / step_len, 0.0f, 1.0f) : 0.0f;
+            const Vector3 at{from.x + delta.x * t, from.y + delta.y * t, from.z + delta.z * t};
+            if (faf_ground_beyond_the_map() ||
+                (at.x >= 0 && at.z >= 0 && at.x <= static_cast<f32>(terrain->map_width()) &&
+                 at.z <= static_cast<f32>(terrain->map_height()))) {
+                terrain_hit = true;
+                terrain_t = t;
+                terrain_at = at;
+            }
         }
     }
 

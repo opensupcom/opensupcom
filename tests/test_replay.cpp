@@ -11,10 +11,13 @@
 #include "sim/shield.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
+#include "sim/weapon.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 extern "C" {
+#include <lauxlib.h>
 #include <lua.h>
 }
 
@@ -62,12 +65,18 @@ ReplayHead a_head() {
 
 void append(std::vector<u8>& to, const std::vector<u8>& more) { to.insert(to.end(), more.begin(), more.end()); }
 
+SyncParts parts(u32 first) {
+    SyncParts p;
+    for (u32& part : p.of) part = first++;
+    return p;
+}
+
 /// Two checksums, all kinds of input between them and behind them, and an end at tick 13.
 std::vector<u8> a_file() {
     auto b = replay_head(a_head());
-    append(b, replay_checksum(0, 100));
+    append(b, replay_checksum(0, parts(100)));
     for (const auto& input : all_kinds()) append(b, replay_input(4, input));
-    append(b, replay_checksum(10, 110));
+    append(b, replay_checksum(10, parts(110)));
     append(b, replay_input(12, an_order()));
     append(b, replay_end(13, Replay::End::GameOver));
     return b;
@@ -92,7 +101,7 @@ TEST_CASE("A replay is read as it was written", "[replay]") {
         CHECK(bytes_of(replay.inputs[i].input) == bytes_of(all_kinds()[i]));
     }
     CHECK(replay.inputs.back().tick == 12);
-    CHECK(replay.checksums == std::vector<u32>{100, 110});
+    CHECK(replay.checksums == std::vector{parts(100), parts(110)});
     CHECK(replay.last_tick == 13);
     CHECK(replay.end == Replay::End::GameOver);
 }
@@ -123,7 +132,7 @@ TEST_CASE("A replay that is cut off is good up to there", "[replay][hostile]") {
 
 TEST_CASE("A replay whose numbers are not true is good up to there", "[replay][hostile]") {
     auto bytes = a_file();
-    const size_t order = replay_head(a_head()).size() + 13 + 9; // behind a checksum and its own nine bytes
+    const size_t order = replay_head(a_head()).size() + replay_checksum(0, {}).size() + 9; // its own nine bytes
     const size_t next = order + bytes_of(an_order()).size();
     size_t inputs = 0;
     SECTION("the length of a record") { poke<u32>(bytes, order - 4, 0xffffffff); }
@@ -152,15 +161,18 @@ TEST_CASE("A replay whose numbers are not true is good up to there", "[replay][h
 
 TEST_CASE("What is no replay, or one of another format, is refused with a sentence", "[replay][hostile]") {
     auto bytes = a_file();
+    const auto of_format = [&bytes](u32 format) {
+        poke<u32>(bytes, 4, format);
+        return "is a replay of format " + std::to_string(format) + ", and this version of OpenSupcom knows format " +
+               std::to_string(kReplayFormat);
+    };
     std::string says;
     SECTION("something else") {
         bytes[0] = 'X';
         says = "game.OSCReplay is no replay of OpenSupcom";
     }
-    SECTION("a later format") {
-        poke<u32>(bytes, 4, kReplayFormat + 1);
-        says = "is a replay of format 4, and this version of OpenSupcom knows format 3";
-    }
+    SECTION("a later format") { says = of_format(kReplayFormat + 1); }
+    SECTION("that of the release before") { says = of_format(kReplayFormat - 1); }
     SECTION("the length of the head") {
         poke<u32>(bytes, 8, 0xffffffff);
         says = "how the match begins cannot be read";
@@ -200,11 +212,11 @@ struct Match {
             ids.push_back(sim.entity_registry().register_entity(std::move(u)));
         }
     }
-    void go(u32 player, size_t unit, f32 x, f32 z) {
+    void go(u32 player, size_t unit, f32 x, f32 z, bool at_once = true) {
         UnitCommand c;
         c.type = CommandType::Move;
         c.target_pos = {x, 0.0f, z};
-        sim.take_input({player, {ids[unit]}, SimInput::Order{c, true}});
+        sim.take_input({player, {ids[unit]}, SimInput::Order{c, at_once}});
     }
 };
 
@@ -281,6 +293,90 @@ TEST_CASE("A replay that becomes another match says from which tick on", "[repla
     ReplayPlayer at_once(replay);
     at_once.tick(third.sim);
     CHECK(at_once.parted() == 0);
+}
+
+TEST_CASE("A replay that becomes another match says in which parts", "[replay][sync]") {
+    // One weapon, and an order that waits behind another: what a tick changes there stays there.
+    const auto prepare = [](Match& match) {
+        auto& unit = static_cast<Unit&>(*match.sim.entity_registry().find(match.ids[0]));
+        auto weapon = std::make_unique<Weapon>();
+        weapon->enabled = false;
+        unit.add_weapon(std::move(weapon));
+        match.go(0, 0, 300, 0);
+        match.go(0, 0, 300, 90, false);
+    };
+    const auto file = a_place("parts");
+    {
+        Match match;
+        prepare(match);
+        match.sim.set_recorder(std::make_unique<ReplayRecorder>(file, a_head(), match.sim));
+        for (int i = 0; i < 40; ++i) match.sim.tick();
+    }
+    const auto read = read_replay(bytes_in(file), "x");
+    REQUIRE(read);
+
+    Match again;
+    prepare(again);
+    ReplayPlayer player(read.value());
+    const auto play_to = [&](u32 tick) {
+        while (again.sim.tick_count() < tick) player.tick(again.sim);
+    };
+    play_to(19);
+    auto& unit = static_cast<Unit&>(*again.sim.entity_registry().find(again.ids[0]));
+    std::string differs;
+    SECTION("chance") {
+        again.sim.sim_rand();
+        differs = "chance and what was made";
+    }
+    SECTION("the economy") {
+        again.sim.get_army(1)->economy().mass.given += 5;
+        differs = "mass and energy";
+    }
+    SECTION("a unit") {
+        unit.set_health(unit.health() + 1);
+        differs = "places and health";
+    }
+    SECTION("an order") {
+        again.go(0, 0, 300, 91, false);
+        differs = "chance and what was made, orders"; // it has a number
+    }
+    SECTION("a weapon") {
+        unit.weapons()[0]->fire_cooldown_ticks = 50;
+        differs = "weapons";
+    }
+    play_to(20);
+    CHECK(player.parted() == 20);
+    INFO(player.how_it_parted());
+    CHECK(player.how_it_parted().find("at tick 10 it still was. What differs: " + differs + ".") != std::string::npos);
+}
+
+TEST_CASE("Another thread of a script alone is no other match", "[replay][sync]") {
+    // Both games' scripts start some for the army that is watched.
+    Match again;
+    const auto read = read_replay(bytes_in(recorded("threads")), "x");
+    REQUIRE(read);
+    ReplayPlayer player(read.value());
+    const auto sleep = [&again] {
+        lua_State* L = again.lua.L;
+        lua_register(L, "wait", [](lua_State* co) {
+            lua_pushnumber(co, 100);
+            return lua_yield(co, 1);
+        });
+        REQUIRE(luaL_loadbuffer(L, "wait()", 6, "=a script") == 0);
+        again.sim.thread_manager().fork_thread(L);
+        lua_pop(L, 1);
+    };
+    const bool before = GENERATE(true, false);
+    if (before) sleep();
+    while (again.sim.tick_count() < 25) player.tick(again.sim);
+    CHECK_FALSE(player.parted());
+    if (!before) sleep();
+    again.sim.sim_rand();
+    while (!player.parted()) player.tick(again.sim);
+    INFO(player.how_it_parted());
+    // Named only if they were the same until then.
+    CHECK((player.how_it_parted().find("scripts") == std::string::npos) == before);
+    CHECK((player.how_it_parted().find("What differs: chance and what was made, scripts.") != std::string::npos) != before);
 }
 
 TEST_CASE("A match is in its file while it is played, up to the last checksum", "[replay]") {

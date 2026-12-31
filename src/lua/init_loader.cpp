@@ -86,6 +86,13 @@ Result<void> InitLoader::execute_init(LuaState& state,
                                         const InitConfig& config,
                                         vfs::VirtualFileSystem& vfs) {
     register_init_bindings(state);
+    if (!config.user_dir.empty()) {
+        std::error_code ec;
+        fs::create_directories(config.user_dir, ec);
+        lua_pushstring(state.raw(), "__osc_user_dir");
+        lua_pushstring(state.raw(), config.user_dir.string().c_str());
+        lua_rawset(state.raw(), LUA_REGISTRYINDEX);
+    }
 
     auto init_dir = config.init_file.parent_path().string();
     std::replace(init_dir.begin(), init_dir.end(), '\\', '/');

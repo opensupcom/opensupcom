@@ -60,6 +60,9 @@ Keep out what is no number (0/0). Its sign bit is another one on Intel and AMD t
 
 ## When two systems part
 
+A replay says it by itself: `--replay` ends with the ten ticks in which it happened, and with the parts of the match that
+differ after them. For more than that, compare the lines of `--sync-digest`:
+
 - **When:** the first line that differs is the end of the 50 ticks in which it happened. `--ticks` just before it saves time.
 - **What:** each line has a checksum for each part of the match. `entities` alone means places and health, so look for maths;
   `clock_rng_ids` as well, then somebody drew once more or less, and that is often the first thing to follow from it.

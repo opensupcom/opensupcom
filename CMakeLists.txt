@@ -39,15 +39,18 @@ else()
 endif()
 
 # AddressSanitizer and UBSan, for tests/run_asan_smoke.sh. Slow. It goes on after an error
-# unless ASAN_OPTIONS says otherwise.
+# unless ASAN_OPTIONS says otherwise. A float that fits no whole number is another one on ARM
+# than on Intel; and variables that nobody has set begin with a pattern, so that a match that
+# reads one comes out another.
 option(OSC_ENABLE_ASAN "Build with AddressSanitizer + UBSan" OFF)
 if(OSC_ENABLE_ASAN)
     add_compile_definitions(OSC_SANITIZERS=1)
     if(MSVC)
         add_compile_options(/fsanitize=address /Zi)
     else()
-        add_compile_options(-fsanitize=address,undefined
-            -fsanitize-recover=address -fno-omit-frame-pointer -g)
+        add_compile_options(-fsanitize=address,undefined,float-cast-overflow
+            -fsanitize-recover=address -fno-omit-frame-pointer -g
+            -ftrivial-auto-var-init=pattern)
         add_link_options(-fsanitize=address,undefined)
     endif()
 endif()
@@ -179,6 +182,10 @@ add_executable(opensupcom
     src/diagnostics/vision_gate.cpp
     src/diagnostics/weapon_gates.cpp
 )
+if(MSVC)
+    # Without it a player called Jörg has no maps, and one called Łukasz cannot start the program.
+    target_sources(opensupcom PRIVATE cmake/utf8.manifest)
+endif()
 target_link_libraries(opensupcom PRIVATE
     osc::scripts  # our own Lua
     osc::core

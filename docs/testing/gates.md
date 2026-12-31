@@ -71,10 +71,12 @@ python3 tools/binding_ledger.py --check
 
 A headless, hidden or capturing run keeps `Game.prefs`, `savegames/` and
 `replays/` in an empty temporary folder that is removed when it exits. It neither
-reads nor writes the player's own. Pass `--config <dir>/config.json` to choose the
-folder, for example to start from a prepared profile. `config.json` itself (where
-the game is installed) is still the usual one. Its log is `opensupcom-unattended.log`
-in the usual folder, so the player's last six stay as they are.
+reads nor writes the player's own. FAF's init file gets the same folder as
+`LOCAL_APPDATA`; it deletes the original game's cache of shaders there. Pass
+`--config <dir>/config.json` to choose the folder, for example to start from a
+prepared profile. `config.json` itself (where the game is installed) is still the
+usual one. Its log is `opensupcom-unattended.log` in the usual folder, so the
+player's last six stay as they are.
 
 The engine's options are one table, `src/config/command_line.cpp`; `--help-tests`
 prints it. Exit codes: 0 passed; 1 failed; 2 did not do what the command line asks
@@ -126,11 +128,17 @@ set -a; source ./.opensupcom.env; set +a
 tests/run_asan_smoke.sh
 ```
 
-This builds `build-asan` (1.4 GB) with AddressSanitizer and UBSan, then runs
-`osc_tests`, the front end, a 200-tick FAF skirmish and a launch from the FAF
-lobby. It lists each distinct error and leaves the full reports in
-`build-asan/asan-logs`. Name one run (`unit`, `frontend`, `skirmish`, `lobby`)
-to repeat only that. Leak checking is not available with AppleClang.
+This builds `build-asan` with AddressSanitizer and UBSan, then runs
+`osc_tests`, the front end, a 200-tick FAF skirmish, a launch from the FAF
+lobby, and a match of ten minutes with each game. It lists each distinct error and
+leaves the full reports in `build-asan/asan-logs`. Name one run (`unit`,
+`frontend`, `skirmish`, `lobby`, `matches`) to repeat only that. Leak checking is
+not available with AppleClang.
+
+`matches` is for what two processors do differently: a number that is too large for a
+whole one, and memory that nobody has written. Fresh memory is filled with a pattern
+there, and the matches have to be the same as those of the ordinary program in
+`build-rel`. Run it on a Mac and on an Intel or AMD computer before a release.
 
 ## Hostile files and packets
 

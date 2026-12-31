@@ -12,6 +12,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The option *Texture Detail* has its three steps. Low and Medium need less memory.
 - The option *Fidelity* has two steps. Normal has the plain water of the original and simpler shadows on units.
 - How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
+- A replay that becomes another match says in the log when that happened and in which part of the match.
 - Mac: macOS can turn on its Game Mode when you play in full screen.
 - FAF: made for today's version, 3841, as well as for the one of July: the new chat with its commands, and the shell of
   the Aeon's heavy artillery that drills through a shield.
@@ -28,6 +29,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - FAF: holding `Alt` or `Ctrl` counts, in *Hold alt to force attack move*, in the hotbuild keys and when you paint on the map.
 - Large battles slow the game down less, most of all with FAF.
 - The clouds of nuclear explosions rise and spread as in the original. They kept the size they began with.
+- Windows: folders may have names in any letters, and FAF can be updated while OpenSupcom is open.
 
 ## 0.2.0, 31 December 2026
 

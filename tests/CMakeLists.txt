@@ -305,6 +305,13 @@ target_compile_definitions(osc_tests PRIVATE
     OSC_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
     OSC_TEST_RESOURCE_DIR="${CMAKE_BINARY_DIR}/resources")
 
+if(MSVC)
+    # As the program itself: names of files are UTF-8.
+    foreach(tests osc_tests osc_first_run_tests osc_parser_sweep)
+        target_sources(${tests} PRIVATE "${CMAKE_SOURCE_DIR}/cmake/utf8.manifest")
+    endforeach()
+endif()
+
 include(Catch)
 # Silent. Not without sound altogether, or the tests of it would check nothing.
 catch_discover_tests(osc_tests PROPERTIES ENVIRONMENT "OSC_MUTE_AUDIO=1")

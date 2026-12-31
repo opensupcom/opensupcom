@@ -62,6 +62,11 @@ Trash set_trash(Trash trash);
 using ReplayOpener = std::function<std::string(const std::string& file)>;
 void set_replay_opener(ReplayOpener open);
 
+/// Our own folder: savegames and replays are in it, and it is LOCAL_APPDATA to the scripts. What a
+/// test or the program has set for this state, else beside the settings, else the usual place of
+/// the system.
+std::filesystem::path user_data_root(lua_State* L);
+
 /// Where the last match is written down, for the profile that is in use: in its folder for
 /// replays, as in the original. Empty when the profile's name is no name of a folder.
 std::filesystem::path last_replay_file(lua_State* ui_L);

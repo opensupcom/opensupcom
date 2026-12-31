@@ -2,10 +2,12 @@
 // player's own fa_path.lua can and cannot change about it. No game is needed.
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
 
+#include "scoped_env.hpp"
 #include "lua/init_loader.hpp"
 #include "lua/lua_state.hpp"
 #include "vfs/virtual_file_system.hpp"
@@ -22,12 +24,14 @@ void write(const fs::path& file, const std::string& text) {
 /// A copy of the game, another one, and a FAF folder whose init file does what the
 /// shipped one does: run ../fa_path.lua, then mount what is named by then.
 struct Folders {
-    fs::path root = fs::path(OSC_TEST_TMP_DIR) / "init-loader";
+    fs::path root;
     fs::path game = root / "game", other = root / "other game", faf = root / "FAF Bj\xc3\xb6rn";
+    fs::path ours = root / "OpenSupcom";
     fs::path vault = faf / "user/My Games/Gas Powered Games/Supreme Commander Forged Alliance";
     osc::vfs::VirtualFileSystem vfs;
 
-    Folders() {
+    /// `test` is a name of its own for each, since they run side by side.
+    explicit Folders(const std::string& test) : root(fs::path(OSC_TEST_TMP_DIR) / ("init-loader-" + test)) {
         fs::remove_all(root);
         write(game / "ours.txt", "x");
         write(other / "other.txt", "x");
@@ -44,7 +48,7 @@ struct Folders {
         write(faf / "fa_path.lua", fa_path_lua + "GameType = 'faf'\n");
         osc::lua::LuaState init(osc::lua::StandardLibraries::OsIo);
         const auto done = osc::lua::InitLoader().execute_init(
-            init, {faf / "bin" / "init_faf.lua", game, faf}, vfs);
+            init, {faf / "bin" / "init_faf.lua", game, faf, ours}, vfs);
         INFO((done ? std::string() : done.error().message));
         REQUIRE(done);
     }
@@ -54,7 +58,7 @@ struct Folders {
 
 TEST_CASE("folders of another computer in fa_path.lua do not count", "[init][vfs]") {
     // The FAF folder is copied from a Windows computer, and its client's file with it.
-    Folders f;
+    Folders f("other-computer");
     write(f.vault / "map.txt", "x");
     f.start("fa_path = \"C:\\\\Games\\\\Forged Alliance\"\n"
             "custom_vault_path = \"D:\\\\Vault\"\n");
@@ -63,14 +67,14 @@ TEST_CASE("folders of another computer in fa_path.lua do not count", "[init][vfs
 }
 
 TEST_CASE("without a vault there is none, whatever fa_path.lua says", "[init][vfs]") {
-    Folders f;
+    Folders f("no-vault");
     f.start("custom_vault_path = \"D:\\\\Vault\"\n");
     CHECK(f.vfs.file_exists("/ours.txt"));
     CHECK_FALSE(f.vfs.file_exists("/vault/map.txt"));
 }
 
 TEST_CASE("folders in fa_path.lua that are here do count", "[init][vfs]") {
-    Folders f;
+    Folders f("named-here");
     write(f.vault / "map.txt", "x");
     write(f.root / "maps" / "mine.txt", "x");
     f.start("fa_path = '" + f.other.generic_string() + "'\ncustom_vault_path = '" +
@@ -79,4 +83,63 @@ TEST_CASE("folders in fa_path.lua that are here do count", "[init][vfs]") {
     CHECK_FALSE(f.vfs.file_exists("/ours.txt"));
     CHECK(f.vfs.file_exists("/vault/mine.txt"));
     CHECK_FALSE(f.vfs.file_exists("/vault/map.txt"));
+}
+
+TEST_CASE("an init file that empties a folder in LOCAL_APPDATA empties ours", "[init][sandbox]") {
+    // FAF's does so with the cache of the original game, which is the player's. The home folder
+    // is made up. Windows does not go by it, so the name in it is one that no program has.
+    Folders f("local-appdata");
+    const fs::path home = f.root / "home", cache = "OpenSupcom test of the init file/cache";
+#ifdef _WIN32
+    const osc::test::ScopedEnv system("LOCALAPPDATA", home.string().c_str());
+    const fs::path theirs = home / cache;
+#else
+    const osc::test::ScopedEnv system("HOME", home.string().c_str());
+    const fs::path theirs = home / ".local/share" / cache;
+#endif
+    write(theirs / "mesh.1.5.3841", "x");
+    write(f.ours / cache / "mesh.1.5.3841", "x");
+    const std::string empty_it =
+        "local cache = SHGetFolderPath('LOCAL_APPDATA') .. '" + cache.generic_string() + "'\n"
+        "for _, file in io.dir(cache .. '/*') do\n"
+        "    if file != '.' and file != '..' then os.remove(cache .. '/' .. file) end\n"
+        "end\n";
+    f.start(empty_it);
+    CHECK(fs::exists(theirs / "mesh.1.5.3841"));
+    CHECK_FALSE(fs::exists(f.ours / cache / "mesh.1.5.3841"));
+
+    // A folder that is not there is made, and one in it that is not there is empty.
+    fs::remove_all(f.ours);
+    f.start(empty_it);
+    CHECK(fs::is_directory(f.ours));
+    CHECK(fs::exists(theirs / "mesh.1.5.3841"));
+}
+
+TEST_CASE("folders and files have names in any letters", "[init][vfs]") {
+    // Jörg is in the code page of a Western Windows, the other two are not. What a script
+    // sees, what the environment says and what the disk has must be the same name.
+    const std::string name = "J\xc3\xb6rg \xc5\x81ukasz \xe6\x97\xa5\xe6\x9c\xac";
+    const fs::path exact = u8"J\u00f6rg \u0141ukasz \u65e5\u672c";
+    REQUIRE(fs::path(name) == exact);
+    CHECK(exact.string() == name);
+
+    Folders f("letters");
+    const fs::path home = f.root / exact;
+    write(home / "maps" / exact / "map.txt", "a map");
+    write(home / "gone" / exact, "x");
+    const osc::test::ScopedEnv environment("OSC_TEST_HOME", home.string().c_str());
+    CHECK(fs::path(std::getenv("OSC_TEST_HOME")) == home);
+
+    // As FAF's client writes it, and what FAF's init file does with it.
+    f.start("custom_vault_path = '" + home.generic_string() + "/maps'\n"
+            "local found = io.dir(custom_vault_path .. '/*')\n"
+            "if found[1] != '" + name + "' or found[2] then error('io.dir') end\n"
+            "local file = io.open(custom_vault_path .. '/' .. found[1] .. '/map.txt', 'rb')\n"
+            "if not file or file:read('*a') != 'a map' then error('io.open') end\n"
+            "file:close()\n"
+            "if not os.remove('" + home.generic_string() + "/gone/" + name + "') then error('os.remove') end\n");
+    CHECK_FALSE(fs::exists(home / "gone" / exact));
+    CHECK(f.vfs.file_exists("/vault/" + name + "/map.txt"));
+    const auto map = f.vfs.read_file("/vault/" + name + "/map.txt");
+    CHECK((map && std::string(map->begin(), map->end()) == "a map"));
 }

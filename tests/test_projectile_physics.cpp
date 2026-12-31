@@ -2,6 +2,7 @@
 // itself, without weapons and blueprints, so that nothing of theirs comes in between.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "drawn_match.hpp"
 #include "lua/lua_state.hpp"
@@ -1293,6 +1294,28 @@ TEST_CASE("ChangeDetonateAboveHeight(-1) reverts to the blueprint",
 }
 
 // The ground stops it.
+// The ridge is at the edge, so what flies out below its top has to know how high the ground is there.
+TEST_CASE("a shell that leaves the map meets the ground out there in FAF only",
+          "[projectile][physics][contract]") {
+    const auto saved = osc::game_profile();
+    const auto profile = GENERATE(osc::GameProfile::VanillaExe, osc::GameProfile::FafExe);
+    osc::set_game_profile(profile);
+    Fixture f;
+    ridge_terrain(f.sim, 0, 300); // 30 ogrids high all over
+    auto* p = make_probe(f.sim, f.lua, "proj");
+    p->set_position({126.0f, 34.0f, 10.0f});
+    p->velocity = {40.0f, -20.0f, 0.0f}; // over the edge in the first tick, down to 30 in the second
+    p->collide_entity = false;
+    p->set_lifetime(1.0f, f.sim.tick_count());
+    tick_n(f.sim, f.lua, 12);
+    CHECK(lua_int(f.lua, "__osc_impacts") == 1);
+    const bool faf = profile == osc::GameProfile::FafExe;
+    CHECK(lua_str(f.lua, "__osc_impact_type") == (faf ? "Terrain" : "Air"));
+    // Told in the tick after the one that takes it to the ground, or when its second is over.
+    CHECK((lua_int(f.lua, "__osc_impact_tick") < 5) == faf);
+    osc::set_game_profile(saved);
+}
+
 TEST_CASE("a projectile fired into a ridge impacts 'Terrain'",
           "[projectile][physics][contract]") {
     Fixture f;
