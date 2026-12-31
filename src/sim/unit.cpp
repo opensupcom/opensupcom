@@ -4901,6 +4901,8 @@ bool Unit::has_move_task() const {
     const bool goes = navigator_.is_under_way() || motion_.way == Motion::Way::Travel;
     if (!goes || command_queue_.empty()) return false;
     const auto& order = command_queue_.front();
+    // The state goes with the order that made it (Moho 0x10202fa4); the next has not begun.
+    if (order.queue_serial != begun_order_) return false;
     const bool errand = errand_.order == order.queue_serial && errand_.target != 0;
     switch (order.type) {
     case CommandType::Attack: return false;
