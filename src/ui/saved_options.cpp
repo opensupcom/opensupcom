@@ -37,8 +37,12 @@ void offer_samples(lua_State* L, const std::vector<u32>& offered) {
     lua_rawset(L, LUA_REGISTRYINDEX);
 }
 
-void apply_saved_options(lua_State* L) {
+void offer_device_options(lua_State* L) {
     if (auto error = scripts::run(L, scripts::interface::device_options)) warn("SetCustomData", *error);
+}
+
+void apply_saved_options(lua_State* L) {
+    offer_device_options(L);
     // OPTIONS_Apply(true) (EXE 0x90e499).
     run(L, "Apply", "import('/lua/options/optionslogic.lua').Apply(true)");
     // The `set` of these two does nothing at start-up: the device asks for them when it is made

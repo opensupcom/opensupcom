@@ -4,8 +4,8 @@
 
 namespace osc::renderer {
 
-/// `graphics_Fidelity`, the option Fidelity: 0 Low, 1 Medium, 2 High. We have the last two, and at
-/// Low only fewer effects than at Medium.
+/// `graphics_Fidelity`, the option Fidelity: 1 Normal, the original's Medium, and 2 High. The
+/// original's 0, Low, is drawn as 1.
 u32 graphics_fidelity();
 
 /// The console's switches for the picture, read once a frame, because a script may change one

@@ -6348,7 +6348,7 @@ std::vector<std::string> Renderer::picture_facts() const {
     if (samples_ != VK_SAMPLE_COUNT_1_BIT)
         facts.push_back(fmt::format("{} samples a pixel", static_cast<u32>(samples_)));
     constexpr const char* STEPS[] = {"low", "medium", "high"};
-    facts.push_back(fmt::format("fidelity {}", STEPS[options.fidelity]));
+    facts.push_back(fmt::format("fidelity {}", options.fidelity < 2 ? "normal" : "high"));
     facts.push_back(fmt::format("textures {}", STEPS[2 - std::min(options.left_out_levels, 2u)]));
     facts.push_back(on("bloom", options.bloom));
     return facts;

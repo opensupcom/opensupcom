@@ -710,6 +710,11 @@ void check_leaving(Gate& g, const osc::BootContext& ctx,
     g.check(written == (faf ? "f nil" : "f b") && left == "nil nil",
             "E: fields of a function and of false are gone with the match: " + written + ", then " + left);
     check_volumes(g, ctx, "back in the menu");
+    const auto missing = osc::diagnostics::ask(ctx.ui_lua_state.raw(),
+                                               osc::diagnostics::script::gate_options_offered);
+    g.check(missing && missing.text().empty(),
+            "E: back in the menu what a preset asks for is in the list of its option " + missing.text() +
+                missing.error);
 
     // Another match, on another map.
     const std::string second = "/maps/SCMP_009/SCMP_009_scenario.lua";
