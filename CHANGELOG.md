@@ -24,6 +24,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - FAF: a Loyalist under heavy fire of tactical missiles goes on turning them away. It could stop for the rest of the match.
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.
 - Large battles slow the game down less, most of all with FAF.
+- Windows: folders may have names in any letters, and FAF can be updated while OpenSupcom is open.
 
 ## 0.2.0, 31 December 2026
 
