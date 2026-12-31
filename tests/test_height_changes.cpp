@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "map/heightmap.hpp"
+#include "map/terrain.hpp"
 #include "map/terrain_quadtree.hpp"
 
 #include <algorithm>
@@ -133,4 +134,30 @@ TEST_CASE("the shadow fit's height tree follows a flatten exactly",
                 accepted += b.accepted_cells;
             }
     CHECK(accepted > 0);
+}
+
+TEST_CASE("a copy of the ground has heights of its own and follows by blocks", "[terrain]") {
+    map::Terrain ground(map::Heightmap(32, 32, 0.1f, std::vector<u16>(33 * 33, 7)), 0.0f, false);
+    ground.set_terrain_types(std::vector<u8>(32 * 32, 5));
+    map::Terrain copy = ground;
+    CHECK(copy.terrain_types().data() == ground.terrain_types().data()); // one, however large the map
+
+    const auto part = [&](const GridRect& r) {
+        std::vector<u16> out;
+        for (u32 z = r.z0; z <= r.z1; ++z)
+            for (u32 x = r.x0; x <= r.x1; ++x) out.push_back(ground.heightmap().samples()[z * 33 + x]);
+        return out;
+    };
+    REQUIRE(ground.flatten_rect(4, 6, 9, 8, 20.0f));
+    CHECK(copy.heightmap().samples() == std::vector<u16>(33 * 33, 7));
+    const GridRect square{0, 0, 15, 31}; // larger than what has changed
+    copy.follow_heights(square, part(square));
+    CHECK(copy.heightmap().samples() == ground.heightmap().samples());
+    // Whoever has a mesh of the copy hears of what has changed alone, and of nothing twice.
+    const auto heard = copy.heightmap().changed_since(0), told = ground.heightmap().changed_since(0);
+    REQUIRE((heard.size() == 1 && told.size() == 1));
+    CHECK((heard[0].x0 == told[0].x0 && heard[0].z0 == told[0].z0));
+    CHECK((heard[0].x1 == told[0].x1 && heard[0].z1 == told[0].z1));
+    copy.follow_heights(square, part(square));
+    CHECK(copy.heightmap().revision() == 1);
 }
