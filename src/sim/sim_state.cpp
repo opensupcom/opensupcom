@@ -1123,15 +1123,16 @@ void SimState::tick() {
         pathfinder_->tick();
     }
 
+    update_economies();
+    // The weapons, the orders, the threads of the scripts, and then everything moves (exe 0x007514c3
+    // to 0x007514e6). So a thread that OnFire or OnStopBuild starts has its turn at once, one that a
+    // hit starts in the next tick, and an order that a thread gives begins in the next tick.
+    update_weapons();
+    update_orders();
     {
         PROFILE_ZONE("Sim::threads");
-        // In the original the threads have their turn after the orders, and see a unit in the tick
-        // it is finished in (exe 0x007514db, 0x005fcc74). Here they see it in the next one.
         thread_manager_.resume_all(tick_count_);
     }
-
-    update_economies();
-    update_orders();
     update_entities();
     grants_in_hand_ = false;
 
@@ -1535,15 +1536,12 @@ SimContext SimState::context() {
     return {entity_registry_, L_, terrain_.get(), pathfinder_.get(), pathfinding_grid_.get(), visibility_grid_.get(), this};
 }
 
-void SimState::update_orders() {
-    PROFILE_ZONE("Sim::orders");
-    // By ascending id, which is the same on every machine; the order decides much of what
-    // happens. The list is walked live, so what is begun meanwhile comes at its end.
+void SimState::update_weapons() {
+    PROFILE_ZONE("Sim::weapons");
     SimContext ctx = context();
     size_t at = 0;
     u32 id = 0;
-    // First how fast everybody was in the last tick, for who aims at somebody may come before that
-    // has its turn, or after it.
+    // First how fast everybody was in the last tick, for all that aim at somebody or go with him.
     while (auto* e = entity_registry_.next_awake(id, at)) {
         id = e->entity_id();
         if (e->is_unit()) static_cast<Unit*>(e)->sample_tick_velocity();
@@ -1551,9 +1549,21 @@ void SimState::update_orders() {
     at = id = 0;
     while (auto* e = entity_registry_.next_awake(id, at)) {
         id = e->entity_id();
+        if (e->is_unit()) static_cast<Unit*>(e)->use_weapons(SECONDS_PER_TICK, ctx);
+    }
+}
+
+void SimState::update_orders() {
+    PROFILE_ZONE("Sim::orders");
+    // By ascending id, which is the same on every machine; the order decides much of what
+    // happens. The list is walked live, so what is begun meanwhile comes at its end.
+    SimContext ctx = context();
+    size_t at = 0;
+    u32 id = 0;
+    while (auto* e = entity_registry_.next_awake(id, at)) {
+        id = e->entity_id();
         if (!e->is_unit() || e->destroyed()) continue;
         static_cast<Unit*>(e)->take_orders(SECONDS_PER_TICK, ctx);
-        thread_manager_.run_in_this_beat(tick_count_);
     }
 }
 
@@ -1604,8 +1614,9 @@ void SimState::update_entity(Entity& entity, SimContext& ctx) {
     entity.set_last_update_tick(tick_count_);
     entity.tick_scroller();
     if (entity.is_unit()) {
-        // Counted down after everything has seen it, or a stun of one tick would stop
-        // nothing. Looked up again, because a script may have removed the unit.
+        // A stun is counted down after the body has stood still for it. In the original that comes
+        // before (exe 0x006afafe), but there the steering has seen it already (0x005d96d0), which
+        // here is part of the motion. Looked up again, because a script may have removed the unit.
         PROFILE_ZONE("Sim::units");
         auto& unit = static_cast<Unit&>(entity);
         unit.move(SECONDS_PER_TICK, ctx);

@@ -1,6 +1,6 @@
-# `--factory-requeue-test`: what a script orders while a factory's work is broken off is not
-# lost. The program logs how many orders came in that way, which must be more than 0, and how
-# many of them were there afterwards.
+# `--factory-requeue-test`: what a script orders while a factory's list is being cleared is
+# cleared too. The program logs how many orders came in that way, which must be more than 0, and
+# how many of them were there afterwards.
 # Arguments: ENGINE, PROFILE (faf | vanilla). The paths come from the environment, see
 # osc_game_env.cmake.
 cmake_minimum_required(VERSION 3.26)

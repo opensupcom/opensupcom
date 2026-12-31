@@ -40,11 +40,6 @@ written over it. To keep it, press *Save Replay* on the score screen, or in FAF 
 - Replays of the original game and of the FAF client cannot be played, nor ours there.
 - Missions and matches on a LAN are not written down.
 
-## Faults
-
-- In FAF, a Loyalist under heavy fire of tactical missiles may stop turning them away for the rest of the match. Its guns go
-  on.
-
 ## Not a fault
 
 This is the same in the original game, as we read its program and its scripts:

@@ -4,7 +4,7 @@ These documents are for people who build, test or change the engine. The
 [README](../README.md) says what it is and what works.
 
 - [The files of the game](game-files.md): how to get them onto a Mac, and FAF's folder.
-- [Known issues](known-issues.md): keys and options without effect, and known faults.
+- [Known issues](known-issues.md): what does not work yet.
 - [Reporting a bug](reporting-bugs.md): what to add, and what to remove from a log first.
 - [Architecture overview](architecture/README.md): runtime and subsystem
   boundaries.

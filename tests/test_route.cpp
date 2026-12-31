@@ -361,7 +361,7 @@ TEST_CASE("who stands is no obstacle to one it has to give way to", "[motion][ro
     // One that is on an attack-move is not on a move: there the larger goes first.
     for (const auto type : {CommandType::Move, CommandType::AggressiveMove}) {
         f.order(large, {30.5f, 0, 50.5f}, type);
-        large.navigator().set_goal({30.5f, 0, 50.5f});
+        f.sim.tick(); // now it has begun
         CAPTURE(static_cast<int>(type));
         CHECK(in_the_way(large, small, false) == (type == CommandType::Move));
         CHECK(in_the_way(large, small, true));

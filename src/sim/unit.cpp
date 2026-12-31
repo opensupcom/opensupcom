@@ -906,8 +906,7 @@ void Unit::settle_task(lua_State* L, EntityRegistry& registry, map::PathfindingG
 }
 
 void Unit::end_task(lua_State* L, EntityRegistry& registry, map::PathfindingGrid* grid) {
-    // The scripts answer from inside: FAF's EngineerFailedToBuild clears the
-    // queue and orders the building again. That is not a second end.
+    // The scripts answer from inside and may clear the list. That is not a second end.
     if (task_.work == Work::None || task_.ending) return;
     task_.ending = true;
     const u32 target_id = task_.target;
@@ -1024,14 +1023,7 @@ void Unit::engage(lua_State* L, Entity& target, const char* order) {
     task_.build_order = order;
     focus_entity_id_ = target.entity_id(); // (DLL 0x101e171f)
     trace_build_task(L, *this, true);
-    // In the original a beat is the orders, then the threads of the scripts, then all that
-    // moves (exe 0x00706909, 0x007514db, 0x007514e6); ours has the threads first. So the
-    // threads that begin with the work have their turn here, before a shot of this beat can
-    // take the product away.
-    auto* sim = sim_of(L);
-    const u32 first = sim ? sim->thread_manager().next_thread_id() : 0;
     dispatch_on_start_build(L, lua_table_ref(), &target, order);
-    if (sim) sim->thread_manager().still_in_this_beat(first);
 }
 
 void Unit::disengage(lua_State* L, EntityRegistry& registry) {
@@ -1259,8 +1251,9 @@ void Unit::change_builds(RowBuild of, i32 more, EntityRegistry& registry, lua_St
 
 void Unit::drop_commands(EntityRegistry& registry, lua_State* L,
                          map::PathfindingGrid* grid, const char* source) {
-    // First the queue is cleared, then the scripts are told: they may answer with new orders at
-    // once, and those are newer than the Stop and must stay.
+    // The scripts hear of the end while the orders are still there, and what they order from
+    // inside goes with the rest (0x006f4d74, 0x006f4d94).
+    end_task(L, registry, grid);
     clear_commands(source);
     settle_task(L, registry, grid);
 }
@@ -2519,7 +2512,6 @@ bool Unit::follow_parent(const SimContext& ctx) {
 void Unit::take_orders(f64 dt, SimContext& ctx) {
     navigator_.set_sim_state(ctx.sim);
     economy_.reclaim_mass = economy_.reclaim_energy = 0;
-    on_attack_run_ = making_attack_run(air_combat_.phase);
     navigator_.begin_motion_tick();
     motion_ = {};
     if (ctx.sim) follow_blips(*ctx.sim);
@@ -2542,6 +2534,16 @@ void Unit::take_orders(f64 dt, SimContext& ctx) {
     // Only what can move (exe 0x006b1ea0): a factory that FAF hangs on its Fatboy goes on working.
     if (is_mobile() && hangs_on(ctx.registry)) return;
     carry_out_orders(dt, on_its_way_to_a_pad, ctx);
+    // A unit that has to pack before it can go lets go of its target when it is
+    // sent somewhere (exe 0x0061fed1, FAF 0x00619401; to attack 0x005f9b36). That is
+    // what makes its script pack the weapon and set it free.
+    const bool travels = navigator_.is_under_way();
+    if (travels && !travelled_ && need_unpack_ && immobile_)
+        for (auto& weapon : weapons_) {
+            weapon->set_target({}, *this, ctx.registry, ctx.L);
+            weapon->target_check_countdown = weapon->look_interval();
+        }
+    travelled_ = travels;
     // Whoever looks for a place after it has to know where this one is going to stand.
     sync_reservation(ctx.pathfinding_grid);
 }
@@ -2557,6 +2559,7 @@ void Unit::move(f64 dt, SimContext& ctx) {
     if (motion_ballistic_) return fall(dt, ctx);
     if (destroyed()) return;
     if (is_killed()) return lie_dead(dt, ctx);
+    economy_.silo_spent = {};
     if (transport_id_ == 0 && !(is_mobile() && hangs_on(ctx.registry))) tick_silo(ctx);
     if (is_being_built() && !decay(ctx.registry.current_tick(), ctx.L)) return;
 
@@ -2577,9 +2580,9 @@ void Unit::move(f64 dt, SimContext& ctx) {
     }
 
     move_body(dt, ctx);
-    use_weapons(dt, ctx);
     for (auto& weapon : weapons_) weapon->aim(*this, ctx.registry, ctx.L);
     tick_manipulators(dtf, ctx.L);
+    for (size_t i = 0; i < weapons_.size() && !destroyed(); ++i) weapons_[i]->tell_of_turrets(*this, ctx.L);
     sync_reservation(ctx.pathfinding_grid);
 }
 
@@ -2711,8 +2714,11 @@ void Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             static_cast<Unit*>(target)->worked_on(registry.current_tick());
 
     bool queue_replaced = false;
-    /// The order is over, and what is left of its work with it.
+    /// The order is over, and what is left of its work with it. The scripts hear of that while
+    /// it is still in the list (0x004092d5, then 0x0059fa37).
     const auto drop_order = [&](const UnitCommand& order) {
+        if (is_current_order(order) && task_.order == order.queue_serial)
+            end_task(L, registry, ctx.pathfinding_grid);
         if (is_current_order(order)) drop_front_order();
         else queue_replaced = true;
         settle_task(L, registry, ctx.pathfinding_grid);
@@ -3408,26 +3414,11 @@ void Unit::move_body(f64 dt, SimContext& ctx) {
 }
 
 void Unit::use_weapons(f64 dt, SimContext& ctx) {
-    auto& registry = ctx.registry;
-    auto* L = ctx.L;
-
-    // A unit that has to pack before it can go lets go of its target when it is
-    // sent somewhere (exe 0x0061fed1, FAF 0x00619401; to attack 0x005f9b36). That is
-    // what makes its script pack the weapon and set it free.
-    const bool travels = navigator_.is_under_way();
-    if (travels && !travelled_ && need_unpack_ && immobile_)
-        for (auto& weapon : weapons_) {
-            weapon->set_target({}, *this, registry, L);
-            weapon->target_check_countdown = weapon->look_interval();
-        }
-    travelled_ = travels;
-
-    if (!weapons_.empty()) {
-        PROFILE_ZONE("Sim::weapons");
-        for (auto& weapon : weapons_) {
-            weapon->update(dt, *this, registry, L, ctx.terrain, ctx.sim);
-        }
-    }
+    // Neither what is carried nor what hangs on a bone.
+    if (weapons_.empty() || destroyed() || is_killed() || motion_ballistic_ || transport_id_ != 0 ||
+        (is_mobile() && hangs_on(ctx.registry)))
+        return;
+    for (auto& weapon : weapons_) weapon->update(dt, *this, ctx.registry, ctx.L, ctx.terrain, ctx.sim);
 }
 
 void Unit::dispatch_motion_state(lua_State* L, bool step_alive) {
@@ -4910,6 +4901,8 @@ bool Unit::has_move_task() const {
     const bool goes = navigator_.is_under_way() || motion_.way == Motion::Way::Travel;
     if (!goes || command_queue_.empty()) return false;
     const auto& order = command_queue_.front();
+    // The state goes with the order that made it (Moho 0x10202fa4); the next has not begun.
+    if (order.queue_serial != begun_order_) return false;
     const bool errand = errand_.order == order.queue_serial && errand_.target != 0;
     switch (order.type) {
     case CommandType::Attack: return false;

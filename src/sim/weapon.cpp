@@ -759,33 +759,20 @@ void Weapon::update(f64 dt, Unit& owner, EntityRegistry& registry,
     // 0x102afd26).
     if (fire_cooldown_ticks > 0) --fire_cooldown_ticks;
 
-    // The script hears when a turret begins to turn and when it is there (exe
-    // 0x0063744f, 0x00637494); FAF leaves a building's gun pointing then. By
-    // index: the handler may drop a controller.
-    for (size_t i = 0; i < aim_controllers.size(); ++i) {
-        auto& ac = aim_controllers[i];
-        if (!ac.manip) continue;
-        ac.manip->set_aims_straight_on_disable(aims_straight_on_disable);
-        ac.manip->set_rest_after(
-            std::max(1.0f, std::nearbyint(target_check_interval * 10.0f)) * 0.1f);
-        if (ac.tracking == ac.manip->tracking()) continue;
-        ac.tracking = !ac.tracking;
-        const std::string turret = ac.label;
-        call_weapon_callback(L, lua_table_ref,
-                             ac.tracking ? "OnStartTracking" : "OnStopTracking",
-                             owner.blueprint_id(), label, turret.c_str());
-    }
-
-    // A stunned unit neither looks for a target nor aims nor fires (exe 0x006db700, 0x006dcc70,
+    // A stunned unit neither looks for a target nor fires (exe 0x006db700, 0x006dcc70,
     // 0x005dead0). Below the countdown, which goes on.
     if (owner.is_stunned()) { last_refusal = FireRefusal::Stunned; return; }
 
-    // Looking for a target is a task of its own with a clock of its own, which
-    // runs on while the weapon is switched off or its unit is being built. A
-    // ManualFire weapon has none (exe 0x005df924).
-    if (!manual_fire && !fire_on_death && max_range > 0)
+    // First it fires and then it looks (exe 0x006da840, 0x005df7e0), so it fires at what it has
+    // found a tick later at the soonest. Looking is a task of its own with a clock of its own,
+    // which runs on while the weapon is switched off or its unit is being built. A ManualFire
+    // weapon has none (0x005df924).
+    fire(owner, registry, L, terrain);
+    if (!manual_fire && !fire_on_death && max_range > 0 && !owner.destroyed() && !owner.is_killed())
         look_for_target(owner, registry, L, terrain, sim);
+}
 
+void Weapon::fire(Unit& owner, EntityRegistry& registry, lua_State* L, const map::Terrain* terrain) {
     if (!enabled)      { last_refusal = FireRefusal::Disabled;    return; }
     if (fire_on_death) { last_refusal = FireRefusal::FireOnDeath; return; }
     if (manual_fire)   { last_refusal = FireRefusal::ManualFire;  return; }
@@ -866,7 +853,7 @@ void Weapon::update(f64 dt, Unit& owner, EntityRegistry& registry,
     // where it will be in PredictAheadForBombDrop seconds.
     // The shot itself is up to the script, which makes the projectile.
     if (need_compute_bomb_drop) {
-        if (!owner.was_on_attack_run()) {
+        if (!owner.on_attack_run()) {
             last_refusal = FireRefusal::BombWindow;
             return;
         }
@@ -926,7 +913,10 @@ void Weapon::aim(const Unit& owner, const EntityRegistry& registry, lua_State* L
     const bool follows = (target || target_ground) && enabled && !fire_on_death && !manual_fire && max_range > 0;
     for (auto& ac : aim_controllers) {
         auto* turret = ac.manip;
-        if (!turret || !(turret->enabled() || turret->ticks_disabled())) continue;
+        if (!turret) continue;
+        turret->set_aims_straight_on_disable(aims_straight_on_disable);
+        turret->set_rest_after(std::max(1.0f, std::nearbyint(target_check_interval * 10.0f)) * 0.1f);
+        if (!turret->enabled() && !turret->ticks_disabled()) continue;
         if (frozen) {
             turret->hold();
             continue;
@@ -974,6 +964,19 @@ void Weapon::aim(const Unit& owner, const EntityRegistry& registry, lua_State* L
             if (turret->on_target() && fire_cooldown_ticks <= 1 && speed > 0)
                 observe_aim(unit, registry, from, forward, speed, L);
         }
+    }
+}
+
+void Weapon::tell_of_turrets(const Unit& owner, lua_State* L) {
+    // FAF leaves a building's gun pointing when it stops. By index: the handler may drop a controller.
+    for (size_t i = 0; i < aim_controllers.size(); ++i) {
+        auto& ac = aim_controllers[i];
+        if (!ac.manip || ac.tracking == ac.manip->tracking()) continue;
+        ac.tracking = !ac.tracking;
+        const std::string turret = ac.label;
+        call_weapon_callback(L, lua_table_ref,
+                             ac.tracking ? "OnStartTracking" : "OnStopTracking",
+                             owner.blueprint_id(), label, turret.c_str());
     }
 }
 

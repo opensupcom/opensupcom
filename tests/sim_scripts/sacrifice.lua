@@ -83,6 +83,7 @@ ForkThread(function()
         end
         return unit:BeenDestroyed()
     end)
+    WaitTicks(1) -- it goes at the end of that tick
     local text = said()
     gate.row(text == 'victim OnStartSacrifice, victim OnStopSacrifice, victim OnDestroy', 'it hears: ' .. text)
     local got = building:GetFractionComplete() - before

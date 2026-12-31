@@ -719,6 +719,7 @@ private:
     void update_economies();
     void share_overflow(ArmyBrain& giver);
     SimContext context();
+    void update_weapons();
     void update_orders();
     void update_entities();
     void update_entity(Entity& entity, SimContext& ctx);
