@@ -373,6 +373,7 @@ private:
     void create_depth_image();
     void create_render_pass();
     void create_framebuffers();
+    void destroy_framebuffers();
     void create_pipelines();
     void destroy_pipelines();
     void recreate_swapchain();
@@ -406,8 +407,11 @@ private:
     VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
     bool device_lost_ = false;
-    /// Hand a picture to the queue, and see whether there still is a device.
-    void submit_frame(const VkSubmitInfo& submit, VkFence fence);
+    /// Hand the commands of frame `fi` to the queue, which draw to this image of the swapchain,
+    /// and see whether there still is a device.
+    void submit_frame(u32 fi, u32 image);
+    /// Show it once it is drawn.
+    VkResult present(u32 image);
     VkQueue graphics_queue_ = VK_NULL_HANDLE;
     u32 graphics_queue_family_ = 0;
     GpuTimer gpu_timer_;
@@ -436,13 +440,15 @@ private:
 
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> framebuffers_;
+    /// For each image of the swapchain, not for each frame: nothing says when showing one is
+    /// done with its semaphore, except that the same image is handed out again.
+    std::vector<VkSemaphore> image_drawn_;
 
     VkCommandPool cmd_pool_ = VK_NULL_HANDLE;
     VkCommandBuffer cmd_buf_[FRAMES_IN_FLIGHT] = {};
 
     VkFence render_fence_[FRAMES_IN_FLIGHT] = {};
     VkSemaphore present_semaphore_[FRAMES_IN_FLIGHT] = {};
-    VkSemaphore render_semaphore_[FRAMES_IN_FLIGHT] = {};
 
     VkPipeline terrain_pipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout terrain_layout_ = VK_NULL_HANDLE;
@@ -706,6 +712,8 @@ private:
     VkSampler shadow_mask_linear_sampler_ = VK_NULL_HANDLE;
     u32 shadow_map_size_ = PresentationSwitches{}.shadow_size;
     u32 most_shadow_map_size_ = 0; ///< that the graphics chip can have
+    std::array<bool, FRAMES_IN_FLIGHT> shadow_maps_begun_{}; ///< drawn to since they were made
+    bool shadows_drawn_ = false; ///< whether the last frame drew to them
     VkRenderPass shadow_render_pass_ = VK_NULL_HANDLE;
     VkRenderPass shadow_blur_render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer shadow_framebuffer_[FRAMES_IN_FLIGHT]{};
@@ -825,11 +833,17 @@ private:
     VkRenderPass whole_scene_pass() const {
         return scene_once_render_pass_ ? scene_once_render_pass_ : scene_render_pass_;
     }
+    /// And the same of the pass that goes on.
+    VkRenderPass scene_last_render_pass_ = VK_NULL_HANDLE;
+    /// Ends the pass of the scene, copies what is drawn so far into water_refraction_image_ and
+    /// goes on with the pass, for the last time or not.
+    void copy_scene_and_go_on(VkCommandBuffer cmd, bool last);
+    u32 scene_copies_ = 0; ///< in this frame
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
     SampledPictures scene_sampled_{};
     SampledPictures water_reflection_sampled_{};
     VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
-    AllocatedImage water_refraction_image_{};
+    AllocatedImage water_refraction_image_{}; ///< what shimmering air bends, too
     AllocatedImage water_reflection_image_{};
     AllocatedImage water_reflection_depth_image_{};
     VkFramebuffer water_reflection_framebuffer_ = VK_NULL_HANDLE;
@@ -857,6 +871,7 @@ private:
 
     VkDescriptorPool bloom_ds_pool_ = VK_NULL_HANDLE;
     VkDescriptorSet scene_ds_ = VK_NULL_HANDLE;        // samples scene_color_image_
+    VkDescriptorSet scene_behind_ds_ = VK_NULL_HANDLE; // samples water_refraction_image_
     VkDescriptorSet bloom_bright_ds_ = VK_NULL_HANDLE;  // samples bloom_bright_image_
     VkDescriptorSet bloom_blur_h_ds_ = VK_NULL_HANDLE;  // samples bloom_blur_h_image_
     VkDescriptorSet bloom_blur_v_ds_ = VK_NULL_HANDLE;  // samples bloom_blur_v_image_

@@ -122,7 +122,7 @@ enum class ParticleFx {
     Beam,      ///< TBeam: beam quads
 };
 /// Depth, cull and blend state of a particle.fx technique; `mode` is the ParticleBlendMode
-/// number. Throws for a mode without a blend state of its own (5, _REFRACT).
+/// number. Throws for one that the family does not have: 5, _REFRACT, is only for Ramp.
 PipelineBuilder particle_fx_pipeline(ParticleFx family, uint32_t mode);
 /// For all that throws a shadow: ground, meshes and cubes.
 PipelineBuilder shadow_caster_pipeline();

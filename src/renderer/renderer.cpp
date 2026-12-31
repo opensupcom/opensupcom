@@ -148,14 +148,37 @@ void set_hidden_window(bool hidden) { g_hidden_window = hidden; }
 bool hidden_window() { return g_hidden_window; }
 bool is_headless() { return g_headless; }
 
-void Renderer::submit_frame(const VkSubmitInfo& submit, VkFence fence) {
+void Renderer::submit_frame(u32 fi, u32 image) {
+    const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.waitSemaphoreCount = 1;
+    submit.pWaitSemaphores = &present_semaphore_[fi];
+    submit.pWaitDstStageMask = &wait_stage;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &cmd_buf_[fi];
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores = &image_drawn_[image];
+
     // For a test: the so many-th picture of the program is the one that is lost.
     static const char* const lose = std::getenv("OSC_STAGE_LOSE_DEVICE");
     static long left = lose ? std::strtol(lose, nullptr, 10) : 0;
-    VkResult sent = vkQueueSubmit(graphics_queue_, 1, &submit, fence);
+    VkResult sent = vkQueueSubmit(graphics_queue_, 1, &submit, render_fence_[fi]);
     if (lose && --left == 0) sent = VK_ERROR_DEVICE_LOST;
     VK_CHECK(sent);
     device_lost_ |= sent == VK_ERROR_DEVICE_LOST;
+}
+
+VkResult Renderer::present(u32 image) {
+    VkPresentInfoKHR info{};
+    info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    info.waitSemaphoreCount = 1;
+    info.pWaitSemaphores = &image_drawn_[image];
+    info.swapchainCount = 1;
+    info.pSwapchains = &swapchain_;
+    info.pImageIndices = &image;
+    last_presented_image_ = static_cast<int>(image);  // for capture_frame()
+    return vkQueuePresentKHR(graphics_queue_, &info);
 }
 
 void Renderer::log_effect_capture_stats() const {
@@ -179,6 +202,9 @@ void Renderer::log_effect_capture_stats() const {
     spdlog::info("[capture] bloom drawn={} add={:.4f} scale={:.2f} blur={}x{:.2f}",
                  bloom_drawn_, bloom_.glow_copy_add, bloom_.glow_copy_scale,
                  bloom_.blur_count, bloom_.blur_scale);
+    spdlog::info("[capture] shimmer particles={} scene_copies={}", particle_renderer_.bending(),
+                 scene_copies_);
+    spdlog::info("[capture] shadow_maps drawn={} size={}", shadows_drawn_, shadow_map_size_);
     spdlog::info("[capture] decal_sight records={} unseen={}",
                  runtime_decal_census_.records, runtime_decal_census_.unseen);
     spdlog::info("[capture] runtime_normal_decals records={} stored={} "
@@ -439,7 +465,6 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         VK_CHECK(vkCreateFence(device_, &fence_ci, nullptr, &render_fence_[i]));
         VK_CHECK(vkCreateSemaphore(device_, &sem_ci, nullptr, &present_semaphore_[i]));
-        VK_CHECK(vkCreateSemaphore(device_, &sem_ci, nullptr, &render_semaphore_[i]));
     }
 
     // Set 0: a texture.
@@ -855,14 +880,7 @@ void Renderer::create_render_pass() {
     std::array<VkAttachmentDescription, 2> attachments = {color_att, depth_att};
 
     std::array<VkSubpassDependency, 2> deps{};
-    deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-    deps[0].dstSubpass = 0;
-    deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    deps[0] = after_earlier_passes();
     deps[1].srcSubpass = 0;
     deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
     deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -883,7 +901,10 @@ void Renderer::create_render_pass() {
 }
 
 void Renderer::create_framebuffers() {
+    VkSemaphoreCreateInfo sem_ci{};
+    sem_ci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     framebuffers_.resize(swapchain_image_views_.size());
+    image_drawn_.resize(swapchain_image_views_.size());
     for (size_t i = 0; i < swapchain_image_views_.size(); i++) {
         std::array<VkImageView, 2> views = {swapchain_image_views_[i],
                                              depth_image_.view};
@@ -898,7 +919,15 @@ void Renderer::create_framebuffers() {
         fb_ci.layers = 1;
 
         VK_CHECK(vkCreateFramebuffer(device_, &fb_ci, nullptr, &framebuffers_[i]));
+        VK_CHECK(vkCreateSemaphore(device_, &sem_ci, nullptr, &image_drawn_[i]));
     }
+}
+
+void Renderer::destroy_framebuffers() {
+    for (const VkFramebuffer fb : framebuffers_) vkDestroyFramebuffer(device_, fb, nullptr);
+    for (const VkSemaphore drawn : image_drawn_) vkDestroySemaphore(device_, drawn, nullptr);
+    framebuffers_.clear();
+    image_drawn_.clear();
 }
 
 namespace {
@@ -986,12 +1015,7 @@ void Renderer::create_shadow_resources() {
         subpass.colorAttachmentCount = 1;
         subpass.pColorAttachments = &ref;
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1277,6 +1301,7 @@ void Renderer::create_shadow_maps() {
                                writes.data(), 0, nullptr);
     }
 
+    shadow_maps_begun_ = {};
     spdlog::info("Shadow maps: {} by {}", shadow_map_size_, shadow_map_size_);
 }
 
@@ -1456,13 +1481,7 @@ void Renderer::create_terrain_normal_resources() {
         subpass.pDepthStencilAttachment = &depth_ref;
         std::array<VkAttachmentDescription, 2> attachments{color, depth};
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                               VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1498,14 +1517,7 @@ void Renderer::create_terrain_normal_resources() {
         subpass.colorAttachmentCount = 1;
         subpass.pColorAttachments = &color_ref;
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
-                               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT |
-                                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2081,6 +2093,7 @@ void Renderer::create_pipelines() {
                 .build(device_, render_pass_, &discard_layout);
             // The same layout as ui_layout_, which is used to draw. Kept to be destroyed.
             if (discard_layout) strategic_icon_layout_ = discard_layout;
+            vkDestroyShaderModule(device_, sif, nullptr);
         } else {
             spdlog::error("[StrategicIcon] colour-key fragment shader failed to "
                           "compile — icons would draw as flat plates");
@@ -2198,6 +2211,7 @@ void Renderer::create_pipelines() {
     vkDestroyShaderModule(device_, uf, nullptr);
     vkDestroyShaderModule(device_, wv, nullptr);
     vkDestroyShaderModule(device_, wf, nullptr);
+    vkDestroyShaderModule(device_, wpf, nullptr);
     vkDestroyShaderModule(device_, wmf, nullptr);
     vkDestroyShaderModule(device_, smf, nullptr);
     vkDestroyShaderModule(device_, mv, nullptr);
@@ -2493,15 +2507,7 @@ void Renderer::create_bloom_resources() {
         add_samples(attachments, subpass);
 
         std::array<VkSubpassDependency, 2> deps{};
-        // All before has to be written.
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         // And this before anybody reads it.
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
@@ -2529,7 +2535,7 @@ void Renderer::create_bloom_resources() {
     }
 
     // The same pass once more, which goes on with what is there: for the water and all after
-    // it.
+    // it, and for shimmering air.
     {
         VkAttachmentDescription color_att{};
         color_att.format = kSceneColorFormat;
@@ -2558,18 +2564,9 @@ void Renderer::create_bloom_resources() {
         subpass.pDepthStencilAttachment = &depth_ref;
         std::vector<VkAttachmentDescription> attachments = {color_att, depth_att};
         add_samples(attachments, subpass);
-        if (sampled) forget_samples(attachments);
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        // The same dependencies as in the first pass, or the pipelines would not fit both. The
-        // barrier after the copy does the rest.
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                               VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                               VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        // As in the first pass, or the pipelines would not fit both.
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2586,6 +2583,10 @@ void Renderer::create_bloom_resources() {
         rp_ci.pDependencies = deps.data();
         VK_CHECK(vkCreateRenderPass(device_, &rp_ci, nullptr,
                                     &scene_resume_render_pass_));
+        if (sampled) {
+            forget_samples(attachments);
+            VK_CHECK(vkCreateRenderPass(device_, &rp_ci, nullptr, &scene_last_render_pass_));
+        }
     }
 
     {
@@ -2638,13 +2639,7 @@ void Renderer::create_bloom_resources() {
         subpass.pColorAttachments = &color_ref;
 
         std::array<VkSubpassDependency, 2> bloom_deps{};
-        // What was drawn before has to be there.
-        bloom_deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        bloom_deps[0].dstSubpass = 0;
-        bloom_deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        bloom_deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        bloom_deps[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        bloom_deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        bloom_deps[0] = after_earlier_passes();
         // And this before anybody reads it.
         bloom_deps[1].srcSubpass = 0;
         bloom_deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
@@ -2683,27 +2678,29 @@ void Renderer::create_bloom_resources() {
 
     // The sets
     {
-        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
+        std::array<VkDescriptorSetLayout, 5> layouts;
+        layouts.fill(texture_ds_layout_);
+        const u32 count = static_cast<u32>(layouts.size());
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, count};
         VkDescriptorPoolCreateInfo pool_ci{};
         pool_ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool_ci.maxSets = 4;
+        pool_ci.maxSets = count;
         pool_ci.poolSizeCount = 1;
         pool_ci.pPoolSizes = &pool_size;
         VK_CHECK(vkCreateDescriptorPool(device_, &pool_ci, nullptr, &bloom_ds_pool_));
 
-        VkDescriptorSetLayout layouts[4] = {texture_ds_layout_, texture_ds_layout_,
-                                             texture_ds_layout_, texture_ds_layout_};
         VkDescriptorSetAllocateInfo alloc{};
         alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
         alloc.descriptorPool = bloom_ds_pool_;
-        alloc.descriptorSetCount = 4;
-        alloc.pSetLayouts = layouts;
-        VkDescriptorSet sets[4];
-        VK_CHECK(vkAllocateDescriptorSets(device_, &alloc, sets));
+        alloc.descriptorSetCount = count;
+        alloc.pSetLayouts = layouts.data();
+        std::array<VkDescriptorSet, layouts.size()> sets{};
+        VK_CHECK(vkAllocateDescriptorSets(device_, &alloc, sets.data()));
         scene_ds_ = sets[0];
         bloom_bright_ds_ = sets[1];
         bloom_blur_h_ds_ = sets[2];
         bloom_blur_v_ds_ = sets[3];
+        scene_behind_ds_ = sets[4];
 
         auto write_ds = [&](VkDescriptorSet ds, VkImageView view) {
             VkDescriptorImageInfo img_info{};
@@ -2727,6 +2724,7 @@ void Renderer::create_bloom_resources() {
         write_ds(bloom_bright_ds_, bloom_bright_image_.view);
         write_ds(bloom_blur_h_ds_, bloom_blur_h_image_.view);
         write_ds(bloom_blur_v_ds_, bloom_blur_v_image_.view);
+        write_ds(scene_behind_ds_, water_refraction_image_.view);
     }
 
     water_refraction_initialized_ = false;
@@ -2790,8 +2788,8 @@ void Renderer::destroy_bloom_resources() {
         set_pass_samples(pass, VK_SAMPLE_COUNT_1_BIT);
         if (pass) vkDestroyRenderPass(device_, pass, nullptr);
     }
-    if (scene_resume_render_pass_)
-        vkDestroyRenderPass(device_, scene_resume_render_pass_, nullptr);
+    for (const VkRenderPass pass : {scene_resume_render_pass_, scene_last_render_pass_})
+        if (pass) vkDestroyRenderPass(device_, pass, nullptr);
     scene_sampled_.free(device_, allocator_);
     water_reflection_sampled_.free(device_, allocator_);
 
@@ -2822,6 +2820,7 @@ void Renderer::destroy_bloom_resources() {
     bloom_render_pass_ = VK_NULL_HANDLE;
     scene_render_pass_ = VK_NULL_HANDLE;
     scene_resume_render_pass_ = VK_NULL_HANDLE;
+    scene_last_render_pass_ = VK_NULL_HANDLE;
     scene_once_render_pass_ = VK_NULL_HANDLE;
     water_refraction_initialized_ = false;
 }
@@ -4103,28 +4102,8 @@ void Renderer::render(lua_State* L,
         vkCmdEndRenderPass(cmd_buf_[fi]);
         vkEndCommandBuffer(cmd_buf_[fi]);
 
-        VkPipelineStageFlags wait_stage =
-            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        VkSubmitInfo submit{};
-        submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-        submit.waitSemaphoreCount = 1;
-        submit.pWaitSemaphores = &present_semaphore_[fi];
-        submit.pWaitDstStageMask = &wait_stage;
-        submit.commandBufferCount = 1;
-        submit.pCommandBuffers = &cmd_buf_[fi];
-        submit.signalSemaphoreCount = 1;
-        submit.pSignalSemaphores = &render_semaphore_[fi];
-        submit_frame(submit, render_fence_[fi]);
-
-        VkPresentInfoKHR present{};
-        present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-        present.waitSemaphoreCount = 1;
-        present.pWaitSemaphores = &render_semaphore_[fi];
-        present.swapchainCount = 1;
-        present.pSwapchains = &swapchain_;
-        present.pImageIndices = &image_index;
-        last_presented_image_ = static_cast<int>(image_index);  // for capture_frame()
-        VkResult pres_result = vkQueuePresentKHR(graphics_queue_, &present);
+        submit_frame(fi, image_index);
+        const VkResult pres_result = present(image_index);
         if (pres_result == VK_ERROR_OUT_OF_DATE_KHR ||
             pres_result == VK_SUBOPTIMAL_KHR) {
             recreate_swapchain();
@@ -4496,19 +4475,21 @@ void Renderer::render(lua_State* L,
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cmd_buf_[fi], &begin_info);
     gpu_timer_.begin(physical_device_, device_, graphics_queue_family_, cmd_buf_[fi], fi);
-    std::array<f32, 16> light_vp{};
+    const bool shadows = presentation.draws_shadows(camera_.distance());
+    // Without shadows every place lies beside the shadow map, where the sun always shines.
+    std::array<f32, 16> light_vp{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 1};
     if (const auto* ground = ground_.get()) {
         PROFILE_ZONE("Render::ground");
         terrain_mesh_.upload(cmd_buf_[fi], allocator_, fi, ground->heightmap());
-        light_vp = compute_light_vp(*ground);
-        // What stands in the light throws its shadow however near to it it is.
-        auto planes = Frustum(light_vp).plane_equations();
-        planes[4] = planes[5] = {0, 0, 0, 1};
-        const Frustum light(planes);
-        choose_ground(*ground, frustum,
-                      presentation.draws_shadows(camera_.distance()) ? &light
-                                                                     : nullptr,
-                      presentation, fi);
+        std::optional<Frustum> light;
+        if (shadows) {
+            light_vp = compute_light_vp(*ground);
+            // What stands in the light throws its shadow however near to it it is.
+            auto planes = Frustum(light_vp).plane_equations();
+            planes[4] = planes[5] = {0, 0, 0, 1};
+            light.emplace(planes);
+        }
+        choose_ground(*ground, frustum, light ? &*light : nullptr, presentation, fi);
     }
 
     // View, light, fog and water of this frame, for all that draws the scene.
@@ -4741,11 +4722,7 @@ void Renderer::render(lua_State* L,
     }
 
     // -- Shadows --
-    if (shadow_render_pass_ && shadow_framebuffer_[fi] &&
-        light_ubo_mapped_[fi] &&
-        ground_) {
-        PROFILE_ZONE("Render::shadow_pass");
-        const bool shadows = presentation.draws_shadows(camera_.distance());
+    if (light_ubo_mapped_[fi]) {
         std::array<f32, 20> light_ubo{};
         std::memcpy(light_ubo.data(), light_vp.data(), sizeof(f32) * 16);
         light_ubo[16] = 1.0f / static_cast<f32>(shadow_map_size_);
@@ -4754,7 +4731,13 @@ void Renderer::render(lua_State* L,
         light_ubo[19] = presentation.soft_shadows() ? 1.0f : 0.0f;
         std::memcpy(light_ubo_mapped_[fi], light_ubo.data(),
                     sizeof(light_ubo));
-
+    }
+    // Without shadows only once, empty: nothing reads the maps then, but the programs name them.
+    shadows_drawn_ = false;
+    if (shadow_render_pass_ && shadow_framebuffer_[fi] && ground_ &&
+        (shadows || !shadow_maps_begun_[fi])) {
+        PROFILE_ZONE("Render::shadow_pass");
+        shadows_drawn_ = shadow_maps_begun_[fi] = true;
         std::array<VkClearValue, 2> shadow_clears{};
         shadow_clears[0].color = {{1.0f, 1.0f, 1.0f, 1.0f}};
         shadow_clears[1].depthStencil = {1.0f, 0};
@@ -4779,7 +4762,6 @@ void Renderer::render(lua_State* L,
         shadow_sc.extent = {shadow_map_size_, shadow_map_size_};
         vkCmdSetScissor(cmd_buf_[fi], 0, 1, &shadow_sc);
 
-        // Emptied also without shadows, or an old one would be seen.
         if (shadows && terrain_mesh_.ready() && shadow_terrain_pipeline_) {
             vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                               shadow_terrain_pipeline_);
@@ -5081,8 +5063,10 @@ void Renderer::render(lua_State* L,
 
     VkRenderPassBeginInfo rp_begin{};
     rp_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    // The water breaks the pass in two.
-    rp_begin.renderPass = high_fidelity_water ? scene_render_pass_ : whole_scene_pass();
+    // The water breaks the pass in two, and so does shimmering air.
+    rp_begin.renderPass = high_fidelity_water || particle_renderer_.bends() ? scene_render_pass_
+                                                                            : whole_scene_pass();
+    scene_copies_ = 0;
     rp_begin.framebuffer = scene_framebuffer_;
     rp_begin.renderArea.extent = {window_width_, window_height_};
     rp_begin.clearValueCount = static_cast<u32>(clear_values.size());
@@ -5506,101 +5490,7 @@ void Renderer::render(lua_State* L,
         }
 
         // What is behind the surface is copied now.
-        vkCmdEndRenderPass(cmd_buf_[fi]);
-        VkImageMemoryBarrier scene_to_copy{};
-        scene_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        scene_to_copy.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        scene_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        scene_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        scene_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        scene_to_copy.image = scene_color_image_.image;
-        scene_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        scene_to_copy.subresourceRange.levelCount = 1;
-        scene_to_copy.subresourceRange.layerCount = 1;
-        scene_to_copy.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        scene_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(cmd_buf_[fi],
-                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
-                             0, nullptr, 0, nullptr, 1, &scene_to_copy);
-
-        VkImageMemoryBarrier refraction_to_copy{};
-        refraction_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        refraction_to_copy.oldLayout = water_refraction_initialized_
-                                           ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-                                           : VK_IMAGE_LAYOUT_UNDEFINED;
-        refraction_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        refraction_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        refraction_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        refraction_to_copy.image = water_refraction_image_.image;
-        refraction_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        refraction_to_copy.subresourceRange.levelCount = 1;
-        refraction_to_copy.subresourceRange.layerCount = 1;
-        refraction_to_copy.srcAccessMask = water_refraction_initialized_
-                                               ? VK_ACCESS_SHADER_READ_BIT : 0;
-        refraction_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        vkCmdPipelineBarrier(cmd_buf_[fi],
-                             water_refraction_initialized_
-                                 ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
-                                 : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
-                             0, nullptr, 0, nullptr, 1, &refraction_to_copy);
-        VkImageCopy copy{};
-        copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        copy.srcSubresource.layerCount = 1;
-        copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        copy.dstSubresource.layerCount = 1;
-        copy.extent = {window_width_, window_height_, 1};
-        vkCmdCopyImage(cmd_buf_[fi], scene_color_image_.image,
-                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                       water_refraction_image_.image,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-        std::array<VkImageMemoryBarrier, 2> copies_to_read{};
-        copies_to_read[0] = scene_to_copy;
-        copies_to_read[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        copies_to_read[0].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        copies_to_read[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        copies_to_read[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
-                                          VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        copies_to_read[1] = refraction_to_copy;
-        copies_to_read[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        copies_to_read[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        copies_to_read[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        copies_to_read[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(cmd_buf_[fi], VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-                             0, nullptr, 0, nullptr,
-                             static_cast<u32>(copies_to_read.size()),
-                             copies_to_read.data());
-        water_refraction_initialized_ = true;
-
-        if (samples_ != VK_SAMPLE_COUNT_1_BIT) {
-            // The samples stay where they are, and are gone on with.
-            VkMemoryBarrier samples{};
-            samples.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-            samples.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-            samples.dstAccessMask = samples.srcAccessMask |
-                                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
-                                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-            vkCmdPipelineBarrier(cmd_buf_[fi],
-                                 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                     VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-                                 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                     VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
-                                 0, 1, &samples, 0, nullptr, 0, nullptr);
-        }
-
-        VkRenderPassBeginInfo resume{};
-        resume.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        resume.renderPass = scene_resume_render_pass_;
-        resume.framebuffer = scene_framebuffer_;
-        resume.renderArea.extent = {window_width_, window_height_};
-        vkCmdBeginRenderPass(cmd_buf_[fi], &resume,
-                             VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdSetViewport(cmd_buf_[fi], 0, 1, &viewport);
-        vkCmdSetScissor(cmd_buf_[fi], 0, 1, &scissor);
+        copy_scene_and_go_on(cmd_buf_[fi], !particle_renderer_.bends());
     }
 
     // 5. The water.
@@ -5659,6 +5549,13 @@ void Renderer::render(lua_State* L,
     // The fog comes after all of this, and before the interface (Moho 0x103c3d00).
     if (fog_enabled_ && map::has_fog(player_army_))
         vision_renderer_.render(cmd_buf_[fi], scene_ubo_ds_[fi], fi);
+
+    // Shimmering air bends all of this, the fog too, but nothing of the interface (exe
+    // 0x007ff14e). One copy is enough: what bends does not see what else does.
+    if (particle_renderer_.bends()) {
+        copy_scene_and_go_on(cmd_buf_[fi], true);
+        particle_renderer_.render_bends(cmd_buf_[fi], scene_ubo_ds_[fi], scene_behind_ds_, fi);
+    }
 
     // The icons of deposits, in the scene, because their alpha makes them glow.
     const auto* main_view = ui_registry
@@ -5917,29 +5814,9 @@ void Renderer::render(lua_State* L,
 
     PROFILE_ZONE("Render::submit");
     font_cache_.upload_new_glyphs();
-    VkPipelineStageFlags wait_stage =
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &present_semaphore_[fi];
-    submit.pWaitDstStageMask = &wait_stage;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd_buf_[fi];
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &render_semaphore_[fi];
-    submit_frame(submit, render_fence_[fi]);
-
-    VkPresentInfoKHR present{};
-    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores = &render_semaphore_[fi];
-    present.swapchainCount = 1;
-    present.pSwapchains = &swapchain_;
-    present.pImageIndices = &image_index;
-    last_presented_image_ = static_cast<int>(image_index);  // for capture_frame()
+    submit_frame(fi, image_index);
     FrameMeter::lap(FrameMeter::Part::Scene);
-    VkResult pres_result = vkQueuePresentKHR(graphics_queue_, &present);
+    const VkResult pres_result = present(image_index);
     FrameMeter::lap(FrameMeter::Part::Waiting);
 
     if (pres_result == VK_ERROR_OUT_OF_DATE_KHR ||
@@ -5948,6 +5825,108 @@ void Renderer::render(lua_State* L,
     }
 
     frame_index_ = (frame_index_ + 1) % FRAMES_IN_FLIGHT;
+}
+
+void Renderer::copy_scene_and_go_on(VkCommandBuffer cmd, bool last) {
+    vkCmdEndRenderPass(cmd);
+    ++scene_copies_;
+    VkImageMemoryBarrier scene_to_copy{};
+    scene_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    scene_to_copy.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    scene_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    scene_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    scene_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    scene_to_copy.image = scene_color_image_.image;
+    scene_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    scene_to_copy.subresourceRange.levelCount = 1;
+    scene_to_copy.subresourceRange.layerCount = 1;
+    scene_to_copy.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    scene_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(cmd,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                         0, nullptr, 0, nullptr, 1, &scene_to_copy);
+
+    VkImageMemoryBarrier refraction_to_copy{};
+    refraction_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    refraction_to_copy.oldLayout = water_refraction_initialized_
+                                       ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                                       : VK_IMAGE_LAYOUT_UNDEFINED;
+    refraction_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    refraction_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    refraction_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    refraction_to_copy.image = water_refraction_image_.image;
+    refraction_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    refraction_to_copy.subresourceRange.levelCount = 1;
+    refraction_to_copy.subresourceRange.layerCount = 1;
+    refraction_to_copy.srcAccessMask = water_refraction_initialized_
+                                           ? VK_ACCESS_SHADER_READ_BIT : 0;
+    refraction_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    vkCmdPipelineBarrier(cmd,
+                         water_refraction_initialized_
+                             ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+                             : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                         0, nullptr, 0, nullptr, 1, &refraction_to_copy);
+    VkImageCopy copy{};
+    copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.srcSubresource.layerCount = 1;
+    copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.dstSubresource.layerCount = 1;
+    copy.extent = {window_width_, window_height_, 1};
+    vkCmdCopyImage(cmd, scene_color_image_.image,
+                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   water_refraction_image_.image,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    std::array<VkImageMemoryBarrier, 2> copies_to_read{};
+    copies_to_read[0] = scene_to_copy;
+    copies_to_read[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    copies_to_read[0].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    copies_to_read[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    copies_to_read[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                                      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    copies_to_read[1] = refraction_to_copy;
+    copies_to_read[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    copies_to_read[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    copies_to_read[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    copies_to_read[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
+                         0, nullptr, 0, nullptr,
+                         static_cast<u32>(copies_to_read.size()),
+                         copies_to_read.data());
+    water_refraction_initialized_ = true;
+
+    // The depth, and the samples if a pixel has several, stay where they are and are gone on
+    // with.
+    VkMemoryBarrier kept{};
+    kept.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    kept.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    kept.dstAccessMask = kept.srcAccessMask | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+    vkCmdPipelineBarrier(cmd,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                             VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                             VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+                         0, 1, &kept, 0, nullptr, 0, nullptr);
+
+    VkRenderPassBeginInfo resume{};
+    resume.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    resume.renderPass = last && scene_last_render_pass_ ? scene_last_render_pass_
+                                                        : scene_resume_render_pass_;
+    resume.framebuffer = scene_framebuffer_;
+    resume.renderArea.extent = {window_width_, window_height_};
+    vkCmdBeginRenderPass(cmd, &resume,
+                         VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport viewport{};
+    viewport.width = static_cast<f32>(window_width_);
+    viewport.height = static_cast<f32>(window_height_);
+    viewport.maxDepth = 1.0f;
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &resume.renderArea);
 }
 
 // -- Only the interface --
@@ -6084,34 +6063,15 @@ void Renderer::render_ui_only_with_switch(
     vkEndCommandBuffer(cmd_buf_[fi]);
 
     font_cache_.upload_new_glyphs();
-    VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &present_semaphore_[fi];
-    submit.pWaitDstStageMask = &wait_stage;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd_buf_[fi];
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &render_semaphore_[fi];
-    submit_frame(submit, render_fence_[fi]);
-
-    VkPresentInfoKHR present{};
-    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores = &render_semaphore_[fi];
-    present.swapchainCount = 1;
-    present.pSwapchains = &swapchain_;
-    present.pImageIndices = &image_index;
-    last_presented_image_ = static_cast<int>(image_index);  // for capture_frame()
-    VkResult pres_result = vkQueuePresentKHR(graphics_queue_, &present);
+    submit_frame(fi, image_index);
+    const VkResult pres_result = present(image_index);
 
     if (pres_result == VK_ERROR_OUT_OF_DATE_KHR ||
         pres_result == VK_SUBOPTIMAL_KHR) {
         recreate_swapchain();
     }
 
-    // A semaphore could still be in use otherwise. Slow, but only menus come this way.
+    // Slow, but only menus come this way, and nothing that they change is still being drawn.
     vkQueueWaitIdle(graphics_queue_);
 
     frame_index_ = (frame_index_ + 1) % FRAMES_IN_FLIGHT;
@@ -6484,7 +6444,9 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
         swapchain_ && samples != samples_)
         change_samples(samples);
 
-    const u32 shadow_size = std::min(options.shadow_size, most_shadow_map_size_);
+    // Without shadows the maps are only there to be named, and give their memory back.
+    const u32 shadow_size =
+        options.render_shadows ? std::min(options.shadow_size, most_shadow_map_size_) : 1;
     if (swapchain_ && shadow_size != shadow_map_size_) {
         vkDeviceWaitIdle(device_);
         destroy_shadow_maps();
@@ -6540,9 +6502,7 @@ void Renderer::recreate_swapchain() {
     destroy_terrain_normal_resources();
     destroy_bloom_resources();
 
-    for (auto fb : framebuffers_)
-        vkDestroyFramebuffer(device_, fb, nullptr);
-    framebuffers_.clear();
+    destroy_framebuffers();
 
     vkDestroyImageView(device_, depth_image_.view, nullptr);
     vmaDestroyImage(allocator_, depth_image_.image, depth_image_.allocation);
@@ -6817,13 +6777,11 @@ void Renderer::shutdown() {
     for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         vkDestroyFence(device_, render_fence_[i], nullptr);
         vkDestroySemaphore(device_, present_semaphore_[i], nullptr);
-        vkDestroySemaphore(device_, render_semaphore_[i], nullptr);
     }
 
     vkDestroyCommandPool(device_, cmd_pool_, nullptr);
 
-    for (auto fb : framebuffers_)
-        vkDestroyFramebuffer(device_, fb, nullptr);
+    destroy_framebuffers();
 
     vkDestroyRenderPass(device_, render_pass_, nullptr);
 

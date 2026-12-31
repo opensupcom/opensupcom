@@ -6,13 +6,16 @@
 
 #include "lua/lua_state.hpp"
 #include "renderer/emitter_blueprint.hpp"
+#include "renderer/frustum.hpp"
 #include "renderer/pipeline_builder.hpp"
+#include "ui/console_var.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <vector>
 
 using namespace osc;
 using namespace osc::renderer;
@@ -107,6 +110,84 @@ TEST_CASE("each particle blend mode acts as its particle.fx technique",
             }
         }
     }
+}
+
+TEST_CASE("shimmering air shows the scene beside it and no colour of its own",
+          "[renderer][particles][blend][gpu]") {
+    GpuProbe* gpu = GpuProbe::instance();
+    if (!gpu) SKIP(GpuProbe::reason());
+
+    // Behind it stands a column whose texels say in red and green which one they are.
+    constexpr u32 ROWS = 4096;
+    std::vector<u8> column;
+    for (u32 row = 0; row < ROWS; ++row)
+        column.insert(column.end(), {static_cast<u8>(row & 255), static_cast<u8>(row >> 8), 0, 255});
+    const Rgba scene{0.6f, 0.4f, 0.2f, 0.25f};
+    for (const int alpha : {0, 102, 255}) {
+        INFO("texel alpha " << alpha);
+        ParticleStage stage(*gpu, static_cast<u8>(alpha));
+        EmitterBlueprintData blueprint;
+        blueprint.texture_path = "/t.dds";
+        blueprint.ramp_texture_path = "/ramp.dds";
+        blueprint.blendmode = ParticleBlend_Refract;
+        REQUIRE(stage.textures().upload_rgba("/behind.dds", column.data(), 1, ROWS));
+        stage.textures().flush_uploads();
+        ParticleSystem system;
+        system.seed_emitter_for_test(&blueprint, 0, 0, 0);
+
+        // Among the other effects it is not drawn, not even as a plain picture.
+        const Rgba among_others = stage.over(system, scene);
+        CHECK(near(among_others.r, scene.r));
+        CHECK(near(among_others.b, scene.b));
+
+        const Rgba out = stage.bent_over(system, scene, "/behind.dds");
+        CHECK(near(out.a, scene.a)); // it does not glow
+        const f32 a = static_cast<f32>(alpha) / 255.0f;
+        CHECK(near(out.b, scene.b * (1 - a))); // the column has no blue, and the texel has much
+        if (alpha != 255) continue;
+        // The texel's green, 64 of 255, is a quarter of the way from the lowest to the highest,
+        // which are half a hundredth of the picture up and down.
+        const f32 seen = std::round(out.r * 255) + 256 * std::round(out.g * 255);
+        const f32 middle = ROWS * 0.5f;
+        CHECK(std::fabs(seen - (middle + ROWS * 0.005f * (2 * 64 / 255.0f - 1))) <= 1.0f);
+        CHECK(seen < middle);
+    }
+}
+
+TEST_CASE("the scene is only copied for shimmering air that is in the picture",
+          "[renderer][particles][blend]") {
+    // The emitter is in sight. What it throws flies along z, out of the picture.
+    const auto always = [](f32 value) { return EmitterCurve{100.0f, {{0.0f, value, 0.0f}}}; };
+    EmitterBlueprintData blueprint;
+    blueprint.lifetime = blueprint.repeattime = 100.0f;
+    blueprint.texture_path = "/t.dds";
+    blueprint.ramp_texture_path = "/ramp.dds";
+    blueprint.emit_rate = blueprint.velocity = blueprint.start_size = blueprint.end_size = always(1);
+    blueprint.lifetime_curve = always(90);
+    blueprint.z_direction = always(0.5f);
+    // Looks along x and sees what is within one ogrid of it.
+    const Frustum frustum(Frustum::PlaneEquations{{{0, 1, 0, 1}, {0, -1, 0, 1}, {0, 0, 1, 1},
+                                                   {0, 0, -1, 1}, {1, 0, 0, 0}, {-1, 0, 0, 100}}});
+    const auto drawn = [&](u32 mode) {
+        blueprint.blendmode = mode;
+        ParticleSystem system;
+        system.seed_emitter_for_test(&blueprint, 50, 0, 0);
+        for (int tick = 0; tick < 40; ++tick) system.update(0.1f);
+        const auto instances = system.build_instances(0, 0, 0, &frustum);
+        return std::vector<ParticleInstance>(instances.begin(), instances.end());
+    };
+    const auto plain = drawn(ParticleBlend_AlphaBlend), bending = drawn(ParticleBlend_Refract);
+    CHECK_FALSE(bending.empty());
+    CHECK(plain.size() > 2 * bending.size());
+    for (const auto& particle : bending) CHECK(particle.pos_z < 1 + 2 * particle.size);
+
+    // At Fidelity Normal nothing bends, and the other effects are as they were.
+    const auto* fidelity = ui::find_console_var("graphics_Fidelity");
+    REQUIRE(fidelity);
+    ui::console_var_apply(*fidelity, "1");
+    CHECK(drawn(ParticleBlend_Refract).empty());
+    CHECK(drawn(ParticleBlend_AlphaBlend).size() == plain.size());
+    ui::console_vars_reset();
 }
 
 TEST_CASE("the four particle.fx families share one blend table except "

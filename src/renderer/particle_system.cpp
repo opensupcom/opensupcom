@@ -772,7 +772,8 @@ ParticleBatch* ParticleSystem::batch_of(const EmitterState& es) {
                       technique_of(es)}];
 }
 
-void ParticleSystem::add_instances(const EmitterState& es, const Frustum* frustum) {
+void ParticleSystem::add_instances(const EmitterState& es, const Frustum* frustum,
+                                   bool each_in_sight) {
     // Left out only when neither it nor anything it has thrown can be on screen. Some particles
     // are hundreds of ogrids from their origin.
     const bool place_seen = !frustum || frustum->is_sphere_visible(es.origin_x, es.origin_y,
@@ -809,6 +810,9 @@ void ParticleSystem::add_instances(const EmitterState& es, const Frustum* frustu
 
         // One without a size has none.
         inst.size = p.size_start + (p.size_end - p.size_start) * life_frac;
+        if (each_in_sight && frustum &&
+            !frustum->is_sphere_visible(now.x, now.y, now.z, inst.size * 1.41421356f))
+            continue;
 
         inst.rotation = p.rotation + p.rotation_rate * age;
         inst.life_fraction = life_frac;
@@ -920,10 +924,14 @@ ParticleSystem::build_instances(f32 /*cam_x*/, f32 /*cam_y*/, f32 /*cam_z*/,
         light.batch->lights.push_back(&light);
     }
     const auto below_water = [](f32 sort_order) { return sort_order < kParticleWaterSurface; };
+    // Nothing bends the scene at Fidelity Normal (exe 0x007fe1b1).
+    const bool can_bend = graphics_fidelity() >= 2;
 
     for (const auto& [key, batch] : batches_) {
+        const bool bends = key.blendmode == ParticleBlend_Refract;
+        if (bends && !can_bend) continue;
         const u32 group_offset = instance_count_;
-        for (const EmitterState* emitter : batch.emitters) add_instances(*emitter, frustum);
+        for (const EmitterState* emitter : batch.emitters) add_instances(*emitter, frustum, bends);
         for (const LightParticleState* light : batch.lights) add_light(*light);
         const u32 count = instance_count_ - group_offset;
         if (count == 0) continue; // all of it out of view
