@@ -776,6 +776,15 @@ add_test(
     NAME system_maths
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_system_maths.py" --check)
 
+# No shader of ours is a copy of one of the game's, also not in other words.
+add_test(
+    NAME shader_copies_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_shader_copies.py")
+add_test(
+    NAME shader_copies
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_shader_copies.py")
+set_tests_properties(shader_copies PROPERTIES SKIP_RETURN_CODE 77)
+
 # Which folder may include which. First the test of the checker itself.
 add_test(
     NAME include_boundary_fixtures
