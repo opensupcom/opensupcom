@@ -89,4 +89,5 @@ src/lua/sim_bindings.cpp	2cd46224e6fd	correct	l_SetArmyColorIndex: resolve_army 
 src/lua/sim_bindings.cpp	73dad3ac56a5	correct	SetArmyOutOfGame: resolve_army wrapper handles 1->0 conversion
 src/lua/sim_bindings.cpp	4998154eda4f	correct	SetIgnorePlayableRect: resolve_army wrapper handles 1->0 conversion
 src/lua/sim_bindings.cpp	ee4cf633573f	correct	l_GetArmyUnitCostTotal: resolve_army wrapper handles 1->0 conversion
+src/lua/sim_bindings.cpp	568239d70548	correct	SetArmyAIPersonality: resolve_army takes the name or the number from 1; a test asks with both
 src/lua/sim_bindings.cpp	7d267748f4b7	correct	l_ChangeUnitArmy: to_army-1 conversion

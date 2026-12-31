@@ -623,6 +623,16 @@ TEST_CASE("SessionManager seeds native lobby build rules", "[session][rules]") {
     auto result = mgr.start_session(lua, osc::vfs::VirtualFileSystem{}, sim, meta);
     REQUIRE(result.ok());
 
+    // The lobbies of both games give it as text.
+    options.values.clear();
+    options.set_string("UnitCap", "42");
+    osc::sim::SimState as_text(lua.raw(), nullptr);
+    as_text.add_army("ARMY_1", "ARMY_1");
+    as_text.add_army("ARMY_2", "ARMY_2");
+    mgr.set_game_options(options);
+    REQUIRE(mgr.start_session(lua, osc::vfs::VirtualFileSystem{}, as_text, meta).ok());
+    CHECK(as_text.get_army(0)->unit_cap() == 42);
+
     for (int army = 0; army < 2; ++army) {
         auto* brain = sim.get_army(army);
         REQUIRE(brain != nullptr);

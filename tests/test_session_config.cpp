@@ -85,6 +85,15 @@ TEST_CASE("Session config: a slot nobody has is no army", "[session-config]") {
     CHECK(armies[1].name == "ARMY_7");
     CHECK(armies[2].name == "ARMY_9");
     CHECK(armies[2].civilian);
+    // Only the scripts of the interface ask who is a person.
+    osc::lua::LuaState lua;
+    osc::sim::SimState sim(lua.raw(), nullptr);
+    REQUIRE(lua.do_string("ScenarioInfo = {}").ok());
+    REQUIRE(osc::lua::make_session(c).start_session(lua, osc::vfs::VirtualFileSystem{}, sim, map).ok());
+    REQUIRE(sim.army_count() == 3);
+    CHECK(sim.army_at(0)->is_human());
+    CHECK_FALSE(sim.army_at(1)->is_human());
+    CHECK_FALSE(sim.army_at(2)->is_human());
     // Each is called what the lobby calls the player, the computer's too.
     CHECK(armies[1].nickname == "QAI (AI: Turtle)");
     CHECK(armies[0].nickname == "ARMY_3"); // a table without names
