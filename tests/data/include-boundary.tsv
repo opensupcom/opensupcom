@@ -45,6 +45,7 @@ edge	app	core	start_notice.hpp
 edge	app	core	windowed_session.cpp
 edge	app	diagnostics	main.cpp
 edge	app	diagnostics	windowed_session.cpp
+edge	app	lua	app/app_runtime.cpp
 edge	app	lua	app/app_runtime.hpp
 edge	app	lua	app/command_line_match.cpp
 edge	app	lua	app/command_line_match.hpp
@@ -446,6 +447,7 @@ edge	lua	core	lua/bindings/ui_globals_session.cpp
 edge	lua	core	lua/bindings/ui_globals_system.cpp
 edge	lua	core	lua/bindings/ui_overlay_border.cpp
 edge	lua	core	lua/category_utils.cpp
+edge	lua	core	lua/category_utils.hpp
 edge	lua	core	lua/engine_bindings.cpp
 edge	lua	core	lua/engine_stats.hpp
 edge	lua	core	lua/enum_word.hpp

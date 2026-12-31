@@ -1,5 +1,6 @@
 #include "app/app_runtime.hpp"
 
+#include "lua/category_utils.hpp"
 #include "renderer/full_screen.hpp"
 
 #include <chrono>
@@ -50,6 +51,7 @@ void AppRuntime::create_ui_state() {
     // Not in the constructor, because the order in which the states are made is part of the log
     // of loads.
     ui_lua_state_.emplace();
+    lua::set_category_side(ui_lua_state_->raw(), Side::Watcher);
     ui_thread_manager_.emplace(ui_lua_state_->raw());
 }
 

@@ -455,7 +455,8 @@ public:
         return categories_.count(cat) > 0;
     }
     bool has_category(const CategoryName& cat) const {
-        return CategoryIndex::instance().matches(cat.number, categories_.index(), is_unit());
+        CategoryIndex& index = CategoryIndex::of(Side::Match);
+        return index.matches(cat.number, categories_.number_in(index, Side::Match), is_unit());
     }
     void add_category(std::string cat) { categories_.insert(std::move(cat)); }
 
