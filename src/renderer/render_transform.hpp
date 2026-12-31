@@ -5,7 +5,6 @@
 
 #include <array>
 #include <map>
-#include <set>
 #include <vector>
 
 namespace osc::sim {
@@ -38,9 +37,6 @@ public:
     void capture_sim_tick(const sim::SimState& sim);
     void begin_frame(const sim::SimState& sim, f32 blend_fraction);
     void clear();
-
-    /// It has jumped.
-    void mark_discontinuous(u32 entity_id);
 
     RenderTransform transform(const sim::Entity& entity) const;
     Vector3 position(const sim::Entity& entity) const;
@@ -90,6 +86,7 @@ private:
         RenderTransform rendered{};
         PoseHistory pose;
         u32 tick = 0;
+        u32 jumps = 0; ///< Entity::jumps
         u64 seen_capture = 0;
     };
 
@@ -100,7 +97,6 @@ private:
         const u32 id = entity.entity_id();
         return id < by_id_.size() ? by_id_[id] : nullptr;
     }
-    std::set<u32> pending_snaps_;
     u64 capture_serial_ = 0;
     u64 frame_serial_ = 0;
     u32 last_frame_tick_ = 0;

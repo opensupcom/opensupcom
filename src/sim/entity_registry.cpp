@@ -212,6 +212,9 @@ u32 EntityRegistry::register_entity(std::unique_ptr<Entity> entity) {
     if (const Kind kind = kind_of(*registered); kind != kProp) {
         auto& list = kind == kUnit ? unit_list_ : other_list_;
         list.insert(place_in(list, id), registered);
+    } else {
+        registered->watch_look(true);
+        note_look(*registered);
     }
     if (registered->is_unit() && registered->army() >= 0) {
         const auto army = static_cast<std::size_t>(registered->army());
@@ -263,6 +266,8 @@ void EntityRegistry::unregister_entity(u32 id) {
             auto& list = kind == kUnit ? unit_list_ : other_list_;
             const auto at = place_in(list, id);
             if (at != list.end() && *at == it->second.get()) list.erase(at);
+        } else {
+            ++prop_clock_;
         }
         it->second->set_registry(nullptr);
         // The object is freed in flush_destroyed(): the caller may be its own update().
@@ -353,6 +358,7 @@ void EntityRegistry::init_spatial_grid(u32 map_width, u32 map_height) {
     if (grid_width_ == 0) grid_width_ = 1;
     if (grid_height_ == 0) grid_height_ = 1;
     grid_cells_.resize(static_cast<size_t>(grid_width_) * grid_height_);
+    cell_changed_.assign(grid_cells_.size(), ++prop_clock_);
     grid_initialized_ = true;
 
     // Those that were made before the grid.
@@ -380,8 +386,17 @@ size_t EntityRegistry::cell_index(i32 cx, i32 cz) const {
 
 void EntityRegistry::grid_insert(Entity& e, i32 cx, i32 cz) {
     const Kind kind = kind_of(e);
-    grid_cells_[cell_index(cx, cz)].of[kind].push_back({e.entity_id(), &e});
-    if (kind == kProp) note_prop_height(e, cx, cz);
+    const size_t at = cell_index(cx, cz);
+    grid_cells_[at].of[kind].push_back({e.entity_id(), &e});
+    if (kind != kProp) return;
+    note_prop_height(e, cx, cz);
+    cell_changed_[at] = ++prop_clock_;
+}
+
+void EntityRegistry::note_look(Entity& prop) {
+    prop.set_look(++prop_clock_);
+    if (grid_initialized_ && prop.grid_cell_x() >= 0)
+        cell_changed_[cell_index(prop.grid_cell_x(), prop.grid_cell_z())] = prop_clock_;
 }
 
 void EntityRegistry::note_prop_height(const Entity& prop, i32 cx, i32 cz) {
@@ -399,12 +414,14 @@ EntityRegistry::PropBox EntityRegistry::prop_box(size_t index) const {
              cz == 0 ? -kBeyond : static_cast<f32>(cz) * kSize},
             {static_cast<f32>(cx + 1) * kSize + (cx + 1 == grid_width_ ? kBeyond : 0.0f),
              cell.prop_hi,
-             static_cast<f32>(cz + 1) * kSize + (cz + 1 == grid_height_ ? kBeyond : 0.0f)},
-            cell.of[kProp].size()};
+             static_cast<f32>(cz + 1) * kSize + (cz + 1 == grid_height_ ? kBeyond : 0.0f)}};
 }
 
 void EntityRegistry::grid_remove(const Entity& e, i32 cx, i32 cz) {
-    auto& cell = grid_cells_[cell_index(cx, cz)].of[kind_of(e)];
+    const Kind kind = kind_of(e);
+    const size_t at = cell_index(cx, cz);
+    if (kind == kProp) cell_changed_[at] = ++prop_clock_;
+    auto& cell = grid_cells_[at].of[kind];
     auto it = std::find_if(cell.begin(), cell.end(), [&e](const GridEntry& ge) {
         return ge.e == &e;
     });

@@ -68,11 +68,6 @@ struct SnapFixture {
     SimState sim{L, nullptr};
     RenderTransformInterpolator history;
 
-    SnapFixture() {
-        // As Renderer::render() does it.
-        sim.entity_registry().set_on_presentation_snap(
-            [this](osc::u32 id) { history.mark_discontinuous(id); });
-    }
     ~SnapFixture() { lua_close(L); }
 
     osc::sim::EntityRegistry& reg() { return sim.entity_registry(); }
@@ -160,7 +155,7 @@ TEST_CASE("discontinuities and non-adjacent snapshots snap",
 
     fixture.sim.tick();
     fixture.unit->set_position({100.0f, 0.0f, 0.0f});
-    history.mark_discontinuous(fixture.unit->entity_id());
+    fixture.unit->snap_presentation_transform();
     history.begin_frame(fixture.sim, 0.25f);
     CHECK(history.position(*fixture.unit).x == Approx(100.0f));
 

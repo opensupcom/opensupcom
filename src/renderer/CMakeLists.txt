@@ -68,7 +68,7 @@ target_include_directories(osc_renderer SYSTEM
 )
 
 target_link_libraries(osc_renderer
-    PUBLIC osc::core osc::map osc::sim osc::ui
+    PUBLIC osc::core osc::map osc::sim osc::picture osc::ui
            Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator
     PRIVATE glfw vk-bootstrap::vk-bootstrap unofficial::shaderc::shaderc
             spdlog::spdlog osc::vfs osc::blueprints ZLIB::ZLIB

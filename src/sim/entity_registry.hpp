@@ -64,14 +64,6 @@ public:
     /// An entity has moved, or has another shape: is it in other cells now?
     void update_collision_cells(Entity& entity);
 
-    /// For the renderer only: no data goes with it, and the sim cannot see it.
-    void set_on_presentation_snap(std::function<void(u32)> cb) const {
-        on_presentation_snap_ = std::move(cb);
-    }
-    void notify_presentation_snap(u32 entity_id) const {
-        if (on_presentation_snap_) on_presentation_snap_(entity_id);
-    }
-
     /// What a query looks for. Most look for units, and most of what stands about
     /// is trees and rocks, so the grid keeps the three apart. `Others` is what is
     /// neither a unit nor a prop: projectiles, shields, beams, scripted entities, and
@@ -154,24 +146,28 @@ public:
         for (size_t i = 0; i < other_list_.size(); ++i) fn(*other_list_[i]);
     }
 
-    /// The trees, rocks and wrecks, for the renderer: a box that holds the positions
-    /// of `count` of them, and only if `box` wants to see it, each of those.
+    /// The trees, rocks and wrecks by the cell, for whoever draws them. Before there is a grid
+    /// they are all in one cell, which has no box.
+    size_t prop_cells() const { return grid_initialized_ ? grid_cells_.size() : 1; }
+    /// The box holds their positions.
     struct PropBox {
         f32 lo[3], hi[3];
-        size_t count;
     };
-    template <typename Box, typename F>
-    void for_each_prop(Box&& box, F&& fn) const {
+    PropBox prop_box(size_t cell) const;
+    template <typename F>
+    void for_each_prop(size_t cell, F&& fn) const {
         if (!grid_initialized_) {
             for_each([&](const Entity& e) { if (is_a_prop(e)) fn(e); });
             return;
         }
-        for (size_t i = 0; i < grid_cells_.size(); ++i) {
-            const auto& props = grid_cells_[i].of[kProp];
-            if (props.empty() || !box(prop_box(i))) continue;
-            for (const auto& entry : props) fn(*entry.e);
-        }
+        for (const auto& entry : grid_cells_[cell].of[kProp]) fn(*entry.e);
     }
+
+    /// Goes on with each change to how a prop is drawn, and with each that comes or goes. So who
+    /// remembers it knows which cells to look at again, and which props in them (Entity::look).
+    u64 prop_clock() const { return prop_clock_; }
+    u64 props_changed(size_t cell) const { return grid_initialized_ ? cell_changed_[cell] : prop_clock_; }
+    void note_look(Entity& prop);
 
     u32 grid_width() const { return grid_width_; }
     u32 grid_height() const { return grid_height_; }
@@ -230,7 +226,6 @@ private:
     SimRandom* sim_random_ = &default_random_;
 
     std::function<void(Entity&)> on_unregister_;
-    mutable std::function<void(u32)> on_presentation_snap_;
 
     // With the pointer, so that a query needs no lookup. An entity leaves its cell before it is
     // freed.
@@ -249,9 +244,10 @@ private:
         f32 prop_lo = std::numeric_limits<f32>::max(), prop_hi = -prop_lo;
     };
     static bool is_a_prop(const Entity& e) { return kind_of(e) == kProp; }
-    PropBox prop_box(size_t cell) const;
     void note_prop_height(const Entity& prop, i32 cx, i32 cz);
     std::vector<GridCell> grid_cells_;
+    u64 prop_clock_ = 0;
+    std::vector<u64> cell_changed_; ///< by cell; apart, because all of them are looked through
 
     void world_to_cell(f32 wx, f32 wz, i32& cx, i32& cz) const;
     size_t cell_index(i32 cx, i32 cz) const;

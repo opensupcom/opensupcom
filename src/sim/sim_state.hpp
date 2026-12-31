@@ -430,6 +430,8 @@ public:
     /// may not command are left out of an order and of a mode (exe 0x00750650, 0x00750110); a
     /// callback gets all of them, and its script asks OkayToMessWithArmy.
     void take_input(const SimInput& input);
+    /// How many so far. While it and the tick stand still, nothing in the match has changed.
+    u64 inputs_taken() const { return inputs_taken_; }
     /// The way there from the interface of this machine, which need not know whose it is.
     void send_input(SimInput input);
 
@@ -807,6 +809,7 @@ private:
     u32 current_source_ = 0;
     u32 players_ = 1; // bit n: the player with the number n is there
     bool relaying_ = false; // see send_input
+    u64 inputs_taken_ = 0;
     bool ticking_ = false;
     bool fog_presentation_ = false;  // see selectable_by
     std::unique_ptr<MatchRecorder> recorder_;

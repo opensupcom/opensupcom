@@ -97,7 +97,7 @@ public:
     void set_entity_id(u32 id) { entity_id_ = id; }
 
     i32 army() const { return army_; }
-    void set_army(i32 a) { army_ = a; }
+    void set_army(i32 a) { army_ = a; look_changed(); }
 
     const Vector3& position() const { return position_; }
     /// False for a position that is not a number: it is refused, the entity stays, and what
@@ -149,9 +149,15 @@ public:
     /// Asked after a publication: would the next tick change nothing at all?
     virtual bool at_rest() const { return false; }
 
-    /// The transform has no predecessor to blend from (a warp). Without a renderer nobody hears
-    /// of it.
-    void snap_presentation_transform();
+    /// The transform has no predecessor to blend from (a warp). Whoever draws it compares the count.
+    void snap_presentation_transform() { ++jumps_; look_changed(); }
+    u32 jumps() const { return jumps_; }
+
+    /// Of a prop: when anything about it that is drawn has last changed, by EntityRegistry::prop_clock.
+    /// There are too many of them to look at each in every tick.
+    u64 look() const { return look_; }
+    void set_look(u64 at) { look_ = at; }
+    void watch_look(bool on) { look_watched_ = on; } ///< EntityRegistry's.
 
     /// Entity:SinkAway: sinks by this much every tick. Two calls add up.
     void add_sink_away_motor(f32 displacement_y);
@@ -170,6 +176,8 @@ public:
         return {previous_scroll_[0] + (scroll_[0] - previous_scroll_[0]) * blend,
                 previous_scroll_[1] + (scroll_[1] - previous_scroll_[1]) * blend};
     }
+    const std::array<f32, 2>& scroll_now() const { return scroll_; }
+    const std::array<f32, 2>& scroll_before() const { return previous_scroll_; }
 
     const Quaternion& orientation() const { return orientation_; }
     bool set_orientation(const Quaternion& o); ///< false as set_position
@@ -187,13 +195,13 @@ public:
     void adjust_health(f32 delta, lua_State* L);
 
     f32 max_health() const { return max_health_; }
-    void set_max_health(f32 h) { max_health_ = h; }
+    void set_max_health(f32 h) { max_health_ = h; look_changed(); }
 
     f32 regen_rate() const { return regen_rate_; }
     void set_regen_rate(f32 r) { regen_rate_ = r; }
 
     f32 fraction_complete() const { return fraction_complete_; }
-    void set_fraction_complete(f32 f) { fraction_complete_ = f; }
+    void set_fraction_complete(f32 f) { fraction_complete_ = f; look_changed(); }
 
     /// The tick of its last update (retail +0x174). In FAF a target that has already moved this
     /// tick does not have its velocity added again for the lead.
@@ -201,7 +209,7 @@ public:
     void set_last_update_tick(u32 t) { last_update_tick_ = t; }
 
     bool destroyed() const { return destroyed_; }
-    void mark_destroyed() { destroyed_ = true; }
+    void mark_destroyed() { destroyed_ = true; look_changed(); }
     /// `Destroy` was called for it (exe +0x1b9, set at 0x0068059f), and that is all
     /// Destroy does: it goes when the tick is over (SimState::queue_destroy). Until
     /// then scripts find it, and it answers them; `BeenDestroyed` tells. The engine
@@ -220,7 +228,7 @@ public:
     bool dead_or_going() const { return killed_ || destroy_begun(); }
 
     const std::string& blueprint_id() const { return blueprint_id_; }
-    void set_blueprint_id(const std::string& id) { blueprint_id_ = id; }
+    void set_blueprint_id(const std::string& id) { blueprint_id_ = id; look_changed(); }
 
     int lua_table_ref() const { return lua_table_ref_; }
     void set_lua_table_ref(int ref) { lua_table_ref_ = ref; }
@@ -236,12 +244,14 @@ public:
     }
 
     const BoneData* bone_data() const { return bone_data_; }
-    void set_bone_data(const BoneData* bd) { bone_data_ = bd; }
+    void set_bone_data(const BoneData* bd) { bone_data_ = bd; look_changed(); }
     /// Bones of this entity's own, not its blueprint's: a collision beam's.
     void set_own_bone_data(std::shared_ptr<const BoneData> bd) {
         own_bone_data_ = std::move(bd);
         bone_data_ = own_bone_data_.get();
+        look_changed();
     }
+    const std::shared_ptr<const BoneData>& own_bone_data() const { return own_bone_data_; }
 
     bool do_not_target() const { return do_not_target_; }
     void set_do_not_target(bool b) { do_not_target_ = b; }
@@ -254,16 +264,16 @@ public:
     f32 scale_x() const { return scale_x_; }
     f32 scale_y() const { return scale_y_; }
     f32 scale_z() const { return scale_z_; }
-    void set_scale(f32 sx, f32 sy, f32 sz) { scale_x_ = sx; scale_y_ = sy; scale_z_ = sz; }
+    void set_scale(f32 sx, f32 sy, f32 sz) { scale_x_ = sx; scale_y_ = sy; scale_z_ = sz; look_changed(); }
 
     VizMode viz_allies() const { return viz_allies_; }
     VizMode viz_enemies() const { return viz_enemies_; }
     VizMode viz_focus_player() const { return viz_focus_player_; }
     VizMode viz_neutrals() const { return viz_neutrals_; }
-    void set_viz_allies(VizMode m) { viz_allies_ = m; }
-    void set_viz_enemies(VizMode m) { viz_enemies_ = m; }
-    void set_viz_focus_player(VizMode m) { viz_focus_player_ = m; }
-    void set_viz_neutrals(VizMode m) { viz_neutrals_ = m; }
+    void set_viz_allies(VizMode m) { viz_allies_ = m; look_changed(); }
+    void set_viz_enemies(VizMode m) { viz_enemies_ = m; look_changed(); }
+    void set_viz_focus_player(VizMode m) { viz_focus_player_ = m; look_changed(); }
+    void set_viz_neutrals(VizMode m) { viz_neutrals_ = m; look_changed(); }
 
     const CollisionShape& collision_shape() const { return collision_shape_; }
     void set_collision_shape(const CollisionShape& s);
@@ -273,7 +283,7 @@ public:
 
     // The mesh that a script gave it with SetMesh.
     const std::string& mesh_override() const { return mesh_override_; }
-    void set_mesh_override(const std::string& path) { mesh_override_ = path; }
+    void set_mesh_override(const std::string& path) { mesh_override_ = path; look_changed(); }
 
     /// Set once by Entity:Kill and never cleared. The scripts take seconds from there to
     /// Destroy, and code that must not act on a corpse asks this.
@@ -304,10 +314,11 @@ public:
     void set_parent(u32 pid, i32 pbone, i32 abone = -1) {
         parent_entity_id_ = pid; parent_bone_ = pbone; attached_bone_ = abone;
         parent_offset_ = {};
+        look_changed();
     }
-    void clear_parent() { parent_entity_id_ = 0; parent_bone_ = -1; attached_bone_ = -1; }
+    void clear_parent() { parent_entity_id_ = 0; parent_bone_ = -1; attached_bone_ = -1; look_changed(); }
     const Vector3& parent_offset() const { return parent_offset_; }
-    void set_parent_offset(const Vector3& off) { parent_offset_ = off; }
+    void set_parent_offset(const Vector3& off) { parent_offset_ = off; look_changed(); }
 
     const std::vector<ChildAttachment>& children() const { return children_; }
     void add_child(u32 eid, i32 bone) { children_.push_back({eid, bone}); }
@@ -411,10 +422,18 @@ protected:
     }
     /// No motor of its own, and published where it is, with no movement.
     bool stands_still() const;
+    /// To be called by all that changes how it is drawn.
+    void look_changed() {
+        if (look_watched_) tell_look();
+    }
 
 private:
     void rouse();
+    void tell_look();
     bool awake_ = true;
+    bool look_watched_ = false; ///< it is a prop and registered
+    u64 look_ = 0;
+    u32 jumps_ = 0;
     CategorySet categories_;
     u32 entity_id_ = 0;
     i32 army_ = -1;

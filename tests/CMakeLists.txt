@@ -97,6 +97,7 @@ add_executable(osc_tests
     test_thread_kill.cpp
     test_thread_wait.cpp
     test_two_sides.cpp             # the match and the interface on two threads
+    test_picture.cpp               # what the match hands over to be drawn
     test_starting_layer.cpp
     test_footprint_ground.cpp  # may this body stand here
     test_route.cpp  # units that follow a route
@@ -955,6 +956,18 @@ add_test(
 set_tests_properties(naval_ai_census_gate_faf PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 900)
+
+# What a picture of the match says is what the match says, however long it has gone on.
+foreach(osc_picture_profile faf vanilla)
+    add_test(NAME match_pictures_${osc_picture_profile}
+        COMMAND "${CMAKE_COMMAND}"
+                -DENGINE=$<TARGET_FILE:opensupcom>
+                -DPROFILE=${osc_picture_profile}
+                -P ${CMAKE_SOURCE_DIR}/tests/check_match_pictures.cmake)
+    set_tests_properties(match_pictures_${osc_picture_profile} PROPERTIES
+        SKIP_RETURN_CODE 77
+        TIMEOUT 300)
+endforeach()
 
 # What happens again and again in a match is not in a player's log.
 add_test(NAME quiet_log_faf

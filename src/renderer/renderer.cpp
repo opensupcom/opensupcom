@@ -2890,10 +2890,7 @@ void Renderer::clear_scene() {
     for (auto& brackets : cartographic_selection_) brackets.forget_blueprints();
     vkDeviceWaitIdle(device_);
 
-    if (presentation_registry_) {
-        presentation_registry_->set_on_presentation_snap({});
-        presentation_registry_ = nullptr;
-    }
+    presentation_registry_ = nullptr;
     render_transforms_.clear();
 
     // The match is gone after this, and its ground with it.
@@ -3979,9 +3976,6 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     if (presentation_registry_ != registry) {
         render_transforms_.clear();
         presentation_registry_ = registry;
-        registry->set_on_presentation_snap([this](u32 entity_id) {
-            render_transforms_.mark_discontinuous(entity_id);
-        });
     }
     {
         PROFILE_ZONE("Render::poses");

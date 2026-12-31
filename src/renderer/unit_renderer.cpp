@@ -56,7 +56,7 @@ RenderTransform world_mesh_presentation_transform(
         : RenderTransform{entity.position(), entity.orientation()};
     if (entity.is_prop()) {
         // A wreck that got its unit's place with its pose is seen there, until it moves.
-        const auto* pose = static_cast<const sim::Prop&>(entity).copied_pose();
+        const auto& pose = static_cast<const sim::Prop&>(entity).copied_pose();
         if (pose && pose->unit_place && entity.position() == pose->prop_place.position &&
             entity.orientation() == pose->prop_place.orientation)
             return {pose->unit_place->position, pose->unit_place->orientation};
@@ -474,7 +474,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
             gd.instances.push_back(inst);
 
             const auto* wreck = entity.is_prop()
-                ? static_cast<const sim::Prop&>(entity).copied_pose() : nullptr;
+                ? static_cast<const sim::Prop&>(entity).copied_pose().get() : nullptr;
             gd.units |= entity.is_unit() || wreck;
             gd.props |= entity.is_prop() && !wreck;
             // Its bones. Props have none.
@@ -605,7 +605,7 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
                                         entity.scale_z()});
                 bound_radius = std::max(s * 2.0f, 2.0f);
                 // It may have fallen over any side of its foot.
-                if (const auto* wreck = static_cast<const sim::Prop&>(entity).copied_pose())
+                if (const auto& wreck = static_cast<const sim::Prop&>(entity).copied_pose())
                     bound_radius = std::max(bound_radius, 2.0f * wreck->reach);
             } else if (entity.is_shield()) {
                 bound_radius = static_cast<const sim::Shield&>(entity).radius();
@@ -737,18 +737,18 @@ void UnitRenderer::update(const sim::SimState& sim, MeshCache& mesh_cache,
     registry.for_each_other(consider);
     // Trees and rocks by the cell: most of them are nowhere near the view. The margin is more
     // than the bound of any prop above.
-    registry.for_each_prop(
-        [&](const sim::EntityRegistry::PropBox& box) {
+    for (size_t cell = 0; cell < registry.prop_cells(); ++cell) {
+        if (frustum && registry.grid_initialized()) {
             constexpr f32 kMargin = 32.0f;
-            if (!frustum ||
-                frustum->is_box_visible(box.lo[0] - kMargin, box.lo[1] - kMargin,
-                                        box.lo[2] - kMargin, box.hi[0] + kMargin,
-                                        box.hi[1] + kMargin, box.hi[2] + kMargin))
-                return true;
-            stats_.culled_frustum += static_cast<u32>(box.count);
-            return false;
-        },
-        consider);
+            const auto [lo, hi] = registry.prop_box(cell);
+            if (!frustum->is_box_visible(lo[0] - kMargin, lo[1] - kMargin, lo[2] - kMargin,
+                                         hi[0] + kMargin, hi[1] + kMargin, hi[2] + kMargin)) {
+                registry.for_each_prop(cell, [&](const sim::Entity&) { ++stats_.culled_frustum; });
+                continue;
+            }
+        }
+        registry.for_each_prop(cell, consider);
+    }
 
     // Enemy buildings that were seen once, also those that are gone by now, until somebody
     // looks there again.

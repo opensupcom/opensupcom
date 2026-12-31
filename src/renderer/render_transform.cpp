@@ -195,7 +195,6 @@ void RenderTransformInterpolator::capture_sim_tick(const sim::SimState& sim) {
             ++it;
         }
     }
-    pending_snaps_.clear();
 }
 
 void RenderTransformInterpolator::capture(const sim::Entity& entity, u32 tick,
@@ -212,7 +211,8 @@ void RenderTransformInterpolator::capture(const sim::Entity& entity, u32 tick,
     history.seen_capture = capture_serial_;
 
     const RenderTransform authoritative = authoritative_transform(entity);
-    const bool requested_snap = !pending_snaps_.empty() && pending_snaps_.erase(id) != 0;
+    const bool jumped = !inserted && history.jumps != entity.jumps();
+    history.jumps = entity.jumps();
     const u32 previous_tick = history.tick;
     const bool adjacent_tick = !inserted && tick == previous_tick + 1;
     const bool broken_interval = !inserted &&
@@ -221,7 +221,7 @@ void RenderTransformInterpolator::capture(const sim::Entity& entity, u32 tick,
         history.previous = authoritative;
         history.current = authoritative;
         history.tick = tick;
-    } else if (requested_snap || tick < history.tick ||
+    } else if (jumped || tick < history.tick ||
                tick > history.tick + 1) {
         // It has jumped, the match has gone back, or a tick was missed: there is nothing to
         // come from. New ones are `inserted`.
@@ -351,17 +351,12 @@ void RenderTransformInterpolator::begin_frame(const sim::SimState& sim,
 void RenderTransformInterpolator::clear() {
     histories_.clear();
     by_id_.clear();
-    pending_snaps_.clear();
     capture_serial_ = 0;
     frame_serial_ = 0;
     last_frame_tick_ = 0;
     last_blend_fraction_ = 0.0f;
     blend_fraction_ = 0.0f;
     has_frame_ = false;
-}
-
-void RenderTransformInterpolator::mark_discontinuous(u32 entity_id) {
-    if (entity_id != 0) pending_snaps_.insert(entity_id);
 }
 
 RenderTransform RenderTransformInterpolator::transform(

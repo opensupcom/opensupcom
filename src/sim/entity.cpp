@@ -16,6 +16,7 @@ namespace osc::sim {
 void Entity::set_health(f32 h) {
     const auto before = health_;
     health_ = std::max(0.0f, h);
+    look_changed();
     AaStats::instance().observe_target_health(entity_id_, before, health_);
 }
 
@@ -53,6 +54,7 @@ void Entity::adjust_health(f32 delta, lua_State* L) {
 bool Entity::mark_killed() {
     if (killed_) return false;
     killed_ = true;
+    look_changed();
     AaStats::instance().observe_target_kill(entity_id_, registry_ ? registry_->current_tick() : 0);
     return true;
 }
@@ -84,6 +86,7 @@ bool Entity::set_position(const Vector3& p) {
     staged_motion_scale_ = 1;
     stir();
     if (registry_) registry_->notify_position_changed(*this);
+    look_changed();
     return true;
 }
 
@@ -100,11 +103,16 @@ bool Entity::set_orientation(const Quaternion& o) {
     orientation_ = o;
     staged_motion_scale_ = 1;
     stir();
+    look_changed();
     return true;
 }
 
 void Entity::site_changed() {
     if (registry_) registry_->note_site(*this);
+}
+
+void Entity::tell_look() {
+    if (registry_) registry_->note_look(*this);
 }
 
 void Entity::rouse() {
@@ -149,10 +157,6 @@ Vector3 Entity::published_movement() const {
             (published_position_.z - previous_published_position_.z) * published_motion_scale_};
 }
 
-void Entity::snap_presentation_transform() {
-    if (registry_) registry_->notify_presentation_snap(entity_id_);
-}
-
 void Entity::add_sink_away_motor(f32 displacement_y) {
     sink_away_displacement_y_ += displacement_y;
     stir();
@@ -176,6 +180,7 @@ void Entity::set_scroller(ScrollerState::Kind kind, const f32* params, u32 n) {
 void Entity::clear_scroller() {
     scroller_ = ScrollerState{};
     scroll_ = previous_scroll_; // exe 0x0077ec3e: it stops where it was
+    look_changed();
 }
 
 void Entity::tick_scroller() {
@@ -195,6 +200,7 @@ void Entity::tick_scroller() {
         for (int i = 0; i < 2; ++i)
             scroll_[i] = scroller_.params[4 * i + (scroller_.at_ping[i] ? 0 : 2)];
         previous_scroll_ = scroll_;
+        look_changed();
     } else if (scroller_.kind == ScrollerState::Kind::TREAD) {
         const Vector3 now = published_position_, before = previous_published_position_;
         if (now.x == before.x && now.y == before.y && now.z == before.z) return;
@@ -218,6 +224,7 @@ void Entity::tick_scroller() {
         previous_scroll_ = scroll_;
         scroll_[0] += went(side) * multiplier;
         scroll_[1] += went(-side) * multiplier;
+        look_changed();
     }
 }
 
