@@ -1677,6 +1677,17 @@ set_tests_properties(loyalists_gate_faf PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 300)
 
+add_test( # The shell that drills is one of FAF's.
+    NAME shell_strikes_twice_gate_faf
+    COMMAND "${CMAKE_COMMAND}"
+            -DENGINE=$<TARGET_FILE:opensupcom>
+            -DPROFILE=faf
+            -DSCRIPT=shell_strikes_twice.lua
+            -P ${CMAKE_SOURCE_DIR}/tests/check_sim_script_gate.cmake)
+set_tests_properties(shell_strikes_twice_gate_faf PROPERTIES
+    SKIP_RETURN_CODE 77
+    TIMEOUT 300)
+
 # From the death of the commanders to the end of the match, for each way to win.
 foreach(osc_victory demoralization domination eradication sandbox)
     foreach(osc_victory_profile faf vanilla)
