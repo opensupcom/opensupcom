@@ -744,8 +744,8 @@ AllocatedImage TextureCache::upload_dds(const DDSTexture& dds) {
     return result;
 }
 
-// Sets in a pool. When it is full another one follows, because nobody can say how many textures
-// a match needs.
+// Textures in a pool. When it is full another one follows, because nobody can say how many a
+// match needs. It is counted here: Vulkan 1.0 lets nobody ask a pool for more than it has.
 static constexpr osc::u32 kDescriptorsPerPool = 512;
 
 bool TextureCache::create_descriptor_pool() {
@@ -767,10 +767,19 @@ bool TextureCache::create_descriptor_pool() {
     // The old one stays until destroy(), because its sets are in use.
     if (descriptor_pool_) retired_descriptor_pools_.push_back(descriptor_pool_);
     descriptor_pool_ = pool;
+    descriptors_left_ = kDescriptorsPerPool;
     return true;
 }
 
 VkDescriptorSet TextureCache::allocate_descriptor(VkDescriptorSetLayout layout) {
+    const u32 textures =
+        layout == auxiliary_layout_ ? static_cast<u32>(auxiliary_bindings().size()) : 1;
+    if (descriptors_left_ < textures) {
+        if (!create_descriptor_pool()) return VK_NULL_HANDLE;
+        spdlog::debug("TextureCache: descriptor pool full, chained a new one ({} retired)",
+                      retired_descriptor_pools_.size());
+    }
+    descriptors_left_ -= textures;
     VkDescriptorSetAllocateInfo alloc_ci{};
     alloc_ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     alloc_ci.descriptorPool = descriptor_pool_;
@@ -778,17 +787,7 @@ VkDescriptorSet TextureCache::allocate_descriptor(VkDescriptorSetLayout layout) 
     alloc_ci.pSetLayouts = &layout;
 
     VkDescriptorSet ds = VK_NULL_HANDLE;
-    VkResult res = vkAllocateDescriptorSets(device_, &alloc_ci, &ds);
-    if (res == VK_ERROR_OUT_OF_POOL_MEMORY || res == VK_ERROR_FRAGMENTED_POOL) {
-        // Full: another pool, and once more.
-        if (create_descriptor_pool()) {
-            alloc_ci.descriptorPool = descriptor_pool_;
-            res = vkAllocateDescriptorSets(device_, &alloc_ci, &ds);
-            spdlog::debug("TextureCache: descriptor pool full, chained a new "
-                          "one ({} retired)", retired_descriptor_pools_.size());
-        }
-    }
-    if (res != VK_SUCCESS) {
+    if (vkAllocateDescriptorSets(device_, &alloc_ci, &ds) != VK_SUCCESS) {
         spdlog::warn("TextureCache: descriptor set allocation failed");
         return VK_NULL_HANDLE;
     }
@@ -1798,6 +1797,7 @@ void TextureCache::destroy(VkDevice device, VmaAllocator allocator) {
     if (descriptor_pool_)
         vkDestroyDescriptorPool(device, descriptor_pool_, nullptr);
     descriptor_pool_ = VK_NULL_HANDLE;
+    descriptors_left_ = 0;
     for (auto pool : retired_descriptor_pools_)
         vkDestroyDescriptorPool(device, pool, nullptr);
     retired_descriptor_pools_.clear();

@@ -125,6 +125,7 @@ private:
     /// A set for an atlas; a full pool is followed by another one.
     VkDescriptorSet allocate_descriptor();
     std::vector<VkDescriptorPool> descriptor_pools_;
+    u32 sets_left_ = 0; ///< in the last of them
     VkDescriptorSetLayout ds_layout_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
 

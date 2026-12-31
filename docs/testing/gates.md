@@ -134,6 +134,28 @@ lobby. It lists each distinct error and leaves the full reports in
 `build-asan/asan-logs`. Name one run (`unit`, `frontend`, `skirmish`, `lobby`)
 to repeat only that. Leak checking is not available with AppleClang.
 
+## What Vulkan's validation layer says
+
+MoltenVK forgives much that a driver on Windows or Linux need not. The layer names it, without another build; it comes with
+the Vulkan SDK, or on Debian and Ubuntu as `vulkan-validationlayers`. There and on Windows the program asks for it by itself
+when it is installed. For a Mac, and to have it check what waits for what, make a folder with this file
+`vk_layer_settings.txt`:
+
+```
+khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG
+khronos_validation.log_filename = /tmp/layer.txt
+khronos_validation.report_flags = error,warn
+khronos_validation.validate_sync = true
+```
+
+```bash
+VK_LAYER_SETTINGS_PATH=<that folder> VK_LAYER_PATH=<folder with VkLayer_khronos_validation.json> \
+  VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ./build-rel/opensupcom <options, with --capture-frames>
+```
+
+Run it after a change to the passes, the copies or the descriptor sets. `UNASSIGNED-non-acquired-swapchain-image-used` and
+`SYNC-HAZARD-WRITE-AFTER-PRESENT` come from saving a picture that is on the screen already, which only tests do.
+
 ## Hostile files and packets
 
 Maps and mods are downloaded, and LAN messages come from other machines. The

@@ -183,23 +183,24 @@ VkDescriptorSet FontCache::allocate_descriptor() {
     info.descriptorSetCount = 1;
     info.pSetLayouts = &ds_layout_;
     VkDescriptorSet set = VK_NULL_HANDLE;
-    if (!descriptor_pools_.empty()) {
-        info.descriptorPool = descriptor_pools_.back();
-        if (vkAllocateDescriptorSets(device_, &info, &set) == VK_SUCCESS)
-            return set;
+    // Counted, because Vulkan 1.0 lets nobody ask a pool for more than it has.
+    if (sets_left_ == 0) {
+        constexpr u32 SETS = 64;
+        const VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, SETS};
+        VkDescriptorPoolCreateInfo pool_ci{};
+        pool_ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        pool_ci.maxSets = SETS;
+        pool_ci.poolSizeCount = 1;
+        pool_ci.pPoolSizes = &pool_size;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        if (vkCreateDescriptorPool(device_, &pool_ci, nullptr, &pool) == VK_SUCCESS) {
+            descriptor_pools_.push_back(pool);
+            sets_left_ = SETS;
+        }
     }
-    VkDescriptorPoolSize pool_size{};
-    pool_size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    pool_size.descriptorCount = 64;
-    VkDescriptorPoolCreateInfo pool_ci{};
-    pool_ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_ci.maxSets = 64;
-    pool_ci.poolSizeCount = 1;
-    pool_ci.pPoolSizes = &pool_size;
-    VkDescriptorPool pool = VK_NULL_HANDLE;
-    if (vkCreateDescriptorPool(device_, &pool_ci, nullptr, &pool) == VK_SUCCESS) {
-        descriptor_pools_.push_back(pool);
-        info.descriptorPool = pool;
+    if (sets_left_ > 0) {
+        --sets_left_;
+        info.descriptorPool = descriptor_pools_.back();
         if (vkAllocateDescriptorSets(device_, &info, &set) == VK_SUCCESS)
             return set;
     }
@@ -418,6 +419,7 @@ void FontCache::destroy(VkDevice device, VmaAllocator allocator) {
     for (VkDescriptorPool pool : descriptor_pools_)
         vkDestroyDescriptorPool(device, pool, nullptr);
     descriptor_pools_.clear();
+    sets_left_ = 0;
 }
 
 } // namespace osc::renderer

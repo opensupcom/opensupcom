@@ -877,14 +877,7 @@ void Renderer::create_render_pass() {
     std::array<VkAttachmentDescription, 2> attachments = {color_att, depth_att};
 
     std::array<VkSubpassDependency, 2> deps{};
-    deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-    deps[0].dstSubpass = 0;
-    deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                           VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    deps[0] = after_earlier_passes();
     deps[1].srcSubpass = 0;
     deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
     deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1019,12 +1012,7 @@ void Renderer::create_shadow_resources() {
         subpass.colorAttachmentCount = 1;
         subpass.pColorAttachments = &ref;
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1489,13 +1477,7 @@ void Renderer::create_terrain_normal_resources() {
         subpass.pDepthStencilAttachment = &depth_ref;
         std::array<VkAttachmentDescription, 2> attachments{color, depth};
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                               VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1531,14 +1513,7 @@ void Renderer::create_terrain_normal_resources() {
         subpass.colorAttachmentCount = 1;
         subpass.pColorAttachments = &color_ref;
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
-                               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT |
-                                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2114,6 +2089,7 @@ void Renderer::create_pipelines() {
                 .build(device_, render_pass_, &discard_layout);
             // The same layout as ui_layout_, which is used to draw. Kept to be destroyed.
             if (discard_layout) strategic_icon_layout_ = discard_layout;
+            vkDestroyShaderModule(device_, sif, nullptr);
         } else {
             spdlog::error("[StrategicIcon] colour-key fragment shader failed to "
                           "compile — icons would draw as flat plates");
@@ -2231,6 +2207,7 @@ void Renderer::create_pipelines() {
     vkDestroyShaderModule(device_, uf, nullptr);
     vkDestroyShaderModule(device_, wv, nullptr);
     vkDestroyShaderModule(device_, wf, nullptr);
+    vkDestroyShaderModule(device_, wpf, nullptr);
     vkDestroyShaderModule(device_, wmf, nullptr);
     vkDestroyShaderModule(device_, smf, nullptr);
     vkDestroyShaderModule(device_, mv, nullptr);
@@ -2526,15 +2503,7 @@ void Renderer::create_bloom_resources() {
         add_samples(attachments, subpass);
 
         std::array<VkSubpassDependency, 2> deps{};
-        // All before has to be written.
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        deps[0] = after_earlier_passes();
         // And this before anybody reads it.
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
@@ -2593,16 +2562,8 @@ void Renderer::create_bloom_resources() {
         add_samples(attachments, subpass);
         if (sampled) forget_samples(attachments);
         std::array<VkSubpassDependency, 2> deps{};
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        // The same dependencies as in the first pass, or the pipelines would not fit both. The
-        // barrier after the copy does the rest.
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                               VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                               VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        // As in the first pass, or the pipelines would not fit both.
+        deps[0] = after_earlier_passes();
         deps[1].srcSubpass = 0;
         deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
         deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2671,13 +2632,7 @@ void Renderer::create_bloom_resources() {
         subpass.pColorAttachments = &color_ref;
 
         std::array<VkSubpassDependency, 2> bloom_deps{};
-        // What was drawn before has to be there.
-        bloom_deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        bloom_deps[0].dstSubpass = 0;
-        bloom_deps[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        bloom_deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        bloom_deps[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        bloom_deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        bloom_deps[0] = after_earlier_passes();
         // And this before anybody reads it.
         bloom_deps[1].srcSubpass = 0;
         bloom_deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
@@ -5588,22 +5543,20 @@ void Renderer::render(lua_State* L,
                              copies_to_read.data());
         water_refraction_initialized_ = true;
 
-        if (samples_ != VK_SAMPLE_COUNT_1_BIT) {
-            // The samples stay where they are, and are gone on with.
-            VkMemoryBarrier samples{};
-            samples.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-            samples.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-            samples.dstAccessMask = samples.srcAccessMask |
-                                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
-                                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-            vkCmdPipelineBarrier(cmd_buf_[fi],
-                                 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                     VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-                                 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                     VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
-                                 0, 1, &samples, 0, nullptr, 0, nullptr);
-        }
+        // The depth, and the samples if a pixel has several, stay where they are and are gone on
+        // with.
+        VkMemoryBarrier kept{};
+        kept.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+        kept.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        kept.dstAccessMask = kept.srcAccessMask | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+        vkCmdPipelineBarrier(cmd_buf_[fi],
+                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                 VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                 VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+                             0, 1, &kept, 0, nullptr, 0, nullptr);
 
         VkRenderPassBeginInfo resume{};
         resume.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
