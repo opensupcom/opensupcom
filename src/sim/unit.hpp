@@ -1407,6 +1407,14 @@ private:
     bool decay(u32 tick, lua_State* L);
     /// The product gets the factory's orders. After OnStopBuild, never before.
     void hand_over_factory_orders(EntityRegistry& registry);
+    // The parts of update().
+    void begin_turn(SimContext& ctx);
+    void fall(f64 dt, SimContext& ctx);
+    void lie_dead(f64 dt, SimContext& ctx);
+    void be_carried(f64 dt, SimContext& ctx);
+    bool carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx);
+    void move(f64 dt, SimContext& ctx);
+    void use_weapons(f64 dt, SimContext& ctx);
     void fall_if_flying(SimContext& ctx);
     void update_fuel(f32 dt, EntityRegistry& registry, lua_State* L);
     bool update_staging(f64 dt, SimContext& ctx);
