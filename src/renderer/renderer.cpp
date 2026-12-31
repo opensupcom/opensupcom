@@ -6335,7 +6335,12 @@ std::vector<std::string> Renderer::picture_facts() const {
     if (const int rate = hidden_window() ? 0 : refresh_rate(window_))
         facts.push_back(fmt::format("{} Hz", rate));
     facts.push_back(on("vertical sync", !hidden_window() && vertical_sync_));
-    facts.push_back(on("shadows", options.render_shadows));
+    facts.push_back(options.render_shadows ? fmt::format("shadows {}", shadow_map_size_) : "shadows off");
+    if (samples_ != VK_SAMPLE_COUNT_1_BIT)
+        facts.push_back(fmt::format("{} samples a pixel", static_cast<u32>(samples_)));
+    constexpr const char* STEPS[] = {"low", "medium", "high"};
+    facts.push_back(fmt::format("fidelity {}", STEPS[options.fidelity]));
+    facts.push_back(fmt::format("textures {}", STEPS[2 - std::min(options.left_out_levels, 2u)]));
     facts.push_back(on("bloom", options.bloom));
     return facts;
 }
