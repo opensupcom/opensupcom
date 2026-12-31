@@ -370,6 +370,15 @@ f32 turn_axis(f32& angle, f32& goal, f32 want, f32 lo, f32 hi, f32 speed,
     else angle = wrap_degrees(angle + std::copysign(step, delta));
     return std::abs(wrap_degrees(angle - want));
 }
+
+/// The angle to a sine as the original has it for the pitch of a barrel (exe 0x00512210). It is a
+/// short sum made for sines from 0 on. Below, where the target is lower than the middle of the arc,
+/// it gives too little: 0.9 degrees at 30, 3 at 45, and 28 straight down.
+f32 angle_of_barrel(f32 sine) {
+    constexpr f32 pi = 0x1.921fb6p+1f;
+    const f32 sum = ((sine * -0.0187293f + 0.074261f) * sine - 0.2121144f) * sine + 1.5707288f;
+    return pi * 0.5f - std::sqrt(1.0f - sine) * sum;
+}
 } // namespace
 
 bool AimManipulator::turn_yaw(f32 dt, bool rest) {
@@ -401,7 +410,7 @@ bool AimManipulator::turn_pitch(f32 dt, bool rest) {
     const f32 y = len > 0 ? (d.y * maths::cos(c) - d.z * maths::sin(c)) / len : 0;
     f32 to_go = 0;
     const f32 off = turn_axis(pitch_, goal_pitch_,
-                              maths::asin(std::clamp(y, -1.0f, 1.0f)) * kDegPerRad +
+                              angle_of_barrel(std::clamp(y, -1.0f, 1.0f)) * kDegPerRad +
                                   centre,
                               pitch_min_, pitch_max_, pitch_speed_, dt, to_go);
     rotate_bone(pitch_bone_, 'x', -pitch_);
