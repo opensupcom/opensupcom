@@ -46,8 +46,8 @@ void adopt_game_profile(const std::function<bool(std::string_view)>& file_exists
     set_game_profile(detect_game_profile(file_exists));
     // In the log, so that a mistake shows.
     spdlog::info("[profile] {} ({})", game_profile_name(),
-                 g_profile == GameProfile::FafExe ? "FAF sim modules mounted"
-                                                  : "no FAF sim modules mounted");
+                 g_profile == GameProfile::FafExe ? "the game with FAF's files"
+                                                  : "the original game; FAF's files are not used, if there are any");
 }
 
 // -- Where the two differ --
