@@ -667,7 +667,8 @@ bool SimState::knows_of(const Entity& thing, u32 army) const {
 }
 
 u8 SimState::recon_can_detect(const Entity& entity, u32 army) const {
-    ReconSubject subject{entity.position(), entity.army()};
+    // The published place, also while the entity has moved on already (exe 0x005c7ba7, 0x006ab440).
+    ReconSubject subject{entity.published_position(), entity.army()};
     if (const Unit* of = taken_for(entity)) {
         const Unit& unit = *of;
         subject.submerged = unit.layer() == "Sub" || unit.layer() == "Seabed";
@@ -1142,7 +1143,16 @@ void SimState::tick() {
     // "No Rush": pin units that strayed beyond their confinement radius.
     enforce_no_rush();
 
-    update_visibility();
+    // One army looks around while everything is still published where it was a tick ago, and only with
+    // the new places the circles of sight go along (exe 0x0075154f, 0x00751615, 0x0067fb5b).
+    look_around();
+    {
+        // All positions are published together after everything has moved (FAF 0x0074a239), so that
+        // no projectile sees another's new place early.
+        PROFILE_ZONE("Sim::publish");
+        entity_registry_.publish_positions();
+    }
+    move_intel();
 
     note_results();
 
@@ -1606,10 +1616,6 @@ void SimState::update_entities() {
         update_entity(*e, ctx);
     }
     end_ferries();
-    // All positions are published together after everything has moved (FAF 0x0074a239), so that
-    // no projectile sees another's new place early.
-    PROFILE_ZONE("Sim::publish");
-    entity_registry_.publish_positions();
 }
 
 void SimState::update_entity(Entity& entity, SimContext& ctx) {
@@ -1689,7 +1695,7 @@ static void refresh_blip(BlipSnapshot& blip, const Unit& unit) {
     }
 }
 
-void SimState::update_visibility() {
+void SimState::look_around() {
     PROFILE_ZONE("Sim::visibility");
     if (!visibility_grid_) return;
     static_assert(MAX_VIS_ARMIES == map::VisibilityGrid::MAX_ARMIES);
@@ -1710,7 +1716,7 @@ void SimState::update_visibility() {
     }
 
     for (u32 id : entity_registry_.ordered_intel_ids())
-        if (auto* e = entity_registry_.find(id)) paint_intel(*e);
+        if (auto* e = entity_registry_.find(id)) switch_intel(*e);
 
     // Each tick one army looks around; the others only follow what they have
     // in sight (exe 0x00751513).
@@ -1752,18 +1758,15 @@ void SimState::raster_intel(const PaintedIntel& painted, size_t layer,
                              circle.at.z, circle.radius, add);
 }
 
-/// Keep the circles of one entity where they belong. Retail does not paint
-/// again each tick but when the entity has moved a third of the radius, when
-/// the circle has been there for a while, or when the unit comes to a stop
-/// (exe 0x00776770, 0x0067fbb0).
-void SimState::paint_intel(Entity& entity) {
+/// What scripts and the movement have done with the circles of one entity in this tick. All of it is at
+/// the place that is published still: one that is switched on, and one that has to be where its
+/// entity is, because that was warped or has come to a stop (exe 0x0067fd0f, 0x0067fbb0).
+void SimState::switch_intel(Entity& entity) {
     static constexpr std::array<const char*, map::kIntelLayers> kTypes = {
         "Vision", "WaterVision",       "Radar",             "Sonar",
         "Omni",   "RadarStealthField", "SonarStealthField", "CloakField"};
-    if (entity.destroyed()) {
-        take_away_intel(entity);
-        return;
-    }
+    // Who was destroyed in this tick still sees in it: the circles go with the entity (exe 0x0067f16c).
+    if (entity.destroyed()) return;
     auto& painted = entity.painted_intel();
     if (!painted) {
         // InitIntel names the army a scripted marker works for.
@@ -1775,7 +1778,7 @@ void SimState::paint_intel(Entity& entity) {
         painted->army = army;
     }
 
-    const Vector3& at = entity.position();
+    const Vector3& at = entity.published_position();
     if (painted->revision != entity.intel_revision()) {
         painted->revision = entity.intel_revision();
         for (size_t layer = 0; layer < kTypes.size(); ++layer) {
@@ -1800,23 +1803,45 @@ void SimState::paint_intel(Entity& entity) {
         now = now || (stopped && !painted->stopped);
         painted->stopped = stopped;
     }
+    if (now)
+        for (size_t layer = 0; layer < kTypes.size(); ++layer) put_intel(*painted, layer, at);
+}
+
+void SimState::put_intel(PaintedIntel& painted, size_t layer, const Vector3& at) {
+    auto& circle = painted.circles[layer];
+    if (!circle.on) return;
+    circle.tick = tick_count_;
+    if (at.x == circle.at.x && at.y == circle.at.y && at.z == circle.at.z) return;
+    raster_intel(painted, layer, false);
+    circle.at = at;
+    raster_intel(painted, layer, true);
+}
+
+/// The circles go to the places that have just been published. Retail does not paint again each
+/// tick but when the entity has moved a third of the radius, or when the circle has been there for a
+/// while (exe 0x00776770).
+void SimState::move_intel() {
+    if (!visibility_grid_) return;
+    PROFILE_ZONE("Sim::visibility");
     const u32 patience = faf_intel_raster_fast() ? 5 : 30;
-    for (size_t layer = 0; layer < kTypes.size(); ++layer) {
-        auto& circle = painted->circles[layer];
-        if (!circle.on) continue;
-        const f32 dx = at.x - circle.at.x;
-        const f32 dy = at.y - circle.at.y;
-        const f32 dz = at.z - circle.at.z;
-        const f32 limit = static_cast<f32>(circle.radius) * 0.333f;
-        const f32 moved = dx * dx + dy * dy + dz * dz;
-        if (!now && moved < limit * limit &&
-            tick_count_ - circle.tick <= patience)
+    for (u32 id : entity_registry_.ordered_intel_ids()) {
+        auto* e = entity_registry_.find(id);
+        if (!e || !e->painted_intel()) continue;
+        if (e->destroyed()) {
+            take_away_intel(*e);
             continue;
-        circle.tick = tick_count_;
-        if (moved == 0.0f) continue;
-        raster_intel(*painted, layer, false);
-        circle.at = at;
-        raster_intel(*painted, layer, true);
+        }
+        PaintedIntel& painted = *e->painted_intel();
+        const Vector3& at = e->published_position();
+        for (size_t layer = 0; layer < painted.circles.size(); ++layer) {
+            const auto& circle = painted.circles[layer];
+            const f32 dx = at.x - circle.at.x;
+            const f32 dy = at.y - circle.at.y;
+            const f32 dz = at.z - circle.at.z;
+            const f32 limit = static_cast<f32>(circle.radius) * 0.333f;
+            if (dx * dx + dy * dy + dz * dz >= limit * limit || tick_count_ - circle.tick > patience)
+                put_intel(painted, layer, at);
+        }
     }
 }
 

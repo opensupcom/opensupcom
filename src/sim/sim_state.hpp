@@ -726,8 +726,10 @@ private:
     void update_orders();
     void update_entities();
     void update_entity(Entity& entity, SimContext& ctx);
-    void update_visibility();
-    void paint_intel(Entity& entity);
+    void look_around();
+    void switch_intel(Entity& entity);
+    void put_intel(PaintedIntel& painted, size_t layer, const Vector3& at);
+    void move_intel();
     void take_away_intel(Entity& entity);
     void raster_intel(const PaintedIntel& painted, size_t layer, bool add);
     void dispatch_due_commands();

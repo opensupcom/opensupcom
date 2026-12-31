@@ -665,7 +665,7 @@ TEST_CASE("GetCommandQueue does not say where a lost contact is", "[bindings][ui
     scout->enable_intel("Radar");
     auto* tank = f.spawn(1, 105, 100, "VISIBLETORECON");
     tank->set_motion_type("RULEUMT_Land");
-    const auto look = [&] { for (int i = 0; i < 2; ++i) f.sim.tick(); };
+    const auto look = [&] { for (int i = 0; i < 3; ++i) f.sim.tick(); }; // one that publishes, and each army's
     look();
 
     const char* const kind = GENERATE("LAND", "FACTORY");
