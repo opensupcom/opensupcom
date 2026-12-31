@@ -13,6 +13,7 @@
 #include "core/profiler.hpp"
 #include "core/game_profile.hpp"
 #include "sim/command_names.hpp"
+#include "picture/picture_source.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/command_graph.hpp"
 #include "ui/input_handler.hpp"
@@ -98,6 +99,8 @@ static std::array<f32, 3> selection_mesh_scale(lua_State* L,
 // formation_drag.hpp knows neither the simulation nor Lua, so this is here.
 FormationDrag::FormationDrag() = default;
 FormationDrag::~FormationDrag() = default;
+f32 FormationDrag::heading() const { return command().formation_heading; }
+
 const sim::UnitCommand& FormationDrag::command() const {
     static const sim::UnitCommand empty{};
     return command_ ? *command_ : empty;
@@ -269,6 +272,25 @@ std::vector<PlannedBuilding> planned_buildings(lua_State* L, const sim::SimState
     return planned;
 }
 
+std::optional<std::vector<PlannedBuilding>> buildings_at_mouse(lua_State* L, const UIControlRegistry* registry,
+                                                               const renderer::Camera& camera, f32 width,
+                                                               f32 height, f32 mouse_x, f32 mouse_y, i32 army) {
+    const auto& in_hand = build_in_hand(L);
+    const auto* sim = L && !in_hand.blueprint.empty() ? wv_get_sim(L) : nullptr;
+    if (!sim || !sim->terrain()) return std::nullopt;
+    const auto* under = registry ? static_cast<const WorldView*>(registry->world_cursor().view) : nullptr;
+    const bool own_view = under && under->has_own_camera();
+    const bool row = in_hand.press.has_value();
+    f32 x, y, z;
+    if (!(!own_view ? pick_terrain_point(camera, sim->terrain(), mouse_x, mouse_y, width, height, x, y, z)
+          : row     ? under->get_mouse_world_pos(mouse_x, mouse_y, x, y, z)
+                    : place_under_mouse(L, *sim, *under, mouse_x, mouse_y, x, y, z)))
+        return std::nullopt;
+    if (!own_view && !row) draw_to_deposit(L, *sim, camera, width, height, x, y, z);
+    const Vector3 press = in_hand.press.value_or(Vector3{x, y, z});
+    return planned_buildings(L, *sim, press.x, press.z, x, z, army);
+}
+
 /// What is refused in the row is left out, so a drag across a cliff or a shore orders the rest.
 /// An order that has been given is not looked at again until the builder is there. The first
 /// one takes the place of the orders there were unless Shift is held, and every one after it
@@ -330,6 +352,7 @@ void UIDispatch::reset() {
     spin_view_ = nullptr;
     command_graph_shown_ = false;
     order_graph_.reset();
+    pictures_ = nullptr;
 }
 
 void UIDispatch::install_callbacks(GLFWwindow* window) {
@@ -644,7 +667,9 @@ void UIDispatch::follow_orders(lua_State* L, UIControlRegistry& registry) {
         shown.dragged = mark_drag_.order;
         shown.drag_to = {mark_drag_.x, mark_drag_.y, mark_drag_.z};
     }
-    order_graph_ = std::make_shared<renderer::CommandGraph>(renderer::graph_of_orders(*sim, drawn_, shown));
+    // With what the player has ordered in this frame.
+    const auto picture = pictures_ ? pictures_->now(shown.army) : picture::picture_of(*sim, shown.army);
+    order_graph_ = std::make_shared<renderer::CommandGraph>(renderer::graph_of_orders(*picture, drawn_, shown));
 }
 
 u64 UIDispatch::order_under(const UIControlRegistry& registry, f64 x, f64 y) const {

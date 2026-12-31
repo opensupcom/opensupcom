@@ -461,6 +461,21 @@ TEST_CASE("a copy of the ground follows it from picture to picture", "[picture][
     CHECK(once->squares != before->squares);
 }
 
+TEST_CASE("what lasts for one tick is in the pictures of that tick", "[picture]") {
+    Match m;
+    m.sim.tick();
+    m.sim.add_camera_shake({30, 40, 25, 2, 1, 0.5f});
+    m.sim.queue_debug_circle({1, 2, 3}, 4, {1, 0, 0, 1});
+    PictureMaker maker;
+    const auto now = maker.make(m.sim, 0);
+    REQUIRE((now->shakes.size() == 1 && now->drawn.size() == 1));
+    CHECK((now->shakes[0].where.radius == 25 && now->shakes[0].most == 2 && now->shakes[0].least == 1));
+    CHECK((now->drawn[0].circle && now->drawn[0].radius == 4));
+    m.sim.tick();
+    const auto next = maker.make(m.sim, 0);
+    CHECK((next->shakes.empty() && next->drawn.empty()));
+}
+
 TEST_CASE("a source makes a picture when there is something new", "[picture]") {
     Match m;
     auto& tank = m.unit(20, 30, 0);

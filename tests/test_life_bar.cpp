@@ -367,7 +367,7 @@ TEST_CASE("The minimap shows shots, and nothing of them beside it",
         test::RealWindow window(400, 300, scale);
         auto& renderer = window.renderer();
         renderer.set_player_army(0);
-        renderer.build_scene(world.sim, nullptr, world.lua.raw(), &world.store);
+        renderer.build_scene(std::make_unique<picture::PictureSource>(world.sim), nullptr, world.lua.raw(), &world.store);
         renderer.camera().init(256, 256);
         renderer.camera().set_terrain(world.sim.terrain());
         renderer.camera().set_target(200, 200);
@@ -387,8 +387,8 @@ TEST_CASE("The minimap shows shots, and nothing of them beside it",
         /// How many pixels are yellow, and the box round them.
         struct Yellow { int count = 0; u32 left = ~0u, top = ~0u, right = 0, bottom = 0; };
         const auto yellow = [&] {
-            for (int frame = 0; frame < 20; ++frame)
-                renderer.render(world.sim, world.lua.raw(), &registry);
+            renderer.look_again();
+            for (int frame = 0; frame < 20; ++frame) renderer.render(world.lua.raw(), &registry);
             const auto shot = window.picture();
             Yellow out;
             for (u32 y = 0; y < shot.height; ++y)

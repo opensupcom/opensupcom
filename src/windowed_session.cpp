@@ -35,6 +35,7 @@
 #include "sim/lockstep_session.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
+#include "sim/unit.hpp"
 #include "sim/thread_manager.hpp"
 #include "start_notice.hpp"
 #include "ui/command_mode.hpp"
@@ -225,7 +226,7 @@ void FrameLoop::advance_match(double dt) {
             osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
             session->receive_and_advance([&] {
                 osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
-                renderer.take_picture(*sim_state);
+                renderer.take_picture();
             });
             osc::FrameMeter::lap(osc::FrameMeter::Part::Game);
             // Whoever is gone leaves the match, or everybody would wait for them.
@@ -255,7 +256,7 @@ void FrameLoop::advance_match(double dt) {
                 else sim_state->tick();
                 ++played;
                 osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
-                renderer.take_picture(*sim_state);
+                renderer.take_picture();
                 ++sim_ticks;
                 beat();
                 osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
@@ -400,7 +401,8 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
         // With a match only.
         if (sim_state) {
-            renderer.build_scene(*sim_state, &vfs, ui_lua_state.raw(), &ctx.ui_store);
+            renderer.build_scene(std::make_unique<osc::picture::PictureSource>(*sim_state), &vfs, ui_lua_state.raw(),
+                                 &ctx.ui_store);
         }
 
         // For the scripts' views.
@@ -428,7 +430,6 @@ bool run_windowed_session(const osc::BootContext& ctx,
             args.number("--camera-z", 128.0));
         input_handler.set_player_army(0);
         renderer.set_player_army(0);
-        renderer.take_pictures_by_the_tick();
         {
             lua_State* uL = ui_lua_state.raw();
             lua_pushstring(uL, "__osc_input_handler");
@@ -633,7 +634,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
                         loop.sim_accumulator /
                             osc::sim::SimState::SECONDS_PER_TICK,
                         0.0, 1.0));
-                renderer.render(*sim_state, ui_lua_state.raw(),
+                renderer.render(ui_lua_state.raw(),
                                 &ui_registry,
                                 sel.empty() ? nullptr : &sel,
                                 sim_blend_fraction);

@@ -7,6 +7,7 @@
 #include "ui/ui_control.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/console_var.hpp"
+#include "ui/drawn_entity.hpp"
 #include "ui/world_view.hpp"
 #include "renderer/renderer.hpp"
 #include "renderer/camera.hpp"
@@ -595,9 +596,9 @@ static std::array<osc::Vector3, 2> camera_box(const ui::WorldView* wv,
         ? wv->renderer()->render_transforms() : empty_history;
     const auto* mesh = e.bone_data();
     return mesh && mesh->has_mesh_bounds
-        ? transforms.spatial_bounds(e, mesh->mesh_min, mesh->mesh_max,
+        ? ui::drawn_bounds(transforms, e, mesh->mesh_min, mesh->mesh_max,
                                     mesh->model_scale)
-        : transforms.spatial_bounds(e, {}, {}, 1);
+        : ui::drawn_bounds(transforms, e, {}, {}, 1);
 }
 
 /// The main view's, or the renderer's before there is a view.

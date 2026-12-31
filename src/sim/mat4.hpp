@@ -4,7 +4,7 @@
 
 #include "core/maths.h"
 #include "core/types.hpp"
-#include "sim/entity.hpp" // Vector3, Quaternion
+#include "sim/vectors.hpp"
 
 #include <cmath>
 

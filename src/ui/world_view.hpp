@@ -25,6 +25,10 @@ namespace osc::map {
 class Terrain;
 } // namespace osc::map
 
+namespace osc::picture {
+struct Picture;
+} // namespace osc::picture
+
 namespace osc::sim {
 class Entity;
 class SimState;
@@ -318,7 +322,7 @@ WorldView* find_world_view(const UIControlRegistry& registry,
                            std::string_view camera_name);
 
 /// Each camera that follows a unit looks at where it is drawn in this frame.
-void follow_units(const UIControlRegistry& registry, const sim::SimState& sim,
+void follow_units(const UIControlRegistry& registry, const picture::Picture& picture,
                   const renderer::RenderTransformInterpolator& drawn);
 
 /// `cam_SetLOD camera scale` (EXE 0x7b5550), and `SC_CameraScaleLOD` with an option's

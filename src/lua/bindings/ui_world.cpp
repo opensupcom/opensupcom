@@ -220,7 +220,8 @@ static void connect_world_view(lua_State* L, ui::WorldView* wv,
                                const std::string& camera_name) {
     auto* r = get_renderer(L);
     const auto* sim = get_sim(L);
-    const auto* terrain = sim ? sim->terrain() : nullptr;
+    // The ground as it is drawn, or without a picture that of the match.
+    const auto* terrain = r && r->terrain() ? r->terrain() : sim ? sim->terrain() : nullptr;
     wv->set_renderer(r);
     if (wv->is_minimap()) {
         if (terrain)

@@ -8,32 +8,19 @@
 
 namespace osc::renderer {
 
-std::vector<OrderedSite> ordered_sites(const sim::SimState& sim, i32 army) {
+std::vector<OrderedSite> ordered_sites(const picture::Picture& picture, i32 army) {
     std::vector<OrderedSite> out;
     std::unordered_map<u64, size_t> known;
-    const auto& units = sim.entity_registry();
-    for (const u32 id : units.ordered_unit_ids()) {
-        const auto* e = units.find(id);
-        if (!e || !e->is_unit() || e->destroyed() || e->is_killed() ||
-            (army >= 0 && e->army() != army))
-            continue;
-        const auto& unit = static_cast<const sim::Unit&>(*e);
-        const auto& queue = unit.command_queue();
+    for (const auto& unit : picture.units) {
+        if (!unit.orders || unit.destroyed || unit.killed || (army >= 0 && unit.army != army)) continue;
+        const auto& queue = unit.orders->queue;
         for (size_t i = 0; i < queue.size(); ++i) {
             const auto& order = queue[i];
-            if (order.type != sim::CommandType::BuildMobile || order.blueprint_id.empty()) continue;
-            // An order without a number is its unit's alone.
-            const auto [at, first] = order.made ? known.try_emplace(order.made, out.size())
-                                                : std::pair{known.end(), true};
-            if (first) {
-                // Not the height in the order: a script may have given any.
-                auto place = order.target_pos;
-                if (sim.terrain()) place.y = sim.build_height(order.blueprint_id, place.x, place.z);
-                out.push_back({order.made, order.blueprint_id, place});
-            }
+            if (order.building.empty()) continue;
+            const auto [at, first] = known.try_emplace(order.id, out.size());
+            if (first) out.push_back({order.id, order.building, order.site});
             // The builder's first order, and there is something to build (exe 0x008591a0).
-            if (i == 0 && unit.is_building())
-                out[at == known.end() ? out.size() - 1 : at->second].begun = true;
+            if (i == 0 && unit.orders->building) out[at->second].begun = true;
         }
     }
     return out;
@@ -50,11 +37,11 @@ bool side_by_side(const sim::GroundRect& a, const sim::GroundRect& b) {
     return meet(a.z0, a.z1, b.z0, b.z1) && along(a.x0, a.x1, b.x0, b.x1);
 }
 
-std::vector<BuildSquare> build_squares(lua_State* L, const sim::SimState& sim,
+std::vector<BuildSquare> build_squares(lua_State* L, const picture::Picture& picture,
                                        const SquaresShown& shown) {
     std::vector<BuildSquare> out;
     std::map<std::string, sim::Skirt> skirts;
-    const auto room = [&](const std::string& blueprint, const sim::Vector3& at) {
+    const auto room = [&](const std::string& blueprint, const Vector3& at) {
         const auto [found, first] = skirts.try_emplace(blueprint);
         if (first) found->second = sim::read_skirt(L, blueprint);
         return found->second.at(at.x, at.z);
@@ -64,7 +51,7 @@ std::vector<BuildSquare> build_squares(lua_State* L, const sim::SimState& sim,
         const auto* drag = shown.dragged;
         for (const auto& site : *sites) {
             if (!drag || drag->order == 0 || drag->order != site.order) continue;
-            const auto at = drag->moved ? sim::Vector3{drag->x, drag->y, drag->z} : site.at;
+            const auto at = drag->moved ? Vector3{drag->x, drag->y, drag->z} : site.at;
             out.push_back({room(site.blueprint, at), at, true,
                            drag->allowed ? BuildSquare::FREE : BuildSquare::REFUSED});
         }
@@ -77,19 +64,16 @@ std::vector<BuildSquare> build_squares(lua_State* L, const sim::SimState& sim,
     for (const auto& b : *shown.planned)
         planned.push_back({room(b.blueprint, b.at), b.at, true,
                            b.allowed ? BuildSquare::FREE : BuildSquare::REFUSED});
-    const auto& units = sim.entity_registry();
-    for (const u32 id : shown.army >= 0 ? units.ordered_unit_ids(shown.army) : std::vector<u32>{}) {
-        const auto* e = units.find(id);
-        if (!e || !e->is_unit() || e->destroyed() || e->is_killed()) continue;
-        const auto& unit = static_cast<const sim::Unit&>(*e);
-        if (unit.is_mobile() || !shown.near || !shown.near(unit)) continue;
-        BuildSquare square{room(unit.blueprint_id(), unit.position()), unit.position(), true,
-                           BuildSquare::FREE};
+    for (const auto& unit : picture.units) {
+        if (shown.army < 0 || unit.army != shown.army || unit.destroyed || unit.killed) continue;
+        if (unit.mobile || !shown.near || !shown.near(unit)) continue;
+        const Vector3& at = unit.place.position;
+        BuildSquare square{room(unit.blueprint, at), at, true, BuildSquare::FREE};
         // What would help it, or be helped, lights up with it. That is said once of what is to
         // come, so of its neighbours only one is lit (exe 0x0085a990).
         for (size_t i = 0; i < planned.size(); ++i) {
             if (planned[i].colour != BuildSquare::FREE || !side_by_side(planned[i].room, square.room) ||
-                !ui::adjacency_helps(L, unit, (*shown.planned)[i].blueprint))
+                !ui::adjacency_helps(L, unit.id, (*shown.planned)[i].blueprint))
                 continue;
             planned[i].colour = square.colour = BuildSquare::HELPED;
             break;

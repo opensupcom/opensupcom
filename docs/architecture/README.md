@@ -18,8 +18,9 @@ The executable is assembled from focused libraries under `src/`:
 - `lua/` owns Lua states, loading, and engine bindings;
 - `sim/` owns deterministic simulation state and transitions;
 - `picture/` is what a match hands over after each tick to whoever shows it: plain data that
-  nobody changes afterwards. Bodies, icons, bars and brackets are drawn from it; effects, orders
-  on the map and the interface still look into the match itself;
+  nobody changes afterwards. The renderer draws from it alone and has no way to the match,
+  which `tools/include_boundary.py` checks. The mouse, the interface's scripts and whether a
+  building may stand somewhere still look into the match itself;
 - `ui/` owns the MAUI-facing control model and input bridge;
 - `renderer/`, `audio/`, and `video/` provide presentation backends;
 - `core/` contains what all of them share. It depends on no higher layer, but for

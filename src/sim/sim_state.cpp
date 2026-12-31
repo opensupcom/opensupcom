@@ -1098,6 +1098,7 @@ void SimState::tick() {
     // These shapes last one tick: they stay for every picture until then, and the scripts of
     // the next tick start a new list.
     debug_draw_primitives_.clear();
+    camera_shake_events_.clear();
     ticking_ = true;
     tick_count_++;
     if (auto& profiler = Profiler::instance(); profiler.enabled()) {

@@ -6,6 +6,7 @@
 
 #include "lua/lua_value.hpp"
 #include "lua/session_config.hpp"
+#include "picture/picture_maker.hpp"
 #include "renderer/render_transform.hpp"
 #include "scripts/game.hpp"
 #include "ui/world_view.hpp"
@@ -94,7 +95,7 @@ struct MissionPlayer : MenuPlayer {
                 if (c && !c->destroyed() && c->movie_playing() && c->video_decoder())
                     c->video_decoder()->advance(kFrame);
             open_eyes();
-            ui::follow_units(ctx.ui_registry, *ctx.sim_state, {});
+            ui::follow_units(ctx.ui_registry, *picture::picture_of(*ctx.sim_state, -1), {});
             camera.frame(kFrame, kFrame);
             pump_ui_frames_with_controls(ctx.ui_lua_state, ctx.ui_thread_manager, ctx.ui_registry, 1,
                                          ctx.ui_frame_count);

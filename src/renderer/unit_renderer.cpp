@@ -6,7 +6,7 @@
 #include "renderer/render_transform.hpp"
 #include "renderer/vk_types.hpp"
 #include "sim/bone_data.hpp"
-#include "sim/prop.hpp"
+#include "sim/copied_pose.hpp"
 #include "picture/picture.hpp"
 
 #include <spdlog/spdlog.h>

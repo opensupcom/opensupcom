@@ -50,6 +50,10 @@ struct DrawnMatch : renderer::RenderTransformInterpolator {
     using RenderTransformInterpolator::bone_position;
     Vector3 bone_position(const sim::Entity& e, i32 bone) const { return bone_position(thing(e), bone); }
     Vector3 bone_axis(const sim::Entity& e, i32 bone, size_t axis) const { return bone_frame(thing(e), bone).axes[axis]; }
+    using RenderTransformInterpolator::spatial_bounds;
+    std::array<Vector3, 2> spatial_bounds(const sim::Entity& e, Vector3 lo, Vector3 hi, f32 model_scale) const {
+        return spatial_bounds(thing(e), lo, hi, model_scale);
+    }
 
     i32 viewer;
     picture::PictureMaker maker;

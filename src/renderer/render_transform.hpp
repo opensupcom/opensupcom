@@ -2,16 +2,11 @@
 
 #include "core/types.hpp"
 #include "picture/picture.hpp"
-#include "sim/entity.hpp"
 
 #include <array>
 #include <map>
 #include <memory>
 #include <vector>
-
-namespace osc::sim {
-class Unit;
-}
 
 namespace osc::renderer {
 
@@ -28,8 +23,7 @@ struct BoneFrame {
 /// What moves is drawn between its places of the last two ticks. New things, and those that
 /// have jumped or missed a tick, are where they are.
 ///
-/// It goes by the pictures of the match. Those of its functions that take an entity itself are for
-/// what does not have the picture yet: orders on the map and the mouse.
+/// It goes by the pictures of the match.
 class RenderTransformInterpolator {
 public:
     /// The picture after every tick, also when several come in one frame, or the place before would
@@ -50,20 +44,18 @@ public:
     /// call.
     const std::vector<picture::Matrix>& bone_matrices(const picture::Unit& unit) const;
 
-    RenderTransform transform(const sim::Entity& entity) const;
-    Vector3 position(const sim::Entity& entity) const;
-
     /// Around both places, as in retail (Moho 0x103a73e0).
-    std::array<Vector3, 2> spatial_bounds(const sim::Entity& entity,
-                                         Vector3 lo, Vector3 hi,
-                                         f32 model_scale) const;
+    std::array<Vector3, 2> spatial_bounds(const picture::Thing& thing, Vector3 lo, Vector3 hi, f32 model_scale) const {
+        return spatial_bounds(thing.id, thing.place, thing.scale, lo, hi, model_scale);
+    }
 
-    /// A bone as it is posed and where the unit is drawn, both for the same moment.
-    Vector3 bone_position(const sim::Entity& entity, i32 bone_index) const;
-    /// The axis of a bone, of length one: the unit's scale is not for offsets.
-    Vector3 bone_axis(const sim::Entity& entity, i32 bone_index, int axis) const;
-    /// Both at once; without `axes` the place alone.
-    BoneFrame bone_frame(const sim::Entity& entity, i32 bone_index, bool axes = true) const;
+    // By its number, for whoever has the thing from elsewhere; `otherwise` is for one without a history.
+    RenderTransform transform(u32 id, const RenderTransform& otherwise) const {
+        const History* history = history_of(id);
+        return history ? history->rendered : otherwise;
+    }
+    std::array<Vector3, 2> spatial_bounds(u32 id, const RenderTransform& otherwise, const std::array<f32, 3>& scale,
+                                         Vector3 lo, Vector3 hi, f32 model_scale) const;
 
     f32 blend_fraction() const { return blend_fraction_; }
     size_t tracked_count() const { return histories_.size(); }
@@ -115,25 +107,10 @@ private:
     const std::vector<Matrix>& world_pose(const PoseHistory& pose) const;
     const std::vector<Matrix>& skin_pose(const PoseHistory& pose) const;
 
-    /// What bone_frame has to know of a thing, whichever way it was given.
-    struct Body {
-        RenderTransform root;
-        const sim::BoneData* bones = nullptr; ///< at rest
-        const std::vector<Matrix>* posed = nullptr;
-        Vector3 middle{};
-    };
-    static BoneFrame bone_frame(const Body& body, i32 bone_index, bool axes);
-
     /// The pose of a unit that is not among the histories, as it is.
     const PoseHistory& alone(const std::shared_ptr<const picture::Pose>& pose) const;
     mutable PoseHistory alone_;
 };
-
-/// Bone -1: the middle of the body (sim::entity_middle) where the entity is drawn. For real
-/// bones ask RenderTransformInterpolator.
-Vector3 presentation_bone_position(const sim::Entity& entity,
-                                   i32 bone_index,
-                                   const RenderTransform& root);
 
 /// The matrix for a mesh. The tests use it, too.
 void build_render_model_matrix(f32* out, const RenderTransform& transform,
