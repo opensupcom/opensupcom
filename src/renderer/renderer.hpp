@@ -182,6 +182,8 @@ public:
     FontCache& font_cache() { return font_cache_; }
 
     bool should_close() const;
+    /// As a click on the window's own button does.
+    void ask_to_close();
     /// The graphics chip was reset while we used it, by us or by another program. Nothing more
     /// can be drawn: whoever runs the frames has to end.
     bool device_lost() const { return device_lost_; }

@@ -39,10 +39,12 @@ edge	app	core	app/score_corner.cpp
 edge	app	core	app/session_runtime.hpp
 edge	app	core	boot_context.hpp
 edge	app	core	main.cpp
+edge	app	core	match_beat.hpp
 edge	app	core	setup_screen.cpp
 edge	app	core	start_notice.hpp
 edge	app	core	windowed_session.cpp
 edge	app	diagnostics	main.cpp
+edge	app	diagnostics	match_beat.cpp
 edge	app	diagnostics	windowed_session.cpp
 edge	app	lua	app/app_runtime.cpp
 edge	app	lua	app/app_runtime.hpp
@@ -59,9 +61,12 @@ edge	app	lua	app/session_runtime.cpp
 edge	app	lua	app/session_runtime.hpp
 edge	app	lua	boot_context.hpp
 edge	app	lua	main.cpp
+edge	app	lua	match_beat.cpp
+edge	app	lua	match_beat.hpp
 edge	app	lua	windowed_session.cpp
 edge	app	map	app/engine_stats.cpp
 edge	app	map	main.cpp
+edge	app	picture	match_beat.cpp
 edge	app	platform	app/engine_stats.cpp
 edge	app	platform	app/host_settings.hpp
 edge	app	platform	app/memory_census.cpp

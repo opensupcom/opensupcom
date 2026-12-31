@@ -6408,6 +6408,10 @@ bool Renderer::should_close() const {
     return window_ && glfwWindowShouldClose(window_);
 }
 
+void Renderer::ask_to_close() {
+    if (window_) glfwSetWindowShouldClose(window_, GLFW_TRUE);
+}
+
 bool Renderer::is_key_pressed(int glfw_key) const {
     return window_ && glfwGetKey(window_, glfw_key) == GLFW_PRESS;
 }

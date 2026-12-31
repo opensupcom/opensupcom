@@ -11,10 +11,12 @@
 #include "boot_context.hpp"
 #include "config/command_line.hpp"
 #include "core/app_clock.hpp"
+#include "core/beat_clock.hpp"
 #include "core/due_ticks.hpp"
 #include "core/frame_lengths.hpp"
 #include "core/frame_meter.hpp"
 #include "core/game_state.hpp"
+#include "core/match_thread.hpp"
 #include "core/profiler.hpp"
 #include "diagnostics/capture_fixtures.hpp"
 #include "diagnostics/formation_capture.hpp"
@@ -33,6 +35,7 @@
 #include "renderer/frustum.hpp"
 #include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
+#include "match_beat.hpp"
 #include "sim/lockstep_session.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
@@ -55,6 +58,7 @@ extern "C" {
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <set>
 #include <spdlog/spdlog.h>
 #include <string>
@@ -65,6 +69,9 @@ namespace {
 
 /// Seconds of a frame, of the 16 ms that it has at 60 a second.
 constexpr double kTimeForTicks = 0.012;
+/// In a fast game one beat follows the other. The thread gets so much time for them before the interface
+/// has its turn again, and the frame waits so long for the end of the last one.
+constexpr std::chrono::milliseconds kTimeForBeats{20}, kTimeForItsEnd{8};
 
 /// What goes on from frame to frame, and the longer steps of a frame.
 struct FrameLoop {
@@ -94,6 +101,7 @@ struct FrameLoop {
     int fps_frames = 0;
     double display_fps = 0.0;
     bool session_end_notified = false; ///< NoteGameOver is called once
+    bool match_stands = false; ///< paused or over, when it was last asked
     // Logged at the end for the test of the beat.
     u64 sim_ticks = 0;
     u64 beats = 0;
@@ -108,7 +116,7 @@ struct FrameLoop {
     void begin_match();
     void announce_end();
     void advance_match(double dt);
-    void beat();
+    void beat(const std::optional<lua::LuaValue>& sync);
     void drop_dead_selection();
     double match_time_passed();
     void place_ear();
@@ -116,6 +124,36 @@ struct FrameLoop {
     void report_profile(double dt);
     void log_cadence(long frame_index, std::chrono::steady_clock::time_point begin) const;
     void log_frames();
+
+    // -- The match beside the drawing (MatchThread) --
+    // A frame takes in what has been calculated, runs the interface's scripts, draws, and begins the
+    // next beat when that is due. While one is being calculated a frame only draws: the match, and the
+    // Lua states' ways to it, are the thread's then. What is drawn is one beat behind the match.
+    BeatClock clock{sim::SimState::SECONDS_PER_TICK, 0};
+    bool beside = false;                 ///< whether the match on the screen goes that way
+    // Written by the thread, and read here while the match rests.
+    std::vector<Beat> calculated;
+    Profiler::Track measured;
+    std::atomic<bool> enough = false; ///< no further beat after the present one
+    std::atomic<int> begun = 0;       ///< how many the thread was asked for
+    std::chrono::steady_clock::time_point begun_at;
+    std::deque<SoundOrders> unheard;  ///< of the beats whose pictures still wait
+    int dropped = 0;
+    struct {
+        u64 beats = 0, frames = 0; ///< and frames that were drawn while one was calculated
+        u64 still = 0;             ///< frames in which the next picture was due and not there
+    } beside_the_drawing;
+
+    void choose_way();
+    bool take_in_beats();
+    void take_in(Beat& beat);
+    void advance_beside(double dt, bool rests);
+    void begin_beats();
+    void rest();
+
+    /// Null: everything on one thread, one after the other. The last member, for it writes into the
+    /// others until it is gone.
+    std::unique_ptr<MatchThread> thread;
 };
 
 /// For the title.
@@ -133,6 +171,8 @@ void FrameLoop::count_frame(double dt) {
 void FrameLoop::begin_match() {
     log_frames(); // of one that was left before its end
     sim_accumulator = 0.0;
+    beside = false; // until choose_way() sees the new one
+    unheard.clear();
     prev_selection.clear();
     session_end_notified = false;
 }
@@ -188,10 +228,10 @@ void FrameLoop::drop_dead_selection() {
 /// What the interface does for each beat of the match: the scripts' table and OnSync, and then OnBeat,
 /// one beat after another and never two tables before the first OnBeat (exe 0x0089b50a, 0x0089b51e).
 /// So a panel hears that another army is on the screen before it asks for that army's units.
-void FrameLoop::beat() {
-    {
+void FrameLoop::beat(const std::optional<lua::LuaValue>& sync) {
+    if (sync) {
         PROFILE_ZONE("Frame::sync_beat");
-        osc::lua::sync_beat(sim_lua_state->raw(), ui_lua_state.raw());
+        osc::lua::deliver_sync(ui_lua_state.raw(), *sync);
     }
     drop_dead_selection();
     ++beats;
@@ -208,7 +248,7 @@ void FrameLoop::advance_match(double dt) {
         sim_state->leave();
         sim_state->tick();
         ++sim_ticks;
-        beat();
+        beat(lua::gather_sync(sim_lua_state->raw()));
     }
     // EndGame() stops the match for good, also when somebody presses the button of the pause.
     const bool stands = game_state_mgr.paused() || game_state_mgr.game_over() ||
@@ -221,7 +261,7 @@ void FrameLoop::advance_match(double dt) {
     if (stands) {
         // The beat goes on in a pause, for the scripts count on it.
         const int due = osc::lua::beats_for_frame(paused_beat_accumulator, dt);
-        for (int i = 0; i < due; ++i) beat();
+        for (int i = 0; i < due; ++i) beat(lua::gather_sync(sim_lua_state->raw()));
         paused_beat_count += static_cast<osc::u64>(due);
         return;
     }
@@ -249,7 +289,7 @@ void FrameLoop::advance_match(double dt) {
                 sim_state->take_input({src, {}, osc::sim::SimInput::Departure{}});
             }
             ++sim_ticks;
-            beat();
+            beat(lua::gather_sync(sim_lua_state->raw()));
         }
     } else {
         auto* replay = replay_on_screen(ctx);
@@ -264,13 +304,12 @@ void FrameLoop::advance_match(double dt) {
         };
         const auto ticks = osc::play_due_ticks(
             sim_accumulator, osc::sim::SimState::SECONDS_PER_TICK, kTimeForTicks, now, [&] {
-                if (replay) replay->tick(*sim_state);
-                else sim_state->tick();
+                play_tick(ctx);
                 ++played;
                 osc::FrameMeter::ticked(sim_state->thread_manager().lua_resume_us_total());
                 renderer.take_picture();
                 ++sim_ticks;
-                beat();
+                beat(lua::gather_sync(sim_lua_state->raw()));
                 osc::FrameMeter::lap(osc::FrameMeter::Part::Interface);
                 return !game_state_mgr.paused() && !sim_state->game_ended() &&
                        !(replay && replay->finished(*sim_state));
@@ -280,10 +319,134 @@ void FrameLoop::advance_match(double dt) {
     paused_beat_accumulator = sim_accumulator;
 }
 
+/// Which way the match on the screen goes, before anything of a frame. A network match keeps to one
+/// thread, because its ticks wait for the other players.
+void FrameLoop::choose_way() {
+    const bool should = thread && sim_state && sim_lua_state && renderer.pictures() &&
+                        !osc::lua::mp_net_state().active();
+    if (should == beside && (!should || renderer.pictures()->ahead())) return;
+    beside = should;
+    unheard.clear();
+    clock.reset();
+    if (renderer.pictures()) renderer.pictures()->go_ahead(beside);
+}
+
+/// What has been calculated comes to the interface as soon as the match rests, and not when it is
+/// drawn: its scripts ask the match itself, and must have heard before of what is there. False while a
+/// beat is being calculated.
+bool FrameLoop::take_in_beats() {
+    static OddMoments odd(2);
+    odd.pause();
+    if (!MatchThread::match_rests()) {
+        const bool several = begun > 1;
+        if (several && std::chrono::steady_clock::now() - begun_at < kTimeForBeats) return false;
+        enough = true;
+        if (!several || !thread->wait_for(kTimeForItsEnd)) return false;
+    }
+    thread->finish();
+    Profiler::instance().take_over(measured);
+    renderer.pictures()->set_match_rests(true);
+    if (enough && !calculated.empty() && calculated.size() < static_cast<size_t>(begun)) clock.cut_short();
+    for (auto& one : calculated) take_in(one);
+    calculated.clear();
+    return true;
+}
+
+void FrameLoop::take_in(Beat& calculated_beat) {
+    renderer.pictures()->wait_for_its_time(std::move(calculated_beat.picture));
+    unheard.push_back(std::move(calculated_beat.sounds));
+    FrameMeter::ticked_beside(calculated_beat.ms, calculated_beat.scripts_us);
+    ++sim_ticks;
+    ++beside_the_drawing.beats;
+    beat(calculated_beat.sync);
+}
+
+/// Every frame: the pictures whose time has come, with their sounds. The rest only while the match rests.
+void FrameLoop::advance_beside(double dt, bool rests) {
+    auto& pictures = *renderer.pictures();
+    if (rests) {
+        // From the first beat that is on the screen, as on one thread.
+        frame_of = session_end_notified || renderer.drawn_tick() == 0 ? nullptr
+                   : game_state_mgr.paused()                          ? &standing
+                                                                      : &playing;
+        if (game_state_mgr.take_end() && !sim_state->game_ended()) {
+            sim_state->leave();
+            auto end = calculate_beat(ctx, pictures, renderer.player_army());
+            take_in(end);
+        }
+        match_stands = game_state_mgr.paused() || game_state_mgr.game_over() || sim_state->game_ended();
+        if (FrameMeter::on()) {
+            FrameMeter::lap(FrameMeter::Part::Interface);
+            FrameMeter::instance().set_speed(game_state_mgr.speed(), match_stands);
+        }
+        if (match_stands) {
+            const int due = lua::beats_for_frame(paused_beat_accumulator, dt);
+            for (int i = 0; i < due; ++i) beat(lua::gather_sync(sim_lua_state->raw()));
+            paused_beat_count += static_cast<u64>(due);
+        } else {
+            paused_beat_accumulator = 0;
+        }
+    }
+    // What the last beat has brought is still shown when the match is over.
+    int shown = 0;
+    if (!match_stands || (session_end_notified && pictures.waiting() > 0)) clock.pass(dt, game_state_mgr.speed());
+    for (; clock.due() && pictures.waiting() > 0; ++shown) {
+        clock.shown();
+        pictures.show_next();
+        renderer.take_picture();
+        if (ctx.sound_manager) ctx.sound_manager->hear(unheard.front());
+        unheard.pop_front();
+    }
+    beside_the_drawing.frames += !rests;
+    if (!rests && !match_stands) {
+        begun = clock.go_on(static_cast<int>(pictures.waiting()));
+        beside_the_drawing.still += clock.due();
+    }
+    if (!match_stands) game_state_mgr.note_ticks(dt, shown, std::exchange(dropped, 0));
+}
+
+/// At the very end of a frame: nothing of it asks the match any more.
+void FrameLoop::begin_beats() {
+    if (!beside || !sim_state || !renderer.pictures()) return;
+    auto& pictures = *renderer.pictures();
+    // Another army is watched, and its picture was shown at once.
+    if (pictures.waiting() < unheard.size()) {
+        for (; unheard.size() > pictures.waiting(); unheard.pop_front())
+            if (ctx.sound_manager) ctx.sound_manager->hear(unheard.front());
+        clock.reset();
+    }
+    const auto* replay = replay_on_screen(ctx);
+    if (game_state_mgr.paused() || game_state_mgr.game_over() || sim_state->game_ended() ||
+        (replay && replay->finished(*sim_state)))
+        return;
+    begun = clock.begin(static_cast<int>(pictures.waiting()), dropped);
+    if (begun == 0) return;
+    begun_at = std::chrono::steady_clock::now();
+    enough = false;
+    pictures.set_match_rests(false);
+    thread->start([this, &pictures, viewer = renderer.player_army()] {
+        Profiler::use(&measured);
+        for (int i = 0; i < begun && (i == 0 || !enough); ++i) {
+            calculated.push_back(calculate_beat(ctx, pictures, viewer));
+            if (calculated.back().last) break;
+        }
+    });
+}
+
+/// The match is about to go, or the program: nobody hears any more of what is calculated.
+void FrameLoop::rest() {
+    if (!thread) return;
+    enough = true;
+    thread->wait();
+    calculated.clear();
+    unheard.clear();
+}
+
 /// How far the match has come since this was last asked, in its own seconds (exe 0x007adc30).
 double FrameLoop::match_time_passed() {
     const double before = match_time;
-    match_time = sim_state ? sim_state->tick_count() * sim::SimState::SECONDS_PER_TICK + sim_accumulator : 0.0;
+    const u32 tick = beside ? renderer.drawn_tick() : sim_state ? sim_state->tick_count() : 0;
+    match_time = sim_state ? tick * sim::SimState::SECONDS_PER_TICK + (beside ? clock.owed() : sim_accumulator) : 0.0;
     return std::max(match_time - before, 0.0); // less than nothing when a new one has begun
 }
 
@@ -381,6 +544,9 @@ void FrameLoop::log_frames() {
     };
     say("playing", playing);
     say("paused", standing);
+    if (const auto was = std::exchange(beside_the_drawing, {}); was.beats > 0)
+        spdlog::info("[beside] {} beats were calculated beside the drawing, and {} frames drawn meanwhile. In {} the "
+                     "next beat was not ready", was.beats, was.frames, was.still);
     frame_of = nullptr;
 }
 
@@ -400,7 +566,8 @@ bool run_windowed_session(const osc::BootContext& ctx,
                           std::unique_ptr<osc::lua::SmokeTestHarness>& instrument_harness,
                           const osc::cli::CommandLine& args,
                           bool no_decals,
-                          bool profile_enabled) {
+                          bool profile_enabled,
+                          const MatchWay& way) {
     auto& sim_lua_state = ctx.sim_lua_state;
     auto& sim_state = ctx.sim_state;
     auto& ui_lua_state = ctx.ui_lua_state;
@@ -508,12 +675,19 @@ bool run_windowed_session(const osc::BootContext& ctx,
             renderer.set_water_enabled(false);
 
         FrameLoop loop{ctx, renderer, input_handler};
+        if (way.on && (!capturing || way.also_for_pictures)) {
+            loop.clock = {osc::sim::SimState::SECONDS_PER_TICK, way.begin_later};
+            loop.thread = std::make_unique<osc::MatchThread>();
+            spdlog::info("The match is calculated beside the drawing, each beat {:.0f} ms after the one before is "
+                         "shown", way.begin_later * 1000);
+        }
         auto& prev_selection = loop.prev_selection;
         auto prev_time = std::chrono::steady_clock::now();
 
         osc::diagnostics::PictureSeries pictures(ctx, renderer, args);
         osc::diagnostics::CaptureCamera capture_camera(ctx, renderer, args);
         long frame_index = 0;
+        long staged = 0; ///< the next frame for stage_ui_lua_once
         const auto loop_wall_t0 = std::chrono::steady_clock::now();
         osc::diagnostics::ProfileStops profile_stops(ctx);
         pictures.open(args);
@@ -560,7 +734,12 @@ bool run_windowed_session(const osc::BootContext& ctx,
             // With pictures every frame is 1/60 s, so that frame N is always the same tick and
             // the same animation. Otherwise the clock counts. The interface's clock is fixed
             // with it.
-            const bool on_the_way = pictures.wanted() &&
+            loop.choose_way();
+            // Until the match has come to a stop it is waited for, or the frames would be counted without it.
+            if (loop.beside && pictures.wanted() &&
+                profile_stops.ahead(pictures.next(), frame_index, renderer.drawn_tick()))
+                loop.thread->wait();
+            const bool on_the_way = pictures.wanted() && osc::MatchThread::match_rests() &&
                 profile_stops.on_the_way(pictures.next(), frame_index);
             loop.clock_pinned = pictures.wanted();
             if (pictures.wanted()) {
@@ -574,144 +753,170 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
             if (capture_lobby_launch && frame_index == 120) osc::diagnostics::click_launch(ctx);
 
-            // OSC_STAGE_UI_LUA at frame OSC_STAGE_UI_FRAME, see lobby_gates.hpp.
-            osc::diagnostics::stage_ui_lua_once(ui_lua_state, frame_index);
-
-            // No keys are asked for here: the game's key map has them all.
-
-            loop.announce_end();
-
-            loop.advance_match(dt);
-
-            osc::log_memory_while_playing(ctx, &renderer);
-
-            if (sim_state && sim_lua_state) {
-                osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state);
+            // With the match beside the drawing the frame waits first for its image, which is most of
+            // its time, and then asks whether the beat is over.
+            bool rests = true;
+            if (loop.beside) {
+                renderer.poll_events(dt);
+                if (!on_the_way) renderer.wait_for_image();
+                rests = loop.take_in_beats();
             }
 
-            if (sim_state) loop.drop_dead_selection();
+            // Everything up to the drawing asks the match or runs the interface's scripts, which do.
+            if (!rests) {
+                loop.advance_beside(dt, false);
+                renderer.move_camera(dt, loop.match_time_passed());
+                loop.place_ear();
+                if (ctx.sound_manager) ctx.sound_manager->frame(static_cast<osc::f32>(dt));
+            } else {
+                // OSC_STAGE_UI_LUA at frame OSC_STAGE_UI_FRAME, see lobby_gates.hpp.
+                for (staged = std::min(staged, frame_index); staged <= frame_index; ++staged)
+                    osc::diagnostics::stage_ui_lua_once(ui_lua_state, staged);
 
-            // The scripts call OnFirstUpdate themselves, with the first frame.
+                // No keys are asked for here: the game's key map has them all.
 
-            renderer.poll_events(dt);
-            renderer.move_camera(dt, loop.match_time_passed());
-            osc::ui::follow_window_size(ui_lua_state.raw(), renderer.ui_width(),
-                                        renderer.ui_height());
+                loop.announce_end();
 
-            osc::lua::deliver_chat(ui_lua_state.raw());
+                if (loop.beside) loop.advance_beside(dt, true);
+                else loop.advance_match(dt);
 
-            // Resume UI coroutines
-            ++ui_frame_count;
-            {
-                PROFILE_ZONE("Frame::ui_threads");
-                ui_thread_manager.resume_all(ui_frame_count);
+                osc::log_memory_while_playing(ctx, &renderer);
+
+                if (sim_state && sim_lua_state) {
+                    osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state);
+                }
+
+                if (sim_state) loop.drop_dead_selection();
+
+                // The scripts call OnFirstUpdate themselves, with the first frame.
+
+                if (!loop.beside) renderer.poll_events(dt);
+                renderer.move_camera(dt, loop.match_time_passed());
+                osc::ui::follow_window_size(ui_lua_state.raw(), renderer.ui_width(),
+                                            renderer.ui_height());
+
+                osc::lua::deliver_chat(ui_lua_state.raw());
+
+                // Resume UI coroutines
+                ++ui_frame_count;
+                {
+                    PROFILE_ZONE("Frame::ui_threads");
+                    ui_thread_manager.resume_all(ui_frame_count);
+                }
+
+                // The view is made by those threads, so FAF's shapes can be drawn from now on.
+                capture_map_paint.stage();
+
+                // Player input: selection + commands
+                if (sim_state) {
+                    PROFILE_ZONE("Frame::input");
+                    input_handler.prune_hidden_selection(*sim_state);
+                    renderer.set_player_army(input_handler.player_army());
+                }
+
+                const bool refresh = sim_state && input_handler.take_selection_refresh(*sim_state, prev_selection);
+                osc::ui::announce_selection(ui_lua_state.raw(),
+                                            input_handler.selected(), refresh,
+                                            prev_selection);
+
+                // When the list of the factory on show has changed.
+                if (sim_state) {
+                    osc::lua::dispatch_queue_changed(
+                        ui_lua_state.raw(), *sim_state, factory_queue,
+                        queue_watch_fid, queue_watch_rows);
+                }
+
+                if (sim_state && ctx.sound_manager) ctx.sound_manager->hear(sim_state->take_sounds());
+                loop.place_ear();
+                if (ctx.sound_manager) ctx.sound_manager->frame(static_cast<osc::f32>(dt));
+
+                pictures.probe_voices(frame_index);
+
+                // The building that is about to be placed follows the mode of the interface.
+                if (sim_state)
+                    osc::ui::sync_build_ghost(ui_lua_state.raw());
+
+                // The scripts choose the mouse cursor (OnUpdateCursor).
+                {
+                    PROFILE_ZONE("Frame::cursor");
+                    osc::ui::update_world_view_cursors(ui_lua_state.raw(),
+                                                       ui_registry);
+                }
+
+                capture_camera.pan(frame_index);
+                formation_capture.step(frame_index, renderer, ui_lua_state.raw(), input_handler);
+                if (sim_state && !on_the_way)
+                    profile_stops.look(pictures.next(), frame_index, renderer.player_army(),
+                                       renderer.camera());
             }
-
-            // The view is made by those threads, so FAF's shapes can be drawn from now on.
-            capture_map_paint.stage();
-
-            // Player input: selection + commands
-            if (sim_state) {
-                PROFILE_ZONE("Frame::input");
-                input_handler.prune_hidden_selection(*sim_state);
-                renderer.set_player_army(input_handler.player_army());
-            }
-
-            const bool refresh = sim_state && input_handler.take_selection_refresh(*sim_state, prev_selection);
-            osc::ui::announce_selection(ui_lua_state.raw(),
-                                        input_handler.selected(), refresh,
-                                        prev_selection);
-
-            // When the list of the factory on show has changed.
-            if (sim_state) {
-                osc::lua::dispatch_queue_changed(
-                    ui_lua_state.raw(), *sim_state, factory_queue,
-                    queue_watch_fid, queue_watch_rows);
-            }
-
-            if (sim_state && ctx.sound_manager) ctx.sound_manager->hear(sim_state->take_sounds());
-            loop.place_ear();
-            if (ctx.sound_manager) ctx.sound_manager->frame(static_cast<osc::f32>(dt));
-
-            pictures.probe_voices(frame_index);
-
-            // The building that is about to be placed follows the mode of the interface.
-            if (sim_state)
-                osc::ui::sync_build_ghost(ui_lua_state.raw());
-
-            // The scripts choose the mouse cursor (OnUpdateCursor).
-            {
-                PROFILE_ZONE("Frame::cursor");
-                osc::ui::update_world_view_cursors(ui_lua_state.raw(),
-                                                   ui_registry);
-            }
-
-            capture_camera.pan(frame_index);
 
             const auto& sel = renderer.ui_dispatch().shown_selected(
                 input_handler.selected());
-            formation_capture.step(frame_index, renderer, ui_lua_state.raw(), input_handler);
-            if (sim_state && !on_the_way)
-                profile_stops.look(pictures.next(), frame_index, renderer.player_army(),
-                                   renderer.camera());
             if (on_the_way) {
                 // OSC_PROFILE_STOPS: played, not drawn.
             } else if (sim_state) {
                 // How far between two ticks, from the same clock that drives the ticks. With
                 // pictures it is always the same.
                 const auto sim_blend_fraction = static_cast<osc::f32>(
-                    std::clamp(
-                        loop.sim_accumulator /
-                            osc::sim::SimState::SECONDS_PER_TICK,
-                        0.0, 1.0));
+                    loop.beside ? loop.clock.share()
+                                : std::clamp(loop.sim_accumulator / osc::sim::SimState::SECONDS_PER_TICK,
+                                             0.0, 1.0));
                 renderer.render(ui_lua_state.raw(),
                                 &ui_registry,
                                 sel.empty() ? nullptr : &sel,
-                                sim_blend_fraction);
+                                sim_blend_fraction, rests);
             } else {
                 renderer.render_ui_only(ui_lua_state.raw(), &ui_registry);
             }
 
-            capture_camera.place();
+            if (rests) capture_camera.place();
 
             // After it has been drawn, with the interface on it.
             if (!on_the_way) ++frame_index;
+            if (!rests && pictures.asks_the_match(frame_index)) loop.thread->wait();
             pictures.take(frame_index);
             pictures.kill_subject(frame_index);
             if (pictures.all_taken()) break;
             if (!on_the_way) pictures.say_what_is_next(frame_index);
 
-            loop.update_title(dt, sel.size());
+            // What a script has asked for, and it has only run if the match rests.
+            if (rests) {
+                loop.update_title(dt, sel.size());
 
-            {
-                lua_State* uiL = ui_lua_state.raw();
-                lua_pushstring(uiL, "__osc_exit_requested");
-                lua_rawget(uiL, LUA_REGISTRYINDEX);
-                if (lua_toboolean(uiL, -1)) {
+                {
+                    lua_State* uiL = ui_lua_state.raw();
+                    lua_pushstring(uiL, "__osc_exit_requested");
+                    lua_rawget(uiL, LUA_REGISTRYINDEX);
+                    if (lua_toboolean(uiL, -1)) {
+                        lua_pop(uiL, 1);
+                        break;
+                    }
                     lua_pop(uiL, 1);
+                }
+
+                if (osc::serve_menu_corner(ctx)) {
+                    osc::ask_for_setup(ctx, args);
                     break;
                 }
-                lua_pop(uiL, 1);
+
+                osc::serve_score_corner(ctx);
+                osc::serve_lan_lobby(ctx);
+
+                // The lobby's launch, RestartSession(), a LAN host's.
+                if (osc::serve_launch_request(ctx, match_view)) loop.begin_match();
+
+                // ExitGame(): the score screen's Continue, the menu's End Game.
+                if (osc::serve_exit_request(ctx, &renderer, &input_handler)) loop.begin_match();
             }
-
-            if (osc::serve_menu_corner(ctx)) {
-                osc::ask_for_setup(ctx, args);
-                break;
-            }
-
-            osc::serve_score_corner(ctx);
-            osc::serve_lan_lobby(ctx);
-
-            // The lobby's launch, RestartSession(), a LAN host's.
-            if (osc::serve_launch_request(ctx, match_view)) loop.begin_match();
-
-            // ExitGame(): the score screen's Continue, the menu's End Game.
-            if (osc::serve_exit_request(ctx, &renderer, &input_handler)) loop.begin_match();
 
             osc::Profiler::instance().end_frame();
 
-            if (profile_enabled) loop.report_profile(dt);
+            if (rests && profile_enabled) loop.report_profile(dt);
+
+            if (rests) loop.begin_beats();
+            if (loop.beside && on_the_way) loop.thread->wait();
         }
+        loop.rest();
 
         osc::lua::set_replay_opener({});
         loop.log_cadence(frame_index, loop_wall_t0);

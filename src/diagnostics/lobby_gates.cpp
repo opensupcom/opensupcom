@@ -1732,7 +1732,12 @@ void stage_ui_lua_once(osc::lua::LuaState& ui_lua_state, long frame_index) {
         spdlog::info("[stage-ui] OSC_STAGE_UI_LUA ran at frame {} ({} chars)",
                      frame_index, std::strlen(chunk));
     take_global(L, "osc_stage_run");
-    if (auto* renderer = stage_renderer(L)) pressed = stage_after(L, renderer->ui_dispatch());
+    take_global(L, "osc_stage_close");
+    const bool close = lua_toboolean(L, -1) != 0;
+    if (auto* renderer = stage_renderer(L)) {
+        pressed = stage_after(L, renderer->ui_dispatch());
+        if (close) renderer->ask_to_close();
+    }
     lua_settop(L, 0);
 }
 

@@ -2,6 +2,7 @@
 
 #include "boot_context.hpp"
 #include "core/frame_meter.hpp"
+#include "core/match_thread.hpp"
 #include "core/game_state.hpp"
 #include "lua/scenario_loader.hpp"
 #include "renderer/renderer.hpp"
@@ -121,10 +122,13 @@ renderer::PerformanceOverlay::Context overlay_context(const BootContext& ctx,
     renderer::PerformanceOverlay::Context context;
     const auto& machine = platform::machine();
     if (const auto* sim = ctx.sim_state.get()) {
-        context.lines.push_back(
-            match_facts(*sim, ctx.game_state_mgr, ctx.scenario_meta,
-                        localized(ctx.ui_lua_state.raw(), ctx.scenario_meta.name)));
-        context.lines.push_back(army_facts(*sim));
+        // As they were, while a beat is calculated.
+        static std::array<std::vector<std::string>, 2> of_match;
+        if (MatchThread::match_rests())
+            of_match = {match_facts(*sim, ctx.game_state_mgr, ctx.scenario_meta,
+                                    localized(ctx.ui_lua_state.raw(), ctx.scenario_meta.name)),
+                        army_facts(*sim)};
+        context.lines.insert(context.lines.end(), of_match.begin(), of_match.end());
     }
     context.lines.push_back(machine_facts(machine, renderer.chip_name()));
     context.lines.push_back(renderer.picture_facts());

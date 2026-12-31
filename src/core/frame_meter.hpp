@@ -48,6 +48,10 @@ public:
     static void ticked(u64 scripts_us) {
         if (on_) instance().ticked_at(now(), scripts_us);
     }
+    /// The same for one that took `ms` beside the frames, on a thread of its own.
+    static void ticked_beside(f64 ms, u64 scripts_us) {
+        if (on_) instance().ticked_beside_at(now(), ms, scripts_us);
+    }
 
     /// While on(): how fast the game should go, 1 being ten ticks a second.
     void set_speed(f64 speed, bool paused) { speed_ = paused ? 0 : speed; }
@@ -59,6 +63,7 @@ public:
     void lap_at(Part spent_on, f64 now);
     void next_frame_at(f64 now);
     void ticked_at(f64 now, u64 scripts_us);
+    void ticked_beside_at(f64 now, f64 ms, u64 scripts_us);
 
     struct Figures {
         f64 fps = 0, frame_ms = 0;   ///< over the last second

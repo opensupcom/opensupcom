@@ -1018,13 +1018,26 @@ int main(int argc, char* argv[]) {
         boot_renderer->performance_overlay().set_context(
             [&] { return osc::overlay_context(boot_ctx, *boot_renderer, about); });
         osc::lua::set_engine_stats(osc::engine_stats(boot_ctx, *boot_renderer));
-        const bool ended_well = osc::run_windowed_session(
-            boot_ctx, boot_renderer, instrument_harness, args, no_decals, profile_enabled);
+        const auto& match = host_config.match;
+        const osc::MatchWay way{
+            .on = match.own_thread.value,
+            .begin_later = match.begin_later.value / 1000.0,
+            .also_for_pictures = match.own_thread.source == osc::config::ValueSource::CommandLine ||
+                                 match.own_thread.source == osc::config::ValueSource::Environment};
+        bool ended_well = false, fault = false;
+        try {
+            ended_well = osc::run_windowed_session(boot_ctx, boot_renderer, instrument_harness, args,
+                                                   no_decals, profile_enabled, way);
+        } catch (const std::exception& e) {
+            // The last error there is: the player is told it.
+            spdlog::error("The game could not go on: {}", e.what());
+            fault = true;
+        }
         osc::lua::set_engine_stats({}); // it asks the match and the renderer
         boot_renderer->performance_overlay().closed();
         boot_renderer->performance_overlay().set_context({});
         if (!ended_well) {
-            if (boot_renderer->device_lost()) {
+            if (fault || boot_renderer->device_lost()) {
                 start_notice.title = osc::kHadToEnd;
                 start_notice.log = log;
             }

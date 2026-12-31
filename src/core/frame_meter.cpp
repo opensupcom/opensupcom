@@ -90,6 +90,10 @@ void FrameMeter::next_frame_at(f64 now) {
 void FrameMeter::ticked_at(f64 now, u64 scripts_us) {
     const f64 ms = (now - last_) * 1000;
     lap_at(Part::Game, now);
+    ticked_beside_at(now, ms, scripts_us);
+}
+
+void FrameMeter::ticked_beside_at(f64 now, f64 ms, u64 scripts_us) {
     // Another match begins from nothing. The first tick only says where the count is.
     const u64 scripts = scripts_us >= scripts_us_ ? scripts_us - scripts_us_ : 0;
     scripts_us_ = scripts_us;

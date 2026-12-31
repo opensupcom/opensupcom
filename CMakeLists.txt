@@ -119,6 +119,7 @@ add_subdirectory(src/bootstrap)
 add_executable(opensupcom
     src/main.cpp
     src/setup_screen.cpp
+    src/match_beat.cpp
     src/windowed_session.cpp
     src/diagnostics/aa_contract_gate.cpp
     src/diagnostics/ai_suite.cpp
