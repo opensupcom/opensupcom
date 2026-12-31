@@ -21,7 +21,8 @@ class Entity;
 
 class EntityRegistry {
 public:
-    static constexpr u32 CELL_SIZE = 32;
+    static constexpr u32 CELL_SIZE = 32;     ///< of the props, which are drawn by the cell
+    static constexpr u32 BODY_CELL_SIZE = 16; ///< of all the rest
 
     EntityRegistry();
     ~EntityRegistry();
@@ -160,7 +161,7 @@ public:
             for_each([&](const Entity& e) { if (is_a_prop(e)) fn(e); });
             return;
         }
-        for (const auto& entry : grid_cells_[cell].of[kProp]) fn(*entry.e);
+        for (const auto& entry : grid_cells_[cell].props) fn(*entry.e);
     }
 
     /// Goes on with each change to how a prop is drawn, and with each that comes or goes. So who
@@ -169,8 +170,8 @@ public:
     u64 props_changed(size_t cell) const { return grid_initialized_ ? cell_changed_[cell] : prop_clock_; }
     void note_look(Entity& prop);
 
-    u32 grid_width() const { return grid_width_; }
-    u32 grid_height() const { return grid_height_; }
+    u32 grid_width() const { return props_in_.width; }
+    u32 grid_height() const { return props_in_.height; }
     bool grid_initialized() const { return grid_initialized_; }
 
     /// For those who only have the registry, to compare with last_update_tick().
@@ -193,7 +194,8 @@ public:
 
 private:
     f32 max_unit_collision_bound_ = 0;
-    f32 max_collision_bound_ = 0;
+    f32 max_collision_bound_ = 0; ///< without the props
+    f32 max_prop_bound_ = 0;
     f32 max_site_reach_ = 0;
     u64 cell_changes_ = 0; ///< a clock: every entry into other cells is a step
     std::unordered_map<u32, std::unique_ptr<Entity>> entities_;
@@ -227,36 +229,63 @@ private:
 
     std::function<void(Entity&)> on_unregister_;
 
-    // With the pointer, so that a query needs no lookup. An entity leaves its cell before it is
-    // freed.
+    // What a query asks of everything near by stands here, so that it only looks at the entities
+    // that it is about; to look at one costs more than all the rest. An entity leaves its cell
+    // before it is freed.
     struct GridEntry {
-        u32 id;
         Entity* e;
+        u32 id;
+        f32 x, z;  // position()
+        f32 reach; // collision_reach(), or below 0 without a body
     };
     bool grid_initialized_ = false;
     u32 current_tick_ = 0;
-    u32 grid_width_ = 0;
-    u32 grid_height_ = 0;
-    enum Kind : u8 { kUnit, kProp, kOther, kKinds };
+    enum Kind : u8 { kUnit, kOther, kProp };
     static Kind kind_of(const Entity& e);
+    static bool in(Among among, Kind kind);
     struct GridCell {
-        std::array<std::vector<GridEntry>, kKinds> of;
+        std::vector<GridEntry> props;
         f32 prop_lo = std::numeric_limits<f32>::max(), prop_hi = -prop_lo;
     };
+    using BodyCell = std::array<std::vector<GridEntry>, kProp>; // by kind
     static bool is_a_prop(const Entity& e) { return kind_of(e) == kProp; }
     void note_prop_height(const Entity& prop, i32 cx, i32 cz);
+    /// Cells of one size over the map. What is beyond it is in those at its edge.
+    struct Raster {
+        u32 size, width = 1, height = 1;
+        void cover(u32 map_width, u32 map_height);
+        size_t cells() const { return static_cast<size_t>(width) * height; }
+        void cell_at(f32 wx, f32 wz, i32& cx, i32& cz) const;
+        size_t index(i32 cx, i32 cz) const {
+            return static_cast<size_t>(cz) * width + static_cast<size_t>(cx);
+        }
+    };
+    Raster props_in_{CELL_SIZE}, bodies_in_{BODY_CELL_SIZE};
+    const Raster& raster_of(Kind kind) const { return kind == kProp ? props_in_ : bodies_in_; }
     std::vector<GridCell> grid_cells_;
+    std::vector<BodyCell> body_cells_;
+    std::vector<GridEntry>& entries_in(Kind kind, i32 cx, i32 cz) {
+        const size_t at = raster_of(kind).index(cx, cz);
+        return kind == kProp ? grid_cells_[at].props : body_cells_[at][kind];
+    }
     u64 prop_clock_ = 0;
     std::vector<u64> cell_changed_; ///< by cell; apart, because all of them are looked through
 
-    void world_to_cell(f32 wx, f32 wz, i32& cx, i32& cz) const;
-    size_t cell_index(i32 cx, i32 cz) const;
-    void grid_insert(Entity& e, i32 cx, i32 cz);
-    void grid_remove(const Entity& e, i32 cx, i32 cz);
-    /// The live entities of these kinds in the cells the rectangle touches, or all of
-    /// them where there is no grid.
-    template <typename F>
-    void visit_near(f32 x0, f32 z0, f32 x1, f32 z1, Among among, F&& fn,
+    void grid_insert(Entity& e);
+    void grid_remove(const Entity& e);
+    static GridEntry entry_of(Entity& e);
+    GridEntry& entry_in_grid(const Entity& e);
+    /// For units_touching, by what stands in the entry.
+    bool can_touch(const GridEntry& at, f32 x, f32 z, f32 reach) const {
+        constexpr f32 kCorner = 1.4143f;
+        const f32 dx = at.x - x, dz = at.z - z;
+        const f32 most = std::min(reach + kCorner * at.reach, reach + max_unit_collision_bound_);
+        return at.reach >= 0 && dx * dx + dz * dz <= most * most;
+    }
+    /// The live entities of these kinds in the cells the rectangle touches, or all of them where
+    /// there is no grid: those of whose entry `ask` says so, and only they are looked at.
+    template <typename Ask, typename F>
+    void visit_near(f32 x0, f32 z0, f32 x1, f32 z1, Among among, Ask&& ask, F&& fn,
                     bool with_going = false) const;
     std::vector<u32> rect_query(f32 x0, f32 z0, f32 x1, f32 z1, Among among,
                                 bool with_going = false) const;
