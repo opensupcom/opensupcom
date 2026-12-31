@@ -23,6 +23,8 @@
 #include <algorithm>
 #include <memory>
 #include <random>
+#include <set>
+#include <thread>
 #include <string>
 #include <utility>
 #include <vector>
@@ -498,6 +500,40 @@ TEST_CASE("a source makes a picture when there is something new", "[picture]") {
     CHECK(source.now(0) == last); // nobody has told it
     source.look_again();
     CHECK(source.now(0)->find(tank.entity_id())->health == 3);
+}
+
+TEST_CASE("the memory of a picture is used again when nobody has it any more", "[picture]") {
+    Match m;
+    for (int i = 0; i < 50; ++i) m.unit(static_cast<f32>(10 + i), 30, 0);
+    PictureMaker maker;
+    auto first = maker.make(m.sim, 0);
+    m.sim.tick();
+    auto second = maker.make(m.sim, 0);
+    const auto* rows = first->units.data();
+    const size_t room = first->units.capacity();
+    std::set<const void*> kept{first->units.data(), second->units.data()};
+    for (int beat = 0; beat < 20; ++beat) { // both are still in somebody's hands
+        m.sim.tick();
+        CHECK_FALSE(kept.contains(maker.make(m.sim, 0)->units.data()));
+    }
+    CHECK((first->units.size() == 50 && first->units[7].id == second->units[7].id));
+    // Whoever lets go of it last, and wherever.
+    std::thread([given = std::move(first)]() mutable { given.reset(); }).join();
+#ifndef OSC_SANITIZERS
+    // Were its memory given up, one of these would have it.
+    std::vector<std::vector<picture::Unit>> others(16);
+    for (auto& other : others) other.reserve(room);
+    bool again = false;
+    for (int beat = 0; beat < 3; ++beat) {
+        m.sim.tick();
+        again |= maker.make(m.sim, 0)->units.data() == rows;
+    }
+    CHECK(again);
+#endif
+    // One outlives its maker.
+    auto last = std::make_unique<PictureMaker>()->make(m.sim, 0);
+    CHECK(last->units.size() == 50);
+    last.reset();
 }
 
 TEST_CASE("a picture that was carried on equals one that is made anew", "[picture]") {
