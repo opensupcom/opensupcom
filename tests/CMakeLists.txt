@@ -763,6 +763,14 @@ add_test(
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 
+# Nothing in a match may calculate with what each system does in its own way (core/maths.h).
+add_test(
+    NAME system_maths_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_system_maths.py")
+add_test(
+    NAME system_maths
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_system_maths.py" --check)
+
 # Which folder may include which. First the test of the checker itself.
 add_test(
     NAME include_boundary_fixtures

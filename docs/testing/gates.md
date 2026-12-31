@@ -67,6 +67,7 @@ ctest --test-dir build-rel --output-on-failure
 python3 tools/include_boundary.py check
 python3 tools/audit_sim_writes.py --check
 python3 tools/audit_unordered_iteration.py --check
+python3 tools/audit_system_maths.py --check
 python3 tools/binding_ledger.py --check
 ```
 
