@@ -15,6 +15,7 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <memory>
 #include <optional>
 #include <string>
@@ -789,6 +790,7 @@ private:
     std::unique_ptr<map::Pathfinder> pathfinder_;
     std::unique_ptr<map::VisibilityGrid> visibility_grid_;
     bool has_listener_ = false;
+    std::set<u32> with_a_loop_; ///< the entities that have an ambient sound
     SoundOrders sounds_;
     std::unordered_set<std::string> cues_this_tick_;
     void update_sounds();
