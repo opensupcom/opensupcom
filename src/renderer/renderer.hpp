@@ -373,6 +373,7 @@ private:
     void create_depth_image();
     void create_render_pass();
     void create_framebuffers();
+    void destroy_framebuffers();
     void create_pipelines();
     void destroy_pipelines();
     void recreate_swapchain();
@@ -406,8 +407,11 @@ private:
     VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
     bool device_lost_ = false;
-    /// Hand a picture to the queue, and see whether there still is a device.
-    void submit_frame(const VkSubmitInfo& submit, VkFence fence);
+    /// Hand the commands of frame `fi` to the queue, which draw to this image of the swapchain,
+    /// and see whether there still is a device.
+    void submit_frame(u32 fi, u32 image);
+    /// Show it once it is drawn.
+    VkResult present(u32 image);
     VkQueue graphics_queue_ = VK_NULL_HANDLE;
     u32 graphics_queue_family_ = 0;
     GpuTimer gpu_timer_;
@@ -436,13 +440,15 @@ private:
 
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> framebuffers_;
+    /// For each image of the swapchain, not for each frame: nothing says when showing one is
+    /// done with its semaphore, except that the same image is handed out again.
+    std::vector<VkSemaphore> image_drawn_;
 
     VkCommandPool cmd_pool_ = VK_NULL_HANDLE;
     VkCommandBuffer cmd_buf_[FRAMES_IN_FLIGHT] = {};
 
     VkFence render_fence_[FRAMES_IN_FLIGHT] = {};
     VkSemaphore present_semaphore_[FRAMES_IN_FLIGHT] = {};
-    VkSemaphore render_semaphore_[FRAMES_IN_FLIGHT] = {};
 
     VkPipeline terrain_pipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout terrain_layout_ = VK_NULL_HANDLE;

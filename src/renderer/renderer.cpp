@@ -148,14 +148,37 @@ void set_hidden_window(bool hidden) { g_hidden_window = hidden; }
 bool hidden_window() { return g_hidden_window; }
 bool is_headless() { return g_headless; }
 
-void Renderer::submit_frame(const VkSubmitInfo& submit, VkFence fence) {
+void Renderer::submit_frame(u32 fi, u32 image) {
+    const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.waitSemaphoreCount = 1;
+    submit.pWaitSemaphores = &present_semaphore_[fi];
+    submit.pWaitDstStageMask = &wait_stage;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &cmd_buf_[fi];
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores = &image_drawn_[image];
+
     // For a test: the so many-th picture of the program is the one that is lost.
     static const char* const lose = std::getenv("OSC_STAGE_LOSE_DEVICE");
     static long left = lose ? std::strtol(lose, nullptr, 10) : 0;
-    VkResult sent = vkQueueSubmit(graphics_queue_, 1, &submit, fence);
+    VkResult sent = vkQueueSubmit(graphics_queue_, 1, &submit, render_fence_[fi]);
     if (lose && --left == 0) sent = VK_ERROR_DEVICE_LOST;
     VK_CHECK(sent);
     device_lost_ |= sent == VK_ERROR_DEVICE_LOST;
+}
+
+VkResult Renderer::present(u32 image) {
+    VkPresentInfoKHR info{};
+    info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    info.waitSemaphoreCount = 1;
+    info.pWaitSemaphores = &image_drawn_[image];
+    info.swapchainCount = 1;
+    info.pSwapchains = &swapchain_;
+    info.pImageIndices = &image;
+    last_presented_image_ = static_cast<int>(image);  // for capture_frame()
+    return vkQueuePresentKHR(graphics_queue_, &info);
 }
 
 void Renderer::log_effect_capture_stats() const {
@@ -439,7 +462,6 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         VK_CHECK(vkCreateFence(device_, &fence_ci, nullptr, &render_fence_[i]));
         VK_CHECK(vkCreateSemaphore(device_, &sem_ci, nullptr, &present_semaphore_[i]));
-        VK_CHECK(vkCreateSemaphore(device_, &sem_ci, nullptr, &render_semaphore_[i]));
     }
 
     // Set 0: a texture.
@@ -883,7 +905,10 @@ void Renderer::create_render_pass() {
 }
 
 void Renderer::create_framebuffers() {
+    VkSemaphoreCreateInfo sem_ci{};
+    sem_ci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     framebuffers_.resize(swapchain_image_views_.size());
+    image_drawn_.resize(swapchain_image_views_.size());
     for (size_t i = 0; i < swapchain_image_views_.size(); i++) {
         std::array<VkImageView, 2> views = {swapchain_image_views_[i],
                                              depth_image_.view};
@@ -898,7 +923,15 @@ void Renderer::create_framebuffers() {
         fb_ci.layers = 1;
 
         VK_CHECK(vkCreateFramebuffer(device_, &fb_ci, nullptr, &framebuffers_[i]));
+        VK_CHECK(vkCreateSemaphore(device_, &sem_ci, nullptr, &image_drawn_[i]));
     }
+}
+
+void Renderer::destroy_framebuffers() {
+    for (const VkFramebuffer fb : framebuffers_) vkDestroyFramebuffer(device_, fb, nullptr);
+    for (const VkSemaphore drawn : image_drawn_) vkDestroySemaphore(device_, drawn, nullptr);
+    framebuffers_.clear();
+    image_drawn_.clear();
 }
 
 namespace {
@@ -4103,28 +4136,8 @@ void Renderer::render(lua_State* L,
         vkCmdEndRenderPass(cmd_buf_[fi]);
         vkEndCommandBuffer(cmd_buf_[fi]);
 
-        VkPipelineStageFlags wait_stage =
-            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        VkSubmitInfo submit{};
-        submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-        submit.waitSemaphoreCount = 1;
-        submit.pWaitSemaphores = &present_semaphore_[fi];
-        submit.pWaitDstStageMask = &wait_stage;
-        submit.commandBufferCount = 1;
-        submit.pCommandBuffers = &cmd_buf_[fi];
-        submit.signalSemaphoreCount = 1;
-        submit.pSignalSemaphores = &render_semaphore_[fi];
-        submit_frame(submit, render_fence_[fi]);
-
-        VkPresentInfoKHR present{};
-        present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-        present.waitSemaphoreCount = 1;
-        present.pWaitSemaphores = &render_semaphore_[fi];
-        present.swapchainCount = 1;
-        present.pSwapchains = &swapchain_;
-        present.pImageIndices = &image_index;
-        last_presented_image_ = static_cast<int>(image_index);  // for capture_frame()
-        VkResult pres_result = vkQueuePresentKHR(graphics_queue_, &present);
+        submit_frame(fi, image_index);
+        const VkResult pres_result = present(image_index);
         if (pres_result == VK_ERROR_OUT_OF_DATE_KHR ||
             pres_result == VK_SUBOPTIMAL_KHR) {
             recreate_swapchain();
@@ -5917,29 +5930,9 @@ void Renderer::render(lua_State* L,
 
     PROFILE_ZONE("Render::submit");
     font_cache_.upload_new_glyphs();
-    VkPipelineStageFlags wait_stage =
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &present_semaphore_[fi];
-    submit.pWaitDstStageMask = &wait_stage;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd_buf_[fi];
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &render_semaphore_[fi];
-    submit_frame(submit, render_fence_[fi]);
-
-    VkPresentInfoKHR present{};
-    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores = &render_semaphore_[fi];
-    present.swapchainCount = 1;
-    present.pSwapchains = &swapchain_;
-    present.pImageIndices = &image_index;
-    last_presented_image_ = static_cast<int>(image_index);  // for capture_frame()
+    submit_frame(fi, image_index);
     FrameMeter::lap(FrameMeter::Part::Scene);
-    VkResult pres_result = vkQueuePresentKHR(graphics_queue_, &present);
+    const VkResult pres_result = present(image_index);
     FrameMeter::lap(FrameMeter::Part::Waiting);
 
     if (pres_result == VK_ERROR_OUT_OF_DATE_KHR ||
@@ -6084,34 +6077,15 @@ void Renderer::render_ui_only_with_switch(
     vkEndCommandBuffer(cmd_buf_[fi]);
 
     font_cache_.upload_new_glyphs();
-    VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &present_semaphore_[fi];
-    submit.pWaitDstStageMask = &wait_stage;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &cmd_buf_[fi];
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = &render_semaphore_[fi];
-    submit_frame(submit, render_fence_[fi]);
-
-    VkPresentInfoKHR present{};
-    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores = &render_semaphore_[fi];
-    present.swapchainCount = 1;
-    present.pSwapchains = &swapchain_;
-    present.pImageIndices = &image_index;
-    last_presented_image_ = static_cast<int>(image_index);  // for capture_frame()
-    VkResult pres_result = vkQueuePresentKHR(graphics_queue_, &present);
+    submit_frame(fi, image_index);
+    const VkResult pres_result = present(image_index);
 
     if (pres_result == VK_ERROR_OUT_OF_DATE_KHR ||
         pres_result == VK_SUBOPTIMAL_KHR) {
         recreate_swapchain();
     }
 
-    // A semaphore could still be in use otherwise. Slow, but only menus come this way.
+    // Slow, but only menus come this way, and nothing that they change is still being drawn.
     vkQueueWaitIdle(graphics_queue_);
 
     frame_index_ = (frame_index_ + 1) % FRAMES_IN_FLIGHT;
@@ -6540,9 +6514,7 @@ void Renderer::recreate_swapchain() {
     destroy_terrain_normal_resources();
     destroy_bloom_resources();
 
-    for (auto fb : framebuffers_)
-        vkDestroyFramebuffer(device_, fb, nullptr);
-    framebuffers_.clear();
+    destroy_framebuffers();
 
     vkDestroyImageView(device_, depth_image_.view, nullptr);
     vmaDestroyImage(allocator_, depth_image_.image, depth_image_.allocation);
@@ -6817,13 +6789,11 @@ void Renderer::shutdown() {
     for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         vkDestroyFence(device_, render_fence_[i], nullptr);
         vkDestroySemaphore(device_, present_semaphore_[i], nullptr);
-        vkDestroySemaphore(device_, render_semaphore_[i], nullptr);
     }
 
     vkDestroyCommandPool(device_, cmd_pool_, nullptr);
 
-    for (auto fb : framebuffers_)
-        vkDestroyFramebuffer(device_, fb, nullptr);
+    destroy_framebuffers();
 
     vkDestroyRenderPass(device_, render_pass_, nullptr);
 
