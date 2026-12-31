@@ -49,6 +49,15 @@ Keep out what is no number (0/0). Its sign bit is another one on Intel and AMD t
      --map /maps/SCMP_009/SCMP_009_scenario.lua --ai-skirmish --seed 4711 --sync-digest --ticks 6000 | grep ^SYNC > here.txt
    ```
 
+   On Windows in PowerShell, because Git's `bash` makes another path of `/maps/...`. The file has Windows' line ends, so
+   compare it with `diff --strip-trailing-cr`.
+
+   ```powershell
+   build-release\Release\opensupcom.exe --init src/bootstrap/lua/init_retail.lua --fa-path $env:OSC_FA_PATH `
+     --map /maps/SCMP_009/SCMP_009_scenario.lua --ai-skirmish --seed 4711 --sync-digest --ticks 6000 |
+     Select-String -CaseSensitive '^SYNC' | ForEach-Object Line | Set-Content here.txt
+   ```
+
 ## When two systems part
 
 - **When:** the first line that differs is the end of the 50 ticks in which it happened. `--ticks` just before it saves time.
