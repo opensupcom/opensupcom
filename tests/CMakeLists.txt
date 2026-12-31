@@ -229,6 +229,9 @@ target_include_directories(osc_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(osc_determinism_probe determinism_probe.cpp)
 target_link_libraries(osc_determinism_probe PRIVATE osc::sim osc::lua)
 
+# What a match calculates with, held against the same on every other system.
+add_subdirectory(same_maths)
+
 # Every reader over every real file, or over damaged copies.
 add_executable(osc_parser_sweep parser_sweep.cpp alloc_probe.cpp)
 target_link_libraries(osc_parser_sweep PRIVATE

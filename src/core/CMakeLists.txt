@@ -1,3 +1,5 @@
+include(maths.cmake)
+
 add_library(osc_core STATIC
     log.cpp
     preferences.cpp
@@ -69,6 +71,6 @@ execute_process(COMMAND ${CMAKE_COMMAND}
 
 target_include_directories(osc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(osc_core
-    PUBLIC spdlog::spdlog fmt::fmt lua50 nlohmann_json::nlohmann_json osc_smoke
+    PUBLIC osc_maths spdlog::spdlog fmt::fmt lua50 nlohmann_json::nlohmann_json osc_smoke
     PRIVATE ZLIB::ZLIB
 )
