@@ -1,10 +1,12 @@
 // Values that a script or a map hands over arrive: the scale of an entity, two arguments of
 // weapons, and two fields of a map. Each is read back.
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "registered_entity.hpp"
 
+#include "blueprints/blueprint_store.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
 #include "map/scmap_parser.hpp"
@@ -89,6 +91,32 @@ TEST_CASE("Entity:SetScale with one argument still scales uniformly",
     CHECK(unit.scale_x() == 3.0f);
     CHECK(unit.scale_y() == 3.0f);
     CHECK(unit.scale_z() == 3.0f);
+}
+
+// A script gives the whole scale, in place of the blueprint's and not on top of it. FAF's motes begin at a
+// UniformScale of 10.2 and are told 10.1, then 9.1.
+TEST_CASE("the scale that a script gives takes the place of the blueprint's", "[entity][lua][scale]") {
+    lua::LuaState lua;
+    lua_State* L = lua.raw();
+    blueprints::BlueprintStore store(L);
+    lua.set_blueprint_store(&store);
+    sim::SimState sim(L, &store);
+    lua::register_moho_bindings(lua, sim);
+    REQUIRE(lua.do_string("bp = { BlueprintId = '/mote_proj.bp', Display = { UniformScale = 10.2 } }").ok());
+    lua_getglobal(L, "bp");
+    store.register_blueprint(L, blueprints::BlueprintType::Projectile, lua_gettop(L));
+    lua_pop(L, 1);
+
+    auto& mote = osc::test::registered<sim::Entity>(sim);
+    mote.set_blueprint_id("/mote_proj.bp");
+    publish(L, "ent", &mote);
+    CHECK(mote.scale_x() == 1.0f);
+    for (const char* name : {"SetScale", "SetDrawScale"}) {
+        INFO(name);
+        REQUIRE(lua.do_string(std::string("moho.entity_methods.") + name + "(ent, 5.1)").ok());
+        CHECK(mote.scale_x() * 10.2f == Catch::Approx(5.1f));
+        CHECK(mote.scale_z() * 10.2f == Catch::Approx(5.1f));
+    }
 }
 
 // It returns the entity: the scripts call SetScale(...):SetScaleVelocity(...) and so on.
