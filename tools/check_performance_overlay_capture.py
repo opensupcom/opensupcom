@@ -137,7 +137,11 @@ def check_lines(folder, game, picture):
         assert f"{int(ask('hw.memsize')) >> 30} GB" in computer, computer
         assert ask("machdep.cpu.brand_string") in computer, computer
         assert f"macOS {ask('kern.osproductversion')}" in program, program
-    everything = "\n".join(said).lower()
+    everything = "\n".join(said)
+    if platform.system() == "Linux":
+        # Some accounts are called like the system, which the overlay does name.
+        everything = everything.replace(platform.freedesktop_os_release()["PRETTY_NAME"], "")
+    everything = everything.lower()
     for secret in (getpass.getuser(), socket.gethostname().split(".")[0], str(Path.home())):
         assert len(secret) < 4 or secret.lower() not in everything, "it names the owner"
 

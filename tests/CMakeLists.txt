@@ -1473,6 +1473,7 @@ foreach(osc_script
     suspend_thread
     order_callbacks
     reclaim_ends
+    factory_at_work
     reclaim_own_income
     pause
     resting_bodies

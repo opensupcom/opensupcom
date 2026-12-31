@@ -734,7 +734,8 @@ int test_buildbeam(TestContext& ctx) {
     }
 
     // The repair ends by another order, in two ways, and the building stays. FAF's Cybran bots
-    // repair as well, so the engineer's own calls are counted, and all others only in pairs.
+    // repair as well, and go on for 0.2 seconds after their engineer has stopped. So the
+    // engineer's own calls are counted, and all others only in pairs.
     const auto own = [&](const char* what) {
         const auto r = ctx.lua_state.do_string(std::string("return ") + what);
         const int n = r ? static_cast<int>(lua_tonumber(ctx.L, -1)) : -1;
@@ -783,7 +784,7 @@ int test_buildbeam(TestContext& ctx) {
             const auto [s2, o2] = counts();
             const int begun2 = own("__bb_rstart"), over2 = own("__bb_rstop");
             report(interrupted && still_damaged && after == before &&
-                       begun2 == 1 && over2 == 1 && s2 == s1 && o2 - o0 == s2 - s0,
+                       begun2 == 1 && over2 == 1 && o2 - o0 == s2 - s0,
                    fmt::format("Test 8 teardown guard={} move={}: live damaged={} beams {} -> {} -> {}, start/stop {}/{}, everybody's {}/{}",
                                guard, move, still_damaged, before, during, after, begun2, over2, s2-s0, o2-o0));
             spdlog::info("[beam] repair command removed: guard={} move={} damaged={} beams={}->{}->{} start/stop={}/{}",

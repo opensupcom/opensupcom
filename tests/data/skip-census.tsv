@@ -239,6 +239,8 @@ pause_gate_faf	install-faf
 pause_gate_vanilla	install-vanilla
 reclaim_ends_gate_faf	install-faf
 reclaim_ends_gate_vanilla	install-vanilla
+factory_at_work_gate_faf	install-faf
+factory_at_work_gate_vanilla	install-vanilla
 reclaim_own_income_gate_faf	install-faf
 reclaim_own_income_gate_vanilla	install-vanilla
 resting_bodies_gate_faf	install-faf
@@ -248,6 +250,8 @@ sim_seed_gate_faf	install-faf
 sim_seed_gate_vanilla	install-vanilla
 watched_match_gate_faf	install-faf
 watched_match_gate_vanilla	install-vanilla
+match_pictures_faf	install-faf
+match_pictures_vanilla	install-vanilla
 replay_gate_faf	install-faf
 replay_gate_vanilla	install-vanilla
 replay_menu_gate_faf	install-faf

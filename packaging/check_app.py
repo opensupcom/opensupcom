@@ -62,6 +62,9 @@ def check(app, version=None):
     if version and info.get("CFBundleShortVersionString") != version:
         wrong.append(f"Info.plist says version {info.get('CFBundleShortVersionString')}, not {version}")
 
+    if not (str(info.get("LSApplicationCategoryType", "")).endswith("games") and info.get("LSSupportsGameMode")):
+        wrong.append("Info.plist does not say that it is a game, so macOS has no Game Mode for it")
+
     macos = app / "Contents/MacOS"
     for file in sorted(p for p in app.rglob("*") if p.is_file()):
         name = file.relative_to(app).as_posix()
