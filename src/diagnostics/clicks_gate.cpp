@@ -7,6 +7,7 @@
 ///   E  a building's picture, for an engineer
 ///   R  a row of buildings dragged out in the world, and a template
 ///   M  what can move and is built in the field: where it is let
+///   B  the Repair button on a wreck: FAF's scripts have it built anew, vanilla's do nothing
 ///   H  how high the preview and the order are: at the mouse on land and on the water, or on the sea floor
 
 #include "diagnostics/orders_fixture.hpp"
@@ -512,6 +513,40 @@ void check_mobile_sites(Fixture& f, Player& p) {
     f.g.check(kinds >= 10, "M5 kinds that can move and need an engineer: " + std::to_string(kinds));
 }
 
+void check_repair_of_wreck(Fixture& f, Player& p) {
+    const std::string id = "ueb1101";
+    const Vector3 at = f.sim().build_place(id, f.origin_x + 6, f.origin_z + 6);
+    const u32 engineer = order_path_spawn(*f.ctx.sim_lua_state, "uel0105", at.x - 6, at.z);
+    const u32 built = order_path_spawn(*f.ctx.sim_lua_state, id.c_str(), at.x, at.z);
+    const u32 next = f.sim().entity_registry().next_entity_id();
+    f.sim_eval("local u = GetEntityById(" + std::to_string(built) + ")\nu:CreateWreckageProp(0)\nu:Destroy()");
+    p.frames(12);
+    const sim::Entity* wreck = nullptr;
+    for (const u32 i : f.sim().entity_registry().ordered_ids())
+        if (const auto* e = f.sim().entity_registry().find(i); i >= next && e->is_prop()) wreck = e;
+    if (!f.g.check(wreck && f.unit(engineer), "B0 a wreck and an engineer (precondition)")) return;
+    const u32 wreck_id = wreck->entity_id();
+    f.cam.set_target(at.x, at.z);
+    f.cam.set_distance(60.0f);
+    p.select({engineer});
+    f.ui_eval("import('/lua/ui/game/commandmode.lua').StartCommandMode('order', {name = 'RULEUCC_Repair'})");
+    p.over(at.x, at.z);
+    p.press(0, 0);
+    p.release(0, 0);
+    p.frames(18);
+    const auto& queue = f.unit(engineer)->command_queue();
+    const bool ordered = queue.size() == 1 && queue.front().type == sim::CommandType::BuildMobile &&
+                         queue.front().blueprint_id == id && queue.front().target_pos.x == at.x && queue.front().target_pos.z == at.z;
+    const bool faf = game_profile() == GameProfile::FafExe;
+    f.g.check(faf ? ordered : queue.empty(),
+              std::string("B1 Repair on a wreck of ") + id + (faf ? " has it built anew: " : ", which vanilla has no use for: ") +
+                  std::to_string(queue.size()) + " orders");
+    f.unit(engineer)->clear_commands("clicks gate");
+    if (f.sim().entity_registry().find(wreck_id)) f.sim_eval("GetEntityById(" + std::to_string(wreck_id) + "):Destroy()");
+    f.sim_ask(script::gate_destroy_unit, std::to_string(engineer));
+    p.frames(12);
+}
+
 /// H: what is put on the water is shown and ordered there, so that it is under the mouse whatever
 /// way the camera looks; what may stand on the sea floor is straight below.
 void check_heights(Fixture& f, Player& p) {
@@ -612,6 +647,7 @@ int run_clicks_gate(const BootContext& ctx) {
         check_buildings(f, p);
         check_rows(f, p);
         check_mobile_sites(f, p);
+        check_repair_of_wreck(f, p);
         check_heights(f, p);
         check_spawn_window(f, p);
     }

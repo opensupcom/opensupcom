@@ -1303,8 +1303,7 @@ static osc::sim::SimState* wv_get_sim(lua_State* L) {
 
 /// What a click in an order mode aims at (exe 0x00825870): the entity under the mouse, the
 /// ground, or whichever is there. `ids` loses the units that may not have the order
-/// (0x006f6460). False when there is nothing to order. Attack and Capture want an enemy, Guard
-/// and Repair a friend, Reclaim whatever can be reclaimed.
+/// (0x006f6460). False when there is nothing to order.
 static bool aim_order(lua_State* L, const WorldView& wv, const sim::SimState& sim,
                       i32 army, f32 mx, f32 my, std::vector<u32>& ids,
                       sim::UnitCommand& cmd) {
@@ -1351,7 +1350,10 @@ static bool aim_order(lua_State* L, const WorldView& wv, const sim::SimState& si
     case CommandType::Overcharge:
         cmd.target_id = under_cursor(TargetWant::Enemy);
         return cmd.target_id != 0;
-    case CommandType::Repair:
+    case CommandType::Repair: // a wreck, too (0x008273e2): FAF's OnCommandIssued has it built anew
+        cmd.target_id = under_cursor(TargetWant::Friendly);
+        if (cmd.target_id == 0) cmd.target_id = under_cursor(TargetWant::Reclaimable);
+        return cmd.target_id != 0;
     case CommandType::Sacrifice:
     case CommandType::TransportLoad:
         cmd.target_id = under_cursor(TargetWant::Friendly);

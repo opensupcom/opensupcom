@@ -15,6 +15,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - A unit's name is shown under its life bar. In FAF the option *Always Show Custom Names* switches it on.
 - A sky over every map, with its clouds, planets and stars. The option *Render Sky* switches it off.
 - Build on the wreck of a building of the same kind, and the new one starts partly built.
+- FAF: *Repair* on the wreck of a building has your engineers build it again.
 - FAF: game speed up to +50, as fast as your Mac can.
 
 **Fixed**
