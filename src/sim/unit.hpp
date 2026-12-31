@@ -918,7 +918,14 @@ public:
     void set_unit_state(const std::string& state, bool v) {
         if (v) unit_states_.insert(state);
         else   unit_states_.erase(state);
+        if (state == "Attached") attached_ = v;
+        else if (state == "WaitingForTransport") waits_for_transport_ = v;
+        else if (state == "Upgrading") upgrading_ = v;
     }
+    /// Three of them again: whoever steers asks them of everybody round him.
+    bool attached() const { return attached_; }
+    bool waits_for_transport() const { return waits_for_transport_; }
+    bool upgrading() const { return upgrading_; }
 
     f32 shield_ratio() const { return shield_ratio_; }
     void set_shield_ratio(f32 r) { shield_ratio_ = r; }
@@ -1768,6 +1775,7 @@ private:
     Quaternion course_{};
     bool on_course_ = false;
     std::unordered_set<std::string> unit_states_; // generic string-based states
+    bool attached_ = false, waits_for_transport_ = false, upgrading_ = false;
     f32 shield_ratio_ = 0.0f;    // of its shield's health; 0 without one (unitview.lua:51)
     void note_hidden(i32 idx, bool hidden) {
         if (hidden) hidden_bones_.insert(idx);

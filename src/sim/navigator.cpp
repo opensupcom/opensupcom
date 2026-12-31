@@ -502,11 +502,11 @@ SurfacePriorityBody priority_body(const Unit& unit, const EntityRegistry& regist
     SurfacePriorityBody result;
     result.id = unit.entity_id();
     result.immobile = unit.immobile();
-    result.upgrading = unit.has_unit_state("Upgrading");
+    result.upgrading = unit.upgrading();
     result.naval = unit.has_category(kNaval);
     result.can_fly = unit.is_air_unit();
     result.air_layer = unit.layer() == "Air";
-    result.waiting = unit.has_unit_state("WaitingForTransport");
+    result.waiting = unit.waits_for_transport();
     // Whether it has a move order, not whether it moves (Moho 0x10288390): a step aside must
     // not raise its priority.
     result.moving = unit.has_move_task();

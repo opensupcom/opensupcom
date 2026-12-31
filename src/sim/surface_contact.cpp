@@ -14,17 +14,16 @@ bool surface_prediction_pair_eligible(const Unit& unit, const Unit& other) {
     if (&unit == &other || other.destroyed() || other.is_killed() ||
         other.max_speed() <= 0 ||
         other.motion_type() == "RULEUMT_None" ||
-        other.has_unit_state("Attached") || other.layer() != unit.layer())
+        other.attached() || other.layer() != unit.layer())
         return false;
     if (unit.has_category(kNaval) && !other.has_category(kNaval)) return false;
     if (other.has_category(kAir) &&
         (other.layer() == "Air" || other.has_transport_controller())) return false;
     // The whole byte is tested, not a second bit.
     if ((unit.footprint_flags() & 1) && other.footprint_flags() == 0) return false;
-    if (unit.has_unit_state("WaitingForTransport") &&
-        other.has_unit_state("WaitingForTransport") &&
+    if (unit.waits_for_transport() && other.waits_for_transport() &&
         unit.focus_entity_id() == other.focus_entity_id()) return false;
-    if (unit.has_unit_state("Upgrading") && other.creator_id() == unit.entity_id())
+    if (unit.upgrading() && other.creator_id() == unit.entity_id())
         return false;
     return true;
 }
@@ -35,8 +34,7 @@ namespace {
 class Heeded {
 public:
     Heeded(const Unit& unit, const EntityRegistry& registry, bool passing)
-        : unit_(unit), registry_(registry), passing_(passing),
-          waits_(unit.has_unit_state("WaitingForTransport")) {}
+        : unit_(unit), registry_(registry), passing_(passing) {}
 
     /// The cheap questions come first; most units near by are on the move.
     bool operator()(const Entity& e) {
@@ -63,7 +61,7 @@ public:
         // (0x00635ad4). Ours: so is who is not finished, since it cannot be pushed until it is.
         if (!passing_ && !other.is_being_built()) {
             if (other.has_category(kAir) && other.army() == unit_.army()) return false;
-            if (waits_ || !other.has_unit_state("WaitingForTransport")) {
+            if (unit_.waits_for_transport() || !other.waits_for_transport()) {
                 if (!own_) own_ = priority_body(unit_, registry_);
                 if (surface_has_priority(*own_, priority_body(other, registry_))) return false;
             }
@@ -74,7 +72,7 @@ public:
 private:
     const Unit& unit_;
     const EntityRegistry& registry_;
-    const bool passing_, waits_;
+    const bool passing_;
     std::optional<SurfacePriorityBody> own_;
 };
 
