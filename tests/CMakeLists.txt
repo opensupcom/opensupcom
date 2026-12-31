@@ -113,6 +113,7 @@ add_executable(osc_tests
     test_ui_session_lifetime.cpp
     test_motion_coupling.cpp
     test_surface_collision.cpp  # how units push each other
+    test_crowd.cpp  # what is asked of all that is near, against looking at everybody
     test_formation_layout.cpp  # the places in a formation
     test_formation_drag.cpp  # dragging with the right button
     test_surface_pick.cpp # what a camera ray lands on

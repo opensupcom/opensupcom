@@ -369,10 +369,11 @@ void Navigator::apply_separation_impulses(Unit& self, f32 max_speed) {
     const f32 r_self = separation_radius(self);
 
     const auto& registry = sim_->entity_registry();
-    // MAX_NEIGHBOUR_EXTENT is for the round ones, whose circle may be larger than their body.
+    // MAX_NEIGHBOUR_EXTENT is for the round ones, whose circle may be larger than their body. The
+    // others are measured again below, so a little more for the rounding.
     const f32 reach = std::max(contact_box_bound(query), r_self);
     const auto near = registry.units_touching(self.position().x, self.position().z,
-                                              reach + MAX_NEIGHBOUR_EXTENT);
+                                              reach + 0.1f, reach + MAX_NEIGHBOUR_EXTENT);
 
     // Its own closing speed, limited.
     const f32 speed = std::min(
@@ -502,11 +503,11 @@ SurfacePriorityBody priority_body(const Unit& unit, const EntityRegistry& regist
     SurfacePriorityBody result;
     result.id = unit.entity_id();
     result.immobile = unit.immobile();
-    result.upgrading = unit.has_unit_state("Upgrading");
+    result.upgrading = unit.upgrading();
     result.naval = unit.has_category(kNaval);
     result.can_fly = unit.is_air_unit();
     result.air_layer = unit.layer() == "Air";
-    result.waiting = unit.has_unit_state("WaitingForTransport");
+    result.waiting = unit.waits_for_transport();
     // Whether it has a move order, not whether it moves (Moho 0x10288390): a step aside must
     // not raise its priority.
     result.moving = unit.has_move_task();
