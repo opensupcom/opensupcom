@@ -1650,6 +1650,7 @@ foreach(osc_script
     beat_order
     speed_multiplier
     shell_and_barrel
+    last_orders
 )
     foreach(osc_script_profile faf vanilla)
         add_test(

@@ -19,6 +19,8 @@ bool names_a_target(CommandType type) {
     case CommandType::BuildSiloNuke:
     case CommandType::BuildSiloTactical:
     case CommandType::AssistCommander:
+    case CommandType::KillSelf:
+    case CommandType::DestroySelf:
         return false;
     default:
         return true;

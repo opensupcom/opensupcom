@@ -52,6 +52,8 @@ enum class CommandType : u8 {
     /// ... or these units have it no longer (Sim::RemoveCommandFromUnit, 0x00750d30).
     Withdraw = 85,
     AssistCommander = 86,  // a drone or an engineering station helps of itself (no target)
+    KillSelf = 87,         // it dies when the order's turn comes
+    DestroySelf = 88,      // it is gone then, without dying
 };
 
 /// For orders of transports: one object that all who were given the order hold, as in retail. A

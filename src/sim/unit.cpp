@@ -3132,6 +3132,16 @@ void Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             continue;
         }
 
+        case CommandType::KillSelf: // by its own hand and of no kind of damage (exe 0x00612320)
+            lua::kill_entity_through_lua(L, *this, this, "");
+            if (is_killed() || destroyed()) return;
+            drop_order(cmd);
+            continue;
+
+        case CommandType::DestroySelf: // what the scripts' Destroy does (exe 0x00610e94)
+            if (ctx.sim) ctx.sim->queue_destroy(*this);
+            return;
+
         case CommandType::AssistCommander:
             if (assist_commander(dt, econ_eff, ctx)) return;
             drop_order(cmd);

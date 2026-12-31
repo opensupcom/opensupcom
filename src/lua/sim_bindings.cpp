@@ -6601,13 +6601,22 @@ static int l_IssueTeleport(lua_State* L) {
     return 0;
 }
 
-// IssueKillSelf(units), by the script's Kill like any other death.
-static int l_IssueKillSelf(lua_State* L) {
-    auto* sim = get_sim(L);
-    if (!sim) return 0;
-    for (u32 id : collect_unit_ids(L, 1))
-        if (auto* e = sim->entity_registry().find(id); e && !e->is_killed())
-            kill_entity_through_lua(L, *e);
+// IssueTeleportToBeacon(units, entity or place) (exe 0x006fe2d0): the order to unload, at a unit.
+// Only a transport of the category TELEPORTATION would keep the unit as the end of its gate
+// (0x00610cd7), and neither game has one.
+static int l_IssueTeleportToBeacon(lua_State* L) {
+    sim::UnitCommand cmd;
+    cmd.type = sim::CommandType::TransportUnload;
+    if (read_order_target(L, 2, "IssueTeleportToBeacon", cmd)) route_units_command(L, 1, cmd, "RULEUCC_Transport");
+    return 0;
+}
+
+/// An order that is only its name. Like any other it waits until those before it are done.
+template <sim::CommandType Type>
+static int l_IssuePlain(lua_State* L) {
+    sim::UnitCommand cmd;
+    cmd.type = Type;
+    route_units_command(L, 1, cmd);
     return 0;
 }
 
@@ -6928,7 +6937,10 @@ void register_sim_bindings(LuaState& state, sim::SimState& sim) {
     state.register_function("IssueSacrifice", l_IssueSacrifice);
     state.register_function("IssueTeleport", l_IssueTeleport);
     state.register_function("IssueUpgrade", l_IssueUpgrade);
-    state.register_function("IssueKillSelf", l_IssueKillSelf);
+    state.register_function("IssueTeleportToBeacon", l_IssueTeleportToBeacon);
+    state.register_function("IssuePause", l_IssuePlain<sim::CommandType::Pause>); // exe 0x006f86d0
+    state.register_function("IssueKillSelf", l_IssuePlain<sim::CommandType::KillSelf>); // 0x006fd9d0
+    state.register_function("IssueDestroySelf", l_IssuePlain<sim::CommandType::DestroySelf>); // 0x006fdb50
     state.register_function("IssueScript", l_IssueScript);
     state.register_function("IssueDive", l_IssueDive);
     state.register_function("NotifyUpgrade", l_NotifyUpgrade);
