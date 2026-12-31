@@ -25,7 +25,12 @@ std::vector<OrderedSite> ordered_sites(const sim::SimState& sim, i32 army) {
             // An order without a number is its unit's alone.
             const auto [at, first] = order.made ? known.try_emplace(order.made, out.size())
                                                 : std::pair{known.end(), true};
-            if (first) out.push_back({order.made, order.blueprint_id, order.target_pos});
+            if (first) {
+                // Not the height in the order: a script may have given any.
+                auto place = order.target_pos;
+                if (sim.terrain()) place.y = sim.build_height(order.blueprint_id, place.x, place.z);
+                out.push_back({order.made, order.blueprint_id, place});
+            }
             // The builder's first order, and there is something to build (exe 0x008591a0).
             if (i == 0 && unit.is_building())
                 out[at == known.end() ? out.size() - 1 : at->second].begun = true;

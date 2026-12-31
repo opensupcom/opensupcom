@@ -340,7 +340,9 @@ void SimState::set_anim_cache(std::unique_ptr<AnimCache> cache) {
 }
 
 f32 SimState::surface_height(f32 x, f32 z) const {
-    return terrain_ ? terrain_->get_terrain_height(x, z) : 0.0f;
+    if (!terrain_) return 0.0f;
+    return terrain_->has_water() ? terrain_->get_surface_height(x, z)
+                                 : terrain_->get_terrain_height(x, z);
 }
 
 void SimState::build_pathfinding_grid() {

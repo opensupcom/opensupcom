@@ -755,11 +755,9 @@ void UIDispatch::drop_mark(lua_State* L, const UIEvent& ev) {
                 sim->get_blip_snapshot(to.target_id, static_cast<u32>(army)))
                 to.blip = to.target_id;
         } else if (order) {
-            if (order->type == sim::CommandType::BuildMobile) {
-                const auto foot = build_footprint(L, order->blueprint_id);
-                snap_build_site(foot.x, foot.z, x, z);
-            }
-            to.target_pos = {x, sim->surface_height(x, z), z};
+            to.target_pos = order->type == sim::CommandType::BuildMobile // (0x0082fafe)
+                                ? sim->build_place(order->blueprint_id, x, z)
+                                : Vector3{x, sim->surface_height(x, z), z};
         }
         const auto* brain = sim->get_army(army);
         const auto* holder = holders.empty() ? nullptr : units.find(holders.front());

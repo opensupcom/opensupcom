@@ -1194,7 +1194,9 @@ struct Placing : Scene {
             end
             __blueprints = {mex = building(1, 'RULEUBR_OnMassDeposit'),
                             hydro = building(3, 'RULEUBR_OnHydrocarbonDeposit'),
-                            house = building(1)}
+                            house = building(1), pump = building(3), yard = building(4)}
+            __blueprints.pump.Physics.BuildOnLayerCaps = {LAYER_Land = true, LAYER_Seabed = true}
+            __blueprints.yard.Physics.BuildOnLayerCaps = {LAYER_Land = false, LAYER_Water = true}
             placing = false
             local mode = {GetCommandMode = function()
                 return {placing and 'build', placing and {name = placing}}
@@ -1204,6 +1206,14 @@ struct Placing : Scene {
                          ['/lua/ui/controls/worldview.lua'] =
                              {WorldViewParams = {ui_ExtractSnapTolerance = 4}}}
         )").ok());
+    }
+    /// The ground rises from 0 in the west to 51 in the east, and the sea goes up to here.
+    void sea(f32 level) {
+        std::vector<osc::u16> heights(513 * 513);
+        for (size_t i = 0; i < heights.size(); ++i) heights[i] = static_cast<osc::u16>(i % 513);
+        osc::map::Heightmap slope(512, 512, 0.1f, std::move(heights));
+        sim.set_terrain(std::make_unique<osc::map::Terrain>(std::move(slope), level, true));
+        view.set_terrain(sim.terrain());
     }
     void deposit(f32 x, f32 z, Deposit::Type type = Deposit::Mass, f32 size = 1) {
         sim.add_resource_deposit({x, 0, z, size, type});
@@ -1405,6 +1415,84 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         REQUIRE(s.lua.do_string("placing = 'mex'").ok());
         s.mouse(0, there);
         CHECK(ordered() == std::vector<Spot>{{square(there).first + 2, square(there).second}});
+        renderer.clear_scene();
+    }
+}
+
+TEST_CASE("a building for the water is shown and ordered on it, one for the sea floor below",
+          "[pick]") {
+    constexpr f32 kSea = 20;
+    const f32 pitch = GENERATE(0.5f, 1.0f, 1.55f);
+    CAPTURE(pitch);
+    Placing s(80);
+    s.sea(kSea);
+    auto& builder = s.engineer();
+    const auto point_at = [&](f32 x, f32 z) {
+        s.camera.set_target(x, z);
+        s.camera.set_pitch(pitch);
+        return s.at(x, s.sim.surface_height(x, z), z);
+    };
+    struct Case {
+        const char* building;
+        f32 x, z, height;
+    };
+    // At x = 60 the ground is at 6, at x = 300 at 30.
+    for (const auto& c : {Case{"yard", 60, 256, kSea}, Case{"house", 300.5f, 256.5f, 30.05f},
+                          Case{"pump", 60.5f, 256.5f, 6.05f}, Case{"pump", 300.5f, 256.5f, 30.05f}}) {
+        CAPTURE(c.building, c.x);
+        s.place(c.building);
+        const auto mouse = point_at(c.x, c.z);
+        f32 x = 0, y = 0, z = 0;
+        REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, mouse.x, mouse.y, x, y, z));
+        const auto planned = osc::ui::planned_buildings(s.L, s.sim, x, z, x, z, 0);
+        REQUIRE(planned.size() == 1);
+        const auto& at = planned.front().at;
+        CHECK(at.x == c.x);
+        CHECK(at.z == c.z);
+        CHECK(at.y == Catch::Approx(c.height).margin(0.01));
+        if (at.y == Catch::Approx(s.sim.surface_height(at.x, at.z))) {
+            const auto shown = s.at(at.x, at.y, at.z);
+            CHECK(std::hypot(shown.x - mouse.x, shown.y - mouse.y) < 1);
+        }
+        builder.clear_commands();
+        s.mouse(0, mouse);
+        const auto& queue = builder.command_queue();
+        REQUIRE(queue.size() == (planned.front().allowed ? 1u : 0u));
+        if (!queue.empty()) CHECK(queue.front().target_pos.y == at.y);
+    }
+}
+
+TEST_CASE("the building in hand is drawn where it is planned, also over deep water", "[pick][gpu]") {
+    if (!osc::test::GpuProbe::instance()) SKIP(osc::test::GpuProbe::reason());
+    osc::test::RealWindow window(800, 600);
+    auto& renderer = window.renderer();
+    for (const char* building : {"yard", "house", "pump"}) {
+        CAPTURE(building);
+        Placing s;
+        s.sea(20);
+        auto& camera = renderer.camera();
+        camera.init(512, 512);
+        camera.set_terrain(s.sim.terrain());
+        camera.set_target(60, 256);
+        camera.set_distance(80);
+        camera.set_pitch(0.7f);
+        s.view.register_camera("WorldCamera", &camera);
+        s.view.set_viewport(renderer.ui_width(), renderer.ui_height());
+        renderer.set_player_army(0);
+        renderer.build_scene(s.sim, nullptr, s.L, nullptr);
+        s.place(building);
+        f32 mx = 0, my = 0, x = 0, y = 0, z = 0;
+        REQUIRE(s.view.project(60.5f, 20, 256.5f, mx, my));
+        window.point_at(mx, my);
+        renderer.render(s.sim, s.L);
+        for (int frame = 0; frame < 20 && !renderer.last_ghost_at(); ++frame) renderer.render(s.sim, s.L);
+        REQUIRE(renderer.last_ghost_at());
+        REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, mx, my, x, y, z));
+        const auto planned = osc::ui::planned_buildings(s.L, s.sim, x, z, x, z, 0);
+        REQUIRE(planned.size() == 1);
+        CHECK(renderer.last_ghost_at()->x == planned.front().at.x);
+        CHECK(renderer.last_ghost_at()->y == planned.front().at.y);
+        CHECK(renderer.last_ghost_at()->z == planned.front().at.z);
         renderer.clear_scene();
     }
 }

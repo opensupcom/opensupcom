@@ -400,7 +400,7 @@ std::optional<Vector3> SimState::deposit_for_site(const std::string& blueprint_i
         nearest = away;
         best = Vector3{mx + 0.5f, 0.0f, mz + 0.5f};
     }
-    if (best) best->y = surface_height(best->x, best->z);
+    if (best) best->y = build_height(blueprint_id, best->x, best->z);
     return best;
 }
 
@@ -417,7 +417,20 @@ Vector3 SimState::build_place(const std::string& blueprint_id, f32 x, f32 z) con
     const GroundRect foot = site_rules_->of(blueprint_id).foot.at(x, z);
     x = (foot.x0 + foot.x1) * 0.5f;
     z = (foot.z0 + foot.z1) * 0.5f;
-    return {x, surface_height(x, z), z};
+    return {x, build_height(blueprint_id, x, z), z};
+}
+
+f32 SimState::build_height(const std::string& blueprint_id, f32 x, f32 z) const {
+    if (!terrain_) return 0;
+    if (!site_rules_) read_site_rules();
+    const SiteRules& rules = site_rules_->of(blueprint_id);
+    u8 layers = rules.layers;
+    if (rules.mobile) { // those it can stand on just there (0x00511d60)
+        const auto* grid = pathfinding_grid_.get();
+        const u8 there = grid ? grid->ground_layers(rules.body, rules.body.origin(x, z)) : u8{0};
+        layers = there ? there : rules.body.caps;
+    }
+    return layers & map::kLayerSeabed ? terrain_->get_terrain_height(x, z) : surface_height(x, z);
 }
 
 bool SimState::can_order_build_at(const std::string& blueprint_id, f32 x, f32 z, i32 army,

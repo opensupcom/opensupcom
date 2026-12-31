@@ -2803,7 +2803,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                     f32 height = 0;
                     read_blueprint_number(L, cmd.blueprint_id, nullptr, "SizeY", height);
                     Vector3 middle = cmd.target_pos;
-                    if (ctx.terrain) middle.y = ctx.terrain->get_surface_height(middle.x, middle.z);
+                    if (ctx.sim) middle.y = ctx.sim->build_height(cmd.blueprint_id, middle.x, middle.z);
                     middle.y += height * 0.5f;
                     prepare_arm(L, middle);
                     if (!is_current_order(cmd)) goto done_commands;

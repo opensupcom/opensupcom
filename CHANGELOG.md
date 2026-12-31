@@ -27,6 +27,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The picture stays fluent at high game speed.
 - The buttons that mark a place for your allies work.
 - The panel for the unit under the mouse works for every unit.
+- The preview of a shipyard floats on the water, under the mouse. It was down on the sea floor.
 
 ## 0.1.1, 29 December 2026
 
