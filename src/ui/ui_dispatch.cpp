@@ -1321,11 +1321,7 @@ static UIControlRegistry* wv_get_ui_registry(lua_State* L) {
 }
 
 static osc::sim::SimState* wv_get_sim(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* p = static_cast<osc::sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-    return p;
+    return lua::match_of(L);
 }
 
 /// What a click in an order mode aims at (exe 0x00825870): the entity under the mouse, the

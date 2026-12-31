@@ -21,6 +21,7 @@ TEST_CASE("App clock: a run that takes pictures drives it by the frame", "[clock
     CHECK(app_clock_seconds() == Catch::Approx(start + 0.25));
     app_clock_next_frame();
     CHECK(app_clock_seconds() == Catch::Approx(start + 0.75));
-    pinned_app_clock() = {};
+    pinned_app_clock().step = 0;
+    pinned_app_clock().now = 0;
     CHECK(app_clock_seconds() >= before + 0.02);
 }

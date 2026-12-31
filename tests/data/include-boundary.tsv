@@ -462,6 +462,7 @@ edge	lua	core	lua/game_colors.hpp
 edge	lua	core	lua/init_loader.cpp
 edge	lua	core	lua/init_loader.hpp
 edge	lua	core	lua/lan_lobby.hpp
+edge	lua	core	lua/lua_state.cpp
 edge	lua	core	lua/lua_state.hpp
 edge	lua	core	lua/lua_value.cpp
 edge	lua	core	lua/lua_value.hpp

@@ -21,14 +21,7 @@ namespace {
 /// and read in the menu, where there is no match.
 constexpr const char* kFocusArmyKey = "__osc_focus_army";
 
-sim::SimState* session_of(lua_State* L) {
-    if (!L) return nullptr;
-    lua_pushstring(L, REG_SIM_STATE);
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-    return sim;
-}
+sim::SimState* session_of(lua_State* L) { return L ? match_of(L) : nullptr; }
 
 void store_registry_focus(lua_State* L, int army) {
     if (!L) return;
