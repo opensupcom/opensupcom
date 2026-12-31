@@ -509,6 +509,8 @@ void Projectile::update(f64 dt, EntityRegistry& registry, lua_State* L,
     }
 
     fly(dt, registry, L, terrain);
+    if (scale_velocity.x != 0 || scale_velocity.y != 0 || scale_velocity.z != 0) // exe 0x006a2973
+        set_scale(scale_x() + 0.1f * scale_velocity.x, scale_y() + 0.1f * scale_velocity.y, scale_z() + 0.1f * scale_velocity.z);
 
     // Its life ends after its last move: only when it met nothing is the tick compared with its
     // last one (exe 0x006a2f93).

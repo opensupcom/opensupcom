@@ -124,6 +124,8 @@ int entity_SetMesh(lua_State* L);
 int entity_SetOrientation(lua_State* L);
 int entity_SetPosition(lua_State* L);
 int entity_SetScale(lua_State* L);
+/// Display.UniformScale of its blueprint, and 1 for none: by this the scale that a script gives is ours.
+f32 blueprint_scale(lua_State* L, const sim::Entity& e);
 
 /// Defined with the sounds.
 int weapon_PlaySound(lua_State* L);

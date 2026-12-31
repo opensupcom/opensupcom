@@ -1715,9 +1715,7 @@ int entity_SetVizToNeutrals(lua_State* L) {
     return 0;
 }
 
-/// What a script gives is the whole scale, in place of the blueprint's (exe 0x006975c5 writes where
-/// 0x006a2436 has put UniformScale). Ours is a factor on that.
-static void set_whole_scale(lua_State* L, sim::Entity& e, f32 x, f32 y, f32 z) {
+f32 blueprint_scale(lua_State* L, const sim::Entity& e) {
     f32 own = 1.0f;
     const int top = lua_gettop(L);
     auto* store = LuaState::get_blueprint_store(L);
@@ -1731,6 +1729,13 @@ static void set_whole_scale(lua_State* L, sim::Entity& e, f32 x, f32 y, f32 z) {
         if (lua_isnumber(L, -1) && lua_tonumber(L, -1) != 0) own = static_cast<f32>(lua_tonumber(L, -1));
     }
     lua_settop(L, top);
+    return own;
+}
+
+/// What a script gives is the whole scale, in place of the blueprint's (exe 0x006975c5 writes where
+/// 0x006a2436 has put UniformScale). Ours is a factor on that.
+static void set_whole_scale(lua_State* L, sim::Entity& e, f32 x, f32 y, f32 z) {
+    const f32 own = blueprint_scale(L, e);
     e.set_scale(x / own, y / own, z / own);
 }
 

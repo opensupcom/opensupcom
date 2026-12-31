@@ -341,7 +341,7 @@ static int proj_SetVelocityAlign(lua_State* L) {
     return 0;
 }
 
-// proj:SetScaleVelocity(v) or (vx, vy, vz).
+// proj:SetScaleVelocity(v) or (vx, vy, vz): how much its scale grows in a second. The clouds of nukes do.
 static int proj_SetScaleVelocity(lua_State* L) {
     auto* p = check_projectile(L);
     if (p) {
@@ -349,9 +349,8 @@ static int proj_SetScaleVelocity(lua_State* L) {
         const bool per_axis = lua_isnumber(L, 3) && lua_isnumber(L, 4);
         const f32 sy = per_axis ? static_cast<f32>(lua_tonumber(L, 3)) : sx;
         const f32 sz = per_axis ? static_cast<f32>(lua_tonumber(L, 4)) : sx;
-        p->velocity.x *= sx;
-        p->velocity.y *= sy;
-        p->velocity.z *= sz;
+        const f32 own = blueprint_scale(L, *p);
+        p->scale_velocity = {sx / own, sy / own, sz / own};
     }
     lua_pushvalue(L, 1); // return self for chaining
     return 1;

@@ -189,6 +189,7 @@ public:
     bool velocity_align = kVelocityAlign; // SetVelocityAlign
     // In radians a second, in the frame of the body.
     Vector3 angular_velocity;  // in the frame of the body
+    Vector3 scale_velocity{};  // of its scale, in a second
     // Retail has two flags, CollideSurface and CollideEntity, and SetCollision writes both.
     // This one is ours; nothing writes it, but the digest holds it.
     bool collision_enabled = true;   // no retail counterpart; never written
