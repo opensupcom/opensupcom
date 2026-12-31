@@ -712,6 +712,8 @@ private:
     VkSampler shadow_mask_linear_sampler_ = VK_NULL_HANDLE;
     u32 shadow_map_size_ = PresentationSwitches{}.shadow_size;
     u32 most_shadow_map_size_ = 0; ///< that the graphics chip can have
+    std::array<bool, FRAMES_IN_FLIGHT> shadow_maps_begun_{}; ///< drawn to since they were made
+    bool shadows_drawn_ = false; ///< whether the last frame drew to them
     VkRenderPass shadow_render_pass_ = VK_NULL_HANDLE;
     VkRenderPass shadow_blur_render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer shadow_framebuffer_[FRAMES_IN_FLIGHT]{};

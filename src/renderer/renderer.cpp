@@ -202,6 +202,7 @@ void Renderer::log_effect_capture_stats() const {
     spdlog::info("[capture] bloom drawn={} add={:.4f} scale={:.2f} blur={}x{:.2f}",
                  bloom_drawn_, bloom_.glow_copy_add, bloom_.glow_copy_scale,
                  bloom_.blur_count, bloom_.blur_scale);
+    spdlog::info("[capture] shadow_maps drawn={} size={}", shadows_drawn_, shadow_map_size_);
     spdlog::info("[capture] decal_sight records={} unseen={}",
                  runtime_decal_census_.records, runtime_decal_census_.unseen);
     spdlog::info("[capture] runtime_normal_decals records={} stored={} "
@@ -1298,6 +1299,7 @@ void Renderer::create_shadow_maps() {
                                writes.data(), 0, nullptr);
     }
 
+    shadow_maps_begun_ = {};
     spdlog::info("Shadow maps: {} by {}", shadow_map_size_, shadow_map_size_);
 }
 
@@ -4464,19 +4466,21 @@ void Renderer::render(lua_State* L,
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cmd_buf_[fi], &begin_info);
     gpu_timer_.begin(physical_device_, device_, graphics_queue_family_, cmd_buf_[fi], fi);
-    std::array<f32, 16> light_vp{};
+    const bool shadows = presentation.draws_shadows(camera_.distance());
+    // Without shadows every place lies beside the shadow map, where the sun always shines.
+    std::array<f32, 16> light_vp{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 1};
     if (const auto* ground = ground_.get()) {
         PROFILE_ZONE("Render::ground");
         terrain_mesh_.upload(cmd_buf_[fi], allocator_, fi, ground->heightmap());
-        light_vp = compute_light_vp(*ground);
-        // What stands in the light throws its shadow however near to it it is.
-        auto planes = Frustum(light_vp).plane_equations();
-        planes[4] = planes[5] = {0, 0, 0, 1};
-        const Frustum light(planes);
-        choose_ground(*ground, frustum,
-                      presentation.draws_shadows(camera_.distance()) ? &light
-                                                                     : nullptr,
-                      presentation, fi);
+        std::optional<Frustum> light;
+        if (shadows) {
+            light_vp = compute_light_vp(*ground);
+            // What stands in the light throws its shadow however near to it it is.
+            auto planes = Frustum(light_vp).plane_equations();
+            planes[4] = planes[5] = {0, 0, 0, 1};
+            light.emplace(planes);
+        }
+        choose_ground(*ground, frustum, light ? &*light : nullptr, presentation, fi);
     }
 
     // View, light, fog and water of this frame, for all that draws the scene.
@@ -4709,11 +4713,7 @@ void Renderer::render(lua_State* L,
     }
 
     // -- Shadows --
-    if (shadow_render_pass_ && shadow_framebuffer_[fi] &&
-        light_ubo_mapped_[fi] &&
-        ground_) {
-        PROFILE_ZONE("Render::shadow_pass");
-        const bool shadows = presentation.draws_shadows(camera_.distance());
+    if (light_ubo_mapped_[fi]) {
         std::array<f32, 20> light_ubo{};
         std::memcpy(light_ubo.data(), light_vp.data(), sizeof(f32) * 16);
         light_ubo[16] = 1.0f / static_cast<f32>(shadow_map_size_);
@@ -4722,7 +4722,13 @@ void Renderer::render(lua_State* L,
         light_ubo[19] = presentation.soft_shadows() ? 1.0f : 0.0f;
         std::memcpy(light_ubo_mapped_[fi], light_ubo.data(),
                     sizeof(light_ubo));
-
+    }
+    // Without shadows only once, empty: nothing reads the maps then, but the programs name them.
+    shadows_drawn_ = false;
+    if (shadow_render_pass_ && shadow_framebuffer_[fi] && ground_ &&
+        (shadows || !shadow_maps_begun_[fi])) {
+        PROFILE_ZONE("Render::shadow_pass");
+        shadows_drawn_ = shadow_maps_begun_[fi] = true;
         std::array<VkClearValue, 2> shadow_clears{};
         shadow_clears[0].color = {{1.0f, 1.0f, 1.0f, 1.0f}};
         shadow_clears[1].depthStencil = {1.0f, 0};
@@ -4747,7 +4753,6 @@ void Renderer::render(lua_State* L,
         shadow_sc.extent = {shadow_map_size_, shadow_map_size_};
         vkCmdSetScissor(cmd_buf_[fi], 0, 1, &shadow_sc);
 
-        // Emptied also without shadows, or an old one would be seen.
         if (shadows && terrain_mesh_.ready() && shadow_terrain_pipeline_) {
             vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                               shadow_terrain_pipeline_);
@@ -6411,7 +6416,9 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
         swapchain_ && samples != samples_)
         change_samples(samples);
 
-    const u32 shadow_size = std::min(options.shadow_size, most_shadow_map_size_);
+    // Without shadows the maps are only there to be named, and give their memory back.
+    const u32 shadow_size =
+        options.render_shadows ? std::min(options.shadow_size, most_shadow_map_size_) : 1;
     if (swapchain_ && shadow_size != shadow_map_size_) {
         vkDeviceWaitIdle(device_);
         destroy_shadow_maps();
