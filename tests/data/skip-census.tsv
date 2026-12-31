@@ -501,6 +501,8 @@ clear_site_gate_faf	install-faf
 clear_site_gate_vanilla	install-vanilla
 new_ground_gate_faf	install-faf
 new_ground_gate_vanilla	install-vanilla
+stands_on_ground_gate_faf	install-faf
+stands_on_ground_gate_vanilla	install-vanilla
 formation_travel_gate_faf	install-faf
 formation_travel_gate_vanilla	install-vanilla
 guard_ends_gate_faf	install-faf

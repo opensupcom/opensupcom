@@ -1,5 +1,5 @@
 -- When the ground is flattened, who stands there idle stands on the new ground at once, and is
--- not left in it or over it until its next order.
+-- not left in it or over it until its next order. A building as well: see stands_on_ground.
 gate.want = 4
 gate.ticks = 300
 
@@ -22,14 +22,14 @@ ForkThread(function()
     end
     local inside, beside, hall = place('uel0105', 5.5, 5.5), place('uel0105', 11.5, 5.5), place('ueb1101', 8, 8)
     WaitTicks(20)
-    local before, stood = inside:GetPosition()[2], hall:GetPosition()[2]
+    local before = inside:GetPosition()[2]
     local level = GetTerrainHeight(x + 5.5, z + 5.5) + 3
     FlattenMapRect(x, z, 10, 10, level)
     WaitTicks(3)
     gate.row(math.abs(over(inside)) < 0.01 and inside:GetPosition()[2] - before > 2.9,
         'the ground rose 3, the engineer on it ' .. inside:GetPosition()[2] - before .. ', it is ' .. over(inside) .. ' over it')
     gate.row(math.abs(over(beside)) < 0.01, 'one on the slope beside it is ' .. over(beside) .. ' over it')
-    gate.row(hall:GetPosition()[2] == stood, 'a building stays at its height')
+    gate.row(over(hall) == 0, 'a building in it is ' .. over(hall) .. ' over it')
     FlattenMapRect(x, z, 10, 10, level - 4)
     WaitTicks(3)
     gate.row(math.abs(over(inside)) < 0.01, 'and down again: ' .. over(inside))

@@ -417,6 +417,9 @@ public:
     /// A script has put it somewhere else (Warp): it takes the layer and the
     /// height of that place.
     void put_by_script(const map::Terrain& terrain, lua_State* L);
+    /// The ground under a building is another one now (FlattenMapRect): it takes the layer and
+    /// the height of its place as it did when it was made, and keeps its angle.
+    void stand_on_new_ground(const map::Terrain& terrain, lua_State* L);
 
     /// The Dive order (SetNewTargetLayer): begin to dive on the surface, to
     /// come up when submerged. The order is over at once; the way there takes
