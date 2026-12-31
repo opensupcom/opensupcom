@@ -332,6 +332,14 @@ local function shoot(u, id, bp, targets, x, z, by)
         -- Who has not had his turn has the target to himself, and is given it in the end.
         for _, one in open do
             if not shot(one.arm) then
+                local spare
+                if one.target.unit.Tractored then -- by the other claw of FAF's Colossus. Since 3841 nobody can aim at it then.
+                    spare = CreateUnitHPR(one.target.unit:GetUnitId(), 'ARMY_2', x + 14, GetSurfaceHeight(x + 14, z - 6), z - 6, 0, 0, 0)
+                    spare:SetCanTakeDamage(false)
+                    spare:SetCanBeKilled(false)
+                    spare:SetFireState(1)
+                    one.target = { unit = spare, layer = one.target.layer }
+                end
                 local function planes(here)
                     for _, target in targets do
                         if target.layer == 'Air' and alive(target.unit) then
@@ -369,6 +377,7 @@ local function shoot(u, id, bp, targets, x, z, by)
                 end)
                 if not did.shot[one.arm.key] then helped[one.arm.key] = nil end -- it may be behind a switch
                 if alive(u) then IssueClearCommands({ u }) end
+                if spare and not spare:BeenDestroyed() then spare:Destroy() end
             end
         end
     end
