@@ -1,6 +1,7 @@
 -- The order of a tick, as a script can see it. In the original first the weapons of all armies have
 -- their turn, then the orders of all units, then the threads of the scripts, then all that moves
--- (exe 0x007514c3 to 0x007514e6). Each part goes on until its list is empty (0x00409ac0): what a
+-- (exe 0x007514c3 to 0x007514e6). Before the weapons an army is granted what it asked for in the
+-- tick before. Each part goes on until its list is empty (0x00409ac0): what a
 -- weapon, an order or a thread starts still runs in the same tick, and what a hit starts in the next.
 --
 -- Each row says what the original does. Those in `not_yet` ours does not do yet. Such a row is red
@@ -9,9 +10,9 @@
 local not_yet = {
     got_target = true, shot = true, target_there = true, looks_after_firing = true,
     order_waits = true, product_moves = true, finished = true, stop_build = true,
-    start_reclaim = true, stop_reclaim = true, boarded = true, chain = true,
+    start_reclaim = true, stop_reclaim = true, boarded = true, chain = true, granted = true,
 }
-gate.want = 14
+gate.want = 15
 gate.ticks = 3500
 
 local function row(name, happened, as_in_the_original, text)
@@ -50,11 +51,15 @@ local function listen(object, method, heard)
 end
 
 -- The tick of the next call, and that of a thread which is started in it.
-local function watch(object, method)
+local function watch(object, method, in_the_call, in_the_thread)
     local seen = {}
     listen(object, method, function()
         seen.called = GetGameTick()
-        ForkThread(function() seen.ran = GetGameTick() end)
+        if in_the_call then in_the_call() end
+        ForkThread(function()
+            seen.ran = GetGameTick()
+            if in_the_thread then in_the_thread() end
+        end)
     end)
     return seen
 end
@@ -84,7 +89,11 @@ ForkThread(function()
         return CreateUnitHPR(id, army, x + dx, GetSurfaceHeight(x + dx, z + dz), z + dz, 0, 0, 0)
     end
 
-    -- A gun: it finds a target, fires, and hits it.
+    -- A gun: it finds a target, fires, and hits it. What the hit is worth to the army is in its
+    -- storage when the threads have their turn again.
+    ArmyBrains[1]:GiveStorage('Energy', 5000)
+    local before, after
+    local function stored() return ArmyBrains[1]:GetEconomyStored('ENERGY') end
     local tower = place('ueb2101', 'ARMY_1', 10, 10)
     WaitTicks(15)
     local gun = tower:GetWeapon(1)
@@ -96,7 +105,10 @@ ForkThread(function()
         self.CreateProjectile = function(it, bone)
             it.CreateProjectile = nil
             local shell = create(it, bone)
-            hit = watch(shell, 'OnImpact')
+            hit = watch(shell, 'OnImpact', function()
+                before = stored()
+                ArmyBrains[1]:GiveResource('Energy', 300)
+            end, function() after = stored() end)
             return shell
         end
     end)
@@ -107,6 +119,9 @@ ForkThread(function()
     row('shot', made, made == fired, 'a gun fires in tick ' .. tostring(fired) .. ', and its script makes the shot in ' .. tostring(made))
     row('hit', hit and hit.ran, hit and hit.ran == hit.called + 1,
         'a shot hits in tick ' .. tostring(hit and hit.called) .. ', and a thread that this starts runs in ' .. tostring(hit and hit.ran))
+
+    row('granted', after, after and after >= before + 300,
+        'what an army gets in a tick is there for the threads of the next: ' .. tostring(before) .. ' and then ' .. tostring(after))
 
     -- Again, and the target is destroyed in the tick the gun fires in. It goes at the end of the tick.
     local asked, there
