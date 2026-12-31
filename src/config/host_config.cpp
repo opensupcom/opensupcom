@@ -92,6 +92,10 @@ HostConfig compiled_defaults() {
     // `debug` would write millions of lines.
     set(cfg.log.level, LogLevel::Info);
 
+    // Off until it has been played enough.
+    set(cfg.match.own_thread, false);
+    set(cfg.match.begin_later, 0);
+
     return cfg;
 }
 
@@ -123,6 +127,8 @@ const std::vector<FieldSpec>& field_registry() {
 
         // In all three ways.
         {"log.level",       "--log-level", "OSC_LOG_LEVEL"},
+        {"match.ownThread",  "--match-thread",      "OSC_MATCH_THREAD"},
+        {"match.beginLater", "--match-begin-later", "OSC_MATCH_BEGIN_LATER"},
     };
     return registry;
 }

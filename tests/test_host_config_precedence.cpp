@@ -68,6 +68,8 @@ std::string field_as_string(const HostConfig& cfg, std::string_view key) {
     if (key == "display.vsync") return cfg.display.vsync.value ? "true" : "false";
     if (key == "display.groundDetail") return ground_detail_name(cfg.display.ground_detail.value);
     if (key == "log.level")    return log_level_name(cfg.log.level.value);
+    if (key == "match.ownThread")  return cfg.match.own_thread.value ? "true" : "false";
+    if (key == "match.beginLater") return std::to_string(cfg.match.begin_later.value);
     return "<unhandled key in test>";
 }
 
@@ -81,6 +83,8 @@ ValueSource field_source(const HostConfig& cfg, std::string_view key) {
     if (key == "display.vsync")   return cfg.display.vsync.source;
     if (key == "display.groundDetail") return cfg.display.ground_detail.source;
     if (key == "log.level")       return cfg.log.level.source;
+    if (key == "match.ownThread")  return cfg.match.own_thread.source;
+    if (key == "match.beginLater") return cfg.match.begin_later.source;
     return ValueSource::Unset;
 }
 
@@ -188,6 +192,17 @@ TEST_CASE("precedence matrix: CLI > environment > JSON > discovery > default",
         {"log.level: compiled default is info", "log.level",
          nullptr, nullptr, nullptr, nullptr,
          "info", ValueSource::CompiledDefault},
+
+        // -- the match beside the drawing --
+        {"match.ownThread: cli wins", "match.ownThread",
+         "off", "on", "true", nullptr,
+         "false", ValueSource::CommandLine},
+        {"match.ownThread: json beats the default", "match.ownThread",
+         nullptr, nullptr, "true", nullptr,
+         "true", ValueSource::ConfigFile},
+        {"match.beginLater: json beats the default", "match.beginLater",
+         nullptr, nullptr, "40", nullptr,
+         "40", ValueSource::ConfigFile},
     };
 
     for (const Row& row : rows) {

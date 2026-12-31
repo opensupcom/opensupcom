@@ -111,8 +111,10 @@ const char* expectation_for(std::string_view key) {
         return "expected low, normal or high";
     if (key == "display.highDpi" || key == "ui.scale")
         return "expected auto, on or off";
-    if (key == "display.vsync" || key == "audio.enabled")
+    if (key == "display.vsync" || key == "audio.enabled" || key == "match.ownThread")
         return "expected true or false";
+    if (key == "match.beginLater")
+        return "expected milliseconds, 0 to 90";
     if (key == "content.profile")
         return "expected retail or faf";
     return "value not accepted";
@@ -139,7 +141,7 @@ std::optional<std::string> scalar_to_string(const nlohmann::json& value) {
 }
 
 // The sections of the file.
-constexpr std::string_view kSections[] = {"content", "display", "audio", "ui", "log"};
+constexpr std::string_view kSections[] = {"content", "display", "audio", "ui", "log", "match"};
 
 // Puts a text into the field of that name. False if it cannot be read as that kind; the range
 // is not checked here.
@@ -205,11 +207,19 @@ bool apply_raw(HostConfig& cfg, std::string_view key, const std::string& raw,
         assign(cfg.display.render_scale, value);
         return true;
     }
-    if (key == "display.vsync" || key == "audio.enabled") {
+    if (key == "display.vsync" || key == "audio.enabled" || key == "match.ownThread") {
         bool value = false;
         if (!parse_bool_raw(raw, value)) return fail();
-        assign(key == "display.vsync" ? cfg.display.vsync : cfg.audio.enabled,
+        assign(key == "display.vsync"   ? cfg.display.vsync
+               : key == "audio.enabled" ? cfg.audio.enabled
+                                        : cfg.match.own_thread,
                value);
+        return true;
+    }
+    if (key == "match.beginLater") {
+        int value = 0;
+        if (!parse_int_raw(raw, value)) return fail();
+        assign(cfg.match.begin_later, value);
         return true;
     }
     if (key == "audio.masterVolume") {
@@ -315,6 +325,14 @@ std::optional<std::string> raw_string_for(const HostConfig& cfg,
     if (key == "log.level") {
         if (!filed(cfg.log.level)) return std::nullopt;
         return std::string(log_level_name(cfg.log.level.value));
+    }
+    if (key == "match.ownThread") {
+        if (!filed(cfg.match.own_thread)) return std::nullopt;
+        return std::string(cfg.match.own_thread.value ? "true" : "false");
+    }
+    if (key == "match.beginLater") {
+        if (!filed(cfg.match.begin_later)) return std::nullopt;
+        return std::to_string(cfg.match.begin_later.value);
     }
     return std::nullopt;
 }
@@ -423,6 +441,10 @@ void write_field(nlohmann::json& doc, const HostConfig& cfg,
         if (filed(cfg.log.level) && cfg.log.level.value != LogLevel::Unknown) {
             assign("log", "level", log_level_name(cfg.log.level.value));
         }
+    } else if (key == "match.ownThread") {
+        if (filed(cfg.match.own_thread)) assign("match", "ownThread", cfg.match.own_thread.value);
+    } else if (key == "match.beginLater") {
+        if (filed(cfg.match.begin_later)) assign("match", "beginLater", cfg.match.begin_later.value);
     }
 }
 

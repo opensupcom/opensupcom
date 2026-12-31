@@ -76,6 +76,8 @@ ValueSource field_source(const HostConfig& cfg, std::string_view key) {
     if (key == "ui.scale")             return cfg.ui.scale.source;
     if (key == "ui.language")          return cfg.ui.language.source;
     if (key == "log.level")            return cfg.log.level.source;
+    if (key == "match.ownThread")      return cfg.match.own_thread.source;
+    if (key == "match.beginLater")     return cfg.match.begin_later.source;
     return ValueSource::Unset;
 }
 
@@ -96,6 +98,8 @@ std::string field_origin(const HostConfig& cfg, std::string_view key) {
     if (key == "ui.scale")             return cfg.ui.scale.origin;
     if (key == "ui.language")          return cfg.ui.language.origin;
     if (key == "log.level")            return cfg.log.level.origin;
+    if (key == "match.ownThread")      return cfg.match.own_thread.origin;
+    if (key == "match.beginLater")     return cfg.match.begin_later.origin;
     return {};
 }
 
@@ -141,7 +145,8 @@ TEST_CASE("every loaded field is attributed to the config file",
                     "vsync": false, "groundDetail": "high"},
         "audio": {"enabled": true, "masterVolume": 0.65},
         "ui": {"scale": "on", "language": "en"},
-        "log": {"level": "debug"}
+        "log": {"level": "debug"},
+        "match": {"ownThread": true, "beginLater": 40}
     })");
 
     const LoadResult result = load(file);
@@ -170,6 +175,8 @@ TEST_CASE("every loaded field is attributed to the config file",
     CHECK(result.config.ui.scale.value == "on");
     CHECK(result.config.ui.language.value == "en");
     CHECK(result.config.log.level.value == LogLevel::Debug);
+    CHECK(result.config.match.own_thread.value);
+    CHECK(result.config.match.begin_later.value == 40);
 }
 
 TEST_CASE("fields the file does not set stay compiled defaults",

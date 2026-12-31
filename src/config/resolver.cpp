@@ -75,8 +75,10 @@ const char* expectation_for(std::string_view key) {
         return "expected low, normal or high";
     if (key == "display.highDpi" || key == "ui.scale")
         return "expected auto, on or off";
-    if (key == "display.vsync" || key == "audio.enabled")
+    if (key == "display.vsync" || key == "audio.enabled" || key == "match.ownThread")
         return "expected true or false";
+    if (key == "match.beginLater")
+        return "expected milliseconds, 0 to 90";
     if (key == "content.profile")
         return "expected retail or faf";
     if (key == "log.level")
@@ -136,11 +138,19 @@ Applied apply_field(HostConfig& cfg, std::string_view key,
         assign(cfg.display.render_scale, value, source, std::move(origin));
         return Applied::Accepted;
     }
-    if (key == "display.vsync" || key == "audio.enabled") {
+    if (key == "display.vsync" || key == "audio.enabled" || key == "match.ownThread") {
         bool value = false;
         if (!parse_bool(raw, value)) return Applied::ParseFailed;
-        assign(key == "display.vsync" ? cfg.display.vsync : cfg.audio.enabled,
+        assign(key == "display.vsync"   ? cfg.display.vsync
+               : key == "audio.enabled" ? cfg.audio.enabled
+                                        : cfg.match.own_thread,
                value, source, std::move(origin));
+        return Applied::Accepted;
+    }
+    if (key == "match.beginLater") {
+        int value = 0;
+        if (!parse_int(raw, value) || value < 0 || value > 90) return Applied::ParseFailed;
+        assign(cfg.match.begin_later, value, source, std::move(origin));
         return Applied::Accepted;
     }
     if (key == "audio.masterVolume") {
