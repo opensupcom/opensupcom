@@ -598,6 +598,7 @@ int main(int argc, char* argv[]) {
                                                      boot_renderer, start_notice, app, config, game_versions))
             return *ended;
     if (osc::starts_in_full_screen(args, host_config)) app.fill_screen(); // not the setup screen itself
+    if (boot_renderer) boot_renderer->set_ground_error_scale(osc::ground_error_scale(host_config));
 
     // -- The files and the simulation's Lua state --
     // `session_rt` owns what lives as long as a match.

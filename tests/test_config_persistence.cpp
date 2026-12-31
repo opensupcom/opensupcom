@@ -70,6 +70,7 @@ ValueSource field_source(const HostConfig& cfg, std::string_view key) {
     if (key == "display.highDpi")      return cfg.display.high_dpi.source;
     if (key == "display.renderScale")  return cfg.display.render_scale.source;
     if (key == "display.vsync")        return cfg.display.vsync.source;
+    if (key == "display.groundDetail") return cfg.display.ground_detail.source;
     if (key == "audio.enabled")        return cfg.audio.enabled.source;
     if (key == "audio.masterVolume")   return cfg.audio.master_volume.source;
     if (key == "ui.scale")             return cfg.ui.scale.source;
@@ -89,6 +90,7 @@ std::string field_origin(const HostConfig& cfg, std::string_view key) {
     if (key == "display.highDpi")      return cfg.display.high_dpi.origin;
     if (key == "display.renderScale")  return cfg.display.render_scale.origin;
     if (key == "display.vsync")        return cfg.display.vsync.origin;
+    if (key == "display.groundDetail") return cfg.display.ground_detail.origin;
     if (key == "audio.enabled")        return cfg.audio.enabled.origin;
     if (key == "audio.masterVolume")   return cfg.audio.master_volume.origin;
     if (key == "ui.scale")             return cfg.ui.scale.origin;
@@ -136,7 +138,7 @@ TEST_CASE("every loaded field is attributed to the config file",
         "content": {"faPath": "/Games/FA", "fafPath": "/Games/FAF", "profile": "faf"},
         "display": {"mode": "borderless", "width": 2560, "height": 1440,
                     "display": "DP-1", "highDpi": "auto", "renderScale": 0.8,
-                    "vsync": false},
+                    "vsync": false, "groundDetail": "high"},
         "audio": {"enabled": true, "masterVolume": 0.65},
         "ui": {"scale": "on", "language": "en"},
         "log": {"level": "debug"}
@@ -162,6 +164,7 @@ TEST_CASE("every loaded field is attributed to the config file",
     CHECK(result.config.display.height.value == 1440);
     CHECK(result.config.display.render_scale.value == 0.8);
     CHECK_FALSE(result.config.display.vsync.value);
+    CHECK(result.config.display.ground_detail.value == GroundDetail::High);
     CHECK(result.config.audio.enabled.value);
     CHECK(result.config.audio.master_volume.value == 0.65);
     CHECK(result.config.ui.scale.value == "on");

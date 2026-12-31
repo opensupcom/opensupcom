@@ -163,6 +163,15 @@ bool starts_in_full_screen(const cli::CommandLine& args, const config::HostConfi
            config::fills_screen(cfg.display.mode.value);
 }
 
+f32 ground_error_scale(const config::HostConfig& cfg) {
+    switch (cfg.display.ground_detail.value) {
+    case config::GroundDetail::Low: return 2.0f;
+    case config::GroundDetail::Normal: return 1.0f;
+    case config::GroundDetail::High: return 0.5f;
+    }
+    return 1.0f;
+}
+
 std::filesystem::path derive_init_file(
     const osc::cli::CommandLine& args, const osc::config::HostConfig& cfg,
     const std::filesystem::path& resource_dir) {

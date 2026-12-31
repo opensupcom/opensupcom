@@ -22,7 +22,7 @@ FIRST, STEP, LATER = 90, 12, 9  # the frame of the first step, frames between tw
 class Match:
     """Runs the steps one after the other, and has a picture of each."""
 
-    def __init__(self, args: argparse.Namespace, steps: list[str], view: list[str]):
+    def __init__(self, args: argparse.Namespace, steps: list[str], view: list[str], **variables: str):
         init = "OSC_FAF_INIT" if args.game == "faf" else "OSC_VANILLA_INIT"
         runs = [FIRST + STEP * n for n in range(len(steps))]
         frames = [run + LATER for run in runs]
@@ -31,7 +31,7 @@ class Match:
                  "if osc_stage_run == 1 then SessionRequestPause() end "
                  + " ".join(f"if osc_stage_run == {n} then {step} end" for n, step in enumerate(steps, 1)))
         env = dict(os.environ, OSC_MUTE_AUDIO="1", OSC_STAGE_UI_LUA=stage,
-                   OSC_STAGE_UI_FRAME=",".join(map(str, runs)))
+                   OSC_STAGE_UI_FRAME=",".join(map(str, runs)), **variables)
         folder = capture_dirs.new_dir(f"{args.option}-", args.output)
         command = [str(args.engine.resolve()), "--init", env[init], "--fa-path", env["OSC_FA_PATH"],
                    "--map", "/maps/SCMP_009/SCMP_009_scenario.lua", "--no-fow", *view,
@@ -134,7 +134,22 @@ def textures(args: argparse.Namespace) -> None:
     assert not high.changed(again), "set back, something is left"
 
 
-OPTIONS = {"antialiasing": antialiasing, "shadows": shadows, "textures": textures}
+def ground(args: argparse.Namespace) -> None:
+    """Our own setting: the higher the detail, the nearer the ground is to one that is drawn from
+    every one of its heights."""
+    away = []
+    for detail in ("low", "normal", "high"):
+        drawn, exact = Match(args, ["", "ConExecute('ren_ViewError 0')"],
+                             ["--camera-x", "160", "--camera-z", "580", "--camera-dist", "220",
+                              "--camera-pitch", "0.5"], OSC_GROUND_DETAIL=detail).pictures
+        away.append(sum(abs(p - q) for one, other in zip(drawn.rows, exact.rows)
+                        for p, q in zip(one, other)) / (drawn.width * drawn.height))
+    print(f"picture-quality: the ground is off by {away[0]:.2f}, {away[1]:.2f} and {away[2]:.2f} at low, "
+          f"normal and high")
+    assert away[0] > away[1] > away[2], "more detail is no nearer to the heights"
+
+
+OPTIONS = {"antialiasing": antialiasing, "shadows": shadows, "textures": textures, "ground": ground}
 
 
 def main() -> int:

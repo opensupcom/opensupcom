@@ -107,6 +107,8 @@ const char* expectation_for(std::string_view key) {
         return "expected a number";
     if (key == "display.mode")
         return "expected windowed, borderless or fullscreen";
+    if (key == "display.groundDetail")
+        return "expected low, normal or high";
     if (key == "display.highDpi" || key == "ui.scale")
         return "expected auto, on or off";
     if (key == "display.vsync" || key == "audio.enabled")
@@ -171,6 +173,12 @@ bool apply_raw(HostConfig& cfg, std::string_view key, const std::string& raw,
         WindowMode mode{};
         if (!parse_window_mode_raw(raw, mode)) return fail();
         assign(cfg.display.mode, mode);
+        return true;
+    }
+    if (key == "display.groundDetail") {
+        GroundDetail detail{};
+        if (!ground_detail_from_name(raw, detail)) return fail();
+        assign(cfg.display.ground_detail, detail);
         return true;
     }
     if (key == "display.width" || key == "display.height") {
@@ -282,6 +290,10 @@ std::optional<std::string> raw_string_for(const HostConfig& cfg,
         if (!filed(cfg.display.vsync)) return std::nullopt;
         return cfg.display.vsync.value ? std::string("true")
                                        : std::string("false");
+    }
+    if (key == "display.groundDetail") {
+        if (!filed(cfg.display.ground_detail)) return std::nullopt;
+        return std::string(ground_detail_name(cfg.display.ground_detail.value));
     }
     if (key == "audio.enabled") {
         if (!filed(cfg.audio.enabled)) return std::nullopt;
@@ -396,6 +408,8 @@ void write_field(nlohmann::json& doc, const HostConfig& cfg,
         if (filed(cfg.display.render_scale)) assign("display", "renderScale", cfg.display.render_scale.value);
     } else if (key == "display.vsync") {
         if (filed(cfg.display.vsync)) assign("display", "vsync", cfg.display.vsync.value);
+    } else if (key == "display.groundDetail") {
+        if (filed(cfg.display.ground_detail)) assign("display", "groundDetail", ground_detail_name(cfg.display.ground_detail.value));
     } else if (key == "audio.enabled") {
         if (filed(cfg.audio.enabled)) assign("audio", "enabled", cfg.audio.enabled.value);
     } else if (key == "audio.masterVolume") {

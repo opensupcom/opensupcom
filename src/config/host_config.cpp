@@ -40,6 +40,24 @@ LogLevel log_level_from_name(std::string_view name) {
     return LogLevel::Unknown;
 }
 
+const char* ground_detail_name(GroundDetail detail) {
+    switch (detail) {
+        case GroundDetail::Low:    return "low";
+        case GroundDetail::Normal: return "normal";
+        case GroundDetail::High:   return "high";
+    }
+    return "normal";
+}
+
+bool ground_detail_from_name(std::string_view name, GroundDetail& out) {
+    for (const GroundDetail detail : {GroundDetail::Low, GroundDetail::Normal, GroundDetail::High})
+        if (name == ground_detail_name(detail)) {
+            out = detail;
+            return true;
+        }
+    return false;
+}
+
 HostConfig compiled_defaults() {
     HostConfig cfg;
 
@@ -63,6 +81,7 @@ HostConfig compiled_defaults() {
     set(cfg.display.high_dpi, TriState::Auto);
     set(cfg.display.render_scale, 1.0);
     set(cfg.display.vsync, true);
+    set(cfg.display.ground_detail, GroundDetail::Normal);
 
     set(cfg.audio.enabled, true);
     set(cfg.audio.master_volume, 0.8);
@@ -88,6 +107,9 @@ const std::vector<FieldSpec>& field_registry() {
         {"display.mode",       "--window-mode", "OSC_WINDOW_MODE"},
         {"display.width",      "--width",       "OSC_WIDTH"},
         {"display.height",     "--height",      "OSC_HEIGHT"},
+
+        // For pictures of every step.
+        {"display.groundDetail", "", "OSC_GROUND_DETAIL"},
 
         // Only in the file.
         {"display.display",     "", ""},

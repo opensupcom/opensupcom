@@ -356,6 +356,10 @@ public:
 
     bool is_mouse_pressed(int glfw_button) const;
 
+    /// Our own setting, the detail of the ground: this times as far from its heights as
+    /// `ren_ViewError` lets it be, whatever a script sets that to.
+    void set_ground_error_scale(f32 scale) { ground_error_scale_ = scale; }
+
     static constexpr u32 FRAMES_IN_FLIGHT = 2;
 
 private:
@@ -546,6 +550,7 @@ private:
     VkSampler water_point_sampler_ = VK_NULL_HANDLE;
 
     TerrainMesh terrain_mesh_;
+    f32 ground_error_scale_ = 1.0f;
     UnitRenderer unit_renderer_;
     WaterRenderer water_renderer_;
     VisionRenderer vision_renderer_;

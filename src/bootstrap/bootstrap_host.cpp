@@ -14,6 +14,7 @@ constexpr const char* kFaKey = "content.faPath";
 constexpr const char* kFafKey = "content.fafPath";
 constexpr const char* kProfileKey = "content.profile";
 constexpr const char* kModeKey = "display.mode";
+constexpr const char* kGroundKey = "display.groundDetail";
 constexpr const char* kDetailedLogKey = "log.detailed"; // no key of config.json
 
 const char* key_for(content::RootKind kind) {
@@ -48,6 +49,7 @@ DefaultBootstrapHost::DefaultBootstrapHost(HostServices services,
     : services_(std::move(services)),
       config_(std::move(config)),
       first_mode_(config_.display.mode),
+      first_ground_detail_(config_.display.ground_detail),
       resolver_report_(std::move(report)) {
     if (!services_.persist_config) {
         services_.persist_config = persist_config_not_implemented;
@@ -113,6 +115,11 @@ void DefaultBootstrapHost::set_field(std::string_view key, std::string value) {
         if (full == config::fills_screen(first_mode_.value)) config_.display.mode = first_mode_;
         else stamp(config_.display.mode, full ? config::WindowMode::Fullscreen : config::WindowMode::Windowed,
                    kModeKey);
+    } else if (key == kGroundKey) {
+        config::GroundDetail detail{};
+        if (!config::ground_detail_from_name(value, detail)) return;
+        if (detail == first_ground_detail_.value) config_.display.ground_detail = first_ground_detail_;
+        else stamp(config_.display.ground_detail, detail, kGroundKey);
     } else if (key == kDetailedLogKey) {
         detailed_log_ = value == "on";
     } else {
