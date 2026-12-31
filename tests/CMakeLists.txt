@@ -1515,6 +1515,7 @@ foreach(osc_script
     first_rally
     clear_site
     new_ground
+    stands_on_ground
     formation_travel
     guards
     stop_and_go

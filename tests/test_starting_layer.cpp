@@ -1,9 +1,14 @@
-// The layer a unit without a motion type is created on.
+// The layer a unit without a motion type is created on, and has when the ground under it changes.
 #include <catch2/catch_test_macros.hpp>
 
 #include "map/terrain.hpp"
+#include "sim/manipulator.hpp"
+#include "sim/sim_state.hpp"
 #include "sim/starting_layer.hpp"
+#include "sim/unit.hpp"
 #include "sim/weapon.hpp"
+
+#include <memory>
 
 using namespace osc;
 using map::Heightmap;
@@ -104,4 +109,41 @@ TEST_CASE("an air cap is Air, but an experimental one starts on the ground",
     fp = built_on("Sub|Water");
     fp.experimental = true;
     CHECK(starting_layer(fp, 0, 8, 8, t) == "Water");
+}
+
+TEST_CASE("levelling the ground puts a building on it at once", "[layer]") {
+    sim::SimState sim{nullptr, nullptr};
+    sim.set_terrain(std::make_unique<Terrain>(shore()));
+    const auto building = [&](const char* layer, const char* built_on, f32 x, f32 z, f32 y) -> sim::Unit& {
+        auto made = std::make_unique<sim::Unit>();
+        made->set_motion_type("RULEUMT_None");
+        made->set_layer(layer);
+        made->set_ground_needs(sim::parse_layer_caps(built_on), 0, 0, 0);
+        made->set_position({x, y, z});
+        made->snap_sim_position();
+        const u32 id = sim.entity_registry().register_entity(std::move(made));
+        return static_cast<sim::Unit&>(*sim.entity_registry().find(id));
+    };
+    auto& on_land = building("Land", "Land|Water", 24, 8, 14);
+    auto& below = building("Seabed", "Land|Seabed", 8, 8, 2);
+    auto& afloat = building("Water", "Water", 8, 16, 10);
+    auto& carried = building("Land", "Land", 24, 18, 20);
+    carried.set_parent(on_land.entity_id(), 0);
+    const auto turn = sim::euler_to_quat(0, 0.1f, 0);
+    REQUIRE(on_land.set_orientation(turn));
+
+    // One corner of the map's grid, as FAF's scripts do it.
+    sim.flatten_map_rect(24, 8, 0, 0, 15);
+    CHECK(on_land.position().y == sim.terrain()->get_terrain_height(24, 8));
+    CHECK(on_land.position().y == 15);
+    CHECK(on_land.published_movement().y == 0); // it is no movement
+    CHECK(on_land.orientation() == turn);
+
+    sim.flatten_map_rect(0, 0, 16, 20, 3);
+    CHECK(below.position().y == 3);
+    CHECK(afloat.position().y == 10);
+    sim.flatten_map_rect(18, 2, 12, 26, 4); // under the water
+    CHECK(on_land.layer() == "Water");
+    CHECK(on_land.position().y == 10);
+    CHECK(carried.position().y == 20);
 }
