@@ -569,6 +569,62 @@ std::vector<Entity*> EntityRegistry::units_touching(f32 x, f32 z, f32 reach) con
     return result;
 }
 
+bool EntityRegistry::any_unit_touching(f32 x, f32 z, f32 reach,
+                                       const std::function<bool(const Entity&)>& is_it) const {
+    bool found = false;
+    const f32 most = reach + max_unit_collision_bound_;
+    visit_near(x - most, z - most, x + most, z + most, Among::Units,
+               [&](const GridEntry& at) { return !found && can_touch(at, x, z, reach); },
+               [&](const GridEntry& at) { found = is_it(*at.e); });
+    return found;
+}
+
+bool EntityRegistry::any_unit_on_way(const Vector3& from, const Vector3& to, f32 width,
+                                     const std::function<bool(const Entity&)>& is_it) const {
+    const f32 dx = to.x - from.x, dz = to.z - from.z;
+    const f32 length = std::sqrt(dx * dx + dz * dz);
+    if (length <= 0) return false;
+    const f32 ax = dx / length, az = dz / length, half = length * .5f;
+    const f32 mx = (from.x + to.x) * .5f, mz = (from.z + to.z) * .5f;
+    constexpr f32 kSpare = 1.0f; // far more than all rounding here
+    const auto on_way = [&](const GridEntry& at) {
+        const f32 x = at.x - mx, z = at.z - mz, far = at.reach + kSpare;
+        return std::abs(x * az - z * ax) <= width + far && std::abs(x * ax + z * az) <= half + far &&
+               can_touch(at, mx, mz, half + width) && !at.e->destroyed() && is_it(*at.e);
+    };
+    if (!grid_initialized_) {
+        return std::any_of(unit_list_.begin(), unit_list_.end(),
+                           [&](Entity* e) { return on_way(entry_of(*e)); });
+    }
+    // Row after row, the cells that the way passes within `aside`.
+    const f32 aside = width + max_unit_collision_bound_ + 2 * kSpare;
+    const auto side = static_cast<f32>(bodies_in_.size);
+    i32 x_first, z_first, x_last, z_last;
+    bodies_in_.cell_at(0, std::min(from.z, to.z) - aside, x_first, z_first);
+    bodies_in_.cell_at(0, std::max(from.z, to.z) + aside, x_last, z_last);
+    for (i32 cz = z_first; cz <= z_last; ++cz) {
+        // The part of it that is no further than that from this row; the rows at the edge of the
+        // map go on for ever.
+        f32 t0 = 0, t1 = 1;
+        if (dz != 0) {
+            const f32 low = (static_cast<f32>(cz) * side - aside - from.z) / dz,
+                      high = (static_cast<f32>(cz + 1) * side + aside - from.z) / dz;
+            if (cz > 0) (dz > 0 ? t0 : t1) = std::clamp(low, 0.0f, 1.0f);
+            if (cz + 1 < static_cast<i32>(bodies_in_.height))
+                (dz > 0 ? t1 : t0) = std::clamp(high, 0.0f, 1.0f);
+        }
+        const f32 x0 = from.x + dx * t0, x1 = from.x + dx * t1;
+        i32 row;
+        bodies_in_.cell_at(std::min(x0, x1) - aside, 0, x_first, row);
+        bodies_in_.cell_at(std::max(x0, x1) + aside, 0, x_last, row);
+        for (i32 cx = x_first; cx <= x_last; ++cx) {
+            const auto& units = body_cells_[bodies_in_.index(cx, cz)][kUnit];
+            if (std::any_of(units.begin(), units.end(), on_way)) return true;
+        }
+    }
+    return false;
+}
+
 std::vector<u32> EntityRegistry::units_in_rect(f32 x0, f32 z0, f32 x1, f32 z1) const {
     return rect_query(x0, z0, x1, z1, Among::Units);
 }

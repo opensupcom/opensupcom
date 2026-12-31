@@ -100,6 +100,16 @@ public:
     /// large as the largest is not found; retail finds it (Moho 0x102f53d0).
     std::vector<Entity*> units_touching(f32 x, f32 z, f32 reach) const;
 
+    /// Is there one among them for which `is_it` holds? Asked in no order, and no more once one is
+    /// found.
+    bool any_unit_touching(f32 x, f32 z, f32 reach,
+                           const std::function<bool(const Entity&)>& is_it) const;
+    /// Is there one for which `is_it` holds among those that units_touching finds round the middle
+    /// of a straight way, within half its length and `width`? Whoever cannot touch the way is not
+    /// asked about: `is_it` must say no to him.
+    bool any_unit_on_way(const Vector3& from, const Vector3& to, f32 width,
+                         const std::function<bool(const Entity&)>& is_it) const;
+
     /// By ascending id, which every machine agrees on; for_each has no such order. A copy, so
     /// the caller may make and destroy entities meanwhile.
     std::vector<u32> ordered_ids() const { return ordered_ids_; }
