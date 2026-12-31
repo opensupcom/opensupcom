@@ -1557,6 +1557,7 @@ foreach(osc_script
     trees
     unit_flags
     shield_switch
+    shield_help
     rotators
     captured
     fell_this_tick

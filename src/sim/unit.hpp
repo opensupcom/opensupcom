@@ -720,7 +720,13 @@ public:
     /// Not before its arm points there (exe 0x0060069c).
     bool is_repairing() const { return task_.work == Work::Repair && task_.engaged; }
     /// Is there anything a repairer could do for this unit?
-    bool needs_work(const Unit& unit) const;
+    bool needs_work(const Unit& unit, const EntityRegistry& registry) const;
+    /// The shield of what has the category SHIELD, on or off, if it is not whole; else null. The original
+    /// takes the unit's focus for it (exe 0x005ffe06), which the scripts point at the shield they make.
+    Entity* hurt_shield(const EntityRegistry& registry) const;
+    /// A tick of this one's work for the shield of what it repairs. False when there is nothing left to do.
+    /// `work` for the unit itself is only half when both are hurt.
+    bool mend_shield(Unit& target, f32 efficiency, f32& work, EntityRegistry& registry, lua_State* L);
     bool start_repair(const UnitCommand& cmd, EntityRegistry& registry, lua_State* L);
     bool progress_repair(f64 dt, EntityRegistry& registry, lua_State* L,
                           f32 efficiency = 1.0f, map::PathfindingGrid* grid = nullptr);
