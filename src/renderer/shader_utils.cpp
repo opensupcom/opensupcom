@@ -2024,48 +2024,65 @@ void main() {
 "    return scene.camUp.xyz * seen.x - scene.camRight.xyz * seen.y;\n" \
 "}\n"
 
+#define OSC_PARTICLE \
+OSC_SCENE_UBO(2) \
+"// The view is in the scene's block (set 2). One of these for each particle.\n" \
+"layout(location = 0) in vec3 inPos;       // world position\n" \
+"layout(location = 1) in float inSize;     // billboard half-extent\n" \
+"layout(location = 2) in float inRotation; // rotation in radians\n" \
+"layout(location = 3) in float inLifeFraction;\n" \
+"layout(location = 4) in float inRampSelection;\n" \
+"layout(location = 5) in float inFacing;   // ParticleFacing\n" \
+"layout(location = 6) in vec2 inUVOffset;  // texture frame offset\n" \
+"layout(location = 7) in vec2 inUVSize;    // texture frame size\n" \
+"layout(location = 8) in vec3 inAxis;      // what an aligned quad points along\n" \
+"\n" \
+"layout(location = 0) out vec2 fragUV;\n" \
+"layout(location = 1) out vec2 rampUV;\n" \
+OSC_QUAD OSC_ACROSS_SIGHT \
+"void placeParticle() {\n" \
+"    vec2 corner = quadCorner();\n" \
+"    vec2 arm = corner * 2.0 - 1.0;\n" \
+"    vec3 right = scene.camRight.xyz;\n" \
+"    vec3 up = scene.camUp.xyz;\n" \
+"    if (inFacing > 1.5) {\n" \
+"        // Along the way it flies, and shorter when that is towards the eye. It\n" \
+"        // does not turn.\n" \
+"        float way = length(inAxis);\n" \
+"        if (way > 0.000001) up = inAxis / way;\n" \
+"        right = acrossSight(up);\n" \
+"    } else {\n" \
+"        bool inFlat = inFacing > 0.5;\n" \
+"        if (inFlat) {\n" \
+"            right = vec3(1.0, 0.0, 0.0);\n" \
+"            up = vec3(0.0, 0.0, 1.0);\n" \
+"        }\n" \
+"        float c = cos(inRotation), s = sin(inRotation);\n" \
+"        arm = mat2(c, s, -s, c) * arm;\n" \
+"    }\n" \
+"    arm *= inSize;\n" \
+"    gl_Position = scene.viewProj * vec4(inPos + right * arm.x + up * arm.y, 1.0);\n" \
+"\n" \
+"    fragUV = inUVOffset + corner * inUVSize;\n" \
+"    rampUV = vec2(inLifeFraction, inRampSelection);\n" \
+"}\n"
+
 const char* particle_vert = R"glsl(
 #version 450
-)glsl" OSC_SCENE_UBO(2) R"glsl(
-// The view is in the scene's block (set 2). One of these for each particle.
-layout(location = 0) in vec3 inPos;       // world position
-layout(location = 1) in float inSize;     // billboard half-extent
-layout(location = 2) in float inRotation; // rotation in radians
-layout(location = 3) in float inLifeFraction;
-layout(location = 4) in float inRampSelection;
-layout(location = 5) in float inFacing;   // ParticleFacing
-layout(location = 6) in vec2 inUVOffset;  // texture frame offset
-layout(location = 7) in vec2 inUVSize;    // texture frame size
-layout(location = 8) in vec3 inAxis;      // what an aligned quad points along
+)glsl" OSC_PARTICLE R"glsl(
+void main() { placeParticle(); }
+)glsl";
 
-layout(location = 0) out vec2 fragUV;
-layout(location = 1) out vec2 rampUV;
-)glsl" OSC_QUAD OSC_ACROSS_SIGHT R"glsl(
+// For a particle that bends what is behind it, also where on the screen its corner is.
+// Between the corners that goes by the depth, as in the original, so a ring that lies on
+// the ground bends the picture more than one that faces the camera.
+const char* particle_bend_vert = R"glsl(
+#version 450
+)glsl" OSC_PARTICLE R"glsl(
+layout(location = 2) out vec2 onScreen;
 void main() {
-    vec2 corner = quadCorner();
-    vec2 arm = corner * 2.0 - 1.0;
-    vec3 right = scene.camRight.xyz;
-    vec3 up = scene.camUp.xyz;
-    if (inFacing > 1.5) {
-        // Along the way it flies, and shorter when that is towards the eye. It
-        // does not turn.
-        float way = length(inAxis);
-        if (way > 0.000001) up = inAxis / way;
-        right = acrossSight(up);
-    } else {
-        bool inFlat = inFacing > 0.5;
-        if (inFlat) {
-            right = vec3(1.0, 0.0, 0.0);
-            up = vec3(0.0, 0.0, 1.0);
-        }
-        float c = cos(inRotation), s = sin(inRotation);
-        arm = mat2(c, s, -s, c) * arm;
-    }
-    arm *= inSize;
-    gl_Position = scene.viewProj * vec4(inPos + right * arm.x + up * arm.y, 1.0);
-
-    fragUV = inUVOffset + corner * inUVSize;
-    rampUV = vec2(inLifeFraction, inRampSelection);
+    placeParticle();
+    onScreen = 0.5 + 0.5 * gl_Position.xy / gl_Position.w;
 }
 )glsl";
 
@@ -2091,6 +2108,26 @@ void main() {
     vec4 rampColor = texture(rampSampler, clamp(rampUV, 0.0, 1.0));
     outColor = texColor * rampColor;
     outColor.rgb = distanceFog(outColor.rgb);
+}
+)glsl";
+
+// It has no colour of its own. Red and green of its picture say from where beside it the
+// scene is seen, half being straight on and the ends half a hundredth of the screen away.
+// It comes after the fog, so it has none.
+const char* particle_bend_frag = R"glsl(
+#version 450
+layout(set = 0, binding = 0) uniform sampler2D texSampler;
+layout(set = 1, binding = 0) uniform sampler2D rampSampler;
+layout(set = 3, binding = 0) uniform sampler2D sceneBehind;
+layout(location = 0) in vec2 fragUV;
+layout(location = 1) in vec2 rampUV;
+layout(location = 2) in vec2 onScreen;
+layout(location = 0) out vec4 outColor;
+
+void main() {
+    vec4 lens = texture(texSampler, vec2(fragUV.x, clamp(fragUV.y, 0.0, 1.0)));
+    outColor.a = lens.a * texture(rampSampler, clamp(rampUV, 0.0, 1.0)).a;
+    outColor.rgb = texture(sceneBehind, onScreen + (lens.xy - 0.5) / 100.0).rgb;
 }
 )glsl";
 

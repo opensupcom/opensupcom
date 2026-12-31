@@ -1002,6 +1002,8 @@ TEST_CASE("billboard shaders implement retail particle texture times ramp",
     REQUIRE(validate_glsl(shaders::particle_frag, "particle_frag", false,
                           error));
     INFO(error);
+    CHECK(validate_glsl(shaders::particle_bend_vert, "particle_bend_vert", true, error));
+    CHECK(validate_glsl(shaders::particle_bend_frag, "particle_bend_frag", false, error));
 }
 
 TEST_CASE("TLight uses named textures, tick lifetime, and no depth test",

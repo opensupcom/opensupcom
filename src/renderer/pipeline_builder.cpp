@@ -271,8 +271,10 @@ PipelineBuilder particle_fx_pipeline(ParticleFx family, uint32_t mode) {
          VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR},
         {VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE},
         {VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA},
+        {VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA},
     };
-    if (mode >= std::size(states))
+    // The last one, _REFRACT, is a technique of TRamp alone.
+    if (mode >= std::size(states) - (family == ParticleFx::Ramp ? 0 : 1))
         throw std::invalid_argument("no particle.fx blend state for this mode");
     State state = states[mode];
     // The one factor on which the families disagree: TBeam_*_ADD is One/One.

@@ -202,6 +202,8 @@ void Renderer::log_effect_capture_stats() const {
     spdlog::info("[capture] bloom drawn={} add={:.4f} scale={:.2f} blur={}x{:.2f}",
                  bloom_drawn_, bloom_.glow_copy_add, bloom_.glow_copy_scale,
                  bloom_.blur_count, bloom_.blur_scale);
+    spdlog::info("[capture] shimmer particles={} scene_copies={}", particle_renderer_.bending(),
+                 scene_copies_);
     spdlog::info("[capture] shadow_maps drawn={} size={}", shadows_drawn_, shadow_map_size_);
     spdlog::info("[capture] decal_sight records={} unseen={}",
                  runtime_decal_census_.records, runtime_decal_census_.unseen);
@@ -2533,7 +2535,7 @@ void Renderer::create_bloom_resources() {
     }
 
     // The same pass once more, which goes on with what is there: for the water and all after
-    // it.
+    // it, and for shimmering air.
     {
         VkAttachmentDescription color_att{};
         color_att.format = kSceneColorFormat;
@@ -2562,7 +2564,6 @@ void Renderer::create_bloom_resources() {
         subpass.pDepthStencilAttachment = &depth_ref;
         std::vector<VkAttachmentDescription> attachments = {color_att, depth_att};
         add_samples(attachments, subpass);
-        if (sampled) forget_samples(attachments);
         std::array<VkSubpassDependency, 2> deps{};
         // As in the first pass, or the pipelines would not fit both.
         deps[0] = after_earlier_passes();
@@ -2582,6 +2583,10 @@ void Renderer::create_bloom_resources() {
         rp_ci.pDependencies = deps.data();
         VK_CHECK(vkCreateRenderPass(device_, &rp_ci, nullptr,
                                     &scene_resume_render_pass_));
+        if (sampled) {
+            forget_samples(attachments);
+            VK_CHECK(vkCreateRenderPass(device_, &rp_ci, nullptr, &scene_last_render_pass_));
+        }
     }
 
     {
@@ -2673,27 +2678,29 @@ void Renderer::create_bloom_resources() {
 
     // The sets
     {
-        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4};
+        std::array<VkDescriptorSetLayout, 5> layouts;
+        layouts.fill(texture_ds_layout_);
+        const u32 count = static_cast<u32>(layouts.size());
+        VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, count};
         VkDescriptorPoolCreateInfo pool_ci{};
         pool_ci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool_ci.maxSets = 4;
+        pool_ci.maxSets = count;
         pool_ci.poolSizeCount = 1;
         pool_ci.pPoolSizes = &pool_size;
         VK_CHECK(vkCreateDescriptorPool(device_, &pool_ci, nullptr, &bloom_ds_pool_));
 
-        VkDescriptorSetLayout layouts[4] = {texture_ds_layout_, texture_ds_layout_,
-                                             texture_ds_layout_, texture_ds_layout_};
         VkDescriptorSetAllocateInfo alloc{};
         alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
         alloc.descriptorPool = bloom_ds_pool_;
-        alloc.descriptorSetCount = 4;
-        alloc.pSetLayouts = layouts;
-        VkDescriptorSet sets[4];
-        VK_CHECK(vkAllocateDescriptorSets(device_, &alloc, sets));
+        alloc.descriptorSetCount = count;
+        alloc.pSetLayouts = layouts.data();
+        std::array<VkDescriptorSet, layouts.size()> sets{};
+        VK_CHECK(vkAllocateDescriptorSets(device_, &alloc, sets.data()));
         scene_ds_ = sets[0];
         bloom_bright_ds_ = sets[1];
         bloom_blur_h_ds_ = sets[2];
         bloom_blur_v_ds_ = sets[3];
+        scene_behind_ds_ = sets[4];
 
         auto write_ds = [&](VkDescriptorSet ds, VkImageView view) {
             VkDescriptorImageInfo img_info{};
@@ -2717,6 +2724,7 @@ void Renderer::create_bloom_resources() {
         write_ds(bloom_bright_ds_, bloom_bright_image_.view);
         write_ds(bloom_blur_h_ds_, bloom_blur_h_image_.view);
         write_ds(bloom_blur_v_ds_, bloom_blur_v_image_.view);
+        write_ds(scene_behind_ds_, water_refraction_image_.view);
     }
 
     water_refraction_initialized_ = false;
@@ -2780,8 +2788,8 @@ void Renderer::destroy_bloom_resources() {
         set_pass_samples(pass, VK_SAMPLE_COUNT_1_BIT);
         if (pass) vkDestroyRenderPass(device_, pass, nullptr);
     }
-    if (scene_resume_render_pass_)
-        vkDestroyRenderPass(device_, scene_resume_render_pass_, nullptr);
+    for (const VkRenderPass pass : {scene_resume_render_pass_, scene_last_render_pass_})
+        if (pass) vkDestroyRenderPass(device_, pass, nullptr);
     scene_sampled_.free(device_, allocator_);
     water_reflection_sampled_.free(device_, allocator_);
 
@@ -2812,6 +2820,7 @@ void Renderer::destroy_bloom_resources() {
     bloom_render_pass_ = VK_NULL_HANDLE;
     scene_render_pass_ = VK_NULL_HANDLE;
     scene_resume_render_pass_ = VK_NULL_HANDLE;
+    scene_last_render_pass_ = VK_NULL_HANDLE;
     scene_once_render_pass_ = VK_NULL_HANDLE;
     water_refraction_initialized_ = false;
 }
@@ -5054,8 +5063,10 @@ void Renderer::render(lua_State* L,
 
     VkRenderPassBeginInfo rp_begin{};
     rp_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    // The water breaks the pass in two.
-    rp_begin.renderPass = high_fidelity_water ? scene_render_pass_ : whole_scene_pass();
+    // The water breaks the pass in two, and so does shimmering air.
+    rp_begin.renderPass = high_fidelity_water || particle_renderer_.bends() ? scene_render_pass_
+                                                                            : whole_scene_pass();
+    scene_copies_ = 0;
     rp_begin.framebuffer = scene_framebuffer_;
     rp_begin.renderArea.extent = {window_width_, window_height_};
     rp_begin.clearValueCount = static_cast<u32>(clear_values.size());
@@ -5479,99 +5490,7 @@ void Renderer::render(lua_State* L,
         }
 
         // What is behind the surface is copied now.
-        vkCmdEndRenderPass(cmd_buf_[fi]);
-        VkImageMemoryBarrier scene_to_copy{};
-        scene_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        scene_to_copy.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        scene_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        scene_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        scene_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        scene_to_copy.image = scene_color_image_.image;
-        scene_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        scene_to_copy.subresourceRange.levelCount = 1;
-        scene_to_copy.subresourceRange.layerCount = 1;
-        scene_to_copy.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        scene_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(cmd_buf_[fi],
-                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
-                             0, nullptr, 0, nullptr, 1, &scene_to_copy);
-
-        VkImageMemoryBarrier refraction_to_copy{};
-        refraction_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        refraction_to_copy.oldLayout = water_refraction_initialized_
-                                           ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-                                           : VK_IMAGE_LAYOUT_UNDEFINED;
-        refraction_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        refraction_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        refraction_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        refraction_to_copy.image = water_refraction_image_.image;
-        refraction_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        refraction_to_copy.subresourceRange.levelCount = 1;
-        refraction_to_copy.subresourceRange.layerCount = 1;
-        refraction_to_copy.srcAccessMask = water_refraction_initialized_
-                                               ? VK_ACCESS_SHADER_READ_BIT : 0;
-        refraction_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        vkCmdPipelineBarrier(cmd_buf_[fi],
-                             water_refraction_initialized_
-                                 ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
-                                 : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
-                             0, nullptr, 0, nullptr, 1, &refraction_to_copy);
-        VkImageCopy copy{};
-        copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        copy.srcSubresource.layerCount = 1;
-        copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        copy.dstSubresource.layerCount = 1;
-        copy.extent = {window_width_, window_height_, 1};
-        vkCmdCopyImage(cmd_buf_[fi], scene_color_image_.image,
-                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                       water_refraction_image_.image,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
-        std::array<VkImageMemoryBarrier, 2> copies_to_read{};
-        copies_to_read[0] = scene_to_copy;
-        copies_to_read[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        copies_to_read[0].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        copies_to_read[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        copies_to_read[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
-                                          VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        copies_to_read[1] = refraction_to_copy;
-        copies_to_read[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        copies_to_read[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        copies_to_read[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        copies_to_read[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(cmd_buf_[fi], VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-                             0, nullptr, 0, nullptr,
-                             static_cast<u32>(copies_to_read.size()),
-                             copies_to_read.data());
-        water_refraction_initialized_ = true;
-
-        // The depth, and the samples if a pixel has several, stay where they are and are gone on
-        // with.
-        VkMemoryBarrier kept{};
-        kept.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-        kept.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-        kept.dstAccessMask = kept.srcAccessMask | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
-                             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-        vkCmdPipelineBarrier(cmd_buf_[fi],
-                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                 VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
-                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                 VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
-                             0, 1, &kept, 0, nullptr, 0, nullptr);
-
-        VkRenderPassBeginInfo resume{};
-        resume.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        resume.renderPass = scene_resume_render_pass_;
-        resume.framebuffer = scene_framebuffer_;
-        resume.renderArea.extent = {window_width_, window_height_};
-        vkCmdBeginRenderPass(cmd_buf_[fi], &resume,
-                             VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdSetViewport(cmd_buf_[fi], 0, 1, &viewport);
-        vkCmdSetScissor(cmd_buf_[fi], 0, 1, &scissor);
+        copy_scene_and_go_on(cmd_buf_[fi], !particle_renderer_.bends());
     }
 
     // 5. The water.
@@ -5630,6 +5549,13 @@ void Renderer::render(lua_State* L,
     // The fog comes after all of this, and before the interface (Moho 0x103c3d00).
     if (fog_enabled_ && map::has_fog(player_army_))
         vision_renderer_.render(cmd_buf_[fi], scene_ubo_ds_[fi], fi);
+
+    // Shimmering air bends all of this, the fog too, but nothing of the interface (exe
+    // 0x007ff14e). One copy is enough: what bends does not see what else does.
+    if (particle_renderer_.bends()) {
+        copy_scene_and_go_on(cmd_buf_[fi], true);
+        particle_renderer_.render_bends(cmd_buf_[fi], scene_ubo_ds_[fi], scene_behind_ds_, fi);
+    }
 
     // The icons of deposits, in the scene, because their alpha makes them glow.
     const auto* main_view = ui_registry
@@ -5899,6 +5825,108 @@ void Renderer::render(lua_State* L,
     }
 
     frame_index_ = (frame_index_ + 1) % FRAMES_IN_FLIGHT;
+}
+
+void Renderer::copy_scene_and_go_on(VkCommandBuffer cmd, bool last) {
+    vkCmdEndRenderPass(cmd);
+    ++scene_copies_;
+    VkImageMemoryBarrier scene_to_copy{};
+    scene_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    scene_to_copy.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    scene_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    scene_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    scene_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    scene_to_copy.image = scene_color_image_.image;
+    scene_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    scene_to_copy.subresourceRange.levelCount = 1;
+    scene_to_copy.subresourceRange.layerCount = 1;
+    scene_to_copy.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    scene_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(cmd,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                         0, nullptr, 0, nullptr, 1, &scene_to_copy);
+
+    VkImageMemoryBarrier refraction_to_copy{};
+    refraction_to_copy.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    refraction_to_copy.oldLayout = water_refraction_initialized_
+                                       ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                                       : VK_IMAGE_LAYOUT_UNDEFINED;
+    refraction_to_copy.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    refraction_to_copy.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    refraction_to_copy.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    refraction_to_copy.image = water_refraction_image_.image;
+    refraction_to_copy.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    refraction_to_copy.subresourceRange.levelCount = 1;
+    refraction_to_copy.subresourceRange.layerCount = 1;
+    refraction_to_copy.srcAccessMask = water_refraction_initialized_
+                                           ? VK_ACCESS_SHADER_READ_BIT : 0;
+    refraction_to_copy.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    vkCmdPipelineBarrier(cmd,
+                         water_refraction_initialized_
+                             ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+                             : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                         0, nullptr, 0, nullptr, 1, &refraction_to_copy);
+    VkImageCopy copy{};
+    copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.srcSubresource.layerCount = 1;
+    copy.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    copy.dstSubresource.layerCount = 1;
+    copy.extent = {window_width_, window_height_, 1};
+    vkCmdCopyImage(cmd, scene_color_image_.image,
+                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   water_refraction_image_.image,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    std::array<VkImageMemoryBarrier, 2> copies_to_read{};
+    copies_to_read[0] = scene_to_copy;
+    copies_to_read[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    copies_to_read[0].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    copies_to_read[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    copies_to_read[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                                      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    copies_to_read[1] = refraction_to_copy;
+    copies_to_read[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    copies_to_read[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    copies_to_read[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    copies_to_read[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
+                         0, nullptr, 0, nullptr,
+                         static_cast<u32>(copies_to_read.size()),
+                         copies_to_read.data());
+    water_refraction_initialized_ = true;
+
+    // The depth, and the samples if a pixel has several, stay where they are and are gone on
+    // with.
+    VkMemoryBarrier kept{};
+    kept.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    kept.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    kept.dstAccessMask = kept.srcAccessMask | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+    vkCmdPipelineBarrier(cmd,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                             VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                             VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+                         0, 1, &kept, 0, nullptr, 0, nullptr);
+
+    VkRenderPassBeginInfo resume{};
+    resume.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    resume.renderPass = last && scene_last_render_pass_ ? scene_last_render_pass_
+                                                        : scene_resume_render_pass_;
+    resume.framebuffer = scene_framebuffer_;
+    resume.renderArea.extent = {window_width_, window_height_};
+    vkCmdBeginRenderPass(cmd, &resume,
+                         VK_SUBPASS_CONTENTS_INLINE);
+    VkViewport viewport{};
+    viewport.width = static_cast<f32>(window_width_);
+    viewport.height = static_cast<f32>(window_height_);
+    viewport.maxDepth = 1.0f;
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &resume.renderArea);
 }
 
 // -- Only the interface --

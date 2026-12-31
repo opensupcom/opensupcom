@@ -21,8 +21,7 @@ enum ParticleBlendMode : u32 {
     ParticleBlend_Modulate2xInv   = 2, // _MODULATE2XINVERSE  14
     ParticleBlend_Add             = 3, // _ADD                1579 + 151
     ParticleBlend_PremodAlpha     = 4, // _PREMODALPHA        21 + 3
-    ParticleBlend_Refract         = 5, // _REFRACT            21; its background
-                                       // There is no distortion yet.
+    ParticleBlend_Refract         = 5, // _REFRACT            21 + 0, bends what is behind it
 };
 
 /// A point of a curve: time (x), value (y), and how far it may vary (z), as y + z * (random -

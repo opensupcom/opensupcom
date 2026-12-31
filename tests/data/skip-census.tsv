@@ -50,6 +50,7 @@ picture_quality_capture_shadows	install-faf,render
 picture_quality_capture_textures	install-faf,render
 picture_quality_capture_ground	install-faf,render
 picture_quality_capture_fidelity	install-faf,render
+picture_quality_capture_shimmer	install-faf,render
 interface_edges_faf	install-faf,render
 interface_edges_vanilla	install-vanilla,render
 units_from_afar_capture_faf	install-faf,render
@@ -462,6 +463,7 @@ a mesh reflects the environment face a mirror would show	render
 a prop's opacity follows its FractionComplete, not a flag	render
 a prop's shadow is cut out by its texture alone	render
 each particle blend mode acts as its particle.fx technique	render
+shimmering air shows the scene beside it and no colour of its own	render
 a new scene's bytes replace the old ones under one key	render
 resizing a texture keeps the sampler it was made with	render
 Textures that another program's fault swept away on their way are sent again	render

@@ -833,11 +833,17 @@ private:
     VkRenderPass whole_scene_pass() const {
         return scene_once_render_pass_ ? scene_once_render_pass_ : scene_render_pass_;
     }
+    /// And the same of the pass that goes on.
+    VkRenderPass scene_last_render_pass_ = VK_NULL_HANDLE;
+    /// Ends the pass of the scene, copies what is drawn so far into water_refraction_image_ and
+    /// goes on with the pass, for the last time or not.
+    void copy_scene_and_go_on(VkCommandBuffer cmd, bool last);
+    u32 scene_copies_ = 0; ///< in this frame
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
     SampledPictures scene_sampled_{};
     SampledPictures water_reflection_sampled_{};
     VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
-    AllocatedImage water_refraction_image_{};
+    AllocatedImage water_refraction_image_{}; ///< what shimmering air bends, too
     AllocatedImage water_reflection_image_{};
     AllocatedImage water_reflection_depth_image_{};
     VkFramebuffer water_reflection_framebuffer_ = VK_NULL_HANDLE;
@@ -865,6 +871,7 @@ private:
 
     VkDescriptorPool bloom_ds_pool_ = VK_NULL_HANDLE;
     VkDescriptorSet scene_ds_ = VK_NULL_HANDLE;        // samples scene_color_image_
+    VkDescriptorSet scene_behind_ds_ = VK_NULL_HANDLE; // samples water_refraction_image_
     VkDescriptorSet bloom_bright_ds_ = VK_NULL_HANDLE;  // samples bloom_bright_image_
     VkDescriptorSet bloom_blur_h_ds_ = VK_NULL_HANDLE;  // samples bloom_blur_h_image_
     VkDescriptorSet bloom_blur_v_ds_ = VK_NULL_HANDLE;  // samples bloom_blur_v_image_

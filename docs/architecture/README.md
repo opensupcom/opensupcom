@@ -64,9 +64,10 @@ order that differs between computers would let a match drift apart, and
 ## What a picture is made of
 
 A frame is drawn in the order of the original: the sky, the ground, the bodies on it, effects and
-bodies under the water, the water, bodies that can be seen through, effects, and shields
-last. Which of these a body belongs to is not our choice; the game's shader files say it for
-each technique, and `src/blueprints/technique_table.cpp` has it.
+bodies under the water, the water, bodies that can be seen through, effects, and shields. Then come
+the fog and shimmering air, which bends a copy of all that. Which of these a body belongs to is not
+our choice; the game's shader files say it for each technique, and
+`src/blueprints/technique_table.cpp` has it.
 
 How far away a body is drawn is in its blueprint: as long as the view, at the depth of the
 body, is no more than 16 ogrids wider than the last `LODCutoff` of its mesh. The option Level Of
