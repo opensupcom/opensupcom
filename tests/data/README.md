@@ -21,6 +21,8 @@ cues in it, they are the names that the game's files use, and nothing else of th
   are not quoted.
 - `replay-player.lua`: what the player does in the match that `tools/check_replay.py` records and plays again.
 - `replay-watcher.lua`: what somebody does with replays in the menu, for `tools/check_replay_menu.py`.
+- `own-folders.lua`: a player's evening from the menu to a watched replay, for `tools/check_own_folders.py`.
+- `file-writes.tsv`: every place in the source that can write, delete or rename a file, with where that goes.
 - `determinism-digest.tsv`: what a small made-up match calculates, as checksums.
 - `faf-patch-inventory.tsv`: what FAF changes in the original program, in our own words, and whether the engine does the
   same.

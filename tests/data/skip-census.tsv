@@ -255,6 +255,8 @@ match_pictures_faf	install-faf
 match_pictures_vanilla	install-vanilla
 replay_gate_faf	install-faf
 replay_gate_vanilla	install-vanilla
+own_folders_gate_faf	install-faf
+own_folders_gate_vanilla	install-vanilla
 replay_menu_gate_faf	install-faf
 replay_menu_gate_vanilla	install-vanilla
 suspend_thread_gate_faf	install-faf

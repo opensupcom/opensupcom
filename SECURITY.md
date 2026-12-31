@@ -38,3 +38,9 @@ closed, and no other script gets into it.
 It could name a folder of yours as one of the game's. The scripts of the menu could then read what is in there and open a web page
 with it. So use only a FAF folder that comes from the FAF client itself or from a computer you trust, and do not start with an init
 file that a stranger gave you.
+
+## What OpenSupcom changes on your computer
+
+Files in its own folders: your settings, saved games and replays, its logs, and a cache for sounds. The folders of the game and of
+FAF are only read. `tools/check_own_folders.py` plays both games in a made-up home folder and compares everything around our
+folders before and after, and `tools/audit_file_writes.py` looks after the places in the source that write a file.

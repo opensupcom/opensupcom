@@ -1763,6 +1763,18 @@ foreach(osc_replay_profile faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 
+# From the setup screen to a watched replay, nothing changes outside our own folders.
+add_test(
+    NAME own_folders_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_own_folders.py" --selftest)
+foreach(osc_own_profile faf vanilla)
+    add_test(NAME own_folders_gate_${osc_own_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_own_folders.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_own_profile})
+    set_tests_properties(own_folders_gate_${osc_own_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900)
+endforeach()
+
 # A garbage collection takes nothing that is alive out of FAF's weak tables.
 add_test(
     NAME weak_tables_gate_faf

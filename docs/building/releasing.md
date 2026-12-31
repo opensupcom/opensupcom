@@ -22,8 +22,10 @@ Neither is ever written into a file of this repository.
 
 1. **The version:** `project(OpenSupcom VERSION ...)` in `CMakeLists.txt`. It stands nowhere else. In
    [CHANGELOG.md](../../CHANGELOG.md) the date takes the place of "not released yet". Merge that into `main`.
-2. **The tag** is `v` and the version, on that commit: `git tag -a v0.1.1 -m "OpenSupcom 0.1.1"`, and push it.
-3. **Build,** in a new clone on any Mac with Apple Silicon:
+2. **Nothing changes outside our own folders:** `ctest --test-dir build-rel -R own_folders_gate --output-on-failure` with both
+   games (`tools/check_own_folders.py`). Neither of the two may be skipped.
+3. **The tag** is `v` and the version, on that commit: `git tag -a v0.1.1 -m "OpenSupcom 0.1.1"`, and push it.
+4. **Build,** in a new clone on any Mac with Apple Silicon:
 
    ```bash
    git clone --branch v0.1.1 https://github.com/opensupcom/opensupcom release-0.1.1
@@ -35,7 +37,7 @@ Neither is ever written into a file of this repository.
    `release/OpenSupcom-0.1.1-unsigned.zip`, and its checksum is printed. Keep the folder: `build-rel` there has the debug
    symbols that belong to this release. Where a beta of Xcode is the default, put
    `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before the command.
-4. **Sign,** in a clone of the same tag on the Mac that has the key. Compare the checksum of the zip first.
+5. **Sign,** in a clone of the same tag on the Mac that has the key. Compare the checksum of the zip first.
 
    ```bash
    packaging/release_macos.sh sign <the zip> --notary-profile opensupcom \
@@ -45,9 +47,9 @@ Neither is ever written into a file of this repository.
    It starts the signed app once without a window, sends first the app and then the `.dmg` to Apple, waits for the answers, and
    writes `OpenSupcom-0.1.1.dmg`, `OpenSupcom-0.1.1.dmg.sha256` and `OpenSupcom.dmg` into `release`. The last is the same file
    as the first.
-5. **Try it** as a stranger would, on a Mac that has never built it: download it with a browser, drag the app to *Applications*,
+6. **Try it** as a stranger would, on a Mac that has never built it: download it with a browser, drag the app to *Applications*,
    open it from there, and choose a game folder in *Documents*, *Downloads* or on an external disk.
-6. **Offer it:** a release on GitHub at the tag, with the three files. Its text begins with the part of CHANGELOG.md for this
+7. **Offer it:** a release on GitHub at the tag, with the three files. Its text begins with the part of CHANGELOG.md for this
    version. The website and the README lead to
    `releases/latest/download/OpenSupcom.dmg`, which works only if that name is there and the release is no *pre-release*.
 

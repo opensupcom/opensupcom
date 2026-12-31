@@ -82,6 +82,11 @@ prepared profile. `config.json` itself (where the game is installed) is still th
 usual one. Its log is `opensupcom-unattended.log` in the usual folder, so the
 player's last six stay as they are.
 
+`own_folders_gate_*` goes from the setup screen to a watched replay in a made-up home
+folder and compares everything outside our folders before and after. A new place in the
+source that writes a file fails `file_writes` until `tests/data/file-writes.tsv` says
+where it goes.
+
 The engine's options are one table, `src/config/command_line.cpp`; `--help-tests`
 prints it. Exit codes: 0 passed; 1 failed; 2 did not do what the command line asks
 for: an unknown option, a value that is missing or no number, a test without the
