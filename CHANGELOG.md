@@ -17,8 +17,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 
 - Some units drove faster than in the original: the Salem on land, the Seraphim sniper in sniper mode, and in FAF hover tanks
   on water.
-- Artillery no longer shoots flat over the ground at what drives out of its reach. It waits, or goes nearer if you ordered it to
-  attack.
+- Artillery no longer shoots flat over the ground at what no shell of it can reach. It holds its fire.
 
 ## 0.2.0, 31 December 2026
 

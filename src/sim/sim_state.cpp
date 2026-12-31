@@ -3150,7 +3150,6 @@ SyncDigest SimState::compute_sync_digest() const {
                         weapon.shots_at_target)));
                 }
                 hash_vector(weapons, weapon.last_aim_position);
-                weapons.boolean(weapon.has_arc);
                 for (const auto& ac : weapon.aim_controllers) {
                     weapons.boolean(ac.way.has_value());
                     if (ac.way) hash_vector(weapons, *ac.way);

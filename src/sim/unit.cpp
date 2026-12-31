@@ -2035,11 +2035,10 @@ bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset,
     // What cannot walk there has failed (exe 0x005fa9fd, 0x005faa1f).
     if (status != Weapon::RangeStatus::InRange && !can_walk(*this)) return false;
     // It has closed in when the weapon could shoot, so not with one that is switched
-    // off (0x005ddb77), and one that no arc brings to the target goes on (0x005dfb3e). Ours: not
-    // one that would have to pack for that. What cannot walk does not ask (0x005fa14a).
-    const bool ready = lead->enabled && (lead->has_arc || lead->target() != what || need_unpack_);
+    // off (0x005ddb77). Whether an arc reaches the target is not asked: without one it stands and
+    // holds its fire (0x005fa4a9, 0x005fa533). What cannot walk does not ask (0x005fa14a).
     const bool here = status == Weapon::RangeStatus::TooClose ||
-                      (status == Weapon::RangeStatus::InRange && (ready || !can_walk(*this)));
+                      (status == Weapon::RangeStatus::InRange && (lead->enabled || !can_walk(*this)));
     if (here) {
         close_in();
         navigator_.abort_move();
