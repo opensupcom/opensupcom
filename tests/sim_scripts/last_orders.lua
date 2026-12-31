@@ -96,8 +96,18 @@ ForkThread(function()
     Warp(beacon, Vector(unpack(spot(20, 70))))
     within(900, function() return not tank:IsUnitState('Attached') and tank:GetCurrentLayer() == 'Land' end)
     WaitTicks(5)
-    local far = away(tank:GetPosition(), 20, 70)
-    gate.row(not tank:IsUnitState('Attached') and far < 8, string.format('it is set down at the unit, %.1f from it', far))
+    local at = tank:GetPosition()
+    local landed = not tank:IsUnitState('Attached')
+    -- And there is where any order to unload at that place would set it down.
+    IssueTransportLoad({ tank }, plane)
+    within(600, function() return tank:IsUnitState('Attached') end)
+    IssueTransportUnload({ plane }, beacon:GetPosition())
+    within(900, function() return not tank:IsUnitState('Attached') and tank:GetCurrentLayer() == 'Land' end)
+    WaitTicks(5)
+    local again = tank:GetPosition()
+    gate.row(landed and VDist2(at[1], at[3], again[1], again[3]) < 2 and away(at, 20, 70) < away(at, 40, 70),
+        string.format('it is set down at the unit, %.1f from it, and an order to that place does the same within %.1f',
+            away(at, 20, 70), VDist2(at[1], at[3], again[1], again[3])))
 
     -- FAF has an IssueToUnitX for many an IssueX. Each has to have one of ours behind it.
     local alone = {}
