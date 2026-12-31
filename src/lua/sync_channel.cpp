@@ -1,5 +1,7 @@
 #include "lua/sync_channel.hpp"
 
+#include "core/game_state.hpp"
+#include "lua/bindings/moho_internal.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/lua_value.hpp"
 #include "lua/moho_bindings.hpp"
@@ -33,6 +35,20 @@ void store_registry_focus(lua_State* L, int army) {
     lua_pushstring(L, kFocusArmyKey);
     lua_pushnumber(L, army);
     lua_rawset(L, LUA_REGISTRYINDEX);
+}
+
+/// Sync.PausedBy and TimeoutsRemaining, in every beat of a pause (exe 0x0074ee8f): the interface says
+/// "Game Paused" when they come and "Game Resumed" when they are gone. The original writes them into the
+/// simulation's own table; no script reads them there, and so a match with a pause stays the same match.
+void add_pause(lua_State* ui_L, int sync) {
+    const auto* state = get_game_state_mgr(ui_L);
+    if (!state || state->paused_by() == 0) return;
+    lua_pushstring(ui_L, "PausedBy");
+    lua_pushnumber(ui_L, state->paused_by());
+    lua_rawset(ui_L, sync);
+    lua_pushstring(ui_L, "TimeoutsRemaining");
+    lua_pushnumber(ui_L, state->timeouts());
+    lua_rawset(ui_L, sync);
 }
 
 } // namespace
@@ -115,6 +131,7 @@ void sync_beat(lua_State* sim_L, lua_State* ui_L) {
     if (!copy) return;
     push_lua_value(ui_L, *copy);
     int copy_idx = lua_gettop(ui_L);
+    add_pause(ui_L, copy_idx);
 
     // PreviousSync = Sync, Sync = the copy.
     lua_pushstring(ui_L, "PreviousSync");

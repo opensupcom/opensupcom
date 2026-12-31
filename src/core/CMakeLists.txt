@@ -10,6 +10,7 @@ add_library(osc_core STATIC
     jpeg_file.cpp
     picture_file.cpp # PNG, TGA, BMP and JPEG
     category_index.cpp
+    float_functions_linux.cpp # empty on other systems
 )
 add_library(osc::core ALIAS osc_core)
 
@@ -68,6 +69,6 @@ execute_process(COMMAND ${CMAKE_COMMAND}
 
 target_include_directories(osc_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(osc_core
-    PUBLIC spdlog::spdlog fmt::fmt lua50 nlohmann_json::nlohmann_json
+    PUBLIC spdlog::spdlog fmt::fmt lua50 nlohmann_json::nlohmann_json osc_smoke
     PRIVATE ZLIB::ZLIB
 )

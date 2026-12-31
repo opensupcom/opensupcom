@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as refs:
           local_refs.full("a.tsv", refs) == os.path.join(refs, "a.tsv"))
     mine = local_refs.for_writing("a.tsv", refs)
     check("one's own is in refs/local/", mine == os.path.join(refs, "local", "a.tsv"))
-    open(mine, "w").close()
+    open(mine, "w", encoding="utf-8").close()
     check("with one, that one", local_refs.full("a.tsv", refs) == mine)
     check("what goes into git reads the one in refs/",
           local_refs.public("a.tsv", refs) == os.path.join(refs, "a.tsv"))

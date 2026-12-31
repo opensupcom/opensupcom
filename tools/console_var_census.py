@@ -136,7 +136,7 @@ def scan_corpus():
 
 
 def our_tables():
-    cpp = (ROOT / "src/ui/console_command.cpp").read_text(errors="replace")
+    cpp = (ROOT / "src/ui/console_command.cpp").read_text(errors="replace", encoding="utf-8")
     verbs = set(re.findall(r'\{"([A-Za-z_][A-Za-z0-9_]*)",\s*R::', cpp))
     # Both tables, because console_var.cpp has both: the one that is made from retail's program,
     # and the one for what FAF adds.
@@ -149,7 +149,7 @@ def our_tables():
             print("WARNING: %s is missing -- its names will read as UNHEARD"
                   % rel)
             continue
-        inc = path.read_text(errors="replace")
+        inc = path.read_text(errors="replace", encoding="utf-8")
         cvars |= set(re.findall(r'OSC_CVAR\("([A-Za-z_][A-Za-z0-9_]*)"', inc))
     return verbs, cvars
 
@@ -186,9 +186,11 @@ def main(argv=None):
     ap.add_argument("--min-names", type=int, default=50)
     args = ap.parse_args(argv)
 
-    if not corpora():
-        print("SKIP: neither OSC_FA_PATH nor OSC_FAF_PATH is set, so there is "
-              "nothing to measure (`set -a; . ./.opensupcom.env; set +a`)")
+    # The least numbers above are those of both games together.
+    missing = [name for name, folder, _ in corpora() if not any(folder.glob("lua.*"))]
+    if len(corpora()) < 2 or missing:
+        print("SKIP: this counts the scripts of both games, and OSC_FA_PATH or OSC_FAF_PATH is "
+              "not set or has none (`set -a; . ./.opensupcom.env; set +a`)")
         return 77
 
     entries, sites, names, dynamic = scan_corpus()

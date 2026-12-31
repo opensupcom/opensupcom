@@ -119,6 +119,15 @@ bool surface_footprint_occupied(const Unit& unit, const EntityRegistry& registry
     return false;
 }
 
+static bool ball_touches(const Vector3& center, f32 radius, const ContactBox& upright) {
+    const f32 x = center.x - upright.center.x, z = center.z - upright.center.z;
+    const auto beyond = [&](int i) {
+        const auto& axis = upright.axis[i];
+        return std::max(std::abs(x * axis.x + z * axis.z) - upright.extent[i], 0.f);
+    };
+    return beyond(0) * beyond(0) + beyond(2) * beyond(2) <= radius * radius;
+}
+
 bool surface_way_occupied(const Unit& unit, const EntityRegistry& registry,
                           Vector3 from, Vector3 to, bool passing) {
     const f32 dx = to.x - from.x, dz = to.z - from.z;
@@ -131,16 +140,19 @@ bool surface_way_occupied(const Unit& unit, const EntityRegistry& registry,
                          {unit.blueprint_size().x * 0.555555582f, 1000.f, length * .5f}};
     for (const Obstacle& o : obstacles_near(unit, registry, way.center.x, way.center.z,
                                             length * .5f + way.extent[0], passing)) {
-        if (!o.round) {
-            if (box_surface_contact(o.box, way).intersects) return true;
-            continue;
-        }
-        const f32 ox = o.box.center.x - way.center.x, oz = o.box.center.z - way.center.z;
-        const f32 side = std::max(std::abs(ox * along.z - oz * along.x) - way.extent[0], 0.f);
-        const f32 ahead = std::max(std::abs(ox * along.x + oz * along.z) - way.extent[2], 0.f);
-        if (side * side + ahead * ahead <= o.half.x * o.half.x) return true;
+        if (o.round ? ball_touches(o.box.center, o.half.x, way)
+                    : box_surface_contact(o.box, way).intersects)
+            return true;
     }
     return false;
+}
+
+bool body_in_box(const Entity& entity, const ContactBox& upright) {
+    const auto& shape = entity.collision_shape();
+    if (shape.type == CollisionShapeType::NONE) return false;
+    const ContactBox body = world_collision_box(entity);
+    return shape.type == CollisionShapeType::BOX ? box_surface_contact(body, upright).intersects
+                                                 : ball_touches(body.center, shape.sx, upright);
 }
 
 bool same_footprint_cell(const Vector3 &a, const Vector3 &b,

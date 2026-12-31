@@ -7,6 +7,8 @@
 ///   E  a building's picture, for an engineer
 ///   R  a row of buildings dragged out in the world, and a template
 ///   M  what can move and is built in the field: where it is let
+///   B  the Repair button on a wreck: FAF's scripts have it built anew, vanilla's do nothing
+///   H  how high the preview and the order are: at the mouse on land and on the water, or on the sea floor
 
 #include "diagnostics/orders_fixture.hpp"
 
@@ -20,6 +22,7 @@
 #include "ui/world_view.hpp"
 
 #include <GLFW/glfw3.h>
+#include <spdlog/fmt/fmt.h>
 
 #include <algorithm>
 #include <cmath>
@@ -493,7 +496,8 @@ void check_mobile_sites(Fixture& f, Player& p) {
         const auto green = p.drag(good.x, good.z, good.x, good.z);
         const bool ordered = f.unit(engineer)->command_queue().size() == 1;
         const sim::Unit* begun = nullptr;
-        for (int i = 0; i < 100 && !begun && f.unit(engineer); ++i) {
+        // Trees that stand there are reclaimed first, each for itself in vanilla.
+        for (int i = 0; i < 1500 && !begun && f.unit(engineer) && !f.unit(engineer)->command_queue().empty(); ++i) {
             p.frames(12);
             for (u32 own : f.own_units())
                 if (const auto* u = f.unit(own); u->blueprint_id() == id && u->is_being_built()) begun = u;
@@ -507,6 +511,91 @@ void check_mobile_sites(Fixture& f, Player& p) {
         remove(engineer);
     }
     f.g.check(kinds >= 10, "M5 kinds that can move and need an engineer: " + std::to_string(kinds));
+}
+
+void check_repair_of_wreck(Fixture& f, Player& p) {
+    const std::string id = "ueb1101";
+    const Vector3 at = f.sim().build_place(id, f.origin_x + 6, f.origin_z + 6);
+    const u32 engineer = order_path_spawn(*f.ctx.sim_lua_state, "uel0105", at.x - 6, at.z);
+    const u32 built = order_path_spawn(*f.ctx.sim_lua_state, id.c_str(), at.x, at.z);
+    const u32 next = f.sim().entity_registry().next_entity_id();
+    f.sim_eval("local u = GetEntityById(" + std::to_string(built) + ")\nu:CreateWreckageProp(0)\nu:Destroy()");
+    p.frames(12);
+    const sim::Entity* wreck = nullptr;
+    for (const u32 i : f.sim().entity_registry().ordered_ids())
+        if (const auto* e = f.sim().entity_registry().find(i); i >= next && e->is_prop()) wreck = e;
+    if (!f.g.check(wreck && f.unit(engineer), "B0 a wreck and an engineer (precondition)")) return;
+    const u32 wreck_id = wreck->entity_id();
+    f.cam.set_target(at.x, at.z);
+    f.cam.set_distance(60.0f);
+    p.select({engineer});
+    f.ui_eval("import('/lua/ui/game/commandmode.lua').StartCommandMode('order', {name = 'RULEUCC_Repair'})");
+    p.over(at.x, at.z);
+    p.press(0, 0);
+    p.release(0, 0);
+    p.frames(18);
+    const auto& queue = f.unit(engineer)->command_queue();
+    const bool ordered = queue.size() == 1 && queue.front().type == sim::CommandType::BuildMobile &&
+                         queue.front().blueprint_id == id && queue.front().target_pos.x == at.x && queue.front().target_pos.z == at.z;
+    const bool faf = game_profile() == GameProfile::FafExe;
+    f.g.check(faf ? ordered : queue.empty(),
+              std::string("B1 Repair on a wreck of ") + id + (faf ? " has it built anew: " : ", which vanilla has no use for: ") +
+                  std::to_string(queue.size()) + " orders");
+    f.unit(engineer)->clear_commands("clicks gate");
+    if (f.sim().entity_registry().find(wreck_id)) f.sim_eval("GetEntityById(" + std::to_string(wreck_id) + "):Destroy()");
+    f.sim_ask(script::gate_destroy_unit, std::to_string(engineer));
+    p.frames(12);
+}
+
+/// H: what is put on the water is shown and ordered there, so that it is under the mouse whatever
+/// way the camera looks; what may stand on the sea floor is straight below.
+void check_heights(Fixture& f, Player& p) {
+    auto& sim = f.sim();
+    const auto& map = *sim.terrain();
+    const std::string floor = f.sim_eval(
+        "local ids = {}\n"
+        "for id, bp in __blueprints do\n"
+        "  local on = bp.Physics.BuildOnLayerCaps\n"
+        "  if type(id) == 'string' and string.sub(id, 1, 3) == 'ueb' and type(on) == 'table' and on.LAYER_Seabed\n"
+        "     and (bp.Physics.BuildRestriction or 'RULEUBR_None') == 'RULEUBR_None' then table.insert(ids, id) end\n"
+        "end table.sort(ids) return ids[1]");
+    struct Kind { std::string id; bool wet, on_floor; };
+    for (const Kind& kind : {Kind{"ueb1101", false, false}, Kind{"ueb0103", true, false}, Kind{floor, true, true}}) {
+        if (kind.id.empty()) continue; // vanilla has only extractors for it
+        // Where the water is deepest, or on dry land.
+        f32 x = 0, z = 0, depth = kind.wet ? 2.0f : -1.0f;
+        for (f32 pz = 40; pz < static_cast<f32>(map.map_height()) - 40; pz += 4)
+            for (f32 px = 40; px < static_cast<f32>(map.map_width()) - 40; px += 4) {
+                const f32 here = sim.surface_height(px, pz) - map.get_terrain_height(px, pz);
+                if ((kind.wet ? here <= depth : here > 0 || depth >= 0) || !sim.can_order_build_at(kind.id, px, pz, 0))
+                    continue;
+                x = px, z = pz, depth = here;
+            }
+        if (!f.g.check(x > 0, "H0 a place for " + kind.id + (kind.wet ? " at sea" : " on land") + " (precondition)")) continue;
+        const u32 engineer = order_path_spawn(*f.ctx.sim_lua_state, "uel0309", x, z + 12);
+        for (const f32 pitch : {0.6f, 1.55f}) {
+            const Vector3 middle = sim.build_place(kind.id, x, z);
+            f.cam.set_terrain(sim.terrain()); // or it would look at height 0
+            f.cam.set_target(x, z);
+            f.cam.set_distance(60.0f);
+            f.cam.set_pitch(pitch);
+            p.begin(engineer, kind.id);
+            const auto shown = p.drag(middle.x, middle.z, middle.x, middle.z);
+            const auto& queue = f.unit(engineer)->command_queue();
+            const f32 want = kind.on_floor ? map.get_terrain_height(middle.x, middle.z) : sim.surface_height(middle.x, middle.z);
+            f32 sx = 0, sy = 0;
+            const bool seen = shown.size() == 1 && f.wv->project(shown[0].at.x, shown[0].at.y, shown[0].at.z, sx, sy);
+            const f64 away = std::hypot(sx - p.mouse_x(), sy - p.mouse_y());
+            f.g.check(seen && shown[0].at.y == want && (kind.on_floor || away < 2),
+                      fmt::format("H1 {} in {:.1f} of water, the camera at {}: shown {:.2f} from its height, {:.1f} "
+                                  "pixels from the mouse", kind.id, depth, pitch, seen ? shown[0].at.y - want : 999, away));
+            f.g.check(queue.size() == 1 && queue.front().target_pos.y == want, "H2 and ordered at that height");
+            f.unit(engineer)->clear_commands("clicks gate");
+            p.frames(12);
+        }
+        f.sim_ask(script::gate_destroy_unit, std::to_string(engineer));
+    }
+    f.cam.set_pitch(1.1f);
 }
 
 /// W: the window that makes units for a test opens with all it holds, and shows each army by
@@ -558,6 +647,8 @@ int run_clicks_gate(const BootContext& ctx) {
         check_buildings(f, p);
         check_rows(f, p);
         check_mobile_sites(f, p);
+        check_repair_of_wreck(f, p);
+        check_heights(f, p);
         check_spawn_window(f, p);
     }
     spdlog::info("[clicks] RESULT: {} passed, {} failed", f.g.pass, f.g.fail);

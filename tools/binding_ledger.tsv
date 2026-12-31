@@ -430,7 +430,7 @@ StopSound	User	User	<global>	present	<global>	user	14	23	-	(handle, immediate)	l
 SubmitXMLArmyStats	Sim	Sim	<global>	present	<global>	sim	1	1	-	()	lua.scd:lua/victory.lua	-
 SuspendCurrentThread	User	Core	<global>	present	<global>	both	2	6	-	()	mohodata.scd:lua/system/MultiEvent.lua	-
 SyncPlayableRect	User	User	<global>	present	<global>	user	2	3	lua_global,lua_method	(region)	lua.scd:lua/ScenarioFramework.lua	-
-TeamColorMode	User	User	<global>	stubbed	<global>	user	1	7	-	(mode)	lua.scd:lua/ui/game/multifunction.lua	-
+TeamColorMode	User	User	<global>	present	<global>	user	1	7	-	(mode)	lua.scd:lua/ui/game/multifunction.lua	-
 ToggleFireState	User	User	<global>	present	<global>	user	1	1	-	(units, fireState)	lua.scd:lua/ui/game/orders.lua	-
 ToggleScriptBit	User	User	<global>	present	<global>	user	1	6	-	(units, bit, state)	lua.scd:lua/ui/game/orders.lua	-
 Trace	User	Core	<global>	present	<global>	both	0	0	-	(enable)	-	-

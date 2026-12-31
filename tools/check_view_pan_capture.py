@@ -136,10 +136,10 @@ def main() -> int:
                    "--camera-dist", str(scene["zoom"]), "--camera-yaw", "0",
                    "--capture-frames", ",".join(map(str, (BEFORE, MOVING, AT_REST, LATER))),
                    "--capture-dir", str(run)]
-        with (run / "run.log").open("w") as log_file:
+        with (run / "run.log").open("w", encoding="utf-8") as log_file:
             code = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=log_file,
                                   stderr=subprocess.STDOUT, timeout=300).returncode
-        log = (run / "run.log").read_text(errors="replace")
+        log = (run / "run.log").read_text(errors="replace", encoding="utf-8")
         if "windowing_extensions_not_present" in log or "Failed to create Vulkan instance" in log:
             print("view-pan-capture: no Vulkan surface, SKIPPED, not passed")
             return SKIP

@@ -10,8 +10,13 @@ struct PresentationSwitches {
     bool select_boxes = true;
     bool nis_render_icons = true;
     bool render_unit_bars = true;
+    /// `ui_LifebarLOD` (exe 0x00fb7a38): no bars in a view as wide as this, by target_width().
+    f32 life_bar_lod = 200.0f;
     /// `ui_ForceLifbarsOnEnemy`, FAF's option "Always Show Enemy Lifebars".
     bool force_enemy_bars = false;
+    /// `ui_RenderCustomNames` (exe 0x00fb7a41), FAF's option "Always Show Custom Names" and an
+    /// action for a key: the name a unit was given, under its bar. FAF's options begin with it off.
+    bool custom_names = true;
     /// The player's option `show_attached_unit_lifebars`, no console variable; the renderer
     /// reads it from the profile. On in both games until switched off.
     bool attached_unit_bars = true;
@@ -30,6 +35,7 @@ struct PresentationSwitches {
     /// there, and how much of that at a shore (GroundDetail).
     f32 ground_error = 0.003f, ground_shore_error = 0.4f;
     bool playable_boundary = true; ///< ren_PlayableBoundary (EXE 0xfb7d12)
+    bool sky = true; ///< ren_SkyDome (EXE 0xfb7d16), the option "Render Sky"
     /// `ui_FootprintMinThickness` (exe 0x00fb7a94): of a line round a building.
     f32 square_min_pixels = 2.0f;
     bool render_shadows = true;

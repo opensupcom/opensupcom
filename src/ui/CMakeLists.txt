@@ -27,6 +27,8 @@ target_include_directories(osc_ui SYSTEM
 target_link_libraries(osc_ui
     PUBLIC osc::core
     PRIVATE osc::scripts glfw lua50 spdlog::spdlog osc::vfs osc::map osc::video
+            # world_view.cpp includes renderer/renderer.hpp
+            Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator
 )
 
 osc_embed_lua(osc_ui interface scripts)

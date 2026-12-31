@@ -20,6 +20,9 @@ import tempfile
 import time
 
 KEEP = 2
+SKIP = 77
+# What the program says when it was to save a picture and has nothing to draw in (src/main.cpp).
+NO_WINDOW = "[capture] no window, so no frame to save"
 _SESSION = re.compile(r"session-\d{8}T\d{6}-(\d+)")
 
 _running = False
@@ -30,9 +33,28 @@ def _keep_all() -> bool:
     return os.environ.get("OSC_KEEP_CAPTURES", "") not in ("", "0")
 
 
+def _alive_on_windows(pid: int) -> bool:
+    """When in doubt yes: a folder too many costs nothing, and a wrong one is a running test's."""
+    import ctypes
+    synchronize, no_such_process = 0x00100000, 87
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p  # or a handle is cut to 32 bits
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel.OpenProcess(synchronize, False, pid)
+    if not handle:
+        return ctypes.get_last_error() != no_such_process
+    try:
+        # 0 is a process that has ended while somebody still holds a handle to it.
+        return kernel.WaitForSingleObject(handle, 0) != 0
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def _alive(pid: int) -> bool:
-    if os.name == "nt":     # signal 0 is Ctrl-C there; an open file blocks rmtree
-        return False
+    if os.name == "nt":     # signal 0 is Ctrl-C there
+        return _alive_on_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -81,13 +103,31 @@ def new_dir(prefix: str, root: Path | None = None) -> Path:
     return Path(tempfile.mkdtemp(prefix=prefix, dir=_sessions[root]))
 
 
+def _had_no_window() -> bool:
+    """Whether a log of this run has that sentence."""
+    return any(NO_WINDOW in log.read_text(encoding="utf-8", errors="replace")
+               for session in _sessions.values() for log in session.rglob("*.log"))
+
+
 def run(main: Callable[[], object]) -> object:
-    """Runs a test's main() and then deletes or keeps its folders."""
+    """Runs a test's main() and then deletes or keeps its folders. A test that fails because the
+    program could not draw on this computer is skipped; any other failure stays one.
+    """
     global _running
     _running = True
     passed = False
     try:
-        status = main()
+        try:
+            status = main()
+        except (Exception, SystemExit) as fault:
+            code = fault.code if isinstance(fault, SystemExit) else 1
+            if code in (0, None, SKIP) or not _had_no_window():
+                raise
+            status = SKIP
+        if status not in (0, None, SKIP) and _had_no_window():
+            status = SKIP
+        if status == SKIP and _had_no_window():
+            print("no window to draw in on this computer: SKIPPED, not passed", flush=True)
         passed = not status
         return status
     except SystemExit as stop:

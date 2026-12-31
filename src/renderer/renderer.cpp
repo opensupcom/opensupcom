@@ -675,6 +675,7 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     range_renderer_.init(device_, allocator_, cmd_pool_, graphics_queue_,
                          scene_render_pass_, scene_ubo_ds_layout_);
     boundary_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_);
+    sky_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_, texture_ds_layout_);
     square_renderer_.init(device_, allocator_, scene_render_pass_, scene_ubo_ds_layout_);
     init_cartographic();
 
@@ -2823,6 +2824,7 @@ void Renderer::clear_scene() {
     // Textures of this map and this match have names that the next one uses as well.
     strategic_icon_renderer_.release_atlas();
     cartographic_renderer_.forget_map();
+    sky_renderer_.clear_map(allocator_);
     texture_cache_.release_scene_textures();
 
     stored_decals_.clear();
@@ -3557,6 +3559,10 @@ void Renderer::build_scene(const sim::SimState& sim,
     // From the game's pictures, or simple shapes without them.
     if (sim.terrain())
         cartographic_renderer_.set_map(*sim.terrain(), texture_cache_);
+    if (const auto* ground = sim.terrain())
+        sky_renderer_.set_map(ground->sky(), static_cast<f32>(ground->map_width()),
+                              static_cast<f32>(ground->map_height()), allocator_, cmd_pool_, graphics_queue_,
+                              texture_cache_, icon_point_sampler_);
     if (store) {
         strategic_icon_renderer_.build_atlas(texture_cache_, *store, L, vfs,
                                              icon_point_sampler_);
@@ -3565,8 +3571,8 @@ void Renderer::build_scene(const sim::SimState& sim,
         overlay_renderer_.build_projectile_marker_catalog(*store, L);
         overlay_renderer_.load_projectile_marker_textures(texture_cache_);
     } else {
-        spdlog::warn("[StrategicIcon] no BlueprintStore — unit mesh handoff "
-                     "remains disabled");
+        spdlog::warn("[StrategicIcon] no BlueprintStore — no unit has an "
+                     "icon");
     }
 
     camera_.set_viewport(static_cast<f32>(window_width_), static_cast<f32>(window_height_));
@@ -3842,6 +3848,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         presentation.draws_ui() && presentation.nis_render_icons);
 
     strategic_icon_renderer_.set_always_icons(presentation.always_icons);
+    strategic_icon_renderer_.set_team_colors(TeamColors::current(L));
 
     // With ren_Oblivion there is no world and no glow, but the interface is there.
     if (!presentation.draws_world()) {
@@ -4147,10 +4154,9 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             for (const auto& b : planned) {
                 last_ghost_valid_ = b.allowed;
                 last_ghost_tint_ = build_ghost_tint(b.allowed);
-                last_ghost_at_ = {b.at.x, sim.terrain()->get_terrain_height(b.at.x, b.at.z), b.at.z};
+                last_ghost_at_ = b.at;
                 if (const GPUMesh* mesh = mesh_cache_.get(b.blueprint, L))
-                    unit_renderer_.inject_ghost(mesh, last_ghost_at_->x, last_ghost_at_->y,
-                                                last_ghost_at_->z, last_ghost_tint_.r,
+                    unit_renderer_.inject_ghost(mesh, b.at.x, b.at.y, b.at.z, last_ghost_tint_.r,
                                                 last_ghost_tint_.g, last_ghost_tint_.b,
                                                 last_ghost_tint_.a, &texture_cache_);
             }
@@ -4170,11 +4176,11 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             const bool dragged = drag.moved && drag.order == site.order;
             if (!dragged && !site.has_ghost(ui_dispatch_.command_graph_shown())) continue;
             const f32 px = dragged ? drag.x : site.at.x, pz = dragged ? drag.z : site.at.z;
-            const f32 py = sim.terrain()->get_terrain_height(px, pz);
+            const f32 py = dragged ? drag.y : site.at.y;
             const f32 away = lod_metric(lod_plane, px, py, pz);
             const GPUMesh* m = mesh_cache_.get_lod(site.blueprint, away, L);
-            const f32 reach = mesh_cache_.lod_cull_distance(site.blueprint);
-            if (!m || (reach > 0 && away > reach)) continue;
+            const auto cutoff = mesh_cache_.last_cutoff(site.blueprint, L);
+            if (!m || (cutoff && !mesh_in_reach(*cutoff, away))) continue;
             // As the command graph draws an order to build (exe 0x0082d09b).
             const GhostTint t = build_ghost_tint(!dragged || drag.allowed);
             unit_renderer_.inject_ghost(m, px, py, pz, t.r, t.g, t.b, t.a,
@@ -4288,7 +4294,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                                  &frustum,
                                  fog(sim),
                                  player_army_, &render_transforms_,
-                                 presentation, ui_view.pixel_scale, hovered);
+                                 presentation, ui_view.pixel_scale, hovered, &font_cache_);
     }
 
     const EmitterView effect_view{frustum, camera_.lod_plane(aspect)};
@@ -4993,8 +4999,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     // Into a picture of its own, and from there with the glow to the screen.
     std::array<VkClearValue, 2> clear_values{};
-    // Black, as in retail (exe 0x007fed51). Its sky is a dome that can only be seen from
-    // inside. The alpha is 0, because it says how much something glows.
+    // Black, as in retail (exe 0x007fed51), where there is no sky either. The alpha is 0,
+    // because it says how much something glows.
     clear_values[0].color = {{0.0f, 0.0f, 0.0f, 0.0f}};
     clear_values[1].depthStencil = {1.0f, 0};
 
@@ -5017,6 +5023,13 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     VkRect2D scissor{};
     scissor.extent = {window_width_, window_height_};
     vkCmdSetScissor(cmd_buf_[fi], 0, 1, &scissor);
+
+    // 0. The sky, behind everything (exe 0x007fef35).
+    {
+        PROFILE_ZONE("Render::sky");
+        sky_renderer_.update(presentation.sky, frustum, camera_.view_constants(aspect).eye);
+        sky_renderer_.render(cmd_buf_[fi], scene_ubo_ds_[fi], texture_cache_);
+    }
 
     // 1. The ground. Not without its textures: a map without strata has none, and the program
     // would read them past the end of whichever set another draw left bound, which can end the
@@ -6399,6 +6412,7 @@ void Renderer::recreate_swapchain() {
     vision_renderer_.destroy(device_, allocator_);
     range_renderer_.destroy();
     boundary_renderer_.destroy();
+    sky_renderer_.destroy();
     square_renderer_.destroy();
     cartographic_renderer_.destroy();
     destroy_terrain_normal_resources();
@@ -6437,6 +6451,7 @@ void Renderer::recreate_swapchain() {
     range_renderer_.init(device_, allocator_, cmd_pool_, graphics_queue_,
                          scene_render_pass_, scene_ubo_ds_layout_);
     boundary_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_);
+    sky_renderer_.init(device_, scene_render_pass_, scene_ubo_ds_layout_, texture_ds_layout_);
     square_renderer_.init(device_, allocator_, scene_render_pass_, scene_ubo_ds_layout_);
     init_cartographic();
 }
@@ -6496,6 +6511,8 @@ void Renderer::shutdown() {
     vision_renderer_.destroy(device_, allocator_);
     range_renderer_.destroy();
     boundary_renderer_.destroy();
+    sky_renderer_.destroy();
+    sky_renderer_.clear_map(allocator_);
     square_renderer_.destroy();
     cartographic_renderer_.destroy();
 

@@ -14,6 +14,7 @@ Exit codes:
   77  no game
 """
 
+import argparse
 import os
 import re
 import sys
@@ -26,15 +27,19 @@ import audit_keymap_vocabulary as akv  # noqa: E402
 REPO = os.path.dirname(HERE)
 
 GLFW_HEADER = ("include", "GLFW", "glfw3.h")
+GLFW_INCLUDE = None  # --glfw-include, from CMake; without it the usual places are tried
 
 
 def glfw_headers():
-    """Where GLFW's header can be: as the build says, or beside a build."""
+    """Where GLFW's header can be: where the caller says, as the build says, or beside a build."""
+    if GLFW_INCLUDE:
+        yield os.path.join(GLFW_INCLUDE, *GLFW_HEADER[1:])
+        return
     for build in ("build-rel", "build"):
         cache = os.path.join(REPO, build, "CMakeCache.txt")
         if os.path.isfile(cache):
             m = re.search(r"^glfw3_DIR:PATH=(.+)/share/glfw3$",
-                          open(cache, errors="replace").read(), re.M)
+                          open(cache, errors="replace", encoding="utf-8").read(), re.M)
             if m:
                 yield os.path.join(m.group(1), *GLFW_HEADER)
         yield os.path.join(REPO, build, "vcpkg_installed", "arm64-osx", *GLFW_HEADER)
@@ -62,7 +67,7 @@ def glfw_constants():
         if os.path.isfile(path):
             out = {}
             for m in re.finditer(r"#define\s+GLFW_KEY_(\w+)\s+(0x[0-9A-Fa-f]+|\d+)",
-                                 open(path).read()):
+                                 open(path, encoding="utf-8").read()):
                 out[m.group(1)] = int(m.group(2), 0)
             if len(out) < 100:
                 raise Broken(f"parsed only {len(out)} GLFW_KEY_ defines from "
@@ -91,6 +96,10 @@ def vk_of(glfw_code, table):
 
 
 def main():
+    global GLFW_INCLUDE
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--glfw-include", help="the folder that has GLFW/glfw3.h")
+    GLFW_INCLUDE = ap.parse_args().glfw_include
     archives = akv.game_archives()
     if not archives:
         print("SKIPPED: no game install found — set OSC_FA_PATH and/or "

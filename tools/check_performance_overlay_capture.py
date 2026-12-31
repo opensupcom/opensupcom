@@ -40,7 +40,7 @@ def capture(engine, output, game):
                 "--capture-dir", str(folder)]
     result = subprocess.run(command, env=env, capture_output=True, timeout=240)
     log = (result.stdout + result.stderr).decode("utf-8", errors="replace")
-    (folder / "run.log").write_text(log)
+    (folder / "run.log").write_text(log, encoding="utf-8")
     assert result.returncode == 0, f"engine failed: {folder}/run.log"
     assert "OSC_STAGE_UI_LUA ran" in log, f"the commands were never given: {folder}/run.log"
     return folder
@@ -117,11 +117,11 @@ def check(folder, game):
 
 
 def check_lines(folder, game, picture):
-    said = re.findall(r"\[speed\] (.*)", (folder / "run.log").read_text())
+    said = re.findall(r"\[speed\] (.*)", (folder / "run.log").read_text(encoding="utf-8"))
     said = said[max(i for i, line in enumerate(said) if "is closed" in line):]
     print(f"{game}: " + "\n    ".join(said))
     maps = Path(os.environ["OSC_FA_PATH"]) / "maps"
-    scenario = (maps / "SCMP_009/SCMP_009_scenario.lua").read_text(errors="replace")
+    scenario = (maps / "SCMP_009/SCMP_009_scenario.lua").read_text(errors="replace", encoding="utf-8")
     name = re.search(r"\bname\s*=\s*([\"'])(.*?)\1", scenario).group(2)
     size = [int(n) // 50 for n in re.search(r"\bsize\s*=\s*{(\d+),\s*(\d+)", scenario).groups()]
     match, armies, computer, shown, program = said[1:6]

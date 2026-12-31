@@ -5,6 +5,7 @@
 
 #include "ui/console_command.hpp"
 #include "ui/ui_control.hpp"
+#include "ui/wld_ui_provider.hpp"
 #include "renderer/renderer.hpp"
 #include "map/terrain.hpp"
 #include "sim/sim_state.hpp"
@@ -22,10 +23,13 @@
 #include "lua/session_config.hpp"
 #include "vfs/virtual_file_system.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace osc::lua {
@@ -376,16 +380,36 @@ int l_ConExecuteSave(lua_State* L) {
     return l_ConExecute(L);
 }
 
+/// The number of the player here among those who give orders, from 1; 0 for one who gives none.
+static int local_source(lua_State* L) {
+    const auto* sim = get_sim(L);
+    if (!sim) return 1;
+    return sim->local_source() == sim::kNoSource ? 0 : static_cast<int>(sim->local_source()) + 1;
+}
+
+/// gamemain.lua hears at once of what the player here has asked for (exe 0x0086f210), and of the pause
+/// itself with the next beat, see lua/sync_channel.cpp. Not of the SessionResume() with which it is built, or
+/// FAF's chat would begin each match with "Resumed the game".
+static void tell_user_pause(lua_State* L, bool pause) {
+    if (!ui::game_interface_there(L)) return;
+    if (!core::push_module_fn(L, core::kGameMainModule, "OnUserPause")) return;
+    lua_pushboolean(L, pause);
+    if (lua_pcall(L, 1, 0, 0) != 0) {
+        spdlog::warn("OnUserPause error: {}", lua_tostring(L, -1) ? lua_tostring(L, -1) : "?");
+        lua_pop(L, 1);
+    }
+}
+
 int l_SessionRequestPause(lua_State* L) {
-    auto* mgr = get_game_state_mgr(L);
-    if (mgr) mgr->set_paused(true, L);
+    if (auto* mgr = get_game_state_mgr(L)) mgr->ask_pause(local_source(L));
+    tell_user_pause(L, true);
     return 0;
 }
 
 /// Goes on.
 int l_SessionResume(lua_State* L) {
-    auto* mgr = get_game_state_mgr(L);
-    if (mgr) mgr->set_paused(false, L);
+    if (auto* mgr = get_game_state_mgr(L)) mgr->set_paused(false);
+    tell_user_pause(L, false);
     return 0;
 }
 
@@ -780,13 +804,29 @@ int l_ExitApplication(lua_State* L) {
     return 0;
 }
 
-/// IsAlly, IsEnemy, IsNeutral(army1, army2), counted from 1 (exe 0x008c42c0, 0x008c4400,
-/// 0x008c4540): the interface has the three as the sim has.
+/// An army by its number, from 1, or by its name, and an error for any other (exe 0x008bf6d0).
+/// So for one, that the focus army is -1, with which FAF's scripts reckon.
+static i32 army_argument(lua_State* L, int arg, const sim::SimState& sim) {
+    const auto count = static_cast<i32>(sim.army_count());
+    if (lua_type(L, arg) == LUA_TSTRING) {
+        const std::string_view wanted = lua_tostring(L, arg);
+        const auto same = [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); };
+        for (i32 i = 0; i < count; ++i)
+            if (const auto* brain = sim.army_at(static_cast<size_t>(i));
+                brain && std::ranges::equal(brain->name(), wanted, same))
+                return i;
+        return luaL_error(L, "there is no army '%s'", lua_tostring(L, arg));
+    }
+    const auto army = static_cast<i32>(luaL_checknumber(L, arg));
+    if (army < 1 || army > count) return luaL_error(L, "there is no army %d", army);
+    return army - 1;
+}
+
+/// IsAlly, IsEnemy, IsNeutral(army1, army2) (exe 0x008c42c0, 0x008c4400, 0x008c4540): the
+/// interface has the three as the sim has.
 static int push_relation(lua_State* L, bool (sim::SimState::*relation)(i32, i32) const) {
     const auto* sim = get_sim(L);
-    const i32 army1 = static_cast<i32>(lua_tonumber(L, 1)) - 1; // 1-based Lua → 0-based C++
-    const i32 army2 = static_cast<i32>(lua_tonumber(L, 2)) - 1;
-    lua_pushboolean(L, sim && (sim->*relation)(army1, army2));
+    lua_pushboolean(L, sim && (sim->*relation)(army_argument(L, 1, *sim), army_argument(L, 2, *sim)));
     return 1;
 }
 int l_ui_IsAlly(lua_State* L) { return push_relation(L, &sim::SimState::is_ally); }
@@ -897,13 +937,6 @@ std::string local_client_name(lua_State* L) {
             return brain->nickname();
     }
     return "Player";
-}
-
-/// The number of the player here among those who give orders, from 1; 0 for one who gives none.
-static int local_source(lua_State* L) {
-    const auto* sim = get_sim(L);
-    if (!sim) return 1;
-    return sim->local_source() == sim::kNoSource ? 0 : static_cast<int>(sim->local_source()) + 1;
 }
 
 /// GetSessionClients(): the players at their machines: {authorizedCommandSources, connected,

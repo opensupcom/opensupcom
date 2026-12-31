@@ -489,7 +489,7 @@ OSC_CVAR("ui_LifeBarGoodCutoff", Float, UI,
 OSC_CVAR("ui_lifebarHeight", Float, UI,
          "")
 OSC_CVAR("ui_LifebarLOD", Float, UI,
-         "")
+         "IMPLEMENTED. No life bars in a view as wide as this.")
 OSC_CVAR("ui_LifeBarMedColor", Color, UI,
          "")
 OSC_CVAR("ui_LifebarOffset", Float, UI,
@@ -507,7 +507,7 @@ OSC_CVAR("ui_MinExtractSnapPixels", Float, UI,
 OSC_CVAR("ui_MinWaypointSize", Float, UI,
          "")
 OSC_CVAR("ui_NisRenderIcons", Bool, UI,
-         "IMPLEMENTED. Unit strategic-icon admission with reciprocal mesh handoff.")
+         "IMPLEMENTED. The strategic icons of units.")
 OSC_CVAR("ui_PathPreview", Bool, UI,
          "")
 OSC_CVAR("ui_PathSmoothness", Float, UI,

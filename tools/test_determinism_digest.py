@@ -4,6 +4,7 @@ the test wants.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -30,6 +31,10 @@ def fake_probe(directory: pathlib.Path, text: str) -> pathlib.Path:
     path.write_text("#!/usr/bin/env python3\nimport sys\n"
                     f"sys.stdout.write({text!r})\n", encoding="utf-8")
     path.chmod(0o755)
+    if os.name == "nt":  # which starts no script by its first line
+        starter = path.with_suffix(".cmd")
+        starter.write_text(f'@"{sys.executable}" "%~dp0{path.name}"\n', encoding="utf-8")
+        return starter
     return path
 
 

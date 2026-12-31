@@ -36,6 +36,7 @@ static constexpr size_t OFF_ABITMASK  = 4 + 72 + 28; // byte 104 (ddspf.dwABitMa
 
 static constexpr u32 DDPF_FOURCC = 0x4;
 static constexpr u32 DDPF_RGB    = 0x40;
+static constexpr u32 DDPF_ALPHA  = 0x2;
 
 static u32 read_u32(const char* data, size_t offset) {
     u32 val;
@@ -80,6 +81,7 @@ std::optional<DDSTexture> parse_dds(const std::vector<char>& file_data,
     bool compressed = false;
     bool expand_24 = false;
     bool expand_16 = false;
+    bool expand_alpha = false;
     u32 expand_16_masks[4] = {0, 0, 0, 0}; // R, G, B, A
 
     if (pf_flags & DDPF_FOURCC) {
@@ -161,6 +163,12 @@ std::optional<DDSTexture> parse_dds(const std::vector<char>& file_data,
             return reject_file("DDS", name, "unsupported uncompressed bpp={}",
                                bpp);
         }
+    } else if ((pf_flags & DDPF_ALPHA) && read_u32(raw, OFF_RGBBITCNT) == 8) {
+        // Only an alpha, as in the curve of the sky and a planet's glow. The colour is black, as
+        // in Direct3D.
+        expand_alpha = true;
+        format = VK_FORMAT_R8G8B8A8_UNORM;
+        bytes_per_block = 1; // bytes per pixel in the source
     } else {
         return reject_file("DDS", name,
                            "unsupported pixel format flags 0x{:08X}", pf_flags);
@@ -180,7 +188,7 @@ std::optional<DDSTexture> parse_dds(const std::vector<char>& file_data,
     // DDSCAPS2_CUBEMAP. The game's files have one level per face, FAF's have all of them, and
     // the levels of one face come before the next face.
     u32 caps2 = read_u32(raw, 112);
-    if ((caps2 & 0x00000200u) != 0 && !expand_24 && !expand_16) {
+    if ((caps2 & 0x00000200u) != 0 && !expand_24 && !expand_16 && !expand_alpha) {
         DDSTexture cube;
         cube.format = format;
         cube.width = width;
@@ -243,8 +251,8 @@ std::optional<DDSTexture> parse_dds(const std::vector<char>& file_data,
     }
     tex.mip_count = static_cast<u32>(tex.mips.size());
 
-    // 24- and 16-bit sources become RGBA. Sized once: the levels point into it.
-    if (expand_24 || expand_16) tex.expanded.resize(expanded_bytes);
+    // 24-, 16- and 8-bit sources become RGBA. Sized once: the levels point into it.
+    if (expand_24 || expand_16 || expand_alpha) tex.expanded.resize(expanded_bytes);
     size_t expanded_offset = 0;
 
     for (auto& level : tex.mips) {
@@ -292,6 +300,13 @@ std::optional<DDSTexture> parse_dds(const std::vector<char>& file_data,
                     dst[p * 4 + c] = static_cast<char>(v);
                 }
             }
+            level.data = dst;
+            level.size = npix * 4;
+            expanded_offset += level.size;
+        } else if (expand_alpha) {
+            // The rest of `expanded` is 0 from the start.
+            char* dst = reinterpret_cast<char*>(tex.expanded.data()) + expanded_offset;
+            for (size_t p = 0; p < npix; p++) dst[p * 4 + 3] = src[p];
             level.data = dst;
             level.size = npix * 4;
             expanded_offset += level.size;

@@ -506,7 +506,7 @@ TEST_CASE("WorldView click round-trips in logical (2x Retina) space",
 // -- Who gets a click --
 // The topmost control, and then its parents one by one until one of them uses it. What only
 // decorates is not hit at all (DisableHitTest).
-TEST_CASE("dispatch: world press — retail bubbling with hit-disabled overlay",
+TEST_CASE("dispatch: world press, retail bubbling with hit-disabled overlay",
           "[worldview][input]") {
     osc::lua::LuaState state;
     osc::sim::SimState sim(state.raw(), nullptr);
@@ -854,6 +854,43 @@ void give_flat_world(Fixture& f) {
 }
 
 } // namespace
+
+// The scripts send a marker, or the signal to a mission's group, when the mode ends and that is no
+// cancelling (multifunction.lua, objectives2.lua).
+TEST_CASE("The left button puts a ping, and the right one takes the mode back", "[worldview][input][ping]") {
+    Fixture f;
+    f.ih.set_player_army(0);
+    const auto own = f.spawn(0, 100.0f, 0.0f, 100.0f);
+    f.ih.set_selected({own});
+    REQUIRE(lua_dostring(f.L, "mode, ended = 'ping', ''\n"
+                              "__modules = { ['/lua/ui/game/commandmode.lua'] = {\n"
+                              "    GetCommandMode = function() return { mode, mode and { pingtype = 'move' } } end,\n"
+                              "    EndCommandMode = function(cancel)\n"
+                              "        mode, ended = false, ended .. (cancel and 'taken back ' or 'put ')\n"
+                              "    end } }") == 0);
+    const auto ended = [&] {
+        lua_getglobal(f.L, "ended");
+        const std::string how = lua_tostring(f.L, -1);
+        lua_pop(f.L, 1);
+        return how;
+    };
+    osc::f32 sx = 0, sy = 0;
+    REQUIRE(f.wv.project(120.0f, 0.0f, 120.0f, sx, sy));
+    osc::ui::UIDispatch dispatch;
+    SECTION("left") {
+        dispatch.handle_world_view_click(f.L, &f.wv, f.press(0, sx, sy));
+        CHECK(ended() == "put ");
+        dispatch.handle_world_view_click(f.L, &f.wv, f.release(0, sx, sy));
+        CHECK(ended() == "put ");
+    }
+    SECTION("right") {
+        dispatch.handle_world_view_click(f.L, &f.wv, f.press(1, sx, sy));
+        CHECK(ended() == "taken back ");
+    }
+    // It is no order, and the selection stays.
+    CHECK(static_cast<osc::sim::Unit*>(f.sim.entity_registry().find(own))->command_queue().empty());
+    CHECK(f.ih.selected().count(own) == 1);
+}
 
 TEST_CASE("FOW arm: right-clicking into unseen territory must not "
           "acquire a target", "[worldview][input]") {

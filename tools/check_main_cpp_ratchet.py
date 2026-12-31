@@ -108,7 +108,7 @@ def fixture_spans(lines: list[str]) -> list[tuple[int, int, str]]:
 
 
 def measure(path: str) -> dict:
-    text = open(path).read()
+    text = open(path, encoding="utf-8").read()
     lines = text.split("\n")
     start, end = find_main_span(lines)
     body = "\n".join(lines[start:end + 1])

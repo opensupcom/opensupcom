@@ -38,7 +38,7 @@ def main():
     p.add_argument('--init', required=True)
     p.add_argument('--fa-path', required=True)
     args = p.parse_args()
-    log = (args.work/'run.log').read_text(errors='replace')
+    log = (args.work/'run.log').read_text(errors='replace', encoding="utf-8")
     game = log.rfind('GameState: loading -> game')
     capture = log.rfind('[capture] frame 900 ')
     assert 0 <= game < capture, 'subject capture is not after loading -> game'
@@ -51,11 +51,11 @@ def main():
         cmd += ['--faf-data', os.environ['OSC_FAF_PATH']]
     env = dict(os.environ)
     env['OSC_MUTE_AUDIO'] = '1'
-    with (control/'run.log').open('w') as output:
+    with (control/'run.log').open('w', encoding="utf-8") as output:
         result = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL,
                                 stdout=output, stderr=subprocess.STDOUT, timeout=300)
     assert result.returncode == 0, f'control exited {result.returncode}'
-    clog = (control/'run.log').read_text(errors='replace')
+    clog = (control/'run.log').read_text(errors='replace', encoding="utf-8")
     assert 'Session started.' in clog and '[capture] frame 900 ' in clog, 'control population absent'
     score(args.work/'out/frame_900.png', control/'frame_900.png')
     print('lobby-world-pair: PASS')

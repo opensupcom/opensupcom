@@ -22,7 +22,7 @@ NOISE = re.compile(r'\[(memory|THREADS|LUA-SIZE|weak)\]|\d ?[mu]s\b|prefs|Prefer
 def lines(path):
     """(tick, line) without what differs between any two runs"""
     tick = 0
-    for line in open(path, errors='replace'):
+    for line in open(path, errors='replace', encoding="utf-8"):
         m = re.search(r'  Tick (\d+): |^SYNC tick=(\d+)', line)
         if m: tick = int(m[1] or m[2])
         if line.startswith('SYNC'):
@@ -50,7 +50,7 @@ def main():
                  '--ai-skirmish', '--map', '/maps/SCMP_009/SCMP_009_scenario.lua', '--ai-personality', 'turtle',
                  '--seed', str(a.seed), '--ticks', str(a.ticks), '--sync-digest', '--log-level', 'debug'],
                 cwd=root, env=dict(env, OSC_LUA_GC_EVERY=str(every)), stdin=subprocess.DEVNULL,
-                stdout=open(logs[-1], 'w'), stderr=subprocess.STDOUT))
+                stdout=open(logs[-1], 'w', encoding="utf-8"), stderr=subprocess.STDOUT))
         for run in runs: run.wait()
         usual, forced = (list(lines(f)) for f in logs)
         hashes = [[x for x in l if x[1].startswith('SYNC')] for l in (usual, forced)]

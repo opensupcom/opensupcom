@@ -1,11 +1,5 @@
 #pragma once
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
-
 #include "bootstrap/bootstrap_audio.hpp"
 #include "bootstrap/bootstrap_host.hpp"
 #include "bootstrap/bootstrap_resources.hpp"

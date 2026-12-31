@@ -209,7 +209,7 @@ def clang_versions() -> tuple[str, str]:
 @functools.lru_cache(maxsize=512)
 def _file_lines(name: str) -> tuple[str, ...]:
     try:
-        return tuple(pathlib.Path(name).read_text(errors="ignore").splitlines())
+        return tuple(pathlib.Path(name).read_text(errors="ignore", encoding="utf-8").splitlines())
     except OSError:
         return ()
 
@@ -378,7 +378,7 @@ def ledger_sites() -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
     if not AUDIT.exists():
         return out
-    for raw in AUDIT.read_text().splitlines():
+    for raw in AUDIT.read_text(encoding="utf-8").splitlines():
         if not raw.strip() or raw.startswith("#"):
             continue
         cols = raw.split("\t")
@@ -424,7 +424,7 @@ def main() -> int:
         return 2 if args.check else 0
 
     libpath = use_toolchain_libclang()
-    db = json.loads(db_path.read_text())
+    db = json.loads(db_path.read_text(encoding="utf-8"))
     src_root = str(REPO / "src") + "/"
     entries = [e for e in db if e["file"].startswith(src_root)]
     sdk, res = find_toolchain()
@@ -526,7 +526,7 @@ def main() -> int:
             "caveat": ("covers this build configuration only; code excluded by "
                        "these flags or this target is NOT inventoried"),
         }
-        pathlib.Path(args.manifest).write_text(json.dumps(manifest, indent=1))
+        pathlib.Path(args.manifest).write_text(json.dumps(manifest, indent=1), encoding="utf-8")
         print(f"  manifest written to {args.manifest}")
 
     print("  every type-resolved site has its own ledger row")

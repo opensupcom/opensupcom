@@ -1174,6 +1174,67 @@ TEST_CASE("full screen is saved when somebody ticks it, and only then", "[first-
     }
 }
 
+TEST_CASE("Show the log opens its folder, or says where that is", "[first-run][bootstrap]") {
+    for (const bool opens : {true, false}) {
+        INFO((opens ? "with a file manager" : "without one"));
+        Fixture fx("show-log");
+        std::vector<fs::path> shown;
+        HostServices services;
+        services.paths = fx.paths.get();
+        services.picker = &fx.picker;
+        services.discover = no_candidates;
+        services.show_in_folder = [&](const fs::path& file) {
+            shown.push_back(file);
+            return opens;
+        };
+        fx.host = std::make_unique<DefaultBootstrapHost>(std::move(services), cfg::compiled_defaults(),
+                                                         cfg::ValidationReport{});
+        REQUIRE(fx.start());
+        REQUIRE(fx.shell->render_frame(0.016));
+        const std::string folder = fx.paths->user_log_dir().string();
+        CHECK(require_widget(fx.shell->frame(), "label.log")->text.find(folder) == std::string::npos);
+        click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.log"));
+        REQUIRE(fx.shell->render_frame(0.016));
+        CHECK(shown == std::vector<fs::path>{fx.paths->user_log_dir() / "opensupcom.log"});
+        CHECK((require_widget(fx.shell->frame(), "label.log")->text.find(folder) != std::string::npos) == !opens);
+    }
+}
+
+TEST_CASE("a detailed log is for the game that begins now, and is saved nowhere", "[first-run][bootstrap]") {
+    for (const int clicks : {0, 1, 2}) {
+        INFO(clicks << " clicks");
+        Fixture fx("detailed-log");
+        HostServices services;
+        services.paths = fx.paths.get();
+        services.picker = &fx.picker;
+        services.persist_config = [](const fs::path& path, const cfg::HostConfig& config) {
+            return PersistOutcome{cfg::save(path, config, {}) == cfg::SaveStatus::Ok, "", ""};
+        };
+        services.discover = no_candidates;
+        services.validate_root = usable_root;
+        services.validate_pair = no_pair_problems;
+        fx.host = std::make_unique<DefaultBootstrapHost>(std::move(services), cfg::compiled_defaults(),
+                                                         cfg::ValidationReport{});
+        fx.host->set_field("content.faPath", "/games/FA");
+        fx.host->set_field("content.profile", "retail");
+        REQUIRE(fx.start());
+        REQUIRE(fx.shell->render_frame(0.016));
+        CHECK_FALSE(require_widget(fx.shell->frame(), "choice.log")->checked);
+        for (int i = 0; i < clicks; ++i) {
+            click_widget(*fx.shell, require_widget(fx.shell->frame(), "choice.log"));
+            REQUIRE(fx.shell->render_frame(0.016));
+        }
+        CHECK(require_widget(fx.shell->frame(), "choice.log")->checked == (clicks == 1));
+        click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.apply"));
+        REQUIRE(fx.shell->state() == BootState::Validated);
+        CHECK(fx.host->detailed_log() == (clicks == 1));
+        const auto read = cfg::load(fx.config_dir / "config.json");
+        REQUIRE(read.status == cfg::LoadStatus::Loaded);
+        CHECK_FALSE(read.config.log.level.is_explicit());
+        CHECK(read.config.log.level.value == cfg::compiled_defaults().log.level.value);
+    }
+}
+
 TEST_CASE("the game begins in full screen for a player, and never for a picture or a test", "[first-run]") {
     const auto starts = [](cfg::WindowMode mode, std::vector<const char*> args) {
         args.insert(args.begin(), "opensupcom");
@@ -1499,6 +1560,10 @@ TEST_CASE("an unreadable existing fa_path.lua is a diagnosis, not a clobber",
     std::error_code ec;
     fs::permissions(lua, fs::perms::none, fs::perm_options::replace, ec);
     REQUIRE(!ec);
+    if (std::ifstream(lua)) {
+        fs::permissions(lua, fs::perms::all, fs::perm_options::replace, ec);
+        SKIP("host does not enforce permission bits (Windows, or running as root)");
+    }
 
     const auto outcome = bs::record_fa_path_file(faf_root, "/games/FA");
     CHECK_FALSE(outcome.ok);

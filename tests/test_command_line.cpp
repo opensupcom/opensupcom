@@ -266,8 +266,10 @@ TEST_CASE("Command line: a window opens for a player and for --show-window", "[c
 TEST_CASE("Command line: what goes along when the program starts itself again", "[cli]") {
     using Line = std::vector<std::string>;
     CHECK(parse({}).lasting().empty());
-    CHECK(parse({"--config", "/a b/config.json", "--log-level", "debug"}).lasting() ==
-          Line{"--config", "/a b/config.json", "--log-level", "debug"});
+    // On Windows a whole path has a drive.
+    const std::string whole = std::filesystem::absolute("/a b/config.json").string();
+    CHECK(parse({"--config", whole.c_str(), "--log-level", "debug"}).lasting() ==
+          Line{"--config", whole, "--log-level", "debug"});
     // The last one counts, as it did for this run, and the original's own go along as they are.
     CHECK(parse({"--width", "800", "--lan", "/nomusic", "--width", "900", "/log", "x.sclog"}).lasting() ==
           Line{"--width", "900", "--lan", "/nomusic", "/log", "x.sclog"});

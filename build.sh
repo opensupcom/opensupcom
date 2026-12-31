@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
 done
 case $jobs in *[!0-9]*) stop "--jobs needs a number." ;; esac
 
-[ "$(uname -s)" = Darwin ] || stop "this script is for macOS. README.md says what is known about Linux and Windows."
+[ "$(uname -s)" = Darwin ] || stop "this script is for macOS. docs/building has a page for Linux and one for Windows."
 [ "$(uname -m)" = arm64 ] || echo "Note: this is an Intel Mac, and nobody has tried OpenSupcom on one yet."
 
 # Apple's compiler. What Apple says is shown as it is: it is what one finds on the web.

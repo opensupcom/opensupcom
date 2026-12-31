@@ -42,7 +42,7 @@ def found(rows, twin=None):
         for game, content in (("one", rows), ("other", twin or rows)):
             file = pathlib.Path(folder, game + ".tsv")
             file.write_text(text([["match", "ticks=100", "winner="], ["army", 1, "faction=1", "spent=1", "built=1", "lost=0", "killed=0"]] +
-                                 content))
+                                 content), encoding="utf-8")
             games[game] = unit_tally.read([file])
         sys.argv = ["unit_tally.py", "--game", "one", str(pathlib.Path(folder, "one.tsv"))]
         with contextlib.redirect_stdout(io.StringIO()) as page:

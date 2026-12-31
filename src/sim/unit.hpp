@@ -1565,6 +1565,16 @@ private:
         u32 asked = 0;            // times it had the site cleared
         u32 look_again = 0;       // tick on which it looks again whether it is
     } work_walk_;
+    /// What lies where it is to build (unit_site.cpp).
+    struct Site {
+        u64 order = 0;    // queue_serial of the order to build
+        u32 clearing = 0; // what it reclaims before it begins
+        u32 wreck = 0;    // of the same kind: goes when the building is begun (exe task +0xc0)
+        f32 share = 0;    // which the building then has already (+0x5c)
+    } site_;
+    bool clears_site(const UnitCommand& cmd, f64 dt, SimContext& ctx);
+    Entity* lies_on_site(const UnitCommand& cmd, const SimContext& ctx) const;
+    void take_wreck(const UnitCommand& cmd, SimState& sim);
     struct OwnPlace {
         u64 order = 0; // queue_serial of the order it was chosen for
         Vector3 asked{}, at{};

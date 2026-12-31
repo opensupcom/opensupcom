@@ -77,8 +77,8 @@ bool unit_selectable(const sim::Unit& unit);
 // From WorldViewParams of /lua/ui/controls/worldview.lua, in pixels.
 inline constexpr f32 UI_SELECT_TOLERANCE_DEFAULT = 7.0f;
 
-/// What a command wants: Attack and Capture an enemy, Guard and Repair a friend, Reclaim
-/// whatever can be reclaimed.
+/// What a command wants: Attack and Capture an enemy, Guard a friend, Reclaim whatever can be
+/// reclaimed, Repair a friend or a wreck.
 enum class TargetWant { Enemy, Friendly, Reclaimable };
 
 constexpr unsigned want_bit(TargetWant w) {

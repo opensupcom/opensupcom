@@ -6,6 +6,7 @@ execute_process(
     OUTPUT_VARIABLE live
     ERROR_VARIABLE  ignored
     RESULT_VARIABLE rc
+    ENCODING UTF-8 # or CMake takes the code page on Windows
 )
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "opensupcom --dump-stubs failed (exit ${rc})")

@@ -1,3 +1,14 @@
+# For the tests that are shell scripts. On Windows it is the one that Git brings: the folder of the
+# system may have a bash too, and that one is of a Linux beside it and sees other files.
+if(WIN32)
+    find_package(Git REQUIRED)
+    get_filename_component(osc_git_folder "${GIT_EXECUTABLE}" DIRECTORY)
+    find_program(OSC_BASH bash NO_DEFAULT_PATH REQUIRED
+        PATHS "${osc_git_folder}/../bin" "${osc_git_folder}/../../bin")
+else()
+    find_program(OSC_BASH bash REQUIRED)
+endif()
+
 add_executable(osc_tests
     test_technique.cpp
     test_vfs.cpp
@@ -32,6 +43,7 @@ add_executable(osc_tests
     test_loader_trace.cpp
     test_deprecation_evidence.cpp
     test_frustum.cpp
+    test_sky.cpp  # the dome over the map, and who sees it
     test_lod.cpp
     test_death_anim.cpp
     test_preferences.cpp
@@ -148,6 +160,7 @@ add_executable(osc_tests
     test_string_bindings.cpp  # characters and colours
     test_key_codes.cpp  # event.KeyCode
     test_sim_rand.cpp
+    test_float_functions.cpp  # the last bit of sin and atan2
     test_mux_transport.cpp
     test_lan_lobby.cpp
     test_video_decoder.cpp
@@ -239,6 +252,7 @@ add_executable(osc_first_run_tests
     test_config_persistence.cpp
     test_command_line.cpp
     test_content_validation.cpp
+    test_start_again.cpp
 )
 target_link_libraries(osc_first_run_tests PRIVATE
     Catch2::Catch2WithMain
@@ -300,14 +314,16 @@ set_tests_properties(osc_tests_single_process PROPERTIES
 
 # The tests that draw, once more under Metal's own checks: a draw without its descriptor
 # set reads what lies there instead, and only now and then the GPU trips over it.
-if(APPLE)
-    add_test(NAME gpu_tests_checked
-             COMMAND "${CMAKE_COMMAND}"
-                     -DTESTS=$<TARGET_FILE:osc_tests>
-                     -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_tests_checked.cmake)
-    set_tests_properties(gpu_tests_checked PROPERTIES
-        SKIP_RETURN_CODE 77
-        TIMEOUT 900)
+add_test(NAME gpu_tests_checked
+         COMMAND "${CMAKE_COMMAND}"
+                 -DTESTS=$<TARGET_FILE:osc_tests>
+                 -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_tests_checked.cmake)
+set_tests_properties(gpu_tests_checked PROPERTIES
+    SKIP_RETURN_CODE 77
+    TIMEOUT 900)
+if(NOT APPLE)
+    # There is no Metal elsewhere. ctest says "Disabled" and does not count it as passed.
+    set_tests_properties(gpu_tests_checked PROPERTIES DISABLED TRUE)
 endif()
 
 # There is no sound in this one.
@@ -395,7 +411,7 @@ set_tests_properties(discovery_candidates_are_shown PROPERTIES
 if(APPLE)
     add_test(NAME installed_bundle_gate
              # The build folder; the script adds /OpenSupcom.app.
-             COMMAND "${CMAKE_COMMAND}" -E env bash
+             COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}"
                      "${CMAKE_SOURCE_DIR}/tools/test_installed_bundle.sh"
                      "${CMAKE_BINARY_DIR}"
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
@@ -500,7 +516,7 @@ endif()
 
 # The commit a program was built from, in small repositories with and without tags.
 add_test(NAME verify_stamp_fixtures
-    COMMAND "${CMAKE_COMMAND}" -E env bash "${CMAKE_SOURCE_DIR}/tools/test_verify_stamp.sh")
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}" "${CMAKE_SOURCE_DIR}/tools/test_verify_stamp.sh")
 
 # No binding reads an argument as a type that the scripts never pass, and none has two of them
 # swapped. Reads the scripts of the games; 77 without them.
@@ -575,7 +591,7 @@ set_tests_properties(engine_globals_check PROPERTIES SKIP_RETURN_CODE 77)
 # game. Files made without a match are refused.
 add_test(
     NAME state_placement_gate
-    COMMAND "${CMAKE_COMMAND}" -E env bash
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}"
             "${CMAKE_SOURCE_DIR}/tools/test_state_placement_gate.sh"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -689,7 +705,7 @@ add_test(
 # And whether a function is the engine's or a script's. Against files, so without a game.
 add_test(
     NAME live_surface_gate
-    COMMAND "${CMAKE_COMMAND}" -E env bash
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}"
             "${CMAKE_SOURCE_DIR}/tools/test_live_surface_gate.sh"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -819,7 +835,7 @@ add_test(
 
 add_test(
     NAME pe_anchor_binding_table
-    COMMAND "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
+    COMMAND "${OSC_BASH}" "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
             "${CMAKE_SOURCE_DIR}/tools/pe_anchor.py" --selftest
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -827,7 +843,7 @@ set_tests_properties(pe_anchor_binding_table PROPERTIES SKIP_RETURN_CODE 77)
 
 add_test(
     NAME divergence_pairing_gate
-    COMMAND "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
+    COMMAND "${OSC_BASH}" "${CMAKE_SOURCE_DIR}/tools/pe_python.sh"
             "${CMAKE_SOURCE_DIR}/tools/faf_divergence_audit.py"
             --selftest-mispair
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -861,6 +877,7 @@ add_test(
     NAME keymap_shadow_audit
     COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/tools/audit_keymap_shadows.py"
+            --glfw-include "$<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
 set_tests_properties(keymap_shadow_audit PROPERTIES SKIP_RETURN_CODE 77)
@@ -1007,7 +1024,7 @@ set(OSC_AUDIT_PYTHON "${CMAKE_SOURCE_DIR}/tools/audit_python.sh")
 # The checker itself.
 add_test(
     NAME unordered_iteration_ast_fixtures
-    COMMAND "${CMAKE_COMMAND}" -E env bash "${OSC_AUDIT_PYTHON}"
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}" "${OSC_AUDIT_PYTHON}"
             "${CMAKE_SOURCE_DIR}/tools/test_audit_unordered_iteration_ast.py"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
 )
@@ -1017,7 +1034,7 @@ set_tests_properties(unordered_iteration_ast_fixtures PROPERTIES
 
 add_test(
     NAME unordered_iteration_ast_crosscheck
-    COMMAND "${CMAKE_COMMAND}" -E env bash "${OSC_AUDIT_PYTHON}"
+    COMMAND "${CMAKE_COMMAND}" -E env "${OSC_BASH}" "${OSC_AUDIT_PYTHON}"
             "${CMAKE_SOURCE_DIR}/tools/audit_unordered_iteration_ast.py"
             --check --db "${CMAKE_BINARY_DIR}/compile_commands.json"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
@@ -1601,6 +1618,7 @@ foreach(osc_script
     homing_crowd
     wet_layers
     out_of_sight
+    build_on_wreck
 )
     foreach(osc_script_profile faf vanilla)
         add_test(
@@ -2281,6 +2299,17 @@ add_test(NAME icon_far_zoom_capture
 set_tests_properties(icon_far_zoom_capture PROPERTIES
     SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
 
+# And the units themselves for as long as their blueprints say, under their icons.
+foreach(osc_afar_game faf vanilla)
+    add_test(NAME units_from_afar_capture_${osc_afar_game}
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/check_units_from_afar_capture.py"
+                --engine $<TARGET_FILE:opensupcom> --game ${osc_afar_game}
+                --output ${CMAKE_CURRENT_BINARY_DIR}/units-from-afar-capture)
+    set_tests_properties(units_from_afar_capture_${osc_afar_game} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 300 RUN_SERIAL TRUE)
+endforeach()
+
 # No coloured blocks in the glow. Three pictures of a beam.
 add_test(
     NAME bloom_sync_capture
@@ -2311,6 +2340,17 @@ foreach(osc_oc_game faf vanilla)
                 --engine $<TARGET_FILE:opensupcom> --game ${osc_oc_game}
                 --output ${CMAKE_CURRENT_BINARY_DIR}/options-capture-${osc_oc_game})
     set_tests_properties(options_capture_${osc_oc_game} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
+endforeach()
+
+# The sky: its colours are the map's, its option switches it, and nobody who looks down pays for it.
+foreach(osc_sky_game faf vanilla)
+    add_test(NAME sky_capture_${osc_sky_game}
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/check_sky_capture.py"
+                --engine $<TARGET_FILE:opensupcom> --game ${osc_sky_game}
+                --output ${CMAKE_CURRENT_BINARY_DIR}/sky-capture-${osc_sky_game})
+    set_tests_properties(sky_capture_${osc_sky_game} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
 endforeach()
 
@@ -2462,7 +2502,7 @@ add_test(
     NAME gate_census
     COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/tools/gate_census.py" --check
-            --build-dir "${CMAKE_BINARY_DIR}"
+            --build-dir "${CMAKE_BINARY_DIR}" --config "$<CONFIG>"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 set_tests_properties(gate_census PROPERTIES TIMEOUT 300)
 
@@ -2755,6 +2795,7 @@ foreach(osc_lan_case "mp_lan_gate|mp|47851"
         NAME ${osc_lan_name}
         COMMAND "${CMAKE_COMMAND}"
                 -DENGINE=$<TARGET_FILE:opensupcom>
+                -DSH_EXE=${OSC_BASH}
                 -DMODE=${osc_lan_mode}
                 -DPORT=${osc_lan_port}
                 -DWORKDIR=${CMAKE_CURRENT_BINARY_DIR}/${osc_lan_name}
@@ -2767,9 +2808,17 @@ endforeach()
 # The last of all: no test may put a window on somebody's screen. With this the program ends
 # with exit code 2 instead (CommandLine::screen).
 get_property(osc_all_rows DIRECTORY PROPERTY TESTS)
-set_property(TEST ${osc_all_rows} APPEND PROPERTY ENVIRONMENT "OSC_NO_WINDOW=1")
+set_property(TEST ${osc_all_rows} APPEND PROPERTY ENVIRONMENT "OSC_NO_WINDOW=1"
+    # For the shell scripts: the Python of the build, which need not be called python3.
+    "OSC_PYTHON=${Python3_EXECUTABLE}")
 # Some tests call cmake and ctest by name. build.sh may have fetched them, and then they are not on
 # the PATH.
 get_filename_component(osc_cmake_folder "${CMAKE_COMMAND}" DIRECTORY)
 set_property(TEST ${osc_all_rows} APPEND PROPERTY
     ENVIRONMENT_MODIFICATION "PATH=path_list_append:${osc_cmake_folder}")
+# The scripts here skip with cmake_language(EXIT 77), which CMake has since 3.29. An older one, as
+# in Ubuntu 24.04, stops there with this error, and that would count as failed.
+if(CMAKE_VERSION VERSION_LESS 3.29)
+    set_property(TEST ${osc_all_rows} APPEND PROPERTY
+        SKIP_REGULAR_EXPRESSION "cmake_language called with unknown meta-operation")
+endif()

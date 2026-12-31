@@ -10,6 +10,7 @@ namespace osc {
 bool faf_air_skips_ground_contact() { return game_profile()==GameProfile::FafExe; }
 bool faf_landing_on_water_by_category() { return game_profile() == GameProfile::FafExe; }
 bool faf_cargo_weighs_nothing() { return game_profile() == GameProfile::FafExe; }
+bool faf_reclaims_only_what_obstructs() { return game_profile() == GameProfile::FafExe; }
 bool faf_path_army_budget() { return game_profile() == GameProfile::FafExe; }
 namespace {
 
@@ -63,6 +64,7 @@ bool faf_unfinished_cquemov_selectable() {
     return g_profile == GameProfile::FafExe;
 }
 bool faf_selected_ranges_once() { return g_profile == GameProfile::FafExe; }
+bool faf_team_color_for_each_army() { return g_profile == GameProfile::FafExe; }
 bool faf_double_click_takes_walls() {
     return g_profile == GameProfile::FafExe;
 }

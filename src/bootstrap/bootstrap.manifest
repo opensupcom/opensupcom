@@ -35,8 +35,8 @@ font bodyBitmap assets/osc-setup-5x7.oscfont
 # The logo, for the setup screen, the loading screen and the app's icon.
 image logo assets/opensupcom-logo.png
 
-# The emblem of the logo alone, for the box in the main menu (src/app/menu_corner.hpp), which also uses the
-# font and the pictures of the panel and of the buttons below.
+# The emblem of the logo alone, for our boxes in the game's screens (src/app/own_box.hpp), which also use the
+# font and the pictures of the panel, of the buttons and of the fields below.
 image emblem assets/opensupcom-emblem.png
 
 # Begins when the screen can be used. Without this line there is no sound at all.

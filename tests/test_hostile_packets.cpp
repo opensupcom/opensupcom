@@ -299,10 +299,11 @@ TEST_CASE("TCP: peers that never stop sending do not hold receive()",
             sending++;
             // It reads what the host relays, so that only its sending counts.
             std::vector<u8> sink(1 << 20);
-            while (!stop && std::chrono::steady_clock::now() < until) {
+            // At least one each, or a quick reader is through before the first of them.
+            do {
                 if (!raw->send(message)) break;
                 while (::recv(raw->fd, sink.data(), sink.size(), MSG_DONTWAIT) > 0) {}
-            }
+            } while (!stop && std::chrono::steady_clock::now() < until);
             finished++;
         });
     while (sending < 3) std::this_thread::yield();
@@ -314,7 +315,7 @@ TEST_CASE("TCP: peers that never stop sending do not hold receive()",
     // A writer may be waiting for room.
     while (finished < 3) received += host->receive().size();
     for (auto& t : flood) t.join();
-    CHECK(received > 0);
+    CHECK(pump(*host, got, [&] { return received + got.size() > 0; }));
 }
 
 TEST_CASE("TCP: a peer that never reads does not hold broadcast()",

@@ -282,7 +282,7 @@ TEST_CASE("EmitterBlueprint parses Repeattime (not RepeatTime)",
     EmitterBlueprintCache cache;
 
     // With a small t: Repeattime.
-    const auto* bp = parse_temp_bp(cache, lua.raw(), "/tmp/osc_part_repeat.bp",
+    const auto* bp = parse_temp_bp(cache, lua.raw(), temp_bp_path("osc_part_repeat.bp"),
         "EmitterBlueprint {\n"
         "  Lifetime = 2.00,\n"
         "  Repeattime = 2.00,\n"

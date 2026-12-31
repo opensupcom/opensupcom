@@ -88,7 +88,7 @@ def cpp_sources():
     for p in glob.glob(os.path.join(REPO, "src", "lua", "**", "*.cpp"),
                        recursive=True) + [os.path.join(REPO, "src", "main.cpp")]:
         try:
-            out[p] = open(p, errors="ignore").read()
+            out[p] = open(p, errors="ignore", encoding="utf-8").read()
         except OSError:
             pass
     return out
@@ -272,7 +272,7 @@ def classify_arg(slice_toks, ctor_keys):
 def scan_corpus(root, names, ctor_keys, found):
     for p in glob.glob(os.path.join(root, "**", "*.lua"), recursive=True):
         try:
-            src = open(p, errors="ignore").read()
+            src = open(p, errors="ignore", encoding="utf-8").read()
         except OSError:
             continue
         if not any(n in src for n in names):

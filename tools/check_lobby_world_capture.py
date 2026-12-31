@@ -131,13 +131,13 @@ def main() -> int:
         if faf:
             command += ["--faf-data", faf]
         print(f"lobby-world: init={init} faf={faf} log={log_path}", flush=True)
-        with log_path.open("w") as output:
+        with log_path.open("w", encoding="utf-8") as output:
             result = subprocess.run(command, stdin=subprocess.DEVNULL,
                                     stdout=output, stderr=subprocess.STDOUT,
                                     env=dict(os.environ, OSC_STAGE_UI_FRAME="890",
                                              OSC_STAGE_UI_LUA=LOOK),
                                     timeout=240)
-        log = log_path.read_text(errors="replace")
+        log = log_path.read_text(errors="replace", encoding="utf-8")
         verdict = score(log, work / "frame_900.png")
         if verdict == 0 and (result.returncode != 0 or "[error]" in log):
             print("lobby-world: FAIL — engine returned an error; inspect run.log")
@@ -151,13 +151,13 @@ def main() -> int:
                  "--capture-frames", "900", "--capture-dir", str(work / "vanilla")],
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
                 env=dict(os.environ, OSC_STAGE_UI_FRAME="5", OSC_STAGE_UI_LUA=VANILLA), timeout=240)
-            (work / "vanilla.log").write_text(run.stdout + run.stderr)
+            (work / "vanilla.log").write_text(run.stdout + run.stderr, encoding="utf-8")
             if not panel_filled(run.stdout + run.stderr):
                 return 1
         return verdict
     if not args.log or not args.png:
         parser.error("supply --engine OR --log with --png")
-    return score(args.log.read_text(errors="replace"), args.png)
+    return score(args.log.read_text(errors="replace", encoding="utf-8"), args.png)
 
 
 if __name__ == "__main__":

@@ -75,10 +75,15 @@ function(expect_menu name)
     message(STATUS "${PROFILE}, ${name}: the main menu, ${bytes} bytes of it")
 endfunction()
 
-start(first "${faf_env}" ${fill} --capture-frames 300 --capture-dir "${WORKDIR}/first")
+start(first "${faf_env}" ${fill} --first-run-click button.log,choice.log --capture-frames 300 --capture-dir "${WORKDIR}/first")
 if(NOT log MATCHES "first run: no usable content configured" OR
    NOT log MATCHES "autoapply Continue enabled=1")
     message(FATAL_ERROR "${PROFILE}: the setup screen was not there, or did not let go\n${log}")
+endif()
+# Its two things about the log. The folder is only named, because nobody watches this run.
+if(NOT log MATCHES "the folder would open with opensupcom[.0-9]*log" OR
+   NOT log MATCHES "Detailed log: on for this start alone.*\\[debug\\]")
+    message(FATAL_ERROR "${PROFILE}: the log was not shown, or is no detailed one\n${log}")
 endif()
 expect_menu(first)
 
@@ -95,6 +100,9 @@ endif()
 start(second --unset=OSC_FAF_PATH --capture-frames 300 --capture-dir "${WORKDIR}/second")
 if(log MATCHES "first run: [^\n]*")
     message(FATAL_ERROR "${PROFILE}: the second start asks again: ${CMAKE_MATCH_0}\n${log}")
+endif()
+if(log MATCHES "\\[debug\\]")
+    message(FATAL_ERROR "${PROFILE}: the second start has a detailed log as well\n${log}")
 endif()
 expect_menu(second)
 

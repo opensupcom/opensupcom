@@ -13,6 +13,10 @@ void load_user_sync(lua_State* L);
 /// (CUIManager::SetNewLuaState).
 void clear_screens(lua_State* L);
 
+/// Whether the interface of a match is built and not only being built. The original tells it what the player
+/// asks for from then on (exe 0x0089225d, after 0x008921dd).
+bool game_interface_there(lua_State* L);
+
 /// What is behind moho.WldUIProvider_methods: the interface of a match from its beginning to
 /// its end.
 class WldUIProvider {

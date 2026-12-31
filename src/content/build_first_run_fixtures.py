@@ -47,7 +47,7 @@ def write_zip(path: Path, members: dict[str, str]) -> None:
 def write_faf_init(root: Path) -> None:
     """The file that starts FAF, beside its archives."""
     (root / "bin").mkdir(parents=True, exist_ok=True)
-    (root / "bin" / "init_faf.lua").write_text(STUB)
+    (root / "bin" / "init_faf.lua").write_text(STUB, encoding="utf-8")
 
 
 def build(out_root: Path) -> None:
@@ -138,11 +138,14 @@ def build(out_root: Path) -> None:
     readonly_lua = (
         out_root / "faf_root_with_readonly_fa_path_lua" / "fa_path.lua"
     )
-    # Removed first, because it could not be overwritten the next time.
-    readonly_lua.unlink(missing_ok=True)
+    # Removed first, because it could not be overwritten the next time. Windows does not even
+    # remove a file that nobody may write to.
+    if readonly_lua.exists():
+        os.chmod(readonly_lua, 0o644)
+        readonly_lua.unlink()
     readonly_lua.write_text(
         'fa_path = "/nonexistent"\nGameType = "faf"\n'
-    )
+    , encoding="utf-8")
     # Nobody may write to it. The tests use a copy.
     os.chmod(readonly_lua, 0o444)
 
@@ -162,7 +165,7 @@ def build(out_root: Path) -> None:
         '\t\t"path"\t\t"/Volumes/External/SteamLibrary"\n'
         "\t}\n"
         "}\n"
-    )
+    , encoding="utf-8")
 
     # As FAF's client writes it.
     (out_root / "discovery" / "fa_path.lua").write_text(
@@ -171,7 +174,7 @@ def build(out_root: Path) -> None:
         'GameType = "faf"\n'
         'GameVersion = "3750"\n'
         'ClientVersion = "2023.1.2"\n'
-    )
+    , encoding="utf-8")
 
 
 def main(argv: list[str]) -> int:

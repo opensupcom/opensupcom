@@ -74,6 +74,11 @@ bool GpuProbe::init(std::string& why) {
         builder.enable_extension(VK_KHR_SURFACE_EXTENSION_NAME);
 #ifdef __APPLE__
     builder.enable_extension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+#else
+    // And that of the messages, which the renderer asks for on every system but macOS.
+    if (const auto system = vkb::SystemInfo::get_system_info();
+        system && system->is_extension_available(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+        builder.enable_extension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 #endif
     auto made = builder.build();
     if (!made) {

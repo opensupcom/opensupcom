@@ -378,7 +378,7 @@ void show_match(const BootContext& ctx, const lua::SessionConfig& config,
     spdlog::info("Focus army: {} (0-based)", army);
 
     ctx.game_state_mgr.set_game_over(false);
-    ctx.game_state_mgr.set_paused(false, L);
+    ctx.game_state_mgr.set_paused(false);
     // With the user state: SetupUI, which chooses the skin. Once is enough.
     if (ctx.game_state_mgr.current() != GameState::LOADING)
         ctx.game_state_mgr.transition_to(GameState::LOADING, L);
@@ -387,6 +387,14 @@ void show_match(const BootContext& ctx, const lua::SessionConfig& config,
     // A replay goes as fast as whoever watches likes, whatever its players had agreed on.
     for (const auto& [key, option] : config.options.values)
         if (key == "GameSpeed" && !replay) ctx.game_state_mgr.set_speed_option(option.string_value);
+    // The lobby's number of pauses counts between several players only (exe 0x007c4f83).
+    int timeouts = -1;
+    if (ctx.sim_state->multiplayer())
+        for (const auto& [key, option] : config.options.values)
+            if (key == "Timeouts")
+                timeouts = option.string_value.empty() ? static_cast<int>(option.number_value)
+                                                       : std::atoi(option.string_value.c_str());
+    ctx.game_state_mgr.set_timeouts(timeouts);
 
     // uiutil.lua sets the world's border when the skin is chosen, but only if a
     // session is active, and it was not. Retail's launch broadcast asks again.

@@ -47,6 +47,8 @@ options_capture_faf	install-faf,render
 options_capture_vanilla	install-vanilla,render
 interface_edges_faf	install-faf,render
 interface_edges_vanilla	install-vanilla,render
+units_from_afar_capture_faf	install-faf,render
+units_from_afar_capture_vanilla	install-vanilla,render
 view_pan_capture_faf	install-faf,render
 lost_device_ends_faf	install-faf,render
 view_pan_capture_vanilla	install-vanilla,render
@@ -102,7 +104,7 @@ determinism_digest_pin	probe
 discovery_candidates_are_shown	engine,render
 divergence_pairing_gate	capstone,archives-both
 engine_globals_check	archives,faf-docs
-console_var_census	archives
+console_var_census	archives-both
 enhance_gate_faf	install-faf
 enhance_gate_vanilla	install-vanilla
 error_invariant_critical	engine,install-faf,faf-root
@@ -420,6 +422,7 @@ path round trips cover symlinks	symlink
 Folder mount: links are followed, and a broken one is not there	symlink
 a read-only config directory fails the write without a partial file	nonroot
 shape 6: chmod 000 fa-path -> fa_path_unreadable	nonroot
+an unreadable existing fa_path.lua is a diagnosis, not a clobber	nonroot
 naval_ai_census_gate_faf	install-faf
 quiet_log_faf	install-faf
 naval_gate_faf	install-faf
@@ -452,6 +455,7 @@ a new scene's bytes replace the old ones under one key	render
 resizing a texture keeps the sampler it was made with	render
 Textures that another program's fault swept away on their way are sent again	render
 A click builds where the mouse is, not where the building was drawn last	render
+the building in hand is drawn where it is planned, also over deep water	render
 second_match_terrain_capture	install-faf,render
 AlignRotation and AlignToBone turn a quad along its direction	render
 one blur pass is frame.fx's seven taps times BlurScale	render
@@ -631,6 +635,7 @@ A window draws all of its interface at its size, and leaves nothing behind	rende
 A picture of the interface shows nothing of its opposite edge	render
 The outermost texels of an interface picture are not of the picture	render
 Every letter of a name is drawn, and as many as there are	render
+a name is black and then green, a quad for each letter	render
 landed_aircraft_gate_faf	install-faf
 landed_aircraft_gate_vanilla	install-vanilla
 splash_props_gate_faf	install-faf
@@ -692,8 +697,12 @@ homing_crowd_gate_faf	install-faf
 homing_crowd_gate_vanilla	install-vanilla
 out_of_sight_gate_faf	install-faf
 out_of_sight_gate_vanilla	install-vanilla
+build_on_wreck_gate_faf	install-faf
+build_on_wreck_gate_vanilla	install-vanilla
 a mark is as clear as its picture, its mask and its own alpha say	render
 a mark is lit like the ground, and shines by its second picture's alpha	render
 the marks on water, those that glow and those that cover glow	render
 a mark's normal turns with the mark, and its red says how much it counts	render
 the normal of the strata is turned by the slope of the ground	render
+sky_capture_faf	install-faf,render
+sky_capture_vanilla	install-vanilla,render

@@ -26,6 +26,7 @@
 #include "renderer/particle_renderer.hpp"
 #include "renderer/beam_renderer.hpp"
 #include "renderer/boundary_renderer.hpp"
+#include "renderer/sky_renderer.hpp"
 #include "renderer/build_squares.hpp"
 #include "renderer/bloom.hpp"
 #include "renderer/decal_sight.hpp"
@@ -269,6 +270,8 @@ public:
         return particle_system_.emitter_count();
     }
     const DrawStats& unit_draw_stats() const { return unit_renderer_.draw_stats(); }
+    /// How many units had an icon in the main view, beside their mesh or without it.
+    size_t strategic_icon_count() const { return strategic_icon_renderer_.icon_rects().size(); }
     u32 particle_active_emitter_count() const {
         return particle_system_.active_emitter_count();
     }
@@ -749,6 +752,7 @@ private:
     CartographicRenderer cartographic_renderer_;
     RangeRenderer range_renderer_;
     BoundaryRenderer boundary_renderer_;
+    SkyRenderer sky_renderer_;
     SquareRenderer square_renderer_;
     RangeOverlays range_overlays_;
     void update_range_rings(lua_State* L, const sim::SimState& sim,

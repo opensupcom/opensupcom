@@ -5,6 +5,7 @@
 #include "app/memory_census.hpp"
 #include "app/menu_corner.hpp"
 #include "app/replay.hpp"
+#include "app/score_corner.hpp"
 #include "app/session_runtime.hpp"
 #include "audio/sound_manager.hpp"
 #include "boot_context.hpp"
@@ -156,7 +157,7 @@ void FrameLoop::announce_end() {
             lua_pop(uiL, 1);
         }
     }
-    game_state_mgr.set_paused(true, uiL);
+    game_state_mgr.set_paused(true);
     game_state_mgr.transition_to(osc::GameState::SCORE, uiL);
     if (replay) return replay->log_end(*sim_state);
     const osc::i32 result = sim_state->result_of(player);
@@ -375,7 +376,6 @@ bool run_windowed_session(const osc::BootContext& ctx,
     auto& sim_state = ctx.sim_state;
     auto& ui_lua_state = ctx.ui_lua_state;
     auto& vfs = ctx.vfs;
-    auto& game_state_mgr = ctx.game_state_mgr;
     auto& ui_frame_count = ctx.ui_frame_count;
     auto& ui_registry = ctx.ui_registry;
     auto& ui_thread_manager = ctx.ui_thread_manager;
@@ -665,6 +665,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
                 break;
             }
 
+            osc::serve_score_corner(ctx);
             osc::serve_lan_lobby(ctx);
 
             // The lobby's launch, RestartSession(), a LAN host's.

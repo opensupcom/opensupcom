@@ -285,6 +285,7 @@ int l_ui_SetOverlayFilter(lua_State* L);
 int l_ui_SetOverlayFilters(lua_State* L);
 int l_ui_MapBorderAdd(lua_State* L);
 int l_ui_MapBorderClear(lua_State* L);
+int l_ui_TeamColorMode(lua_State* L);
 
 // The files that the windows for saving, loading and replays show (ui_special_files.cpp).
 int l_GetSpecialFiles(lua_State* L);

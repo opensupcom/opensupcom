@@ -12,7 +12,9 @@ PresentationSwitches PresentationSwitches::current() {
         .select_boxes = ui::console_var_bool("ren_SelectBoxes", true),
         .nis_render_icons = ui::console_var_bool("ui_NisRenderIcons", true),
         .render_unit_bars = ui::console_var_bool("ui_RenderUnitBars", true),
+        .life_bar_lod = ui::console_var_float("ui_LifebarLOD", 200.0f),
         .force_enemy_bars = ui::console_var_bool("ui_ForceLifbarsOnEnemy", false),
+        .custom_names = ui::console_var_bool("ui_RenderCustomNames", true),
         .oblivion = ui::console_var_bool("ren_Oblivion", false),
         .render_ui = ui::console_var_bool("ren_Ui", true),
         .render_ranges = ui::console_var_bool("ren_Ranges", true),
@@ -30,6 +32,7 @@ PresentationSwitches PresentationSwitches::current() {
         .ground_error = ui::console_var_float("ren_ViewError", 0.003f),
         .ground_shore_error = ui::console_var_float("ren_ShoreErrorCoeff", 0.4f),
         .playable_boundary = ui::console_var_bool("ren_PlayableBoundary", true),
+        .sky = ui::console_var_bool("ren_SkyDome", true),
         .square_min_pixels = ui::console_var_float("ui_FootprintMinThickness", 2.0f),
         // No shadows at shadow_Fidelity 0 (exe 0x007fd8b3, 0x0080450d). Of its other three
         // steps we have the best only.

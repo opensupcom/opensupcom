@@ -171,7 +171,7 @@ def build_tree(files: dict[str, str]) -> pathlib.Path:
     for rel, text in files.items():
         p = root / "src" / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        p.write_text(text, encoding="utf-8")
     return root
 
 
@@ -193,7 +193,7 @@ def check_tree(files: dict[str, str], audit_text: str):
     """
     root = build_tree(files)
     audit = root / "audit.tsv"
-    audit.write_text(audit_text)
+    audit.write_text(audit_text, encoding="utf-8")
     original_repo, original_audit = A.REPO, A.AUDIT
     original_argv = sys.argv
     try:

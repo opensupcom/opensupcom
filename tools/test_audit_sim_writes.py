@@ -51,10 +51,10 @@ def main() -> int:
         root = pathlib.Path(folder)
         for name in ("src/sim", "src/ui", "src/core"):
             (root / name).mkdir(parents=True)
-        (root / "src/sim/sim_state.hpp").write_text(SIM)
-        (root / "src/core/game_state.hpp").write_text(UI)
+        (root / "src/sim/sim_state.hpp").write_text(SIM, encoding="utf-8")
+        (root / "src/core/game_state.hpp").write_text(UI, encoding="utf-8")
         for what, text, want in CASES:
-            (root / "src/ui/dialog.cpp").write_text(text)
+            (root / "src/ui/dialog.cpp").write_text(text, encoding="utf-8")
             got = {name for _, name in places(root)}
             if got != want:
                 print(f"FAIL {what}: {sorted(got)}, wanted {sorted(want)}")

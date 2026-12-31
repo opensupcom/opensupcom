@@ -5,11 +5,11 @@
 /// error. The original also takes a number, and several names with '|'
 /// between them; no shipped script does that, and neither does this.
 
+#include "core/same_word.hpp"
 #include "core/types.hpp"
 
 #include <cstring>
 #include <initializer_list>
-#include <strings.h>
 
 extern "C" {
 #include <lauxlib.h>
@@ -31,7 +31,7 @@ inline int enum_word(lua_State* L, int index, const char* prefix,
     const char* bare = std::strncmp(word, prefix, length) == 0 ? word + length : word;
     int at = 0;
     for (const char* name : names) {
-        if (strcasecmp(bare, name) == 0) return at;
+        if (same_word(bare, name)) return at;
         ++at;
     }
     lua_pushstring(L, "");

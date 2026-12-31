@@ -1,0 +1,41 @@
+# Changelog
+
+What is new for players, the newest version first. The [known issues](docs/known-issues.md) say what does not work yet.
+
+## 0.2.0, 31 December 2026
+
+**New**
+
+- Campaign: the six missions of Forged Alliance, with films, objectives and score. Early: you cannot save within a mission.
+- Replays: your last skirmish is recorded. Watch it again from any side and at any speed, or save it on the score screen.
+- A box in the main menu to change the game's folders, or to switch between FAF and the original game.
+- Start in full screen, if you want to.
+- *Show the log* in the setup screen, for a bug report.
+- `Ctrl+E` shows the icons in the colours of friend and foe.
+- A unit's name is shown under its life bar. In FAF the option *Always Show Custom Names* switches it on.
+- A sky over every map, with its clouds, planets and stars. The option *Render Sky* switches it off.
+- Build on the wreck of a building of the same kind, and the new one starts partly built.
+- FAF: *Repair* on the wreck of a building has your engineers build it again.
+- FAF: game speed up to +50, as fast as your Mac can.
+
+**Fixed**
+
+- Units and buildings stay visible under their icons when you zoom out, as in the original.
+- The unit limit that you choose in the lobby counts.
+- Computer allies in FAF listen to orders in the chat.
+- Computer players upgrade their shields.
+- *End Game* ends the match. It went on behind the score.
+- A pause says so on the screen, and the music and the sounds wait with the match.
+- The picture stays fluent at high game speed.
+- The buttons that mark a place for your allies work.
+- The panel for the unit under the mouse works for every unit.
+- The preview of a shipyard floats on the water, under the mouse. It was down on the sea floor.
+- Engineers reclaim what is in the way before they build.
+
+## 0.1.1, 29 December 2026
+
+- An app for Mac to download, signed and checked by Apple.
+
+## 0.1.0, 29 December 2026
+
+- The first public version: skirmish against the computer, with the original game files or with FAF's.

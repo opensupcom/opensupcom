@@ -465,6 +465,21 @@ int l_LaunchReplaySession(lua_State* L) {
     return 1;
 }
 
+std::string save_current_replay(lua_State* L, const std::string& profile, const std::string& name) {
+    const auto* sim = get_sim(L);
+    const auto* recorder = sim ? sim->recorder() : nullptr;
+    if (!recorder) return "There is no replay of this match, so nothing was saved.";
+    const fs::path file = user_data_root(L) / "replays" / profile / (name + "." + lookup_type("Replay")->extension);
+    std::error_code ec;
+    // The scripts mean to forbid the name of the last match, but compare it in small letters with one that
+    // has a capital (replay.lua:84).
+    if (fs::equivalent(file, last_replay_file(L), ec))
+        return "The next match is written over " + name + ". Save this one under another name.";
+    if (!is_plain_name(profile) || !is_plain_name(name) || !recorder->copy_to(file))
+        return "The replay could not be saved as " + name + ".";
+    return {};
+}
+
 /// CopyCurrentReplay(profile, name): the match on the screen under a name of the player's (exe
 /// 0x0084bd50). The original takes the file of the last match. That is another one when this match is
 /// not written down, so ours asks the recorder.
@@ -472,22 +487,7 @@ int l_CopyCurrentReplay(lua_State* L) {
     luaL_checkstring(L, 1);
     luaL_checkstring(L, 2);
     const std::string profile(lua_tostring(L, 1), lua_strlen(L, 1)), name(lua_tostring(L, 2), lua_strlen(L, 2));
-    const auto* sim = get_sim(L);
-    const auto* recorder = sim ? sim->recorder() : nullptr;
-    if (!recorder) {
-        show_notice(L, "There is no replay of this match, so nothing was saved.");
-        return 0;
-    }
-    const fs::path file = user_data_root(L) / "replays" / profile / (name + "." + lookup_type("Replay")->extension);
-    std::error_code ec;
-    if (fs::equivalent(file, last_replay_file(L), ec)) {
-        // The next match would write over it. The scripts mean to forbid the name, but compare it in small
-        // letters with one that has a capital (replay.lua:84).
-        show_notice(L, "The next match is written over " + name + ". Save this one under another name.");
-        return 0;
-    }
-    if (!is_plain_name(profile) || !is_plain_name(name) || !recorder->copy_to(file))
-        show_notice(L, "The replay could not be saved as " + name + ".");
+    if (const auto refused = save_current_replay(L, profile, name); !refused.empty()) show_notice(L, refused);
     return 0;
 }
 

@@ -150,7 +150,7 @@ def main():
              "--gamma-test"])
 
     def plant_missing_script(root, tj):
-        data = json.load(open(tj))
+        data = json.load(open(tj, encoding="utf-8"))
         data["tests"].append({
             "name": "ghost_gate",
             "command": [shutil.which("cmake") or "/usr/bin/cmake", "-P",

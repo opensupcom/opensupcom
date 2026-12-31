@@ -51,13 +51,13 @@ def main():
          '--camera-x','655','--camera-z','385','--camera-dist','70',
          '--camera-fov','0.785398']
     print(f'attack-303: artifacts {out}',flush=True)
-    with (out/'run.log').open('w') as log:
+    with (out/'run.log').open('w', encoding="utf-8") as log:
         result=subprocess.run(cmd,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=300)
     assert result.returncode==0, f'engine exit {result.returncode}'
     w,h,p=read_rgba8_png(out/'frame_1200.png')
     lit=sum(max(p[i:i+3])>8 for i in range(0,len(p),4))
     assert lit>w*h//2, f'world image mostly black: {lit}/{w*h}'
-    log=(out/'run.log').read_text(errors='replace')
+    log=(out/'run.log').read_text(errors='replace', encoding="utf-8")
     for line in log.splitlines():
         if '[attack-303]' in line: print(line)
     assert '[attack-303] PASS population=3' in log, f'no passing engagement: {out}'

@@ -69,6 +69,21 @@ class Settling(unittest.TestCase):
             self.assertIn(f"captures kept: {new[0]}\n", result.stdout)
             self.assertEqual(len(list(new[0].glob("o*-*/frame_1.png"))), 2)
 
+    def test_without_a_window_it_is_skipped_and_for_no_other_reason(self) -> None:
+        said = "(folder / 'run.log').write_text({!r}); {}"
+        for ending in ("raise AssertionError('engine failed')", "return 1",
+                       "raise SystemExit('gate: FAIL')"):
+            result = self.gate(said.format(f"[error] {capture_dirs.NO_WINDOW}\n", ending))
+            self.assertEqual(result.returncode, capture_dirs.SKIP, ending)
+            self.assertIn("SKIPPED", result.stdout)
+            result = self.gate(said.format("[error] the device was lost\n", ending))
+            self.assertEqual(result.returncode, 1, ending)
+        result = self.gate(said.format(capture_dirs.NO_WINDOW, "return 0"))
+        self.assertEqual(result.returncode, 0, "a test that passes has passed")
+        # The very words of the program.
+        self.assertIn(f'"{capture_dirs.NO_WINDOW}"',
+                      (TOOLS.parent / "src/main.cpp").read_text(encoding="utf-8"))
+
     def test_repeated_failures_are_bounded_and_the_newest_stay(self) -> None:
         kept = []
         for _ in range(capture_dirs.KEEP + 3):
@@ -88,6 +103,16 @@ class Settling(unittest.TestCase):
             self.gate("return 1")
         self.assertTrue(running.is_dir())
         self.assertTrue(unrelated.is_dir())
+
+    def test_a_process_is_alive_until_it_ends(self) -> None:
+        child = subprocess.Popen([sys.executable, "-c", "input()"],
+                                 stdin=subprocess.PIPE)
+        try:
+            self.assertTrue(capture_dirs._alive(child.pid))
+        finally:
+            child.communicate(b"\n", timeout=60)
+        # On Windows Popen still holds it, so its number is known and it has ended all the same.
+        self.assertFalse(capture_dirs._alive(child.pid))
 
     def test_variable_keeps_a_pass(self) -> None:
         for _ in range(capture_dirs.KEEP + 3):

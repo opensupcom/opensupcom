@@ -103,10 +103,11 @@ f32 read_icon_fade(lua_State* L, int bp) {
     return StrategicIconRenderer::DEFAULT_UNIT_FADE_IN_ZOOM;
 }
 
-/// The strings in table `name` of a shipped module, by their keys. Empty, and said so in the
-/// log, where there is no such module or table.
+/// The strings in table `name` of a shipped module, or in table `inner` of that one, by their
+/// keys. Empty, and said so in the log, where there is no such module or table.
 std::unordered_map<std::string, std::string> module_strings(lua_State* L, const char* module,
-                                                            const char* name) {
+                                                            const char* name,
+                                                            const char* inner = nullptr) {
     std::unordered_map<std::string, std::string> out;
     if (!L) return out;
     const int top = lua_gettop(L);
@@ -121,6 +122,10 @@ std::unordered_map<std::string, std::string> module_strings(lua_State* L, const 
     } else if (lua_istable(L, -1)) {
         lua_pushstring(L, name);
         lua_rawget(L, -2); // a module looks among the globals for what it has not
+        if (inner && lua_istable(L, -1)) {
+            lua_pushstring(L, inner);
+            lua_rawget(L, -2);
+        }
         if (lua_istable(L, -1)) {
             const int table = lua_gettop(L);
             for (lua_pushnil(L); lua_next(L, table) != 0; lua_pop(L, 1))
@@ -129,7 +134,7 @@ std::unordered_map<std::string, std::string> module_strings(lua_State* L, const 
         }
     }
     if (out.empty())
-        spdlog::warn("[StrategicIcon] nothing read of {} in {}: {}", name, module, why);
+        spdlog::warn("[StrategicIcon] nothing read of {} in {}: {}", inner ? inner : name, module, why);
     lua_settop(L, top);
     return out;
 }
@@ -152,6 +157,20 @@ bool blueprint_is_structure(lua_State* L, int bp) {
     }
     lua_pop(L, 1);
     return structure;
+}
+
+bool blueprint_flies(lua_State* L, int bp) {
+    const int top = lua_gettop(L);
+    lua_pushstring(L, "Air");
+    lua_rawget(L, bp);
+    bool flies = false;
+    if (lua_istable(L, -1)) {
+        lua_pushstring(L, "CanFly");
+        lua_rawget(L, -2);
+        flies = lua_toboolean(L, -1) != 0;
+    }
+    lua_settop(L, top);
+    return flies;
 }
 
 /// Our own simple shapes are in middle grey, because that is what takes the team's colour.
@@ -339,7 +358,7 @@ void StrategicIconRenderer::init(VkDevice /*device*/, VmaAllocator allocator) {
 
 void StrategicIconRenderer::destroy(VkDevice /*device*/, VmaAllocator /*allocator*/) {
     instances_.destroy();
-    icon_handoff_enabled_ = false;
+    atlas_ready_ = false;
 }
 
 std::string StrategicIconRenderer::normalize_blueprint_id(std::string_view id) {
@@ -380,7 +399,7 @@ bool StrategicIconRenderer::fade_threshold_reached(f32 lod_metric,
         !std::isfinite(camera_max_zoom))
         return false;
     // Both are widths of the view.
-    const f32 threshold = std::min(fade_in_zoom, camera_max_zoom * MAP_SCALE_HANDOFF);
+    const f32 threshold = std::min(fade_in_zoom, camera_max_zoom * MAX_ZOOM_SHARE);
     return lod_metric >= threshold;
 }
 
@@ -395,7 +414,7 @@ void StrategicIconRenderer::build_catalog(
     atlas_cells_.clear();
     atlas_stats_ = {};
     fade_zoom_counts_.clear();
-    icon_handoff_enabled_ = false;
+    atlas_ready_ = false;
     resource_cells_.fill(std::numeric_limits<u32>::max());
     resource_cells_ready_.fill(false);
 
@@ -453,6 +472,18 @@ void StrategicIconRenderer::build_catalog(
             .value_or(0xFF808080));
     unknown_color_ = {rgba[0], rgba[1], rgba[2]};
 
+    // Friend and foe, exe 0x00861012.
+    const auto relations = module_strings(L, "/lua/GameColors.lua", "GameColors", "TeamColorMode");
+    static constexpr std::array<const char*, RelationCount> RELATIONS{"Self", "Neutral", "Ally", "Enemy"};
+    for (size_t i = 0; i < RELATIONS.size(); ++i) {
+        const auto named = relations.find(RELATIONS[i]);
+        const auto argb = named != relations.end() ? core::decode_color(named->second) : std::nullopt;
+        relation_colors_[i].reset();
+        if (!argb) continue;
+        const auto c = core::color_components(*argb);
+        relation_colors_[i] = {c[0], c[1], c[2]};
+    }
+
     // If the picture of a deposit is missing nothing is drawn for it.
     for (size_t i = 0; i < RESOURCE_ICON_PATHS.size(); ++i) {
         const std::string path = vfs::VirtualFileSystem::normalize(
@@ -490,6 +521,8 @@ void StrategicIconRenderer::build_catalog(
         f32 fade = 0.0f;
         bool declared = false;
         bool structure = false;
+        bool important = false;
+        bool flies = false;
     };
     std::vector<Pending> pending;
     std::set<std::string> declared_names;
@@ -517,6 +550,9 @@ void StrategicIconRenderer::build_catalog(
         item.fade = read_icon_fade(L, bp);
         fade_zoom_counts_[item.fade]++;
         item.structure = blueprint_is_structure(L, bp);
+        // A byte in the original, 0 where the blueprint says nothing (exe 0x00518910).
+        item.important = lua_number_field(L, bp, "StrategicIconSortPriority").value_or(0) < 65;
+        item.flies = blueprint_flies(L, bp);
         if (auto name = lua_string_field(L, bp, "StrategicIconName")) {
             item.name = *name;
             item.declared = true;
@@ -573,6 +609,8 @@ void StrategicIconRenderer::build_catalog(
         BlueprintStrategicIcon icon;
         icon.requested_name = item.name;
         icon.fade_in_zoom = item.fade;
+        icon.important = item.important;
+        icon.flies = item.flies;
         icon.declared_name = item.declared;
         if (!item.declared) {
             for (size_t s = 0; s < icon.states.size(); ++s) {
@@ -583,7 +621,7 @@ void StrategicIconRenderer::build_catalog(
                                   atlas_cell.width, atlas_cell.height,
                                   vfs && vfs->file_exists(atlas_cell.texture_path)};
             }
-            icon.handoff_safe = true;
+            icon.has_picture = true;
         } else {
             const size_t rest = state_index(StrategicIconState::Rest);
             for (size_t s = 0; s < icon.states.size(); ++s) {
@@ -603,7 +641,7 @@ void StrategicIconRenderer::build_catalog(
                                       false};
                 }
             }
-            icon.handoff_safe = item.exists[rest];
+            icon.has_picture = item.exists[rest];
         }
         const auto& rest_image = icon.states[state_index(StrategicIconState::Rest)];
         icon.texture_path = rest_image.texture_path;
@@ -633,8 +671,8 @@ void StrategicIconRenderer::build_catalog(
         spdlog::info("[StrategicIcon] fade zoom {}: {} unit blueprints",
                      zoom, count);
     for (const std::string& path : missing_rest_paths)
-        spdlog::warn("[StrategicIcon] missing authored texture '{}' — mesh "
-                     "handoff disabled for its units", path);
+        spdlog::warn("[StrategicIcon] missing authored texture '{}' — its "
+                     "units have no icon", path);
 }
 
 void StrategicIconRenderer::draw_icon_shape(
@@ -728,7 +766,7 @@ std::vector<u8> StrategicIconRenderer::build_atlas_pixels(
             if (!icon.declared_name) continue;
             const size_t rest = state_index(StrategicIconState::Rest);
             if (failed_named_cells.contains(icon.states[rest].cell_index)) {
-                icon.handoff_safe = false;
+                icon.has_picture = false;
                 continue;
             }
             for (size_t s = 1; s < icon.states.size(); ++s) {
@@ -739,7 +777,7 @@ std::vector<u8> StrategicIconRenderer::build_atlas_pixels(
         for (u32 cell : failed_named_cells) {
             spdlog::warn(
                 "[StrategicIcon] texture '{}' exists but did not decode — "
-                "mesh handoff disabled for its units",
+                "its units have no icon",
                 atlas_cells_[cell].texture_path);
         }
     }
@@ -777,7 +815,7 @@ void StrategicIconRenderer::build_atlas(
         point_sampler, TextureLife::Scene);
     if (texture) {
         atlas_ds_ = texture->descriptor_set;
-        icon_handoff_enabled_ = true;
+        atlas_ready_ = true;
         spdlog::info(
             "[StrategicIcon] atlas {}x{} cells={} decoded-fallbacks={} ds={}",
             atlas_w_, atlas_h_, atlas_cells_.size(),
@@ -785,15 +823,15 @@ void StrategicIconRenderer::build_atlas(
             static_cast<void*>(atlas_ds_));
     } else {
         atlas_ds_ = texture_cache.fallback_descriptor();
-        icon_handoff_enabled_ = false;
-        spdlog::warn("[StrategicIcon] atlas upload failed — all unit meshes "
-                     "remain enabled");
+        atlas_ready_ = false;
+        spdlog::warn("[StrategicIcon] atlas upload failed — no unit has an "
+                     "icon");
     }
 }
 
 void StrategicIconRenderer::release_atlas() {
     atlas_ds_ = VK_NULL_HANDLE;
-    icon_handoff_enabled_ = false;
+    atlas_ready_ = false;
 }
 
 const BlueprintStrategicIcon* StrategicIconRenderer::blueprint_icon(
@@ -849,7 +887,7 @@ bool StrategicIconRenderer::catalog_wants_icon(
     std::string_view blueprint_id, f32 lod_metric,
     f32 camera_max_zoom) const {
     const auto* icon = blueprint_icon(blueprint_id);
-    return icon && icon->handoff_safe &&
+    return icon && icon->has_picture &&
            fade_threshold_reached(lod_metric, icon->fade_in_zoom,
                                   camera_max_zoom);
 }
@@ -857,7 +895,7 @@ bool StrategicIconRenderer::catalog_wants_icon(
 bool StrategicIconRenderer::should_draw_icon(
     std::string_view blueprint_id, f32 lod_metric,
     f32 camera_max_zoom) const {
-    return unit_icons_enabled_ && icon_handoff_enabled_ &&
+    return unit_icons_enabled_ && atlas_ready_ &&
            catalog_wants_icon(blueprint_id, lod_metric, camera_max_zoom);
 }
 
@@ -915,6 +953,20 @@ bool StrategicIconRenderer::update(
     return strategic_zoom_active_;
 }
 
+std::array<f32, 3> StrategicIconRenderer::icon_color(const sim::SimState& sim, i32 army,
+                                                     i32 viewer) const {
+    if (team_colors_.on && army >= 0 && viewer >= 0) {
+        if (static_cast<size_t>(army) < team_colors_.by_army.size())
+            return team_colors_.by_army[static_cast<size_t>(army)];
+        const Relation relation = army == viewer              ? Self
+                                  : sim.is_ally(viewer, army)  ? Ally
+                                  : sim.is_enemy(viewer, army) ? Enemy
+                                                               : Neutral;
+        if (relation_colors_[relation]) return *relation_colors_[relation];
+    }
+    return army_color(sim, army, 0.7f);
+}
+
 u32 StrategicIconRenderer::add_view(
     const sim::SimState& sim, const Camera& camera,
     const std::array<f32, 16>& vp_matrix, const std::set<u32>* selected_ids,
@@ -943,11 +995,14 @@ void StrategicIconRenderer::collect_view(
     const f32 camera_zoom = camera.distance();
     const auto lod_plane = camera.lod_plane();
     const f32 camera_max_zoom = camera.max_zoom();
+    // One width for all units of the view, where the camera looks and not where each of them is,
+    // so that they get their icons at once (exe 0x00861622).
+    const f32 view_width = target_width(camera);
     const f32 screen_w = static_cast<f32>(viewport_w);
     const f32 screen_h = static_cast<f32>(viewport_h);
     u32 total_units = 0;
     u32 below_threshold = 0;
-    u32 unsafe_handoff = 0;
+    u32 without_picture = 0;
     u32 fog_culled = 0;
     u32 projection_culled = 0;
     u32 screen_culled = 0;
@@ -963,6 +1018,7 @@ void StrategicIconRenderer::collect_view(
         f32 width = 16.0f;
         f32 height = 16.0f;
         u32 underlay = kNoCell;
+        u8 layer = 0;
     };
     std::vector<VisibleUnit> visible;
     visible.reserve(256);
@@ -982,20 +1038,17 @@ void StrategicIconRenderer::collect_view(
         if (metadata && !metadata->declared_name) return;
         // Nor has one whose picture is not there, also as a contact without a mesh (exe
         // 0x00861e47).
-        if (!unknown && (!metadata || !metadata->handoff_safe || !icon_handoff_enabled_)) {
-            unsafe_handoff++;
+        if (!unknown && (!metadata || !metadata->has_picture || !atlas_ready_)) {
+            without_picture++;
             return;
         }
-        const f32 lod_metric =
-            renderer::lod_metric(lod_plane, position.x, position.y, position.z);
-        const bool instead_of_mesh =
-            contact || fade_threshold_reached(lod_metric, metadata->fade_in_zoom,
-                                              camera_max_zoom);
-        if (!instead_of_mesh && !always_icons_ && !camera.ortho()) {
+        const bool far_enough =
+            contact || fade_threshold_reached(view_width, metadata->fade_in_zoom, camera_max_zoom);
+        if (!far_enough && !always_icons_ && !camera.ortho()) {
             below_threshold++;
             return;
         }
-        strategic_zoom_active_ = strategic_zoom_active_ || instead_of_mesh;
+        strategic_zoom_active_ = strategic_zoom_active_ || far_enough;
         f32 screen_x = 0.0f;
         f32 screen_y = 0.0f;
         if (!world_to_screen(position.x, position.y, position.z, vp_matrix,
@@ -1004,7 +1057,7 @@ void StrategicIconRenderer::collect_view(
             return;
         }
         // Nor does its colour tell whose it is, until somebody has looked (exe 0x0086370a).
-        auto [r, g, b] = unknown ? unknown_color_ : army_color(sim, army, 0.7f);
+        auto [r, g, b] = unknown ? unknown_color_ : icon_color(sim, army, player_army);
         if (blip && (blip->flags & sim::kReconMaybeDead)) // half as bright (0x008637c9)
             for (f32* channel : {&r, &g, &b})
                 *channel = std::floor(std::round(*channel * 255.0f) * 0.5f) / 255.0f;
@@ -1036,14 +1089,23 @@ void StrategicIconRenderer::collect_view(
             return;
         }
         const auto mark = live ? underlay_cells_.find(live->strategic_underlay()) : underlay_cells_.end();
+        // What lies over what (exe 0x00861e52): what is on the ground or in the water, aircraft,
+        // the important and what has a mark under it, the selected, the one under the mouse.
+        const u8 layer = over ? 4
+                         : selected ? 3
+                         : !metadata || metadata->important || mark != underlay_cells_.end() ? 2
+                         : metadata->flies ? 1
+                                           : 0;
         visible.push_back({entity_id, cell, screen_x, screen_y, r, g, b, width, height,
-                           mark == underlay_cells_.end() ? kNoCell : mark->second});
+                           mark == underlay_cells_.end() ? kNoCell : mark->second, layer});
     };
 
     sim.entity_registry().for_each_unit([&](const sim::Entity& entity) {
         // What dies has no icon any more, whoever's it is (exe 0x008616ec).
         if (entity.destroyed() || entity.is_killed()) return;
         total_units++;
+        // Nor has what is still being built (exe 0x00861cd1).
+        if (static_cast<const sim::Unit&>(entity).is_being_built()) return;
         if (stowed(sim, static_cast<const sim::Unit&>(entity),
                    !vis || entity.army() == player_army ||
                        (entity.army() >= 0 && sim.is_ally(entity.army(), player_army))))
@@ -1116,6 +1178,8 @@ void StrategicIconRenderer::collect_view(
         }
     }
 
+    std::stable_sort(visible.begin(), visible.end(),
+                     [](const VisibleUnit& a, const VisibleUnit& b) { return a.layer < b.layer; });
     // Each state has a picture of its own, so nothing is added for a selected one.
     for (const VisibleUnit& unit : visible) {
         const f32 rx = unit.screen_x - unit.width * 0.5f;
@@ -1226,7 +1290,7 @@ void StrategicIconRenderer::collect_view(
             "unsafe={} cull(fog={} projection={} screen={}) visible={} "
             "quads={} icons={} resources(total={} below={} projection={} "
             "screen={} mass={} hydro={})",
-            camera_zoom, total_units, below_threshold, unsafe_handoff,
+            camera_zoom, total_units, below_threshold, without_picture,
             fog_culled, projection_culled, screen_culled, visible.size(),
             quad_count_, out.icons, resource_total,
             resource_below_threshold, resource_projection_culled,

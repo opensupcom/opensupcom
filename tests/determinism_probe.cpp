@@ -22,6 +22,7 @@ int main(int argc, char**) {
         sim.set_seed(0x161);
         sim.add_army("ARMY_1", "ARMY_1");
         sim.add_army("ARMY_2", "ARMY_2");
+        sim.set_alliance(0, 1, osc::sim::Alliance::Enemy); // as the scripts of a skirmish do
         for (int army = 0; army < 2; ++army) {
             auto unit = std::make_unique<osc::sim::Unit>();
             unit->set_army(army);

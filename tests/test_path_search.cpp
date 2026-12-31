@@ -228,7 +228,10 @@ TEST_CASE("path search agrees with Dijkstra on made-up maps", "[path_search]") {
         Rng rng{seed * 2654435761u};
         const i32 size = 40 + rng.below(100);
         const i32 fx = 1 + rng.below(3);
-        Field field(size, 40 + rng.below(100), fx, 1 + rng.below(3));
+        // One statement for each: the order of arguments is the compiler's choice.
+        const i32 height = 40 + rng.below(100);
+        const i32 fz = 1 + rng.below(3);
+        Field field(size, height, fx, fz);
         scatter(field, rng, static_cast<int>(seed % 3));
         ClusterCache cache;
         ClusterMap map(field, cache);
@@ -280,6 +283,32 @@ TEST_CASE("path search agrees with Dijkstra on made-up maps", "[path_search]") {
     // Both answers were really asked for.
     CHECK(with_way > 50);
     CHECK(without > 10);
+}
+
+TEST_CASE("a start beside the only way out of its cluster needs a second question",
+          "[path_search]") {
+    // Round the start only cells are looked at, no clusters (exe 0x0076d810), and only cells of
+    // the start's own cluster. So a gate beside the start leads nowhere, in the original too.
+    Field field(64, 16);
+    field.paint({0, 0, 64, 16}, true);
+    field.paint({4, 3, 40, 4}, false);
+    ClusterCache cache;
+    ClusterMap map(field, cache);
+    PathSearch search;
+    const PathCell gate{8, 3}, goal{36, 3};
+
+    Walker farther(map, field);
+    farther.to({6, 3}, goal);
+    CHECK(run(search, farther) == PathStatus::Found);
+
+    Walker unit(map, field);
+    unit.to({7, 3}, goal);
+    CHECK(run(search, unit) == PathStatus::NoPath);
+    CHECK(search.best() == gate);
+    // The unit goes as far as that and asks again, and then more is looked at by the cell.
+    unit.to(search.best(), goal);
+    unit.note_repath();
+    CHECK(run(search, unit) == PathStatus::Found);
 }
 
 TEST_CASE("an unreachable goal gives the way to the nearest place seen",
@@ -390,7 +419,9 @@ TEST_CASE("a goal that is taken: the same answer without looking everywhere", "[
 TEST_CASE("a search cut into pieces is the same search", "[path_search]") {
     for (u32 seed = 1; seed <= 24; ++seed) {
         Rng rng{seed * 7919u};
-        Field field(128, 96, 1 + rng.below(2), 1 + rng.below(2));
+        const i32 fx = 1 + rng.below(2);
+        const i32 fz = 1 + rng.below(2);
+        Field field(128, 96, fx, fz);
         scatter(field, rng, static_cast<int>(seed % 3));
         const PathCell from = open_cell(field, rng);
         const PathCell goal = open_cell(field, rng);

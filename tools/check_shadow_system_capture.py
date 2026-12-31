@@ -66,7 +66,7 @@ end
     result = subprocess.run(command, env=env, capture_output=True, text=True,
                             timeout=360)
     log = result.stdout + result.stderr
-    (run / "run.log").write_text(log)
+    (run / "run.log").write_text(log, encoding="utf-8")
     if result.returncode:
         raise RuntimeError(f"capture exit={result.returncode}: {run}")
     for marker in ("Session started", "GameState: loading -> game",
@@ -110,7 +110,7 @@ def screen(point, distance, ground, width, height, pan, under_eye=0):
 
 
 def measure(on: Path, off: Path, distance: float) -> dict:
-    log = (on / "run.log").read_text()
+    log = (on / "run.log").read_text(encoding="utf-8")
     points = [tuple(map(float, m)) for m in re.findall(
         r"\[shadow-ground\] ([-\d.]+) ([-\d.]+) ([-\d.]+)", log)]
     if len(points) != 6561:
@@ -206,7 +206,7 @@ def main():
         row=measure(on,off,distance)
         results.append(row)
         print(json.dumps(row),flush=True)
-        (args.output/"metrics.json").write_text(json.dumps(results,indent=2)+"\n")
+        (args.output/"metrics.json").write_text(json.dumps(results,indent=2)+"\n", encoding="utf-8")
         check(row)
     print(f"shadow-system: PASS {len(results)} distances; artifacts {args.output}")
 

@@ -1188,7 +1188,7 @@ vec4 uefSiteBox() {
                 wall.a * max(done, 0.5));
 }
 
-// ---- Surfaces with less to them ----------------------------------------------------
+)glsl" R"glsl(// ---- Surfaces with less to them ----------------------------------------------------
 
 vec4 unlitProp() {
     vec4 paint = texture(texAlbedo, fragUV) * vec4(fragColor.rgb, 1.0);
@@ -2216,6 +2216,105 @@ const char* boundary_frag = R"glsl(
 #version 450
 layout(location = 0) out vec4 outColor;
 void main() { outColor = vec4(0.0, 0.0, 0.0, 1.0); }
+)glsl";
+
+// The sky (effects/sky.fx). SkyRenderer has the push constants and says what is what.
+const char* sky_dome_vert = R"glsl(
+#version 450
+)glsl" OSC_SCENE_UBO(0) R"glsl(
+layout(location = 0) in vec4 inPoint; // w: how far round
+layout(location = 0) out vec2 outPlace;
+void main() {
+    outPlace = inPoint.wy;
+    gl_Position = scene.viewProj * vec4(inPoint.xyz, 1.0);
+}
+)glsl";
+
+// The colour of the horizon turns into the zenith's by a curve, a picture of four rows: the
+// second one says how much of the horizon there is all the way round, the last one how much
+// upwards.
+const char* sky_air_frag = R"glsl(
+#version 450
+layout(push_constant) uniform Push { vec4 horizon; vec4 zenith; } pc; // w: a height
+layout(set = 1, binding = 0) uniform sampler2D curve;
+layout(location = 0) in vec2 inPlace;
+layout(location = 0) out vec4 outColor;
+void main() {
+    float up = clamp((inPlace.y - pc.horizon.w) / (pc.zenith.w - pc.horizon.w), 0.0, 1.0);
+    float haze = texture(curve, vec2(inPlace.x, 0.25)).a * texture(curve, vec2(up, 0.75)).a;
+    outColor = vec4(mix(pc.zenith.rgb, pc.horizon.rgb, haze), 0.0);
+}
+)glsl";
+
+// A square that faces the viewer, turned by its own angle.
+const char* sky_planet_vert = R"glsl(
+#version 450
+)glsl" OSC_SCENE_UBO(0) R"glsl(
+layout(location = 0) in vec4 inPlace; // w: its turn
+layout(location = 1) in vec2 inSize;
+layout(location = 2) in vec4 inPart;  // of the picture, from its lower left
+layout(location = 0) out vec2 outUV;
+void main() {
+    const vec2 corners[6] = vec2[](vec2(0, 0), vec2(1, 0), vec2(1, 1),
+                                   vec2(0, 0), vec2(1, 1), vec2(0, 1));
+    vec2 corner = corners[gl_VertexIndex];
+    outUV = inPart.xy + inPart.zw * corner;
+    outUV.y = 1.0 - outUV.y;
+    vec2 out_from_middle = inSize * (corner * 2.0 - 1.0);
+    float s = sin(inPlace.w), c = cos(inPlace.w);
+    vec2 turned = vec2(out_from_middle.x * c - out_from_middle.y * s,
+                       out_from_middle.x * s + out_from_middle.y * c);
+    vec3 world = inPlace.xyz + turned.x * scene.camRight.xyz + turned.y * scene.camUp.xyz;
+    gl_Position = scene.viewProj * vec4(world, 1.0);
+}
+)glsl";
+
+const char* sky_planet_frag = R"glsl(
+#version 450
+layout(set = 1, binding = 0) uniform sampler2D picture;
+layout(location = 0) in vec2 inUV;
+layout(location = 0) out vec4 outColor;
+void main() { outColor = texture(picture, inUV); }
+)glsl";
+
+const char* sky_planet_glow_frag = R"glsl(
+#version 450
+layout(push_constant) uniform Push { float glow; } pc;
+layout(set = 1, binding = 0) uniform sampler2D picture;
+layout(location = 0) in vec2 inUV;
+layout(location = 0) out vec4 outColor;
+void main() { outColor = vec4(0.0, 0.0, 0.0, pc.glow * texture(picture, inUV).a); }
+)glsl";
+
+// Each layer lies over the ground plan of the dome, turned into its own direction, and moves
+// along it with the match's clock.
+const char* sky_cloud_vert = R"glsl(
+#version 450
+)glsl" OSC_SCENE_UBO(0) R"glsl(
+layout(push_constant) uniform Push { vec4 color; vec4 layers[4]; vec4 speeds; } pc;
+layout(location = 0) in vec4 inPoint;
+layout(location = 0) out vec2 outUV[4];
+void main() {
+    for (int i = 0; i < 4; ++i) {
+        vec2 way = pc.layers[i].zw;
+        vec2 at = vec2(dot(inPoint.xz, way), inPoint.x * way.y - inPoint.z * way.x);
+        outUV[i] = pc.layers[i].xy * (at - scene.eye.w * pc.speeds[i] * way);
+    }
+    gl_Position = scene.viewProj * vec4(inPoint.xyz, 1.0);
+}
+)glsl";
+
+const char* sky_cloud_frag = R"glsl(
+#version 450
+layout(push_constant) uniform Push { vec4 color; } pc; // w: strength
+layout(set = 1, binding = 0) uniform sampler2D picture;
+layout(location = 0) in vec2 inUV[4];
+layout(location = 0) out vec4 outColor;
+void main() {
+    float dense = texture(picture, inUV[0]).r * texture(picture, inUV[1]).g *
+                  texture(picture, inUV[2]).b * texture(picture, inUV[3]).a;
+    outColor = clamp(vec4(pc.color.rgb, pc.color.w * dense), 0.0, 1.0);
+}
 )glsl";
 
 // What an army sees is an upright cylinder per unit. The buffer has one of them;

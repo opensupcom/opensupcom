@@ -644,7 +644,7 @@ TEST_CASE("SetScaleVelocity scales per axis when given three",
 }
 
 // There is no drag: nothing but MaxSpeed ever takes speed away.
-TEST_CASE("no drag — velocity is unchanged over 100 ticks",
+TEST_CASE("no drag, velocity is unchanged over 100 ticks",
           "[projectile][physics][contract]") {
     Fixture f;
     flat_terrain(f.sim);
@@ -2040,7 +2040,7 @@ TEST_CASE("executable DamageArea reaches submerged primitives from above water",
 }
 
 // DamageRing does not ask for the water either.
-TEST_CASE("DamageRing has no water check — it reaches a submerged unit",
+TEST_CASE("DamageRing has no water check, it reaches a submerged unit",
           "[damage][contract]") {
     Fixture f;
     water_terrain(f.sim, 20.0f);
@@ -2101,7 +2101,7 @@ TEST_CASE("DamageRing rejects minRadius 0 and min >= max",
 }
 
 // The same at the edge as in the middle.
-TEST_CASE("area damage is flat — no falloff with distance",
+TEST_CASE("area damage is flat, no falloff with distance",
           "[damage][contract]") {
     Fixture f;
     flat_terrain(f.sim);
@@ -2612,6 +2612,32 @@ TEST_CASE("a weapon holds fire until the turret has traversed",
     CHECK(w->last_refusal !=
           osc::sim::Weapon::FireRefusal::AimNotOnTarget);
     CHECK(target != nullptr);
+}
+
+// In the first mission the outpost's gun turrets stand beside the trucks of an army that nobody
+// has called their enemy, nor their friend.
+TEST_CASE("a weapon leaves alone whom nobody has called an enemy", "[weapon][targeting][alliance]") {
+    Fixture f;
+    flat_terrain(f.sim);
+    f.sim.add_army("ARMY_1", "one");
+    f.sim.add_army("ARMY_2", "two");
+    osc::sim::Weapon* w = nullptr;
+    auto* turret = make_shooter(f.sim, f.lua, "turret", {50.0f, 0.0f, 50.0f}, 0, &w);
+    auto* truck = make_unit(f.sim, f.lua, "truck", {50.0f, 0.0f, 70.0f}, 1);
+    turret->set_fraction_complete(1.0f);
+    truck->set_fraction_complete(1.0f);
+    truck->add_category("VISIBLETORECON");
+    takes_any_unit(*w, f.lua.raw());
+    const auto looks_around = [&] {
+        for (int t = 0; t < 30; ++t)
+            w->update(0.1, *turret, f.sim.entity_registry(), f.lua.raw(), nullptr, &f.sim);
+        return w->target_entity_id;
+    };
+    CHECK(looks_around() == 0);
+    f.sim.set_alliance_one_way(1, 0, osc::sim::Alliance::Enemy); // the truck's side, not the turret's
+    CHECK(looks_around() == 0);
+    f.sim.set_alliance_one_way(0, 1, osc::sim::Alliance::Enemy);
+    CHECK(looks_around() == truck->entity_id());
 }
 
 // The two flags are asked of a unit on the seabed and of nothing else (exe 0x006dc048).

@@ -97,6 +97,9 @@ TEST_CASE("unit blueprint defaults match the retail constructors",
         end
         local a = bp_mobile
 
+        -- A text is empty, for unitview.lua adds to this one without asking.
+        eq('a', 'StrategicIconName', '', a.StrategicIconName)
+
         -- Whole numbers, 10 at first (Moho 0x1010e350).
         eq('a', 'Intel.VisionRadius', 10, a.Intel.VisionRadius)
         eq('a', 'Intel.WaterVisionRadius', 10, a.Intel.WaterVisionRadius)

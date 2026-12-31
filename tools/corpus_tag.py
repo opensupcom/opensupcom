@@ -18,7 +18,7 @@ def faf_corpus_tag(root: "str | pathlib.Path | None" = None) -> str:
     fa_path = root / "fa_path.lua"
     if fa_path.exists():
         m = re.search(r'GameVersion\s*=\s*"([^"]+)"',
-                      fa_path.read_text(errors="replace"))
+                      fa_path.read_text(errors="replace", encoding="utf-8"))
         if m:
             return m.group(1)
     nx2 = root / "gamedata" / "units.nx2"

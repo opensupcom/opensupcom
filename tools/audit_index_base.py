@@ -111,7 +111,7 @@ def scan() -> list[tuple]:
 
 
 def scan_file(rel: str, path: pathlib.Path, sites: list[tuple]):
-    text = path.read_text(errors="ignore")
+    text = path.read_text(errors="ignore", encoding="utf-8")
     lines = text.splitlines()
 
     for i, line in enumerate(lines):
@@ -217,7 +217,7 @@ def load_audit() -> dict[tuple[str, str], list[str]]:
     rows: dict[tuple[str, str], list[str]] = {}
     if not AUDIT.exists():
         return rows
-    for raw in AUDIT.read_text().splitlines():
+    for raw in AUDIT.read_text(encoding="utf-8").splitlines():
         if not raw.strip() or raw.startswith("#"):
             continue
         cols = raw.split("\t")

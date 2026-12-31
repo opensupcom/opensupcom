@@ -36,6 +36,7 @@ edge	app	core	app/replay.cpp
 edge	app	core	app/replay.hpp
 edge	app	core	app/replay_file.cpp
 edge	app	core	app/replay_file.hpp
+edge	app	core	app/score_corner.cpp
 edge	app	core	app/session_runtime.hpp
 edge	app	core	boot_context.hpp
 edge	app	core	main.cpp
@@ -53,6 +54,7 @@ edge	app	lua	app/match_start.hpp
 edge	app	lua	app/overlay_context.cpp
 edge	app	lua	app/replay.cpp
 edge	app	lua	app/replay_file.hpp
+edge	app	lua	app/score_corner.cpp
 edge	app	lua	app/session_runtime.cpp
 edge	app	lua	app/session_runtime.hpp
 edge	app	lua	boot_context.hpp
@@ -79,7 +81,7 @@ edge	app	renderer	app/replay.cpp
 edge	app	renderer	main.cpp
 edge	app	renderer	setup_screen.cpp
 edge	app	renderer	windowed_session.cpp
-edge	app	scripts	app/menu_corner.cpp
+edge	app	scripts	app/own_box.hpp
 edge	app	scripts	main.cpp
 edge	app	sim	app/app_runtime.hpp
 edge	app	sim	app/engine_stats.cpp
@@ -97,6 +99,7 @@ edge	app	sim	main.cpp
 edge	app	sim	windowed_session.cpp
 edge	app	ui	app/app_runtime.hpp
 edge	app	ui	app/engine_stats.cpp
+edge	app	ui	app/own_box.hpp
 edge	app	ui	boot_context.hpp
 edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
@@ -118,6 +121,7 @@ edge	bootstrap	audio	bootstrap/bootstrap_audio.cpp
 edge	bootstrap	config	bootstrap/bootstrap_api.hpp
 edge	bootstrap	config	bootstrap/shell_model.hpp
 edge	bootstrap	content	bootstrap/bootstrap_api.hpp
+edge	bootstrap	core	bootstrap/bootstrap_host.cpp
 edge	bootstrap	core	bootstrap/shell_raster.cpp
 edge	bootstrap	core	bootstrap/text_face.cpp
 edge	bootstrap	lua	bootstrap/setup_shell.hpp
@@ -201,6 +205,7 @@ edge	diagnostics	core	diagnostics/construction_gates.cpp
 edge	diagnostics	core	diagnostics/damage_gates.cpp
 edge	diagnostics	core	diagnostics/hud_fixture.hpp
 edge	diagnostics	core	diagnostics/kills_suite.cpp
+edge	diagnostics	core	diagnostics/lobby_gates.cpp
 edge	diagnostics	core	diagnostics/lobby_gates.hpp
 edge	diagnostics	core	diagnostics/main_helpers.hpp
 edge	diagnostics	core	diagnostics/match_gates.cpp
@@ -211,6 +216,7 @@ edge	diagnostics	core	diagnostics/mission_gate.cpp
 edge	diagnostics	core	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	core	diagnostics/movement_gates.cpp
 edge	diagnostics	core	diagnostics/order_path.cpp
+edge	diagnostics	core	diagnostics/orders_gate.cpp
 edge	diagnostics	core	diagnostics/panels_gate.cpp
 edge	diagnostics	core	diagnostics/path_suite.cpp
 edge	diagnostics	core	diagnostics/picture_series.hpp
@@ -321,6 +327,7 @@ edge	diagnostics	renderer	diagnostics/mission_player.hpp
 edge	diagnostics	renderer	diagnostics/mouse_gate.cpp
 edge	diagnostics	renderer	diagnostics/mouse_order_gates.cpp
 edge	diagnostics	renderer	diagnostics/order_path.cpp
+edge	diagnostics	renderer	diagnostics/orders_gate.cpp
 edge	diagnostics	renderer	diagnostics/panels_gate.cpp
 edge	diagnostics	renderer	diagnostics/picture_series.cpp
 edge	diagnostics	renderer	diagnostics/profile_run.cpp
@@ -430,7 +437,9 @@ edge	lua	blueprints	lua/lua_state.cpp
 edge	lua	blueprints	lua/moho_bindings.cpp
 edge	lua	blueprints	lua/sim_bindings.cpp
 edge	lua	core	lua/bindings/moho_internal.hpp
+edge	lua	core	lua/bindings/sim_ai.cpp
 edge	lua	core	lua/bindings/sim_unit.cpp
+edge	lua	core	lua/bindings/ui_camera.cpp
 edge	lua	core	lua/bindings/ui_control.cpp
 edge	lua	core	lua/bindings/ui_globals_orders.cpp
 edge	lua	core	lua/bindings/ui_globals_session.cpp
@@ -461,6 +470,7 @@ edge	lua	core	lua/sim_loader.hpp
 edge	lua	core	lua/smoke_test.hpp
 edge	lua	core	lua/string_bindings.cpp
 edge	lua	core	lua/string_bindings.hpp
+edge	lua	core	lua/sync_channel.cpp
 edge	lua	map	lua/bindings/sim_ai.cpp
 edge	lua	map	lua/bindings/sim_unit.cpp
 edge	lua	map	lua/bindings/ui_chrome.cpp
@@ -555,6 +565,7 @@ edge	map	core	map/lighting.hpp
 edge	map	core	map/pathfinder.hpp
 edge	map	core	map/pathfinding_grid.hpp
 edge	map	core	map/scmap_parser.hpp
+edge	map	core	map/sky.hpp
 edge	map	core	map/terrain_quadtree.hpp
 edge	map	core	map/visibility_grid.hpp
 edge	map	core	map/water_props.hpp
@@ -589,6 +600,7 @@ edge	renderer	core	renderer/growing_buffer.hpp
 edge	renderer	core	renderer/input_handler.hpp
 edge	renderer	core	renderer/mesh_cache.cpp
 edge	renderer	core	renderer/mesh_cache.hpp
+edge	renderer	core	renderer/overlay_renderer.cpp
 edge	renderer	core	renderer/overlay_renderer.hpp
 edge	renderer	core	renderer/particle_renderer.hpp
 edge	renderer	core	renderer/particle_system.hpp
@@ -608,6 +620,8 @@ edge	renderer	core	renderer/shadow_projection.hpp
 edge	renderer	core	renderer/square_renderer.hpp
 edge	renderer	core	renderer/strategic_icon_renderer.cpp
 edge	renderer	core	renderer/strategic_icon_renderer.hpp
+edge	renderer	core	renderer/team_colors.cpp
+edge	renderer	core	renderer/team_colors.hpp
 edge	renderer	core	renderer/terrain_mesh.hpp
 edge	renderer	core	renderer/terrain_preview.hpp
 edge	renderer	core	renderer/terrain_technique.hpp
@@ -633,6 +647,8 @@ edge	renderer	map	renderer/particle_system.cpp
 edge	renderer	map	renderer/renderer.cpp
 edge	renderer	map	renderer/renderer.hpp
 edge	renderer	map	renderer/renderer_ground.cpp
+edge	renderer	map	renderer/sky_dome.hpp
+edge	renderer	map	renderer/sky_renderer.hpp
 edge	renderer	map	renderer/square_renderer.cpp
 edge	renderer	map	renderer/strategic_icon_renderer.cpp
 edge	renderer	map	renderer/terrain_mesh.hpp
@@ -726,6 +742,7 @@ edge	sim	core	sim/thread_manager.cpp
 edge	sim	core	sim/thread_manager.hpp
 edge	sim	core	sim/unit.cpp
 edge	sim	core	sim/unit_command.hpp
+edge	sim	core	sim/unit_site.cpp
 edge	sim	core	sim/unit_transport.cpp
 edge	sim	core	sim/waitable.hpp
 edge	sim	core	sim/weapon.cpp

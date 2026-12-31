@@ -3,6 +3,7 @@
 
 #include "diagnostics/answer.hpp"
 #include "diagnostics/gates.hpp"
+#include "diagnostics/suite_tools.hpp"
 
 #include "boot_context.hpp"
 #include "core/types.hpp"
@@ -107,6 +108,7 @@ int run_buildaim_gate(const osc::BootContext& ctx) {
 
     // Behind it and within reach.
     const osc::f32 site_x = sx, site_z = sz - 8.0f;
+    test::clear_ground(*sim_state, site_x, site_z, 8.0f);
 
     // In degrees, between where the torso points (+Z) and the level line to the place.
     auto torso_error = [&]() -> osc::f32 {

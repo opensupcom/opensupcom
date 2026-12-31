@@ -101,6 +101,22 @@ void load_user_sync(lua_State* L) {
     }
 }
 
+static constexpr const char* kThere = "__osc_game_interface_there";
+
+bool game_interface_there(lua_State* L) {
+    lua_pushstring(L, kThere);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    const bool there = lua_toboolean(L, -1) != 0;
+    lua_pop(L, 1);
+    return there;
+}
+
+static void note_game_interface(lua_State* L, bool there) {
+    lua_pushstring(L, kThere);
+    lua_pushboolean(L, there);
+    lua_rawset(L, LUA_REGISTRYINDEX);
+}
+
 void WldUIProvider::reset_for_restart(lua_State* L) {
     game_interface_created_ = false;
     session_ui_started_ = false;
@@ -197,11 +213,13 @@ void WldUIProvider::create_game_interface(lua_State* L, bool is_replay) {
                      "(HUD built hidden — retail contract)");
         // After the interface exists. The scripts fade it in then.
         stop_loading_dialog(L);
+        note_game_interface(L, true);
     }
 }
 
 void WldUIProvider::destroy_game_interface(lua_State* L) {
     if (!game_interface_created_) return;
+    note_game_interface(L, false);
 
     // A method of the provider, else a global function.
     if (call_provider_method(L, "DestroyGameInterface") == 0) {

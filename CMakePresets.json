@@ -35,7 +35,6 @@
       "name": "default",
       "displayName": "Default (MSVC)",
       "inherits": "vcpkg",
-      "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build"
     },
@@ -43,7 +42,6 @@
       "name": "release",
       "displayName": "Release (MSVC)",
       "inherits": "vcpkg",
-      "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build-release"
     }

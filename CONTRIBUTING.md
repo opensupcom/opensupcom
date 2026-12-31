@@ -9,9 +9,10 @@ game is reported in private, see [SECURITY.md](SECURITY.md).
 
 ## Builds on Windows and Linux
 
-Neither is known to work today. What you get working is welcome even if it is only a part: one library that compiles, or a
-list of what stopped you. Open an issue or a draft pull request and say how far you came and on which system.
-[docs/building/windows.md](docs/building/windows.md) says where to begin on Windows.
+The engine builds on both and passes the tests that need no files of the game. Nobody has played it there yet, so what you
+find out is welcome even if it is only a part: a match that runs, a picture that is wrong, or a list of what stopped you.
+Open an issue or a draft pull request and say how far you came, on which system and with which graphics card. How to build
+it: [Linux](docs/building/linux.md), [Windows](docs/building/windows.md).
 
 ## Changing the code
 
@@ -19,7 +20,8 @@ list of what stopped you. Open an issue or a draft pull request and say how far 
 2. Run what [docs/testing/gates.md](docs/testing/gates.md) lists. Without the game a part of the tests skips; say so in the
    pull request.
 3. A fix comes with a test that fails without it.
-4. One subject per pull request, and match the style of the code around it.
+4. One subject per pull request, and match the style of the code around it. If a player notices the change, it has one line in
+   [CHANGELOG.md](CHANGELOG.md), in a player's words.
 5. Let the code speak for itself. A comment says in one to three sentences what a reader cannot see: why an odd way is
    right, a unit, an order that matters, a danger, one address in the original program as proof. How something came to be
    belongs into the commit message, and no comment names a task, a date or a person.

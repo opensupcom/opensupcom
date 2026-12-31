@@ -59,9 +59,9 @@ def main():
          '--capture-frames','600,1800,3600,6600','--capture-dir',str(out),
          '--camera-x','660','--camera-z','380','--camera-dist','100']
     print(f'patrol-staging-742: artifacts {out}',flush=True)
-    with (out/'run.log').open('w') as log:
+    with (out/'run.log').open('w', encoding="utf-8") as log:
         result=subprocess.run(cmd,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=600)
-    text=(out/'run.log').read_text(errors='replace')
+    text=(out/'run.log').read_text(errors='replace', encoding="utf-8")
     assert result.returncode==0,f'engine exit {result.returncode}'
     assert '[patrol-staging-742] PASS' in text,f'lifecycle failed; see {out}/run.log'
     for phase in ('approach','docked','depart','resume'):

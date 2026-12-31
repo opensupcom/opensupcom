@@ -20,18 +20,21 @@ Pictures and more: **[opensupcom.org](https://opensupcom.org)**
 
 ## State: beta
 
-The beta is made for **skirmish matches against the computer**, with the original game files or with FAF's.
+The beta is made for **skirmish matches against the computer**, with the original game files or with FAF's, and for the
+**campaign**, with the original ones.
 
 | Works | Not yet |
 |---|---|
 | Menu and skirmish lobby | Multiplayer |
-| The game's maps, and maps downloaded with FAF | Campaign and tutorial |
+| The game's maps, and maps downloaded with FAF | Tutorial |
 | [Every unit you can build](tests/sim_scripts/every_unit.lua), with its weapons and upgrades | Saving and loading |
 | The computer players of the game and of FAF | Mods |
 | Fog of war, radar, shields, transports, strategic zoom | |
 | Replays: watch your last match again, from any side and at any speed | |
+| The campaign of Forged Alliance, still early: you cannot save within a mission | |
 
-It plays like the original, but not every detail is the same. See the [known issues](docs/known-issues.md).
+It plays like the original, but not every detail is the same. See the [known issues](docs/known-issues.md), and the
+[plan](PLAN.md) for what comes next.
 
 ## What you need
 
@@ -40,9 +43,9 @@ It plays like the original, but not every detail is the same. See the [known iss
 - **Optional: the data folder of the FAF client**, tested with game version 3836. Treat it like a program: use the one from
   your own FAF client, not a copy from a stranger, because it contains scripts that can [access your files](SECURITY.md).
 
-**Windows and Linux are the goal too.** The code is written for all three and has build presets for them, but we have not
-verified a working build on either yet. Want to be the first? Start with [the Windows page](docs/building/windows.md), or on
-Linux with [the build recipe for Ubuntu](.github/workflows/build.yml).
+**Windows and Linux are the goal too.** The engine builds on both and passes the tests that need no files of the game, but
+nobody has played it there yet. Want to be the first? Build it on [Linux](docs/building/linux.md) or on
+[Windows](docs/building/windows.md), and tell us how far you get.
 
 ## Download
 
@@ -80,7 +83,7 @@ Press `Cmd+P` in a match to see the figures for yours.
 ## Reporting a bug
 
 Please [open an issue](https://github.com/opensupcom/opensupcom/issues) and say what happened, on which map and with which
-version of the game, and add the log from `~/Library/Logs/OpenSupcom`. [What else helps, and what to remove
+version of the game, and add the log: *Change...* in the main menu, then *Show the log*. [What else helps, and what to remove
 first](docs/reporting-bugs.md)
 
 If a map, a file or a message from the network makes the game crash, please [tell us in private](SECURITY.md).

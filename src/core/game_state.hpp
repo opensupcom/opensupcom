@@ -36,8 +36,19 @@ public:
     void set_sim_state_resolver(std::function<lua_State*()> resolver) {
         sim_L_resolver_ = std::move(resolver);
     }
+    /// The match stands, by a player's pause or because it is over.
     bool paused() const { return paused_; }
-    void set_paused(bool p, lua_State* ui_L);
+    void set_paused(bool p);
+    /// SessionRequestPause of the player with that number among those who give orders, from 1; 0 is
+    /// somebody who watches a replay. Nothing happens in a pause, and without a timeout left
+    /// (exe 0x0074fd20).
+    void ask_pause(int source);
+    /// Who has paused, 0 for nobody (exe 0x0074ee8f). A pause while a replay is watched is nobody's: it
+    /// does not reach the original's simulation (exe 0x0089a0f7).
+    int paused_by() const { return paused_ ? paused_by_ : 0; }
+    /// How often the player here may pause yet, -1 for as often as they like.
+    int timeouts() const { return timeouts_; }
+    void set_timeouts(int timeouts) { timeouts_ = timeouts; }
     /// The game speed as the original counts it: whole steps from -10 to fastest(), and ten steps
     /// are ten times as fast (Moho 0x1014a3d0).
     int game_speed() const { return game_speed_; }
@@ -63,6 +74,8 @@ private:
     GameState state_ = GameState::INIT;
     std::function<lua_State*()> sim_L_resolver_;  // see set_sim_state_resolver
     bool paused_ = false;
+    int paused_by_ = 0;
+    int timeouts_ = -1;
     bool game_over_ = false;
     bool end_asked_ = false;
     void set_game_speed(int steps);
@@ -86,9 +99,9 @@ namespace osc::core {
 // engine calls them there.
 inline constexpr const char* kGameMainModule = "/lua/ui/game/gamemain.lua";
 
-// __modules[module_path][name]. False and nothing pushed if it is no function.
-inline bool push_module_fn(lua_State* L, const char* module_path,
-                           const char* name) {
+// __modules[module_path][name]. False and nothing pushed without that module.
+inline bool push_module_value(lua_State* L, const char* module_path,
+                              const char* name) {
     lua_pushstring(L, "__modules");
     lua_rawget(L, LUA_GLOBALSINDEX);          // __modules (or nil)
     if (!lua_istable(L, -1)) { lua_pop(L, 1); return false; }
@@ -99,6 +112,13 @@ inline bool push_module_fn(lua_State* L, const char* module_path,
     lua_pushstring(L, name);
     lua_rawget(L, -2);                         // module[name]
     lua_remove(L, -2);                         // drop module env
+    return true;
+}
+
+// The same, and false as well if it is no function.
+inline bool push_module_fn(lua_State* L, const char* module_path,
+                           const char* name) {
+    if (!push_module_value(L, module_path, name)) return false;
     if (lua_isfunction(L, -1)) return true;
     lua_pop(L, 1);
     return false;

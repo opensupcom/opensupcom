@@ -65,10 +65,10 @@ def run(engine: Path, init: str, fa: str, faf: str | None, brain: int) -> str:
     env = dict(os.environ)
     env["OSC_STAGE_LUA"] = STAGE % brain
     env["OSC_MUTE_AUDIO"] = "1"
-    with log_path.open("w") as output:
+    with log_path.open("w", encoding="utf-8") as output:
         subprocess.run(command, stdin=subprocess.DEVNULL, stdout=output,
                        stderr=subprocess.STDOUT, timeout=600, env=env)
-    return log_path.read_text(errors="replace")
+    return log_path.read_text(errors="replace", encoding="utf-8")
 
 
 def judge(name: str, log: str, army_name: str) -> int:

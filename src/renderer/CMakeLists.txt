@@ -39,9 +39,12 @@ add_library(osc_renderer STATIC
     strategic_icon_renderer.cpp
     vision_renderer.cpp
     boundary_renderer.cpp
+    sky_dome.cpp
+    sky_renderer.cpp
     build_squares.cpp
     square_renderer.cpp
     range_overlays.cpp
+    team_colors.cpp
     range_renderer.cpp
     emitter_blueprint.cpp
     particle_system.cpp

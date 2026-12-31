@@ -16,6 +16,11 @@ u32 spawn(lua_State* L, std::string_view blueprint, f32 x, f32 z) {
     return ask(L, script::suite_spawn, blueprint, x, z).id();
 }
 
+void clear_ground(sim::SimState& sim, f32 x, f32 z, f32 reach) {
+    for (const u32 id : sim.entity_registry().collect_in_radius(x, z, reach))
+        if (auto* e = sim.entity_registry().find(id); e && e->is_prop()) sim.queue_destroy(*e);
+}
+
 // A thread of the scripts that dies only leaves a warning and the game goes on, as in retail.
 // This makes the test fail for it.
 int check_thread_errors(sim::SimState& sim, const char* label) {

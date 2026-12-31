@@ -62,13 +62,16 @@ const std::set<std::string>& consumed_vars() {
         "ui_minextractsnappixels", // the same
         "ui_maxextractsnappixels", // the same
         "ren_selectboxes",      // SelectionRenderer brackets
-        "ui_nisrendericons",    // strategic-icon/mesh handoff
+        "ui_nisrendericons",    // StrategicIconRenderer
         "ui_renderunitbars",    // OverlayRenderer TLifeBar admission
+        "ui_lifebarlod",
         "ui_forcelifbarsonenemy", // the same, for enemies
+        "ui_rendercustomnames",   // and the names under them
         "ren_oblivion",         // Renderer world/bloom suppression
         "ren_shadows",          // Renderer shadow-caster admission
         "ren_ui",               // Renderer UI/overlay draw admission
         "ren_playableboundary", // BoundaryRenderer
+        "ren_skydome",          // SkyRenderer
         "ui_footprintminthickness", // SquareRenderer
         "ren_viewerror",        // GroundDetail
         "ren_shoreerrorcoeff",

@@ -151,7 +151,7 @@ def screenshots(init: str) -> dict:
         if not man.exists():
             return {"status": "FAILED",
                     "reason": f"no manifest written for {label}"}
-        for line in man.read_text().splitlines():
+        for line in man.read_text(encoding="utf-8").splitlines():
             if not line or line.startswith("#"):
                 continue
             frame, w, h, black, sig, _png = line.split("\t")
@@ -309,7 +309,7 @@ def main() -> int:
         sealed = {"note": "The names our programs offer to the scripts, sealed by tools/compatibility_baseline.py "
                           "capture. Nothing here depends on the game data.",
                   "binding_surface": binding_surface()}
-        path.write_text(json.dumps(sealed, indent=1) + "\n")
+        path.write_text(json.dumps(sealed, indent=1) + "\n", encoding="utf-8")
         print(f"{path}: {sealed['binding_surface']}")
         return 0
 
@@ -328,7 +328,7 @@ def main() -> int:
         print(f"{len(changes)} difference(s) between {args.against} and {args.engine or 'this build'}")
     else:
         changes = broken(here, {game: baseline_run(init)["sim_digest"] for game, init in GAMES.items()})
-        changes += diff({"binding_surface": json.loads(path.read_text())["binding_surface"]},
+        changes += diff({"binding_surface": json.loads(path.read_text(encoding="utf-8"))["binding_surface"]},
                         {"binding_surface": here["binding_surface"]})
         for game, shown in here["screenshots"].items():
             if shown["status"] == "NO DISPLAY":

@@ -20,8 +20,12 @@ struct NextStart {
     ~NextStart() {
         if (options && start && !start(*options))
             platform::tell_player("OpenSupcom could not start again",
+#if defined(__APPLE__)
                                   "Please open it yourself. The setup screen comes when you hold the Option key "
                                   "while it starts, or with --setup.");
+#else
+                                  "Please open it yourself. The setup screen comes with the option --setup.");
+#endif
     }
 };
 

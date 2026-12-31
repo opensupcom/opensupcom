@@ -3,16 +3,19 @@
 #include "renderer/vk_types.hpp"
 #include "renderer/ui_renderer.hpp" // UIInstance, UIDrawGroup
 #include "renderer/ui_viewport.hpp"
+#include "renderer/team_colors.hpp"
 #include "core/types.hpp"
 
 #include <array>
 #include <functional>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 struct lua_State;
@@ -86,9 +89,12 @@ struct BlueprintStrategicIcon {
     bool texture_exists = false;
     std::array<StrategicIconImage,
                static_cast<size_t>(StrategicIconState::COUNT)> states{};
-    /// May the icon stand for the mesh? Not if its file is missing. For a unit without a name
-    /// for one it may.
-    bool handoff_safe = false;
+    /// Not if the file that is named is missing. True for a unit that names none.
+    bool has_picture = false;
+    /// StrategicIconSortPriority below 65: commanders, experimentals and the like, before all
+    /// others; and Air.CanFly.
+    bool important = false;
+    bool flies = false;
 };
 
 struct StrategicIconAtlasStats {
@@ -236,7 +242,8 @@ public:
     u32 atlas_width() const { return atlas_w_; }
     u32 atlas_height() const { return atlas_h_; }
 
-    /// From min(IconFadeInZoom, maxZoom * 0.89) on it is an icon (Moho 0x104209a1).
+    /// From min(IconFadeInZoom, maxZoom * 0.89) on there is an icon (exe 0x00861d5c), at once
+    /// and whole. The mesh is drawn under it until mesh_in_reach() ends it.
     static bool fade_threshold_reached(f32 lod_metric, f32 fade_in_zoom,
                                        f32 camera_max_zoom);
 
@@ -248,18 +255,18 @@ public:
                             f32 lod_metric,
                             f32 camera_max_zoom) const;
 
-    /// For tests only: icons may stand for meshes although there is no picture of them, because
-    /// without a graphics card there is none. In the game units would then be invisible.
-    void arm_handoff_without_atlas() { icon_handoff_enabled_ = true; }
+    /// For tests only: icons although there is no picture of them, because without a graphics
+    /// card there is none.
+    void pretend_atlas() { atlas_ready_ = true; }
 
-    /// The one function for both renderers, or a unit could be drawn by neither.
+    /// Has a unit so far away an icon? Without asking whether the player sees it.
     bool should_draw_icon(std::string_view blueprint_id,
                           f32 lod_metric, f32 camera_max_zoom) const;
 
-    /// ui_NisRenderIcons: without icons the meshes stay. `ui_AlwaysRenderStrategicIcons`: an
-    /// icon over the mesh too, however near. The parallel view of a minimap always does it (exe
-    /// 0x00861d38, 0x007d7390).
+    /// ui_NisRenderIcons: none at all. `ui_AlwaysRenderStrategicIcons`: an icon however near.
+    /// The parallel view of a minimap always has them (exe 0x00861d38, 0x007d7390).
     void set_always_icons(bool on) { always_icons_ = on; }
+    void set_team_colors(TeamColors colors) { team_colors_ = std::move(colors); }
     void set_unit_icons_enabled(bool enabled) {
         unit_icons_enabled_ = enabled;
     }
@@ -271,7 +278,7 @@ public:
     // 0 without a value in the blueprint. Most have 130.
     static constexpr f32 DEFAULT_UNIT_FADE_IN_ZOOM = 0.0f;
     static constexpr f32 MAX_SUPPORTED_ZOOM = 2000.0f;
-    static constexpr f32 MAP_SCALE_HANDOFF = 0.89f;
+    static constexpr f32 MAX_ZOOM_SHARE = 0.89f;
     static constexpr f32 RESOURCE_LOD_CUTOFF = 75.0f;
     static constexpr u32 ICON_CELL_SIZE = 32;
     static constexpr u32 ATLAS_COLS = 16;
@@ -305,6 +312,10 @@ private:
                                 u32 cell_x, u32 cell_y, u32 cell_size,
                                 ProceduralIconShape shape);
 
+    /// The army's own, or by friend and foe as `viewer` sees it. Who only looks on, -1, has no
+    /// friends, and sees the armies' own (exe 0x0086371e).
+    std::array<f32, 3> icon_color(const sim::SimState& sim, i32 army, i32 viewer) const;
+
     static std::string normalize_blueprint_id(std::string_view id);
     StrategicIconUV cell_uv(u32 cell) const;
     std::array<u16, 2> cell_extent(u32 cell) const;
@@ -325,7 +336,8 @@ private:
     VkDescriptorSet atlas_ds_ = VK_NULL_HANDLE;
     bool strategic_zoom_active_ = false;
     bool always_icons_ = false;
-    bool icon_handoff_enabled_ = false;
+    TeamColors team_colors_;
+    bool atlas_ready_ = false;
     bool unit_icons_enabled_ = true;
 
     /// Found by a string_view: every unit asks several times in every frame.
@@ -349,6 +361,9 @@ private:
     /// At rest and under the mouse; there is no picture of a selected one.
     std::array<std::array<u32, 2>, static_cast<size_t>(UnknownKind::COUNT)> unknown_cells_{};
     std::array<f32, 3> unknown_color_{}; // GameColors.UnidentifiedColor
+    enum Relation : u8 { Self, Neutral, Ally, Enemy, RelationCount };
+    /// GameColors.TeamColorMode; empty where the game has none.
+    std::array<std::optional<std::array<f32, 3>>, RelationCount> relation_colors_{};
     std::array<u32, 2> resource_cells_ = {
         std::numeric_limits<u32>::max(), std::numeric_limits<u32>::max()};
     std::array<bool, 2> resource_cells_ready_{};

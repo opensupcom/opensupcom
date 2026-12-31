@@ -16,8 +16,13 @@ import capture_dirs
 from check_water_surface_capture import read_rgba8_png
 
 SKIP = 77
-START = {"bloom_render": 0, "shadow_quality": 1, "strat_icons_always_on": 0}
-OTHER = {"bloom_render": 1, "shadow_quality": 0, "strat_icons_always_on": 1}
+START = {"bloom_render": 0, "shadow_quality": 1, "strat_icons_always_on": 0, "gui_render_custom_names": 0}
+OTHER = {"bloom_render": 1, "shadow_quality": 0, "strat_icons_always_on": 1, "gui_render_custom_names": 1}
+FAF_ONLY = {"gui_render_custom_names"}
+# For the last of them: a name long enough to be seen beside a building.
+NAMES = ("ForkThread(function() WaitTicks(2) for _, brain in ArmyBrains do "
+         "for _, unit in brain:GetListOfUnits(categories.STRUCTURE, false) do "
+         "unit:SetCustomName('A building with a name') end end end)")
 FIRST = 90  # the frame of the first step; one every STEP frames, taken LATER on
 STEP, LATER = 12, 9
 
@@ -26,7 +31,7 @@ def stage(options: list[str]) -> str:
     steps = ["SessionRequestPause()"]
     for name in options:
         steps += [f"set('{name}', {OTHER[name]})", f"set('{name}', {START[name]})"]
-    begin = " ".join(f"set('{name}', {value})" for name, value in START.items())
+    begin = " ".join(f"set('{name}', {START[name]})" for name in options)
     cases = " ".join(f"if osc_stage_run == {n} then {step} end"
                      for n, step in enumerate(steps, 1))
     return ("local logic = import('/lua/options/optionslogic.lua') "
@@ -57,10 +62,10 @@ def main() -> int:
         if not os.environ.get(key):
             print(f"options-capture: SKIP missing {key}")
             return SKIP
-    options = list(OTHER)
+    options = [name for name in OTHER if args.game == "faf" or name not in FAF_ONLY]
     runs = [FIRST + STEP * n for n in range(1 + 2 * len(options))]
     frames = [run + LATER for run in runs]
-    env = dict(os.environ, OSC_MUTE_AUDIO="1", OSC_STAGE_UI_LUA=stage(options),
+    env = dict(os.environ, OSC_MUTE_AUDIO="1", OSC_STAGE_LUA=NAMES, OSC_STAGE_UI_LUA=stage(options),
                OSC_STAGE_UI_FRAME=",".join(map(str, runs)))
     run = capture_dirs.new_dir("options-", args.output)
     command = [str(args.engine.resolve()), "--init", env[init], "--fa-path", env["OSC_FA_PATH"],
@@ -68,10 +73,10 @@ def main() -> int:
                "--no-fow", "--camera-dist", "40", "--camera-pitch", "0.9",
                "--capture-frames", ",".join(map(str, [frames[0] - 3, *frames])),
                "--capture-dir", str(run)]
-    with (run / "run.log").open("w") as log_file:
+    with (run / "run.log").open("w", encoding="utf-8") as log_file:
         code = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=log_file,
                               stderr=subprocess.STDOUT, timeout=300).returncode
-    log = (run / "run.log").read_text(errors="replace")
+    log = (run / "run.log").read_text(errors="replace", encoding="utf-8")
     if "windowing_extensions_not_present" in log or "Failed to create Vulkan instance" in log:
         print("options-capture: no Vulkan surface, SKIPPED, not passed")
         return SKIP

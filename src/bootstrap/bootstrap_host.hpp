@@ -61,6 +61,9 @@ struct HostServices {
     ValidatePairFn validate_pair;
     DiscoverFn discover;
 
+    // Shows this file in the system's file manager; false if it cannot. If it is missing nothing is opened.
+    std::function<bool(const std::filesystem::path& file)> show_in_folder;
+
     // By quit(). May be missing.
     std::function<void()> on_quit;
 };
@@ -91,6 +94,8 @@ public:
 
     bool apply() override;
     void choose_retail_only() override;
+    std::string show_log() override;
+    bool detailed_log() const override { return detailed_log_; }
     void quit() override;
     void back() override;
 
@@ -123,6 +128,7 @@ private:
     config::ValidationReport report_;           // resolution + live validation
 
     BootState state_ = BootState::Configuring;
+    bool detailed_log_ = false;
     bool quit_requested_ = false;
     bool back_requested_ = false;
 

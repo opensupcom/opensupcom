@@ -119,9 +119,9 @@ def main() -> int:
     # The list without one of its rows.
     with tempfile.TemporaryDirectory() as td:
         reg = pathlib.Path(td) / "skip-census.tsv"
-        lines = [l for l in pathlib.Path(REGISTRY).read_text().splitlines(True)
+        lines = [l for l in pathlib.Path(REGISTRY).read_text(encoding="utf-8").splitlines(True)
                  if not l.startswith("aa_gate_faf\t")]
-        reg.write_text("".join(lines))
+        reg.write_text("".join(lines), encoding="utf-8")
         rc, out = run_static(str(reg))
         if rc != 1 or "aa_gate_faf" not in out:
             failures.append(f"RED-3 static half must fail on a deleted row, "

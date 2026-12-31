@@ -4,6 +4,7 @@
 #include "core/types.hpp"
 #include "map/contour_map.hpp"
 #include "map/lighting.hpp"
+#include "map/sky.hpp"
 #include "map/water_props.hpp"
 
 #include <string>
@@ -72,6 +73,7 @@ struct ScmapData {
     ScmapLighting lighting;             // sun/ambient/fill/fog constants
     ScmapWaterProps water_props;        // water surface/ramp/wave settings
     ContourMap contour;                 // colours of the cartographic view
+    Sky sky;                            // dome, planets, clouds
     // Three masks for the water, half as wide and high as the map: foam, flatness, depth. Empty
     // if the file was damaged.
     std::vector<u8> water_foam;

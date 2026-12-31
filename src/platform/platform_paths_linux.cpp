@@ -1,12 +1,11 @@
-// The folders on Linux. Compiled everywhere, but not tried on a real system yet. By the XDG
-// rules; the program's own files are in OSC_PACKAGED_PREFIX/share/opensupcom.
+// The folders on Linux, by the XDG rules.
 
 #include "platform/platform_paths.hpp"
 
 #if defined(__linux__)
 
 #include <cstdlib>
-
+#include <system_error>
 #include <utility>
 
 namespace osc::platform {
@@ -21,6 +20,14 @@ std::filesystem::path xdg_config_home() {
     const char* home = std::getenv("HOME");
     if (home == nullptr || home[0] == '\0') return {};
     return std::filesystem::path(home) / ".config";
+}
+
+/// Beside the program, where the build puts its files, or where they are once it is installed.
+std::filesystem::path own_files() {
+    std::error_code ec;
+    const auto beside = std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
+    if (!ec && std::filesystem::is_directory(beside / "bootstrap", ec)) return beside;
+    return std::filesystem::path(OSC_PACKAGED_PREFIX) / "share" / "opensupcom";
 }
 
 class NativePaths : public PlatformPaths {
@@ -60,9 +67,7 @@ private:
 bool keep_no_windows() { return false; }
 
 std::unique_ptr<PlatformPaths> make_native_paths() {
-    return std::make_unique<NativePaths>(xdg_config_home() / "opensupcom",
-                                         std::filesystem::path(OSC_PACKAGED_PREFIX) /
-                                             "share" / "opensupcom");
+    return std::make_unique<NativePaths>(xdg_config_home() / "opensupcom", own_files());
 }
 
 }  // namespace osc::platform

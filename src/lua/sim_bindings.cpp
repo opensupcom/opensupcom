@@ -11,6 +11,7 @@
 #include "lua/sync_channel.hpp"
 #include "core/app_clock.hpp"
 #include "core/game_profile.hpp"
+#include "core/same_word.hpp"
 #include "map/pathfinder.hpp"
 #include "map/terrain.hpp"
 #include "sim/army_brain.hpp"
@@ -5130,7 +5131,7 @@ static int l_SetArmyAIPersonality(lua_State* L) {
     const std::string personality = luaL_checkstring(L, 2);
     auto* brain = sim ? sim->get_army(army) : nullptr;
     if (!brain || personality.empty()) return 0;
-    const bool human = strcasecmp(personality.c_str(), "Human") == 0;
+    const bool human = same_word(personality.c_str(), "Human");
     brain->set_human(human);
     brain->set_ai_personality(human ? std::string() : personality);
     return 0;

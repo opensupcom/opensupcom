@@ -3,12 +3,12 @@
 /// calls it.
 #include "lua/bindings/moho_internal.hpp"
 
+#include "core/same_word.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "ui/world_view.hpp"
 
-#include <strings.h>
 
 #include <cmath>
 #include <cstdlib>
@@ -239,7 +239,7 @@ static int camera_SetAccMode(lua_State* L) {
     const char* name = luaL_checkstring(L, 2);
     if (auto* cam = self_camera(L))
         for (const auto& [word, pace] : PACES)
-            if (strcasecmp(word, name) == 0) cam->set_pace(pace);
+            if (same_word(word, name)) cam->set_pace(pace);
     return 0;
 }
 
