@@ -297,6 +297,8 @@ private:
     const Raster& raster_of(Kind kind) const { return kind == kProp ? props_in_ : bodies_in_; }
     std::vector<GridCell> grid_cells_;
     std::vector<BodyCell> body_cells_;
+    /// How many are in each of them, for whoever asks about half the map: most are empty.
+    std::vector<u32> bodies_in_cell_;
     std::vector<GridEntry>& entries_in(Kind kind, i32 cx, i32 cz) {
         const size_t at = raster_of(kind).index(cx, cz);
         return kind == kProp ? grid_cells_[at].props : body_cells_[at][kind];

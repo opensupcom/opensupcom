@@ -379,6 +379,7 @@ void EntityRegistry::init_spatial_grid(u32 map_width, u32 map_height) {
     grid_cells_.resize(props_in_.cells());
     body_cells_.clear();
     body_cells_.resize(bodies_in_.cells());
+    bodies_in_cell_.assign(bodies_in_.cells(), 0);
     cell_changed_.assign(grid_cells_.size(), ++prop_clock_);
     grid_initialized_ = true;
 
@@ -419,7 +420,10 @@ void EntityRegistry::grid_insert(Entity& e) {
     e.set_grid_cell(cx, cz);
     e.set_grid_slot(static_cast<u32>(entries.size()));
     entries.push_back(entry_of(e));
-    if (kind != kProp) return;
+    if (kind != kProp) {
+        ++bodies_in_cell_[bodies_in_.index(cx, cz)];
+        return;
+    }
     note_prop_height(e, cx, cz);
     cell_changed_[props_in_.index(cx, cz)] = ++prop_clock_;
 }
@@ -453,6 +457,7 @@ void EntityRegistry::grid_remove(const Entity& e) {
     const Kind kind = kind_of(e);
     const i32 cx = e.grid_cell_x(), cz = e.grid_cell_z();
     if (kind == kProp) cell_changed_[props_in_.index(cx, cz)] = ++prop_clock_;
+    else --bodies_in_cell_[bodies_in_.index(cx, cz)];
     auto& cell = entries_in(kind, cx, cz);
     // The last one takes its place.
     cell[e.grid_slot()] = cell.back();
@@ -513,6 +518,7 @@ void EntityRegistry::visit_near(f32 x0, f32 z0, f32 x1, f32 z1, Among among, Ask
             for (i32 cx = x_first; cx <= x_last; ++cx) at(raster.index(cx, cz));
     };
     each_cell(bodies_in_, [&](size_t cell) {
+        if (bodies_in_cell_[cell] == 0) return;
         for (const Kind kind : {kUnit, kDecoy, kShield, kOther})
             if (in(among, kind)) visit(body_cells_[cell][kind]);
     });
