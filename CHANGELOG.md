@@ -6,7 +6,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 
 **Fixed**
 
-- As slow as in the original: the Salem on land, the Seraphim sniper in sniper mode, and in FAF hover tanks on water.
+- Some units drove faster than in the original: the Salem on land, the Seraphim sniper in sniper mode, and in FAF hover tanks
+  on water.
 
 ## 0.2.0, 31 December 2026
 
