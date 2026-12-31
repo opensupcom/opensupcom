@@ -2,7 +2,7 @@
 # states-built=sim,user
 # init=init_supcom1.lua
 # map=/maps/SCMP_009/SCMP_009_scenario.lua
-# engine=5b349249f73e02bcc8c2c42acc5e39abb5dbe461
+# engine=81bcafbb2c810a7a54534a1264f7f31e593b3434-dirty
 # columns: state<TAB>kind<TAB>name<TAB>luatype<TAB>origin(c|lua|other), with -wrapped if the watch is round it
 sim	global	AIPersonality	table	other
 sim	global	AIPersonalityTemplate	table	other
@@ -168,6 +168,7 @@ sim	global	IssueBuildMobile	function	c
 sim	global	IssueCapture	function	c
 sim	global	IssueClearCommands	function	c
 sim	global	IssueClearFactoryCommands	function	c
+sim	global	IssueDestroySelf	function	c
 sim	global	IssueDive	function	c
 sim	global	IssueFactoryAssist	function	c
 sim	global	IssueFactoryRallyPoint	function	c
@@ -183,6 +184,7 @@ sim	global	IssueMoveOffFactory	function	c
 sim	global	IssueNuke	function	c
 sim	global	IssueOverCharge	function	c
 sim	global	IssuePatrol	function	c
+sim	global	IssuePause	function	c
 sim	global	IssueReclaim	function	c
 sim	global	IssueRepair	function	c
 sim	global	IssueSacrifice	function	c
@@ -192,6 +194,7 @@ sim	global	IssueSiloBuildTactical	function	c
 sim	global	IssueStop	function	c
 sim	global	IssueTactical	function	c
 sim	global	IssueTeleport	function	c
+sim	global	IssueTeleportToBeacon	function	c
 sim	global	IssueTransportLoad	function	c
 sim	global	IssueTransportUnload	function	c
 sim	global	IssueTransportUnloadSpecific	function	c
@@ -543,6 +546,7 @@ sim	moho:FootPlantManipulator	__index	table	other
 sim	moho:FootPlantManipulator	__spec	table	other
 sim	moho:IEffect	Destroy	function	c
 sim	moho:IEffect	OffsetEmitter	function	c
+sim	moho:IEffect	ResizeEmitterCurve	function	c
 sim	moho:IEffect	ScaleEmitter	function	c
 sim	moho:IEffect	SetEmitterCurveParam	function	c
 sim	moho:IEffect	SetEmitterParam	function	c
@@ -2086,6 +2090,7 @@ user	moho:FootPlantManipulator	__index	table	other
 user	moho:FootPlantManipulator	__spec	table	other
 user	moho:IEffect	Destroy	function	c
 user	moho:IEffect	OffsetEmitter	function	c
+user	moho:IEffect	ResizeEmitterCurve	function	c
 user	moho:IEffect	ScaleEmitter	function	c
 user	moho:IEffect	SetEmitterCurveParam	function	c
 user	moho:IEffect	SetEmitterParam	function	c
