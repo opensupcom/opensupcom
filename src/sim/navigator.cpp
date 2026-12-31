@@ -643,8 +643,9 @@ void Navigator::generate_trajectory(Unit& unit, f32 max_speed, Vector3 target,
     params.speed_multiplier = unit.speed_mult();
     params.acceleration_multiplier = unit.accel_mult();
     params.turn_multiplier = unit.turn_mult();
-    params.speed_limit = unit.speed_mult() > 0
-        ? max_speed / unit.speed_mult() : 0;
+    // The multiplier is in this limit already and counts again on the way, so below 1 it counts
+    // twice (exe 0x006b0442, Moho 0x1027ab20). FAF's scripts reckon with that.
+    params.speed_limit = max_speed;
     params.rotate_on_spot = unit.rotate_on_spot();
     params.rotate_threshold = unit.rotate_on_spot_threshold();
     params.backup_distance = unit.backup_distance();

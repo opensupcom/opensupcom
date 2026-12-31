@@ -2,6 +2,12 @@
 
 What is new for players, the newest version first. The [known issues](docs/known-issues.md) say what does not work yet.
 
+## 0.3.0, not released yet
+
+**Fixed**
+
+- As slow as in the original: the Salem on land, the Seraphim sniper in sniper mode, and in FAF hover tanks on water.
+
 ## 0.2.0, 31 December 2026
 
 **New**

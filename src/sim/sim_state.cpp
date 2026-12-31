@@ -1127,8 +1127,8 @@ void SimState::tick() {
 
     {
         PROFILE_ZONE("Sim::threads");
-        // A unit that is finished in this tick is seen by the threads in the next one, as in
-        // retail.
+        // In the original the threads have their turn after the orders, and see a unit in the tick
+        // it is finished in (exe 0x007514db, 0x005fcc74). Here they see it in the next one.
         thread_manager_.resume_all(tick_count_);
     }
 
