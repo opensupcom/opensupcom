@@ -108,7 +108,7 @@ TEST_CASE("the digest knows how far a launch has come", "[digest]") {
         order.type = CommandType::Tactical;
         order.target_pos = {30, 0, 10};
         SimContext ctx{game.sim.entity_registry(), nullptr, nullptr, nullptr, nullptr, nullptr, &game.sim};
-        return game.unit->launch(order, 0.1, ctx);
+        return game.unit->launch(order, ctx);
     };
     for (Game* game : {&a, &b}) {
         auto silo = std::make_unique<Weapon>();

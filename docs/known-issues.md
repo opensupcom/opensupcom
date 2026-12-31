@@ -49,8 +49,8 @@ written over it. To keep it, press *Save Replay* on the score screen, or in FAF 
 
 This is the same in the original game, as we read its program and its scripts:
 
-- Mobile artillery on a slope that falls toward its target may not be able to raise its barrel far enough. It does not fire
-  then.
+- Mobile artillery on a slope that falls toward its target may not be able to raise its barrel far enough, and what stands much
+  higher may be in range but above the way its shells take. It does not fire then, also if you order it to. Send it nearer.
 - In FAF, engineers cannot help a Fatboy, a carrier or another unit that carries its factory with what it builds.
 - In FAF, what a Fatboy builds drives to the rally point of its factory. To set it, select the Fatboy, click *Mobile Factory*
   among its orders, then right-click the ground. The point stays there when the Fatboy drives on.

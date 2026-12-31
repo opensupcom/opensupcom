@@ -931,9 +931,7 @@ void Weapon::aim(const Unit& owner, const EntityRegistry& registry, lua_State* L
             turret->hold();
             continue;
         }
-        const bool fires = turret == aim_manip;
         ac.way.reset();
-        if (fires) has_arc = true;
         if (!follows || !turret->enabled()) {
             if (!target && target_entity_id != 0) turret->hold();
             continue;
@@ -954,7 +952,7 @@ void Weapon::aim(const Unit& owner, const EntityRegistry& registry, lua_State* L
                                   : target_ground_position; // a place does not move
         ac.way = shot_direction(from, at, speed, solves_ballistic_arc(L), high_ballistic_arc());
         if (ac.way) turret->aim_along(*ac.way);
-        else turret->hold();
+        else turret->hold(); // and is not on target, so nothing is fired (0x00637aae)
         // Ours: the shot is led by a tick more. In the original it meets a body where that was a tick
         // before, for places are published at the end (0x0067f9a0); here it meets the body itself, and
         // would pass behind what is fast. Vanilla has that tick already for what has moved.
@@ -965,8 +963,7 @@ void Weapon::aim(const Unit& owner, const EntityRegistry& registry, lua_State* L
                                     solves_ballistic_arc(L), high_ballistic_arc())
                          .value_or(*ac.way);
         }
-        if (!fires) continue;
-        has_arc = ac.way.has_value(); // without one it is not on target, and nothing is fired (0x00637aae)
+        if (turret != aim_manip) continue;
         last_aim_position = at;
         last_aim_tick = registry.current_tick();
         has_aimed = true;

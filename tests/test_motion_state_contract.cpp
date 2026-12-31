@@ -7,6 +7,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "one_tick.hpp"
+
 #include "lua/bindings/moho_internal.hpp"
 #include "map/heightmap.hpp"
 #include "map/pathfinder.hpp"
@@ -118,7 +120,7 @@ TEST_CASE("path-pending publishes no Stopped and holds the order",
 
     int pending_ticks = 0;
     for (int i = 0; i < 10; ++i) {
-        f.unit->update(0.1, ctx);
+        one_tick(*f.unit, 0.1, ctx);
         if (f.unit->navigator().is_moving() &&
             f.unit->position().x == Approx(10.0f) &&
             f.unit->position().z == Approx(10.0f)) {
@@ -139,7 +141,7 @@ TEST_CASE("path-pending publishes no Stopped and holds the order",
     int arrived_tick = -1;
     for (int i = 0; i < 600 && arrived_tick < 0; ++i) {
         pathfinder.tick();
-        f.unit->update(0.1, ctx);
+        one_tick(*f.unit, 0.1, ctx);
         if (!f.unit->navigator().is_moving() && f.unit->command_queue().empty())
             arrived_tick = i;
     }
@@ -173,7 +175,7 @@ TEST_CASE("braking publishes no Stopped before arrival",
     int braking_ticks = 0;
     int arrived_tick = -1;
     for (int i = 0; i < 600 && arrived_tick < 0; ++i) {
-        f.unit->update(0.1, ctx);
+        one_tick(*f.unit, 0.1, ctx);
         const float v = f.unit->navigator().current_speed();
         if (f.unit->navigator().is_moving()) last_moving_speed = v;
         peak_speed = std::max(peak_speed, v);
@@ -233,8 +235,8 @@ TEST_CASE("collision suspension publishes no Stopped while pushed",
     int pushed_ticks = 0;
     int stopped_while_pushed = 0;
     for (int i = 0; i < 25; ++i) {
-        f.unit->update(0.1, ctx);
-        blocker_p->update(0.1, ctx);
+        one_tick(*f.unit, 0.1, ctx);
+        one_tick(*blocker_p, 0.1, ctx);
         if (f.unit->pushed()) {
             ++pushed_ticks;
             // It must not be Stopped while it is pushed.
@@ -273,7 +275,7 @@ TEST_CASE("the four-state vocabulary over one full trip",
     int ticks_below_threshold_moving = 0; // Cruise/Stopping's phase
     int arrived_tick = -1;
     for (int i = 0; i < 600 && arrived_tick < 0; ++i) {
-        f.unit->update(0.1, ctx);
+        one_tick(*f.unit, 0.1, ctx);
         if (f.unit->navigator().is_moving()) {
             const float v = f.unit->navigator().current_speed();
             if (v > 50.0f * 0.08f) ++ticks_above_threshold;
@@ -306,7 +308,7 @@ TEST_CASE("a killed unit's reported velocity matches its position delta",
 
     f.issue_move(110.0f, 10.0f);
     for (int i = 0; i < 50 && f.unit->navigator().current_speed() <= 5.0f; ++i)
-        f.unit->update(0.1, ctx);
+        one_tick(*f.unit, 0.1, ctx);
     // It was fast.
     REQUIRE(f.unit->navigator().current_speed() > 5.0f);
 
@@ -316,7 +318,7 @@ TEST_CASE("a killed unit's reported velocity matches its position delta",
 
     f.unit->mark_killed();
     const auto death_pos = f.unit->position();
-    for (int i = 0; i < 20; ++i) f.unit->update(0.1, ctx);
+    for (int i = 0; i < 20; ++i) one_tick(*f.unit, 0.1, ctx);
 
     // It stands, and says so.
     const auto& v = f.unit->velocity();

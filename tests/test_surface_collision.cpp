@@ -192,8 +192,9 @@ TEST_CASE("crossing trajectories yield without replacing either navigation order
     }
 }
 
-TEST_CASE("queued arrival dispatch does not integrate motion twice in one tick",
+TEST_CASE("an order hears of the arrival a tick later, and the next one sets out at once",
           "[motion][arrival]") {
+    // The orders have their turn before the body moves (exe 0x007514d0, 0x007514e6).
     osc::lua::LuaState lua;
     SimState sim(lua.raw(), nullptr);
     auto owned = std::make_unique<Unit>();
@@ -215,12 +216,17 @@ TEST_CASE("queued arrival dispatch does not integrate motion twice in one tick",
         unit->push_command(command, false);
     }
     sim.tick();
+    CHECK(unit->navigator().arrived());
+    CHECK(unit->command_queue().size() == 2);
+    CHECK(unit->position().z == 20);
+    sim.tick();
     REQUIRE(unit->command_queue().size() == 1);
     CHECK(unit->command_queue().front().command_id == 2);
     CHECK(unit->navigator().goal().z == 60);
-    CHECK(unit->position().z == 20);
+    const float first_step = unit->position().z - 20;
+    CHECK(first_step > 0);
     sim.tick();
-    CHECK(unit->position().z > 20);
+    CHECK(unit->position().z - 20 - first_step < 0.5f); // and only once in a tick
 }
 
 TEST_CASE("task Stop consumes the retail braking path and stays stopped",

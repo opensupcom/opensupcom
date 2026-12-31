@@ -279,8 +279,6 @@ public:
     i32 priority_place(const Entity& target, lua_State* L) const;
     int weapon_priorities_ref = -2;    // LUA_NOREF: SetWeaponPriorities Lua table ref
     int blueprint_ref = -2;     // LUA_NOREF = Lua registry ref to weapon bp table
-    /// False if there is a target and the turret found no arc that reaches it (exe weapon +0x174).
-    bool has_arc = true;
     /// The place that was aimed at last, for a shot whose target has died since OnFire.
     Vector3 last_aim_position;
     u32 last_aim_tick = 0;

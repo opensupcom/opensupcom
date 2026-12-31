@@ -102,15 +102,19 @@ ForkThread(function()
     WaitTicks(150)
     gate.row(gun:GetWeapon(1):GetCurrentTarget() == seen.target, 'a gun has a target that is in range')
     gate.row(seen.shells == 0, 'and fires nothing at it, for no arc gets there: ' .. seen.shells .. ' shells')
+    -- Whether a unit under an order to attack is close enough goes by the range alone (0x005ddaf0).
+    local stood = { unpack(gun:GetPosition()) }
     IssueAttack({ gun }, seen.target)
-    for _ = 1, 600 do
-        if seen.shells > 0 then break end
+    WaitTicks(150)
+    gate.row(seen.shells == 0 and VDist3(stood, gun:GetPosition()) < 1, 'nor when it is ordered to attack it; it stands where it is')
+    IssueClearCommands({ gun })
+    IssueMove({ gun }, Vector(x + 24, 0, z + 4 + reach * 0.4))
+    IssueAttack({ gun }, seen.target)
+    for _ = 1, 400 do
+        if seen.there > 0 then break end
         WaitTicks(1)
     end
-    local first = seen.from
-    WaitTicks(150)
-    gate.row(first and first < reach + 1, 'ordered to attack it, it goes nearer until one does: '
-        .. string.format('it fires from %.1f away, and %.1f is as far as it gets', first or -1, reach))
-    gate.row(seen.there > 0, 'and they come down there: ' .. seen.there .. ' of ' .. seen.shells)
+    gate.row(seen.there > 0 and seen.from < reach, 'from nearer it does: ' .. seen.shells .. ' shells, the last from '
+        .. string.format('%.1f away, and %.1f is as far as they get', seen.from or -1, reach))
     gate.done()
 end)

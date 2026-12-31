@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "one_tick.hpp"
 #include "registered_entity.hpp"
 #include <catch2/catch_approx.hpp>
 #include "blueprints/blueprint_store.hpp"
@@ -939,7 +940,7 @@ TEST_CASE("amphibious layer follows terrain height, not unit Y",
     // One tick: 18.2 is above the water.
     osc::sim::SimContext ctx{sim.entity_registry(), L, sim.terrain(),
                              nullptr, nullptr, nullptr, &sim};
-    acu->update(0.1, ctx);
+    one_tick(*acu, 0.1, ctx);
     REQUIRE(acu->layer() == "Land");
 }
 
@@ -1154,7 +1155,7 @@ struct BallisticFixture {
                                  nullptr, nullptr, nullptr, &sim};
         int n = 0;
         for (; n < max_ticks; ++n) {
-            u->update(0.1, ctx);
+            one_tick(*u, 0.1, ctx);
             if (!u->motion_ballistic()) break;
         }
         return n;
@@ -1164,7 +1165,7 @@ struct BallisticFixture {
         lua_State* L = lua.raw();
         osc::sim::SimContext ctx{sim.entity_registry(), L, sim.terrain(),
                                  nullptr, nullptr, nullptr, &sim};
-        for (int i = 0; i < n; ++i) u->update(0.1, ctx);
+        for (int i = 0; i < n; ++i) one_tick(*u, 0.1, ctx);
     }
 };
 
@@ -1890,14 +1891,14 @@ TEST_CASE("a paused unit goes on reclaiming, and in FAF it does not",
         osc::sim::SimContext ctx{fx.sim.entity_registry(), fx.lua.raw(),
                                  fx.sim.terrain(),
                                  nullptr, nullptr, nullptr, &fx.sim};
-        for (int i = 0; i < 10; ++i) eng->update(0.1, ctx);
+        for (int i = 0; i < 10; ++i) one_tick(*eng, 0.1, ctx);
         const osc::f32 paused = tgt->fraction_complete();
         INFO("fraction " << paused);
         if (profile == osc::GameProfile::VanillaExe) CHECK(paused < 1.0f);
         else CHECK(paused == 1.0f);
 
         eng->set_paused(false);
-        eng->update(0.1, ctx);
+        one_tick(*eng, 0.1, ctx);
         CHECK(std::abs(paused - tgt->fraction_complete() - 0.05f) < 0.001f);
     }
 }
@@ -1930,7 +1931,7 @@ TEST_CASE("Only what is RECLAIMABLE is reclaimed, and what is not finished", "[r
                                      nullptr, nullptr, nullptr, &fx.sim};
             const auto left = [&] { return tgt->health() / tgt->max_health() * tgt->fraction_complete(); };
             const osc::f32 before = left();
-            for (int i = 0; i < 10; ++i) eng->update(0.1, ctx);
+            for (int i = 0; i < 10; ++i) one_tick(*eng, 0.1, ctx);
             CHECK((left() < before) == may);
             CHECK(eng->command_queue().empty() == !may);
         }
@@ -1984,7 +1985,7 @@ struct SiteFixture : StatFixture {
     Unit* begun(bool& reclaimed) {
         reclaimed = false;
         for (int i = 0; i < 40 && !eng->is_building(); ++i) {
-            eng->update(0.1, ctx);
+            one_tick(*eng, 0.1, ctx);
             reclaimed = reclaimed || eng->is_reclaiming();
         }
         auto* e = sim.entity_registry().find(eng->build_target_id());
@@ -2041,7 +2042,7 @@ TEST_CASE("a wreck to build on goes also when the order is moved away from it fi
     fx.lay("ueb1103", fx.kX, "OBSTRUCTSBUILDING");
     fx.order();
     fx.eng->set_builder_ready(false); // its arm is still on its way
-    fx.eng->update(0.1, fx.ctx);
+    one_tick(*fx.eng, 0.1, fx.ctx);
     REQUIRE(fx.bonus_asked());
     REQUIRE_FALSE(fx.eng->is_building());
     REQUIRE_FALSE(fx.there->destroyed());
@@ -2052,7 +2053,7 @@ TEST_CASE("a wreck to build on goes also when the order is moved away from it fi
     bool reclaimed = false;
     for (int i = 0; i < 40 && !fx.eng->is_building(); ++i) {
         fx.eng->set_builder_ready(true);
-        fx.eng->update(0.1, fx.ctx);
+        one_tick(*fx.eng, 0.1, fx.ctx);
     }
     const Unit* building = fx.begun(reclaimed);
     REQUIRE(building);
@@ -2077,7 +2078,7 @@ TEST_CASE("a paused unit does not advance a NON-reclaim command",
     lua_State* L = fx.lua.raw();
     osc::sim::SimContext ctx{fx.sim.entity_registry(), L, fx.sim.terrain(),
                              nullptr, nullptr, nullptr, &fx.sim};
-    for (int i = 0; i < 50; ++i) u->update(0.1, ctx);
+    for (int i = 0; i < 50; ++i) one_tick(*u, 0.1, ctx);
 
     CHECK(u->position().x == start.x);
     CHECK(u->position().z == start.z);

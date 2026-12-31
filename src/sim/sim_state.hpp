@@ -718,7 +718,10 @@ private:
     void drain_destruction();
     void update_economies();
     void share_overflow(ArmyBrain& giver);
+    SimContext context();
+    void update_orders();
     void update_entities();
+    void update_entity(Entity& entity, SimContext& ctx);
     void update_visibility();
     void paint_intel(Entity& entity);
     void take_away_intel(Entity& entity);

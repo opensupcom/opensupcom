@@ -121,7 +121,7 @@ Quaternion blend(Quaternion a, const Quaternion& b, f32 t) {
 
 } // namespace
 
-bool Unit::progress_transport_order(const UnitCommand& cmd, f64 dt, SimContext& ctx) {
+bool Unit::progress_transport_order(const UnitCommand& cmd, SimContext& ctx) {
     if (task_.work != Work::Transport || task_.order != cmd.queue_serial) {
         begin_task(Work::Transport, cmd.target_id, ctx.L, ctx.registry, ctx.pathfinding_grid);
         if (!is_current_order(cmd)) return true; // settle_task ends it
@@ -139,7 +139,7 @@ bool Unit::progress_transport_order(const UnitCommand& cmd, f64 dt, SimContext& 
         if (now.going) {
             // One on foot is fetched as soon as a transport has a place for it.
             const bool fetched = now.assist && !now.load && !now.unload && !now.board && reserved_transport_ != 0;
-            if (!fetched && nav_update(dt, ctx.terrain)) return true;
+            if (!fetched && go_on()) return true;
             now.going = false;
             landing_claim_.reset();
         }
@@ -757,7 +757,7 @@ int Unit::ferry_queue_step(FerryQueueTask& task, SimContext& ctx) {
 
 /// CUnitRefuel (DLL 0x1020c140, 0x1020b560): to the pad and round it until there is a
 /// place, down, and off again with full tanks and whole.
-bool Unit::progress_dock(const UnitCommand& cmd, f64 dt, SimContext& ctx) {
+bool Unit::progress_dock(const UnitCommand& cmd, SimContext& ctx) {
     auto* pad = live_unit(ctx.registry, cmd.target_id);
     if (!pad || !is_air_unit() || !pad->has_transport_controller() || !pad->has_category("AIRSTAGINGPLATFORM") ||
         pad->army() != army() || is_loaded())
@@ -766,7 +766,7 @@ bool Unit::progress_dock(const UnitCommand& cmd, f64 dt, SimContext& ctx) {
     if (!is_current_order(cmd)) return true;
     if (!navigator_.is_moving() || navigator_.goal().x != pad->position().x || navigator_.goal().z != pad->position().z)
         navigator_.set_goal(pad->position());
-    nav_update(dt, ctx.terrain);
+    go_on();
     return true;
 }
 
