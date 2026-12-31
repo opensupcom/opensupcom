@@ -73,10 +73,12 @@ python3 tools/binding_ledger.py --check
 
 A headless, hidden or capturing run keeps `Game.prefs`, `savegames/` and
 `replays/` in an empty temporary folder that is removed when it exits. It neither
-reads nor writes the player's own. Pass `--config <dir>/config.json` to choose the
-folder, for example to start from a prepared profile. `config.json` itself (where
-the game is installed) is still the usual one. Its log is `opensupcom-unattended.log`
-in the usual folder, so the player's last six stay as they are.
+reads nor writes the player's own. FAF's init file gets the same folder as
+`LOCAL_APPDATA`; it deletes the original game's cache of shaders there. Pass
+`--config <dir>/config.json` to choose the folder, for example to start from a
+prepared profile. `config.json` itself (where the game is installed) is still the
+usual one. Its log is `opensupcom-unattended.log` in the usual folder, so the
+player's last six stay as they are.
 
 The engine's options are one table, `src/config/command_line.cpp`; `--help-tests`
 prints it. Exit codes: 0 passed; 1 failed; 2 did not do what the command line asks
