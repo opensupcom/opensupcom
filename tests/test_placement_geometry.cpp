@@ -13,7 +13,7 @@
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
 #include "sim/unit_command.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "ui/build_in_hand.hpp"
 #include "ui/ui_control.hpp"
 #include "ui/ui_dispatch.hpp"
@@ -266,7 +266,7 @@ TEST_CASE("What a drag shows is what it orders", "[placement][ui]") {
         })
     )").ok());
 
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     input.set_player_army(0);
     sim.set_focus_army(0);
     lua_pushstring(lua.raw(), "__osc_input_handler");

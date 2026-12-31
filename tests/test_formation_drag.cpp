@@ -3,7 +3,7 @@
 #include "lua/lua_state.hpp"
 #include "lua/category_utils.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/formation_instance.hpp"
 #include "sim/command_names.hpp"
@@ -25,7 +25,7 @@ using namespace osc;
 struct DragFixture {
     lua::LuaState sim_lua, ui_lua; // different states: UI tables cannot be sim refs
     sim::SimState sim{sim_lua.raw(), nullptr};
-    renderer::InputHandler input;
+    ui::InputHandler input;
     renderer::Camera camera;
     ui::WorldView view;
     ui::UIDispatch dispatch;

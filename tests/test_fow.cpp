@@ -6,7 +6,7 @@
 #include "drawn_match.hpp"
 #include "map/visibility_grid.hpp"
 #include "map/terrain.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/unit_renderer.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
@@ -240,7 +240,7 @@ TEST_CASE("FOW selection uses frozen direct-vision records", "[fow]") {
     CHECK(presentations[1]->presentation() ==
           osc::sim::BlipSnapshot::Presentation::GenericContact);
 
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     input.set_player_army(0);
     input.set_selected(
         {structure_id, mobile_id, radar_contact_id, never_seen_id});
@@ -332,7 +332,7 @@ TEST_CASE("FOW remembers structures until their location is re-observed",
     CHECK(remembered[0]->last_known_position.z == 64.0f);
 
     // The selection has the id and no pointer.
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     input.set_player_army(0);
     input.set_selected({seen_id});
     input.prune_hidden_selection(sim);

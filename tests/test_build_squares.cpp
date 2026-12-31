@@ -11,7 +11,7 @@
 #include "real_window.hpp"
 #include "renderer/build_squares.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/square_renderer.hpp"
 #include "sim/manipulator.hpp"
 #include "sim/sim_state.hpp"

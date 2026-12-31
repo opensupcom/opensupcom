@@ -190,7 +190,7 @@ struct MissionPlayer : MenuPlayer {
 private:
     /// What it calls the simulation by, and what holds the selection. Without the second no click on the
     /// world does anything.
-    void give_interface(sim::SimCallbackQueue* queue, renderer::InputHandler* selection) {
+    void give_interface(sim::SimCallbackQueue* queue, ui::InputHandler* selection) {
         lua_State* L = ctx.ui_lua_state.raw();
         const auto put = [&](const char* key, void* value) {
             lua_pushstring(L, key);

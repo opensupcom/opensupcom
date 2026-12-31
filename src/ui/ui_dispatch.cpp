@@ -15,7 +15,7 @@
 #include "sim/command_names.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/command_graph.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/unit.hpp"
@@ -205,7 +205,7 @@ void FormationDrag::update(lua_State* L, const sim::SimState& sim,
 
 static sim::SimState* wv_get_sim(lua_State* L);
 static UIControlRegistry* wv_get_ui_registry(lua_State* L);
-static renderer::InputHandler* wv_get_input_handler(lua_State* L);
+static ui::InputHandler* wv_get_input_handler(lua_State* L);
 static bool is_press(const UIEvent& ev);
 static void issue_order(lua_State* L, sim::SimState& sim, const std::vector<u32>& ids,
                         sim::UnitCommand cmd, bool append);
@@ -273,7 +273,7 @@ std::vector<PlannedBuilding> planned_buildings(lua_State* L, const sim::SimState
 /// An order that has been given is not looked at again until the builder is there. The first
 /// one takes the place of the orders there were unless Shift is held, and every one after it
 /// queues.
-void UIDispatch::issue_build_line(lua_State* L, sim::SimState* sim, renderer::InputHandler* ih,
+void UIDispatch::issue_build_line(lua_State* L, sim::SimState* sim, ui::InputHandler* ih,
                                   f32 ax, f32 az, f32 bx, f32 bz, bool shift) {
     const auto ids = ih->commanded(*sim);
     if (ids.empty()) return;
@@ -1279,10 +1279,10 @@ bool UIDispatch::fire_base_behavior(lua_State* L, UIControl* ctrl,
 // Units are picked on the screen, and orders go to the point of the ground under the mouse, not
 // of a plane.
 
-static osc::renderer::InputHandler* wv_get_input_handler(lua_State* L) {
+static osc::ui::InputHandler* wv_get_input_handler(lua_State* L) {
     lua_pushstring(L, "__osc_input_handler");
     lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* p = static_cast<osc::renderer::InputHandler*>(lua_touserdata(L, -1));
+    auto* p = static_cast<osc::ui::InputHandler*>(lua_touserdata(L, -1));
     lua_pop(L, 1);
     return p;
 }

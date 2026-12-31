@@ -31,7 +31,7 @@
 #include "map/terrain.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/manipulator.hpp"   // Unit holds unique_ptr<Manipulator>: needs the type
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/mesh_cache.hpp"
 #include "renderer/world_border.hpp"
 #include "ui/ui_control.hpp"
@@ -202,7 +202,7 @@ struct UiFixture {
 };
 
 /// As main.cpp hands it over. Both states have it, because the function reads it from either.
-void park_input_handler(osc::lua::LuaState& lua, osc::renderer::InputHandler* ih) {
+void park_input_handler(osc::lua::LuaState& lua, osc::ui::InputHandler* ih) {
     lua_State* L = lua.raw();
     lua_pushstring(L, "__osc_input_handler");
     lua_pushlightuserdata(L, ih);
@@ -494,7 +494,7 @@ TEST_CASE("A scroller dies with its unit", "[scroller]") {
 
 TEST_CASE("RequestRefreshUI flags a refresh only for a selected unit", "[refresh-ui]") {
     UiFixture f;
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     std::set<osc::u32> told;
     ih.set_player_army(0);
     park_input_handler(f.lua, &ih);
@@ -525,7 +525,7 @@ TEST_CASE("the panels are asked again when what they show has changed", "[refres
     using osc::sim::CommandType;
     UiFixture f;
     struct Guard { osc::GameProfile was = osc::game_profile(); ~Guard() { osc::set_game_profile(was); } } guard;
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     auto* unit = f.make_unit();
     REQUIRE(unit != nullptr);
     std::set<osc::u32> told{unit->entity_id()};
@@ -592,7 +592,7 @@ TEST_CASE("the panels are asked again when what they show has changed", "[refres
 
 TEST_CASE("RequestRefreshUI also runs on the sim state", "[refresh-ui]") {
     SimFixture f;
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     std::set<osc::u32> told;
     ih.set_player_army(0);
     park_input_handler(f.lua, &ih);

@@ -15,7 +15,7 @@
 #include "lua/sim_callbacks.hpp"
 #include "lua/sync_channel.hpp"
 #include "map/terrain.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/bone_cache.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
@@ -67,7 +67,7 @@ int run_reload_select_test(const osc::BootContext& ctx) {
     }
     spdlog::info("=== Reload Selection Test ===");
 
-    osc::renderer::InputHandler input_handler;
+    osc::ui::InputHandler input_handler;
     input_handler.set_player_army(0);
     {
         lua_State* uL = ui_lua_state.raw();

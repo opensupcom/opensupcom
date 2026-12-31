@@ -15,7 +15,6 @@ add_library(osc_renderer STATIC
     unit_renderer.cpp
     water_renderer.cpp
     mesh_cache.cpp
-    mesh_extent_probe.cpp
     multisample.cpp
     texture_cache.cpp
     dds_parser.cpp
@@ -31,7 +30,6 @@ add_library(osc_renderer STATIC
     growing_buffer.cpp
     ui_renderer.cpp
     font_cache.cpp
-    input_handler.cpp
     overlay_renderer.cpp
     command_graph.cpp
     command_renderer.cpp

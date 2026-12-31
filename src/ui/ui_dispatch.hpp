@@ -19,7 +19,6 @@ class SimState;
 enum class CommandType : u8;
 }
 namespace osc::renderer {
-class InputHandler;
 class Camera;
 class RenderTransformInterpolator;
 struct CommandGraph;
@@ -27,6 +26,7 @@ struct CommandGraph;
 
 namespace osc::ui {
 
+class InputHandler;
 class UIControl;
 class UIControlRegistry;
 class WorldView;
@@ -153,7 +153,7 @@ public:
                                  const UIEvent& ev);
 
     /// Give the selected units the orders for planned_buildings().
-    void issue_build_line(lua_State* L, sim::SimState* sim, renderer::InputHandler* ih,
+    void issue_build_line(lua_State* L, sim::SimState* sim, ui::InputHandler* ih,
                           f32 ax, f32 az, f32 bx, f32 bz, bool shift);
 
     /// Is the wheel the interface's and not the camera's? By the controls of the last dispatch.

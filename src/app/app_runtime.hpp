@@ -15,7 +15,7 @@
 #include "core/types.hpp"
 #include "lua/init_loader.hpp"
 #include "lua/lua_state.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "sim/thread_manager.hpp"
 #include "core/front_end_data.hpp"

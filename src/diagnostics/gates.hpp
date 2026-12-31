@@ -13,10 +13,10 @@ class PathfindingGrid;
 } // namespace osc::map
 namespace osc::renderer {
 class Camera;
-class InputHandler;
 class Renderer;
 } // namespace osc::renderer
 namespace osc::ui {
+class InputHandler;
 class WorldView;
 } // namespace osc::ui
 
@@ -143,18 +143,18 @@ int run_overcharge_gate(const osc::BootContext& ctx);
 // For the tests that give orders with the mouse: a match from the lobby with the shipped
 // interface, a world view without a window to click through, and units of the player's army.
 bool order_path_boot(const osc::BootContext& ctx,
-                     osc::renderer::InputHandler& input_handler,
+                     osc::ui::InputHandler& input_handler,
                      const char* gate,
                      const std::string& scenario =
                          "/maps/SCMP_039/SCMP_039_scenario.lua");
 /// The same with a match that no commander's death ends: who has lost, and in FAF who has won,
 /// commands nobody any more.
-bool order_path_boot_endless(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+bool order_path_boot_endless(const osc::BootContext& ctx, osc::ui::InputHandler& input_handler,
                              const char* gate);
 /// The rest of that, for a match that has just been started another way: wait until
 /// its HUD is shown and its start-up has selected the commander.
 bool order_path_reveal(const osc::BootContext& ctx,
-                       osc::renderer::InputHandler& input_handler,
+                       osc::ui::InputHandler& input_handler,
                        const char* gate);
 osc::ui::WorldView* order_path_worldview(const osc::BootContext& ctx,
                                          osc::renderer::Camera& cam,

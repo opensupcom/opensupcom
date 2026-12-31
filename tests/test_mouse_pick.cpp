@@ -12,7 +12,7 @@
 #include "lua/lua_state.hpp"
 #include "map/terrain.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/selection_renderer.hpp"
 #include "sim/bone_cache.hpp"
@@ -126,7 +126,7 @@ struct Scene {
     osc::lua::LuaState lua;
     lua_State* L = lua.raw();
     osc::sim::SimState sim{L, nullptr};
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     osc::renderer::Camera camera;
     osc::ui::WorldView view;
     osc::ui::UIDispatch dispatch;

@@ -143,6 +143,7 @@ add_executable(opensupcom
     src/diagnostics/lobby_gates.cpp
     src/diagnostics/match_gates.cpp
     src/diagnostics/maui_gate.cpp
+    src/diagnostics/mesh_extent_probe.cpp
     src/diagnostics/mesh_suite.cpp
     src/diagnostics/minimap_gate.cpp
     src/diagnostics/missile_gates.cpp

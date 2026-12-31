@@ -30,7 +30,7 @@
 #include "lua/smoke_test.hpp"
 #include "lua/sync_channel.hpp"
 #include "renderer/frustum.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "sim/lockstep_session.hpp"
 #include "sim/sim_callback_queue.hpp"
@@ -66,13 +66,13 @@ constexpr double kTimeForTicks = 0.012;
 
 /// What goes on from frame to frame, and the longer steps of a frame.
 struct FrameLoop {
-    FrameLoop(const BootContext& ctx, renderer::Renderer& renderer, renderer::InputHandler& input_handler)
+    FrameLoop(const BootContext& ctx, renderer::Renderer& renderer, ui::InputHandler& input_handler)
         : ctx(ctx), renderer(renderer), input_handler(input_handler), sim_state(ctx.sim_state),
           sim_lua_state(ctx.sim_lua_state), ui_lua_state(ctx.ui_lua_state), game_state_mgr(ctx.game_state_mgr) {}
 
     const BootContext& ctx;
     renderer::Renderer& renderer;
-    renderer::InputHandler& input_handler;
+    ui::InputHandler& input_handler;
     std::unique_ptr<sim::SimState>& sim_state;
     std::unique_ptr<lua::LuaState>& sim_lua_state;
     lua::LuaState& ui_lua_state;
@@ -419,7 +419,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
         osc::diagnostics::CaptureMapPaint capture_map_paint(ctx, args);
         osc::diagnostics::open_capture_dialog(ctx, args);
 
-        osc::renderer::InputHandler input_handler;
+        osc::ui::InputHandler input_handler;
         osc::diagnostics::FormationCapture formation_capture(capturing,
             sim_state.get(), sim_lua_state->raw(), renderer,
             args.text("--capture-formation-drag"),
@@ -582,7 +582,8 @@ bool run_windowed_session(const osc::BootContext& ctx,
             // Player input: selection + commands
             if (sim_state) {
                 PROFILE_ZONE("Frame::input");
-                input_handler.update(renderer, *sim_state, dt);
+                input_handler.prune_hidden_selection(*sim_state);
+                renderer.set_player_army(input_handler.player_army());
             }
 
             const bool refresh = sim_state && input_handler.take_selection_refresh(*sim_state, prev_selection);

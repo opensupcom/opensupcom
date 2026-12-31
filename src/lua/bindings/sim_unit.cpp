@@ -35,7 +35,7 @@
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_bindings.hpp"
 #include "lua/lua_state.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 
 #include <cstring>
 #include <set>

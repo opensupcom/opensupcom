@@ -32,7 +32,7 @@ struct Gate {
 
 struct Fixture {
     const osc::BootContext& ctx;
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     osc::renderer::Camera cam;
     osc::sim::SimCallbackQueue queue;
     osc::ui::WorldView* wv = nullptr;

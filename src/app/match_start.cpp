@@ -15,7 +15,7 @@
 #include "lua/sim_bindings.hpp"
 #include "lua/sim_loader.hpp"
 #include "lua/sync_channel.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "sim/anim_cache.hpp"
 #include "sim/bone_cache.hpp"

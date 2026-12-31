@@ -13,7 +13,7 @@
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_callbacks.hpp"
 #include "lua/sync_channel.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
@@ -71,7 +71,7 @@ int run_uipanels_test(const osc::BootContext& ctx) {
     int failures = 0;
 
     // The same start as --build-click-test.
-    osc::renderer::InputHandler input_handler;
+    osc::ui::InputHandler input_handler;
     input_handler.set_player_army(0);
     {
         lua_State* uL0 = ui_lua_state.raw();

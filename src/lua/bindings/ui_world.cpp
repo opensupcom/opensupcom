@@ -8,7 +8,7 @@
 #include "ui/ui_dispatch.hpp"
 #include "ui/command_mode.hpp"
 #include "renderer/renderer.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
 #include "sim/entity_registry.hpp"

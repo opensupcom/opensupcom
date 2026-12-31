@@ -14,14 +14,16 @@ namespace osc {
 struct BootContext;
 struct Replay;
 namespace renderer {
-class InputHandler;
 class Renderer;
 } // namespace renderer
+namespace ui {
+class InputHandler;
+} // namespace ui
 
 /// Where a match is seen and heard from. All of it may be missing.
 struct MatchView {
     renderer::Renderer* renderer = nullptr;
-    renderer::InputHandler* input = nullptr;
+    ui::InputHandler* input = nullptr;
     /// Draw a frame of the loading screen: the start is one long call.
     std::function<void()> progress = {};
     /// The new sim's Lua state is complete, and the interface not built yet.

@@ -5,7 +5,7 @@
 
 #include "core/same_word.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "ui/world_view.hpp"
 

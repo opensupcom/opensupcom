@@ -287,7 +287,7 @@ void check_sandbox(Gate& g, const osc::BootContext& ctx, const ScratchDir& dir) 
 struct HandleFixture {
     Gate& g;
     const osc::BootContext& ctx;
-    osc::renderer::InputHandler& ih;
+    osc::ui::InputHandler& ih;
     float x = 0, z = 0;
 
     osc::sim::SimState& sim() { return *ctx.sim_state; }
@@ -488,7 +488,7 @@ void check_sim_handles(HandleFixture& f) {
 }
 
 void check_handles(Gate& g, const osc::BootContext& ctx,
-                   osc::renderer::InputHandler& ih) {
+                   osc::ui::InputHandler& ih) {
     HandleFixture f{g, ctx, ih};
     int tried = 0;
     if (!g.check(order_path_open_site(f.sim(), "ueb0101", f.x, f.z, tried),
@@ -617,7 +617,7 @@ void check_window_size(Gate& g, const osc::BootContext& ctx, const char* when) {
 
 /// The session is over: nothing of the match is left, and the menu works.
 void check_back_in_menu(Gate& g, const osc::BootContext& ctx,
-                        osc::renderer::InputHandler& ih, const FrontEnd& before,
+                        osc::ui::InputHandler& ih, const FrontEnd& before,
                         const char* how) {
     lua_State* L = ctx.ui_lua_state.raw();
     auto say = [how](const std::string& what) {
@@ -655,7 +655,7 @@ void check_back_in_menu(Gate& g, const osc::BootContext& ctx,
 }
 
 void check_leaving(Gate& g, const osc::BootContext& ctx,
-                   osc::renderer::InputHandler& ih, const FrontEnd& before) {
+                   osc::ui::InputHandler& ih, const FrontEnd& before) {
     check_volumes(g, ctx, "in the match");
     // Both games let go of the selection when the window changes.
     ctx.sim_state->entity_registry().for_each_unit([&](const auto& unit) {
@@ -746,7 +746,7 @@ void check_leaving(Gate& g, const osc::BootContext& ctx,
 /// What an enemy's building answers to the mouse, for each way to point at it: in the fog
 /// nothing, and all of them once a tank of one's own stands beside it. Not by a rectangle,
 /// which is for one's own.
-void check_fog(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler& ih,
+void check_fog(Gate& g, const osc::BootContext& ctx, osc::ui::InputHandler& ih,
                const std::string& how) {
     const auto say = [&](const std::string& what) { return "B: " + how + ": " + what; };
     auto& sim = *ctx.sim_state;
@@ -983,7 +983,7 @@ void check_fog(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler
 
 /// Every start goes through serve_launch_request, as in the frame loop.
 void check_starting(Gate& g, const osc::BootContext& ctx,
-                    osc::renderer::InputHandler& ih, const FrontEnd& before) {
+                    osc::ui::InputHandler& ih, const FrontEnd& before) {
     lua_State* L = ctx.ui_lua_state.raw();
     osc::MatchView view{.input = &ih};
     const auto launch = [&](const std::string& map, const char* first = "false") {
@@ -1106,7 +1106,7 @@ void check_starting(Gate& g, const osc::BootContext& ctx,
 }
 
 /// A mod that is switched on in the game's mod manager.
-void check_mods(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler& ih,
+void check_mods(Gate& g, const osc::BootContext& ctx, osc::ui::InputHandler& ih,
                 const ScratchDir& dir) {
     fs::create_directories(dir.path / "mod");
     std::ofstream(dir.path / "mod" / "mod_info.lua")
@@ -1204,7 +1204,7 @@ bool meet_on_lan(const osc::BootContext& ctx, FarEnd& far,
     return mp.launched;
 }
 
-void check_lan(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler& ih,
+void check_lan(Gate& g, const osc::BootContext& ctx, osc::ui::InputHandler& ih,
                const FrontEnd& before) {
     auto& mp = osc::lua::mp_net_state();
     const osc::MatchView view{.input = &ih};
@@ -1285,7 +1285,7 @@ void check_who_is_human(Gate& g, const osc::BootContext& ctx) {
 }
 
 /// A lobby table with holes, as the shipped random start places leave them.
-void check_empty_slots(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler& ih) {
+void check_empty_slots(Gate& g, const osc::BootContext& ctx, osc::ui::InputHandler& ih) {
     eval(g, ctx.ui_lua_state,
          "LaunchSinglePlayerSession({GameOptions = {ScenarioFile = '" + std::string(kStockMap) +
              "_scenario.lua'}, PlayerOptions = {[1] = {Human = true}, [16] = {Human = false}}})");
@@ -1356,7 +1356,7 @@ void check_empty_slots(Gate& g, const osc::BootContext& ctx, osc::renderer::Inpu
 
 /// P: four players from a lobby, with the last colours of its table, and FAF's option for start
 /// places that are drawn. What the lobby says of colours and places is what the match has.
-void check_colors_and_places(Gate& g, const osc::BootContext& ctx, osc::renderer::InputHandler& ih) {
+void check_colors_and_places(Gate& g, const osc::BootContext& ctx, osc::ui::InputHandler& ih) {
     auto& ui = ctx.ui_lua_state;
     const auto start = [&](osc::u64 seed) {
         osc::BootContext drawn = ctx;
@@ -1450,7 +1450,7 @@ int run_session_gate(const osc::BootContext& ctx) {
     const FrontEnd front_end = look_at_front_end(g, ctx);
     check_volumes(g, ctx, "at start-up");
 
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     if (!order_path_boot(ctx, ih, "session", scenario)) return 1;
     check_sandbox(g, ctx, dir);
     check_handles(g, ctx, ih);
