@@ -15,6 +15,7 @@ edge	app	bootstrap	setup_screen.cpp
 edge	app	config	app/command_line_match.cpp
 edge	app	config	app/host_settings.cpp
 edge	app	config	app/host_settings.hpp
+edge	app	config	app/menu_corner.cpp
 edge	app	config	app/replay.cpp
 edge	app	config	main.cpp
 edge	app	config	setup_screen.cpp
@@ -28,6 +29,8 @@ edge	app	core	app/engine_stats.cpp
 edge	app	core	app/engine_stats.hpp
 edge	app	core	app/match_start.cpp
 edge	app	core	app/match_start.hpp
+edge	app	core	app/menu_corner.cpp
+edge	app	core	app/menu_corner.hpp
 edge	app	core	app/overlay_context.cpp
 edge	app	core	app/replay.cpp
 edge	app	core	app/replay.hpp
@@ -60,9 +63,12 @@ edge	app	map	main.cpp
 edge	app	platform	app/engine_stats.cpp
 edge	app	platform	app/host_settings.hpp
 edge	app	platform	app/memory_census.cpp
+edge	app	platform	app/next_start.hpp
 edge	app	platform	app/overlay_context.hpp
 edge	app	platform	main.cpp
+edge	app	platform	setup_screen.cpp
 edge	app	platform	start_notice.hpp
+edge	app	renderer	app/app_runtime.cpp
 edge	app	renderer	app/app_runtime.hpp
 edge	app	renderer	app/engine_stats.cpp
 edge	app	renderer	app/match_start.cpp
@@ -73,6 +79,7 @@ edge	app	renderer	app/replay.cpp
 edge	app	renderer	main.cpp
 edge	app	renderer	setup_screen.cpp
 edge	app	renderer	windowed_session.cpp
+edge	app	scripts	app/menu_corner.cpp
 edge	app	scripts	main.cpp
 edge	app	sim	app/app_runtime.hpp
 edge	app	sim	app/engine_stats.cpp
@@ -95,6 +102,7 @@ edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
 edge	app	vfs	app/app_runtime.hpp
 edge	app	vfs	app/command_line_match.cpp
+edge	app	vfs	app/menu_corner.cpp
 edge	app	vfs	app/replay.cpp
 edge	app	vfs	boot_context.hpp
 edge	app	vfs	main.cpp
@@ -155,6 +163,7 @@ edge	diagnostics	app	diagnostics/skirmish_ai_report.cpp
 edge	diagnostics	app	diagnostics/skirmish_commander_upgrade.cpp
 edge	diagnostics	app	diagnostics/skirmish_report.cpp
 edge	diagnostics	app	diagnostics/smoke_run.cpp
+edge	diagnostics	app	diagnostics/start_gate.cpp
 edge	diagnostics	app	diagnostics/unit_gates.cpp
 edge	diagnostics	app	diagnostics/upgrade_gates.cpp
 edge	diagnostics	app	diagnostics/vision_gate.cpp
@@ -173,6 +182,7 @@ edge	diagnostics	bootstrap	diagnostics/main_helpers.hpp
 edge	diagnostics	config	diagnostics/capture_fixtures.cpp
 edge	diagnostics	config	diagnostics/main_helpers.hpp
 edge	diagnostics	config	diagnostics/picture_series.cpp
+edge	diagnostics	config	diagnostics/start_gate.cpp
 edge	diagnostics	content	diagnostics/main_helpers.hpp
 edge	diagnostics	core	diagnostics/ai_suite.cpp
 edge	diagnostics	core	diagnostics/aim_gates.cpp
@@ -393,6 +403,7 @@ edge	diagnostics	ui	diagnostics/panels_gate.cpp
 edge	diagnostics	ui	diagnostics/picture_series.cpp
 edge	diagnostics	ui	diagnostics/reload_select_gate.cpp
 edge	diagnostics	ui	diagnostics/session_gate.cpp
+edge	diagnostics	ui	diagnostics/start_gate.cpp
 edge	diagnostics	ui	diagnostics/ui_combo_suite.cpp
 edge	diagnostics	ui	diagnostics/ui_events_suite.cpp
 edge	diagnostics	ui	diagnostics/ui_frames.cpp

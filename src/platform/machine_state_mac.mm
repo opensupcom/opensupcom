@@ -1,5 +1,6 @@
 #include "platform/system_facts.hpp"
 
+#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #include <IOKit/ps/IOPowerSources.h>
 
@@ -22,5 +23,7 @@ MachineState machine_state() {
     state.on_battery = IOPSGetTimeRemainingEstimate() != kIOPSTimeRemainingUnlimited;
     return state;
 }
+
+bool option_key_down() { return (NSEvent.modifierFlags & NSEventModifierFlagOption) != 0; }
 
 } // namespace osc::platform

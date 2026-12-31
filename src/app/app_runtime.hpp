@@ -41,6 +41,9 @@ public:
     /// False without a window, whether asked for or because it failed.
     bool open_window(bool headless, const WindowOptions& options = {});
 
+    /// The window that is there takes the whole screen. Not one that nobody sees.
+    void fill_screen();
+
     /// The interface's Lua state. After the map and the simulation of a --map start.
     void create_ui_state();
 

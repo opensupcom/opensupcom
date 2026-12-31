@@ -96,11 +96,17 @@ public:
     bool fog_of_war() const;
     /// The tests this run was asked for.
     std::vector<const Option*> tests() const;
+    /// What was said about more than this one run, for the program to start itself again with: which
+    /// folders and settings, the log, the window, and the original's own `/name`. No map, no picture, no
+    /// test, and not --init, which would decide the game against the setup screen. Folders and files are
+    /// named in full, because the other one may have another working folder.
+    std::vector<std::string> lasting() const;
 
 private:
     void check_needs(bool ask_first);
 
     std::map<std::string_view, std::string> given_; // by the table's own name
+    std::vector<std::string> others_; // `/name`, and what stands behind it
     std::vector<std::string> errors_;
 };
 

@@ -67,11 +67,13 @@ function BootstrapLayout.build(model)
     url.align = "centre"
     add(url)
 
+    -- Somebody who has asked for this screen needs no welcome.
+    local again = model.askedFor and ".again" or ""
     local y = MARGIN
-    add(W.heading("heading.title", left, y, inner, ROW_H, "setup.title"))
+    add(W.heading("heading.title", left, y, inner, ROW_H, "setup.title" .. again))
     y = y + ROW_H + GAP
 
-    add(W.label("label.intro", left, y, inner, HELP_H, "setup.intro"))
+    add(W.label("label.intro", left, y, inner, HELP_H, "setup.intro" .. again))
     y = y + HELP_H + (GAP * 2)
 
     -- -- Forged Alliance (required) --
@@ -125,11 +127,25 @@ function BootstrapLayout.build(model)
     add(withFaf)
     y = y + ROW_H + HELP_GAP
 
+    -- Of the one with the focus, else of the one that is chosen.
     local choiceHelp = "choice.retail.help"
-    if model.focus == "choice.faf" then choiceHelp = "choice.faf.help" end
+    if model.focus == "choice.faf" or (model.focus != "choice.retail" and model.profile == "faf") then
+        choiceHelp = "choice.faf.help"
+    end
     add(W.help("help.choice", left, y, inner, HELP_H, choiceHelp,
                "choice.retail"))
-    y = y + HELP_H + (GAP * 2)
+    y = y + HELP_H + GAP
+
+    -- -- The window --
+    -- Its help is beside it, for there is no room below.
+    add(W.choice("choice.fullscreen", left, y, half, ROW_H,
+                 "choice.fullscreen.label", model.fullScreen))
+    local fullScreenHelp = W.label("label.fullscreen", left + half + GAP, y, half, ROW_H,
+                                   "choice.fullscreen.help")
+    fullScreenHelp.colourRole = "textDim"
+    fullScreenHelp.textRole = "help"
+    add(fullScreenHelp)
+    y = y + ROW_H + GAP
 
     -- -- How it stands --
     -- The color comes from the settings and the text from what is going on: while the dialog is
@@ -157,20 +173,24 @@ function BootstrapLayout.build(model)
         status.textKey = model.blockingKey or ""
     end
     add(status)
-    y = y + ROW_H + GAP
-
-    add(W.label("label.hint", left, y, inner, 24, "hint.keys"))
 
     -- -- Buttons --
-    -- As wide as the form.
+    -- As wide as the form, and the keys between them.
     local button_y = height - MARGIN - ROW_H
+    local hint = W.label("label.hint", left + 160 + GAP, button_y, inner - 160 - 200 - GAP * 2,
+                         ROW_H, "hint.keys" .. again)
+    hint.colourRole = "textDim"
+    hint.textRole = "help"
+    hint.align = "centre"
+    add(hint)
     local apply = W.button("button.apply", width - MARGIN - 200, button_y,
                            200, ROW_H, "button.apply")
     -- Grey and not hidden, so that one can see where it goes.
     apply.enabled = model.canContinue
     add(apply)
 
-    add(W.button("button.quit", left, button_y, 160, ROW_H, "button.quit"))
+    local way = model.askedFor and "button.back" or "button.quit"
+    add(W.button(way, left, button_y, 160, ROW_H, way))
 
     return widgets
 end

@@ -4,7 +4,7 @@
 /// player whose settings are empty, so that a question which is only asked once, or a
 /// button that leads nowhere, is met here first.
 ///
-///   1  the menu, and a profile with a name of one's own
+///   1  the menu, our own box in its corner, and a profile with a name of one's own
 ///   2  the first click on Skirmish: the tutorial is offered and taken
 ///   3  every button of the menu, in and out again
 ///   4  the lobby: Launch alone, a computer player, Launch, the match, and back
@@ -12,7 +12,11 @@
 #include "diagnostics/gates.hpp"
 #include "diagnostics/menu_player.hpp"
 
+#include "app/next_start.hpp"
+#include "config/command_line.hpp"
 #include "core/game_profile.hpp"
+#include "core/log.hpp"
+#include "ui/control_layout.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -44,6 +48,56 @@ std::string leave(Newcomer& p, const std::function<bool()>& back) {
                             "<LOC _No>"})
         if (p.press(loc, 1) && p.settles(8, back)) return p.words(loc);
     return {};
+}
+
+/// OpenSupcom's own box is on the screen.
+bool box_shows(const Newcomer& p) { return p.reads(std::string("OpenSupcom ") + osc::log::version()); }
+
+/// What it says, where it is, and where its button leads.
+void check_box(Newcomer& p) {
+    auto& g = p.g;
+    if (!g.check(p.in_menu() && box_shows(p), "1: our own box is in the menu")) return;
+    const bool faf = osc::game_profile() == osc::GameProfile::FafExe;
+    const std::string playing =
+        faf ? "Playing with FAF " + p.lua("return (import('/lua/version.lua').GetVersion())")
+            : "Playing Forged Alliance only";
+    g.check(p.reads(playing), "1: it says: " + playing);
+
+    lua_State* L = p.ctx.ui_lua_state.raw();
+    for (const auto& [width, height] : std::initializer_list<std::pair<osc::u32, osc::u32>>{
+             {1024, 768}, {2560, 1440}, {1600, 900}}) {
+        osc::ui::follow_window_size(L, width, height);
+        p.wait(0.2);
+        const std::string size = std::to_string(width) + "x" + std::to_string(height);
+        const std::string at = p.on("OpenSupcom", "return control.Left() .. ' ' .. control.Top() .. ' ' .. "
+                                                  "control.Right() .. ' ' .. control.Bottom()");
+        g.check(p.on("OpenSupcom", "local s = control:GetRootFrame() "
+                                   "return control.Left() > s.Left() and control.Top() > s.Top() and "
+                                   "control.Right() < s.Right() and control.Bottom() < s.Bottom() and "
+                                   "control.Width() > 0 and control.Height() > 0") == "true",
+                "1: " + size + ": the box is on the screen: " + at);
+        // The menu is in the middle and grows downwards, so the box has to be beside it.
+        std::string covered;
+        for (const char* loc : {"<LOC _Campaign>", "<LOC _Skirmish>", "<LOC _Options>", "<LOC _Exit>"}) {
+            const std::string left = p.on("Text: " + p.words(loc), "return control:GetParent().Left()");
+            if (left.empty() || p.on("OpenSupcom", "return control.Right() <= " + left) != "true")
+                covered += " " + p.words(loc);
+        }
+        g.check(covered.empty(), "1: " + size + ": and on none of the menu's buttons" + covered);
+    }
+
+    // No test starts a second program: here it only says with what it would.
+    auto* next = p.ctx.next_start;
+    g.check(next && !next->start, "1: this run starts nothing");
+    g.check(!p.setup_asked && p.press("Change...") && p.wait(1, [&] { return p.setup_asked; }),
+            "1: Change... asks for the setup screen");
+    if (!next) return;
+    const char* const line[] = {"opensupcom", "--start-test", "--config", "/settings/config.json", "/nomovie"};
+    osc::ask_for_setup(p.ctx, osc::cli::CommandLine(5, line));
+    g.check(next->options == std::vector<std::string>{"--setup", "--config", "/settings/config.json", "/nomovie"},
+            "1: the next start has --setup, the settings that this one has, and no test");
+    next->options.reset();
+    g.check(box_shows(p) && p.can_press("<LOC _Skirmish>"), "1: and the menu is as it was");
 }
 
 void check_profile(Newcomer& p) {
@@ -81,7 +135,7 @@ void check_tutorial(Newcomer& p) {
     auto& g = p.g;
     if (!g.check(p.press("<LOC _Skirmish>") && p.wait(5, [&] { return p.can_press("<LOC _Yes>"); }),
                  "2: the first click on Skirmish offers the tutorial")) return;
-    p.check_refused("<LOC _Yes>", "OpenSupcom", "2: Yes");
+    p.check_refused("<LOC _Yes>", "computer", "2: Yes");
 }
 
 /// One button of the menu: what it opens replaces the menu, and lets go of the player.
@@ -94,7 +148,7 @@ void check_button(Newcomer& p, const char* loc, const char* home) {
     g.check(opened, "3: " + label + ": something opens");
     p.wait(2); // whatever it builds, plays and forks
     const std::string way = opened ? leave(p, back) : "nothing to leave";
-    if (!g.check(back(), "3: " + label + ": and back again, by: " + way)) {
+    if (!g.check(back() && box_shows(p), "3: " + label + ": and back again, by: " + way)) {
         spdlog::info("[start] NOTE: on the screen:{}", p.screen());
         // The next button is to be judged on its own.
         osc::begin_user_session(p.ctx.ui_lua_state.raw());
@@ -141,10 +195,10 @@ void check_menu(Newcomer& p) {
     // and the games' own say so. The second one asks Steam, in vanilla. The word is not
     // in their tooltips.
     p.g.check(!p.reads("LAN Game"), "3: our own LAN button is not there");
-    p.check_refused("<LOC main_menu_0001>Multiplayer LAN", "OpenSupcom", "3: Multiplayer LAN");
+    p.check_refused("<LOC main_menu_0001>Multiplayer LAN", "computer", "3: Multiplayer LAN");
     ++pressed;
     if (p.can_press("<LOC MAINMENU_STEAM_0001>Matchmaking")) {
-        p.check_refused("<LOC MAINMENU_STEAM_0001>Matchmaking", "OpenSupcom", "3: Matchmaking");
+        p.check_refused("<LOC MAINMENU_STEAM_0001>Matchmaking", "computer", "3: Matchmaking");
         ++pressed;
     }
 
@@ -204,6 +258,7 @@ void check_match(Newcomer& p) {
         spdlog::info("[start] NOTE: Escape was needed to reach Launch");
     }
     if (!g.check(lobby, "4: the lobby is there, and Launch can be pressed")) return;
+    g.check(!box_shows(p), "4: and our own box is not");
 
     if (!faf) { // FAF plays alone, as a sandbox
         g.check(p.press(launch), "4: Launch, alone");
@@ -223,6 +278,7 @@ void check_match(Newcomer& p) {
     p.wait(2);
     g.check(p.press(launch), "4: Launch, against '" + ai + "'");
     if (!g.check(p.wait(120, [&] { return ctx.sim_state != nullptr; }), "4: the match starts")) return;
+    g.check(!box_shows(p) && p.on("OpenSupcom", "return true").empty(), "4: without our own box");
 
     const auto sim = [&](const std::string& chunk) { return eval(g, *ctx.sim_lua_state, chunk); };
     g.check(ctx.scenario_meta.name.rfind("K\xf6nigsberg", 0) == 0,
@@ -273,7 +329,7 @@ void check_match(Newcomer& p) {
     g.check(built, "4: the first building stands: " + site);
 
     p.lua("ExitGame()");
-    g.check(osc::serve_exit_request(ctx, nullptr, &p.input) && p.in_menu(),
+    g.check(osc::serve_exit_request(ctx, nullptr, &p.input) && p.in_menu() && box_shows(p),
             "4: and out again, into the menu");
     p.lua("SavePreferences()");
     std::error_code ec;
@@ -289,6 +345,7 @@ int run_start_gate(const osc::BootContext& ctx) {
     }
     Gate g{.name = "start"};
     Newcomer player{g, ctx, {}};
+    check_box(player);
     check_profile(player);
     check_tutorial(player);
     check_menu(player);

@@ -173,6 +173,7 @@ int bs_config(lua_State* L) {
     set_field_bool(L, "explicit", cfg.content.profile.is_explicit());
     lua_rawset(L, -3);
 
+    set_field_bool(L, "fullScreen", config::fills_screen(cfg.display.mode.value));
     set_field_string(L, "language", cfg.ui.language.value);
     return 1;
 }
@@ -257,8 +258,15 @@ int bs_choose_retail_only(lua_State* L) {
 
 int bs_quit(lua_State* L) {
     BindingContext* ctx = require_context(L, "Quit");
-    ctx->quit_requested = true;
+    ctx->left = true;
     ctx->host->quit();
+    return 0;
+}
+
+int bs_back(lua_State* L) {
+    BindingContext* ctx = require_context(L, "Back");
+    ctx->left = true;
+    ctx->host->back();
     return 0;
 }
 
@@ -371,6 +379,7 @@ const luaL_reg kBootstrapFunctions[] = {
     {"Apply",            bs_apply},
     {"ChooseRetailOnly", bs_choose_retail_only},
     {"Quit",             bs_quit},
+    {"Back",             bs_back},
     {"Log",              bs_log},
     {"CaretIndex",       bs_caret_index},
     {"SubmitFrame",      bs_submit_frame},

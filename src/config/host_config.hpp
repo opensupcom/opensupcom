@@ -39,6 +39,9 @@ LogLevel log_level_from_name(std::string_view name);
 
 enum class WindowMode { Windowed, Borderless, Fullscreen };
 
+// The other two are one and the same: the system's full screen is a window without a border.
+constexpr bool fills_screen(WindowMode mode) { return mode != WindowMode::Windowed; }
+
 // So that "auto" stays "auto" when it is saved.
 enum class TriState { Auto, On, Off };
 

@@ -114,10 +114,12 @@ local function buildModel()
     model.width  = BootstrapEnv.width
     model.height = BootstrapEnv.height
     model.focus  = Setup.focus
+    model.askedFor = BootstrapEnv.askedFor
 
     model.faPath  = cfg.faPath.value
     model.fafPath = cfg.fafPath.value
     model.profile = cfg.profile.value
+    model.fullScreen = cfg.fullScreen
 
     local fa = worstFor(diagnoses, "content.faPath")
     model.faSeverity = fa and fa.severity or "info"
@@ -207,7 +209,7 @@ function Setup.Frame(dt)
         height   = BootstrapEnv.height,
         scale    = BootstrapEnv.scale,
         language = S.language,
-        title    = S.get("setup.title"),
+        title    = S.get(BootstrapEnv.askedFor and "setup.title.again" or "setup.title"),
         focus    = Setup.focus,
         widgets  = widgets,
     })
@@ -245,6 +247,15 @@ local function chooseFolder(kind, path)
     end
 end
 
+-- Whoever has asked for this screen came out of the game and goes back into it, as it was.
+local function leave()
+    if BootstrapEnv.askedFor then
+        Bootstrap.Back()
+    else
+        Bootstrap.Quit()
+    end
+end
+
 local function activate(id)
     -- The button has its own path, so it does not matter if the list has changed.
     if string.sub(id, 1, 10) == "candidate." then
@@ -267,10 +278,12 @@ local function activate(id)
         Bootstrap.ChooseRetailOnly()
     elseif id == "choice.faf" then
         Bootstrap.SetField("content.profile", "faf")
+    elseif id == "choice.fullscreen" then
+        Bootstrap.SetField("display.mode", Bootstrap.Config().fullScreen and "windowed" or "fullscreen")
     elseif id == "button.apply" then
         Bootstrap.Apply()
-    elseif id == "button.quit" then
-        Bootstrap.Quit()
+    elseif id == "button.quit" or id == "button.back" then
+        leave()
     end
     -- Enter in a field does nothing: a path may be half typed.
 end
@@ -357,7 +370,7 @@ function Setup.Key(key)
     elseif key == "enter" or key == "space" then
         activate(Setup.focus)
     elseif key == "escape" then
-        Bootstrap.Quit()
+        leave()
     elseif key == "backspace" then
         editFocused(function(value, c)
             if c <= 0 then return nil end

@@ -367,6 +367,11 @@ static int movie_InternalSet(lua_State* L) {
         }
         ctrl->set_movie_loaded(true);
     }
+    // Lazy variables, as a bitmap's size (exe 0x007a646a): movie.lua asks for them without `self`, and
+    // what is laid out by them follows.
+    const auto* film = ctrl->video_decoder();
+    set_lazyvar_value(L, 1, "MovieWidth", film ? static_cast<f32>(film->width()) : 0.0f);
+    set_lazyvar_value(L, 1, "MovieHeight", film ? static_cast<f32>(film->height()) : 0.0f);
     lua_pushboolean(L, ctrl->movie_loaded() ? 1 : 0);
     return 1;
 }
@@ -483,6 +488,8 @@ int l_InternalCreateMovie(lua_State* L) {
     create_lazyvar(L, 1, "Width");
     create_lazyvar(L, 1, "Height");
     create_lazyvar(L, 1, "Depth");
+    create_lazyvar(L, 1, "MovieWidth");
+    create_lazyvar(L, 1, "MovieHeight");
 
     // A film must not take the mouse from the controls above it.
     ctrl->set_hit_test_disabled(true);

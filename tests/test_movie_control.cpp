@@ -105,6 +105,17 @@ TEST_CASE("a film that is over says OnFinished, once", "[video][ui]") {
     CHECK(f.number("finished") == 1);
 }
 
+TEST_CASE("a film's size is a value of its own, as movie.lua asks for it", "[video][ui]") {
+    FilmFixture f;
+    f.run("shown = film.MovieWidth");
+    CHECK(f.number("shown() + film.MovieHeight()") == 0);
+    f.run("films.InternalSet(film, '/movies/there.sfd')");
+    CHECK(f.number("shown()") == 32); // the same value, so what is laid out by it follows
+    CHECK(f.number("film.MovieHeight()") == 32);
+    f.run("films.InternalSet(film, '/movies/missing.sfd')");
+    CHECK(f.number("shown() + film.MovieHeight()") == 0);
+}
+
 TEST_CASE("a film that is repeated or stopped does not say OnFinished", "[video][ui]") {
     FilmFixture f;
     f.run("films.InternalSet(film, '/movies/there.sfd') films.Loop(film, true) films.Play(film)");

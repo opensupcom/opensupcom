@@ -18,7 +18,7 @@ enum class WidgetKind {
     Heading,  // section title
     Label,    // static text
     Field,    // editable path entry
-    Button,   // Browse / Apply / Quit / Continue
+    Button,   // Browse / Continue / Quit or Back
     Choice,   // the explicit "Retail FA only" route
     Help,     // help text bound to a field
     Status,   // per-field or global validation state

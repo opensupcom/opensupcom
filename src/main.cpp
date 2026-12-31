@@ -9,6 +9,8 @@
 #include "app/engine_stats.hpp"
 #include "app/host_settings.hpp"
 #include "app/match_start.hpp"
+#include "app/menu_corner.hpp"
+#include "app/next_start.hpp"
 #include "app/overlay_context.hpp"
 #include "app/preferences_dir.hpp"
 #include "app/replay.hpp"
@@ -53,6 +55,7 @@
 #include "map/terrain.hpp"
 #include "platform/notice.hpp"
 #include "platform/platform_paths.hpp"
+#include "platform/start_again.hpp"
 #include "platform/system_facts.hpp"
 #include "renderer/renderer.hpp"
 #include "scripts/diagnostics.hpp"
@@ -255,7 +258,8 @@ static const Suite kSuites[] = {
 };
 
 int main(int argc, char* argv[]) {
-    osc::StartNotice start_notice; // first, so last: the log is closed when it speaks
+    osc::NextStart next_start;     // first, so last: when this run is gone,
+    osc::StartNotice start_notice; // and before it: the log is closed when it speaks
 
     // The first thing in main(), so that it is destroyed last: everything else may still log.
     osc::log::ShutdownGuard log_shutdown_guard;
@@ -324,6 +328,7 @@ int main(int argc, char* argv[]) {
     if (watched) {
         start_notice.log = host_paths->user_log_dir() / "opensupcom.log";
         osc::lua::set_trash(osc::platform::move_to_trash); // no test's files go there
+        next_start.start = osc::platform::start_again;     // and none starts another program
     }
     if (osc::platform::keep_no_windows()) spdlog::info("macOS brings back no windows after a crash");
 
@@ -335,8 +340,7 @@ int main(int argc, char* argv[]) {
 
     // The settings, and where they are, by the system's own ways.
     {
-        const std::string config_override =
-            args.text("--config");
+        const std::string config_override = args.text("--config");
         if (!config_override.empty()) {
             host_paths = osc::with_config_file(std::move(host_paths),
                                                osc::fs::path(config_override));
@@ -372,7 +376,7 @@ int main(int argc, char* argv[]) {
 #endif
 
     osc::config::ValidationReport host_report;
-    const osc::HostConfigResolution host_resolution =
+    osc::HostConfigResolution host_resolution = // the setup screen may change it
         osc::resolve_host_config(argc, argv, *host_paths, host_report);
     const osc::config::HostConfig& host_config = host_resolution.config;
     config.fa_path = host_config.content.fa_path.value;
@@ -413,8 +417,7 @@ int main(int argc, char* argv[]) {
     const bool sync_digest_mode = args.has("--sync-digest");
     // --dump-bindings-live <file>: the states as this start has made them. Into a file, because
     // stdout has the log.
-    const std::string dump_live_path =
-        args.text("--dump-bindings-live");
+    const std::string dump_live_path = args.text("--dump-bindings-live");
     const bool dump_live_bindings = !dump_live_path.empty();
 
     // --contract-test: the bindings against what they have to do.
@@ -524,16 +527,19 @@ int main(int argc, char* argv[]) {
         host_config.content.profile.value == osc::config::ContentProfile::Faf &&
         !host_config.content.faf_path.value.empty())
         needs_first_run_setup = !usable(osc::content::RootKind::FafData, config.faf_data_path);
-    // Without a window there is no setup screen, unless --first-run-autoapply fills it in.
-    const bool autoapply_requested =
-        args.has("--first-run-autoapply");
-    // Then it needs one all the same, though a hidden one.
-    const bool setup_needs_window = needs_first_run_setup && autoapply_requested;
+    // Or the player wants to choose anew.
+    const bool setup_asked_for = !needs_first_run_setup && osc::setup_asked_for(args);
+    needs_first_run_setup |= setup_asked_for;
+    // Without a window there is no setup screen, unless a test is the player. Then it needs one all
+    // the same, though a hidden one.
+    const bool plays_itself = osc::setup_plays_itself(args);
+    const bool setup_needs_window = needs_first_run_setup && plays_itself;
     // The same for a hidden window: nobody can click in it.
     const bool nobody_there = headless || (args.screen() == osc::cli::Screen::Hidden &&
                                            !args.has("--first-run-frames"));
-    if (needs_first_run_setup && nobody_there && !autoapply_requested) return run_first_run_missing_content_block(config);
-    if (needs_first_run_setup) run_first_run_setup_log_block();
+    if (needs_first_run_setup && nobody_there && !plays_itself) return run_first_run_missing_content_block(config);
+    if (setup_asked_for) spdlog::info("The setup screen is asked for");
+    else if (needs_first_run_setup) run_first_run_setup_log_block();
 
     // Before it is logged. Not while the setup is still to come.
     if (!needs_first_run_setup) {
@@ -574,14 +580,10 @@ int main(int argc, char* argv[]) {
     osc::AppRuntime app{config};
 
     // In the size that the settings say.
-    osc::WindowOptions window_options;
-    window_options.width = host_config.display.width.value;
-    window_options.height = host_config.display.height.value;
-    if (!headless) {
-        spdlog::info("window: {}x{} [{}]", window_options.width,
-                     window_options.height,
+    const osc::WindowOptions window_options{host_config.display.width.value, host_config.display.height.value};
+    if (!headless)
+        spdlog::info("window: {}x{} [{}]", window_options.width, window_options.height,
                      osc::config::source_name(host_config.display.width.source));
-    }
 
     if (app.open_window(headless && !setup_needs_window, window_options)) {
         // Several frames, until macOS really shows it.
@@ -593,9 +595,10 @@ int main(int argc, char* argv[]) {
     // -- The setup screen --
     // Only with a window and without the game. It is gone before the interface is made.
     if (needs_first_run_setup)
-        if (const auto ended = osc::run_setup_screen(args, host_paths, host_resolution, host_report,
+        if (const auto ended = osc::run_setup_screen(args, setup_asked_for, host_paths, host_resolution, host_report,
                                                      boot_renderer, start_notice, app, config, game_versions))
             return *ended;
+    if (osc::starts_in_full_screen(args, host_config)) app.fill_screen(); // not the setup screen itself
 
     // -- The files and the simulation's Lua state --
     // `session_rt` owns what lives as long as a match.
@@ -618,6 +621,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    osc::mount_own_pictures(vfs, host_paths->resource_dir());
     // Now it can be told which game this is.
     osc::adopt_game_profile(
         [&vfs](std::string_view p) { return vfs.file_exists(p); });
@@ -849,7 +853,7 @@ int main(int argc, char* argv[]) {
         args.fog_of_war(),
         args.has("--lan"),
         map_path.empty() ? nullptr : &command_line_match,
-        sound_mgr_raw, game, osc::record_file(args), &replay_screen,
+        sound_mgr_raw, game, osc::record_file(args), &replay_screen, &next_start,
     };
 
     // A match at once, or the menu

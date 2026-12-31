@@ -1,5 +1,5 @@
 # From an empty settings folder through the setup screen into the main menu, and there again at
-# the next start. The setup screen is filled in by --first-run-autoapply, which clicks and types
+# the next start, with the setup screen asked for and left with Back, and out of it by our own box. The setup screen is filled in by --first-run-autoapply, which clicks and types
 # as a player does.
 # Arguments: ENGINE, PROFILE (faf | vanilla), WORKDIR (a folder of its own). 77 without a window
 # or a game.
@@ -97,6 +97,32 @@ if(log MATCHES "first run: [^\n]*")
     message(FATAL_ERROR "${PROFILE}: the second start asks again: ${CMAKE_MATCH_0}\n${log}")
 endif()
 expect_menu(second)
+
+# Asked for with all in order, and left with Back: the same game, and the same settings.
+file(READ "${WORKDIR}/home/config.json" before)
+start(back --unset=OSC_FAF_PATH --setup --first-run-back --capture-frames 300 --capture-dir "${WORKDIR}/back")
+if(NOT log MATCHES "The setup screen is asked for" OR NOT log MATCHES "back into the game as it was")
+    message(FATAL_ERROR "${PROFILE}: the setup screen was not there, or has no way back\n${log}")
+endif()
+expect_menu(back)
+file(READ "${WORKDIR}/home/config.json" after)
+if(NOT after STREQUAL before)
+    message(FATAL_ERROR "${PROFILE}: Back has changed the settings\n${before}\n${after}")
+endif()
+
+# A click on Change... in our own box: the program ends, with what no script has saved yet, and only says
+# what it would start, because nobody watches this run.
+set(click --unset=OSC_FAF_PATH
+    "OSC_STAGE_UI_LUA=SetPreference('osc_not_saved', 'but kept') rawset(_G, 'osc_stage_click', 'Change...')")
+start(change "${click}" --log-level info)
+if(NOT log MATCHES "is to start again with the setup screen: --setup --config [^\n]*/home/config.json --log-level info[^\n]*\n")
+    message(FATAL_ERROR "${PROFILE}: a click on Change... does not lead to the setup screen\n${log}")
+endif()
+file(READ "${WORKDIR}/home/Game.prefs" preferences)
+if(NOT preferences MATCHES "osc_not_saved")
+    message(FATAL_ERROR "${PROFILE}: the preferences were not saved before the program ended")
+endif()
+message(STATUS "${PROFILE}, change: the setup screen is asked for")
 
 if(PROFILE STREQUAL "faf")
     # FAF's folder is gone, and the game's is still there: the setup screen again.

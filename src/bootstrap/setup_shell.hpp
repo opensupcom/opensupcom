@@ -56,6 +56,8 @@ public:
         int height = 900;
         float scale = 1.0f;
         std::string language = "en";
+        // All was well, and the player wants to change something: Back instead of Quit.
+        bool asked_for = false;
 
         ShellPainter* painter = nullptr;         // NullPainter when null
         std::unique_ptr<FallbackAudio> audio;    // silence when null

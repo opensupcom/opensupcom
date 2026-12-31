@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "app/host_settings.hpp"
+#include "app/next_start.hpp"
 #include "audio/music_player.hpp"
 #include "bootstrap/boot_state.hpp"
 #include "bootstrap/bootstrap_audio.hpp"
@@ -23,6 +25,8 @@
 #include "bootstrap/setup_shell.hpp"
 #include "bootstrap/shell_model.hpp"
 #include "bootstrap_files.hpp"
+#include "config/command_line.hpp"
+#include "config/config_file.hpp"
 #include "platform/directory_picker.hpp"
 #include "platform/platform_paths.hpp"
 
@@ -648,6 +652,7 @@ TEST_CASE("the first frame carries every button and field",
     require_widget(frame, "button.browse.faf");
     require_widget(frame, "choice.retail");
     require_widget(frame, "choice.faf");
+    require_widget(frame, "choice.fullscreen");
     require_widget(frame, "button.apply");
     require_widget(frame, "button.quit");
     CHECK(frame.of_kind(WidgetKind::Help).size() >= 3);
@@ -717,11 +722,41 @@ TEST_CASE("keyboard traversal, visible focus and Escape",
     REQUIRE(fx.shell->render_frame(0.016));
     CHECK(fx.shell->frame().focus_id == ring[ring.size() - 1]);
 
-    // Esc ends it. The state says that nothing was applied.
+    // Esc ends it, for nobody has been in the game yet. The state says that nothing was applied.
     REQUIRE(fx.shell->key(ShellKey::Escape));
     CHECK_FALSE(fx.shell->render_frame(0.016));
     CHECK(fx.shell->state() == BootState::Configuring);
     CHECK(fx.host->quit_requested());
+    CHECK_FALSE(fx.host->back_requested());
+}
+
+TEST_CASE("whoever has asked for the screen goes back, and nothing is changed", "[first-run][bootstrap]") {
+    for (const bool by_key : {true, false}) {
+        INFO((by_key ? "Escape" : "Back"));
+        Fixture fx("asked-for");
+        fx.host->set_field("content.faPath", "/games/FA");
+        fx.host->set_field("content.profile", "retail");
+        SetupShell::Options options;
+        options.asked_for = true;
+        REQUIRE(fx.start(std::move(options)));
+        REQUIRE(fx.shell->render_frame(0.016));
+        const ShellFrame& frame = fx.shell->frame();
+        CHECK(frame.find("button.quit") == nullptr);
+        for (const char* id : {"heading.title", "label.intro", "label.hint"}) {
+            INFO(id);
+            CHECK(require_widget(frame, id)->text_key.ends_with(".again"));
+        }
+        // Not even what has been typed since.
+        REQUIRE(fx.shell->text("x"));
+        REQUIRE(fx.shell->render_frame(0.016));
+        if (by_key) REQUIRE(fx.shell->key(ShellKey::Escape));
+        else click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.back"));
+        CHECK_FALSE(fx.shell->render_frame(0.016));
+        CHECK(fx.host->back_requested());
+        CHECK_FALSE(fx.host->quit_requested());
+        CHECK(fx.shell->state() == BootState::Configuring);
+        CHECK(fx.persistence.steps.empty());
+    }
 }
 
 TEST_CASE("focus never rests on a widget that has just been disabled",
@@ -1071,6 +1106,125 @@ TEST_CASE("the retail-only route never depends on FAF",
     CHECK(fx.persistence.fa_at_save == "/games/FA");
 
     CHECK_FALSE(fx.shell->render_frame(0.016));
+}
+
+TEST_CASE("whoever goes from FAF to the original finds FAF's folder again", "[first-run][bootstrap]") {
+    for (const bool good : {true, false}) {
+        INFO((good ? "a good folder" : "a folder that is not FAF's"));
+        Fixture fx("from-faf", true, no_candidates, [good](content::RootKind kind, const fs::path& path) {
+            auto v = usable_root(kind, path);
+            if (kind == content::RootKind::FafData) v.usable = good && v.usable;
+            return v;
+        });
+        fx.host->set_field("content.faPath", "/games/FA");
+        fx.host->set_field("content.fafPath", "/games/FAF");
+        fx.host->set_field("content.profile", "faf");
+        fx.host->choose_retail_only();
+        CHECK(fx.host->config().content.profile.value == cfg::ContentProfile::RetailOnly);
+        CHECK(fx.host->config().content.faf_path.value == (good ? "/games/FAF" : ""));
+        CHECK(fx.host->report().ok());
+    }
+}
+
+TEST_CASE("full screen is saved when somebody ticks it, and only then", "[first-run][bootstrap]") {
+    const auto name = [](cfg::WindowMode mode) { return cfg::fills_screen(mode) ? "full screen" : "a window"; };
+    for (const cfg::WindowMode first : {cfg::WindowMode::Windowed, cfg::WindowMode::Fullscreen}) {
+        for (const int clicks : {0, 1, 2}) {
+            INFO("from " << name(first) << ", " << clicks << " clicks");
+            Fixture fx("full-screen");
+            // As the program has it, whichever of the two that is one day.
+            auto as_it_was = cfg::compiled_defaults();
+            as_it_was.display.mode.value = first;
+            HostServices services;
+            services.paths = fx.paths.get();
+            services.picker = &fx.picker;
+            services.persist_config = [](const fs::path& path, const cfg::HostConfig& config) {
+                return PersistOutcome{cfg::save(path, config, {}) == cfg::SaveStatus::Ok, "", ""};
+            };
+            services.discover = no_candidates;
+            services.validate_root = usable_root;
+            services.validate_pair = no_pair_problems;
+            fx.host = std::make_unique<DefaultBootstrapHost>(std::move(services), as_it_was, cfg::ValidationReport{});
+            fx.host->set_field("content.faPath", "/games/FA");
+            fx.host->set_field("content.profile", "retail");
+            REQUIRE(fx.start());
+            REQUIRE(fx.shell->render_frame(0.016));
+
+            bool full = cfg::fills_screen(first);
+            CHECK(require_widget(fx.shell->frame(), "choice.fullscreen")->checked == full);
+            for (int i = 0; i < clicks; ++i) {
+                click_widget(*fx.shell, require_widget(fx.shell->frame(), "choice.fullscreen"));
+                REQUIRE(fx.shell->render_frame(0.016));
+                full = !full;
+                CHECK(require_widget(fx.shell->frame(), "choice.fullscreen")->checked == full);
+            }
+            click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.apply"));
+            REQUIRE(fx.shell->state() == BootState::Validated);
+
+            const fs::path file = fx.config_dir / "config.json";
+            std::ifstream in(file);
+            const std::string text{std::istreambuf_iterator<char>(in), {}};
+            const bool chosen = clicks % 2 == 1; // ticked and cleared again is no choice
+            CHECK((text.find("\"mode\"") != std::string::npos) == chosen);
+            const auto read = cfg::load(file);
+            REQUIRE(read.status == cfg::LoadStatus::Loaded);
+            CHECK(read.config.display.mode.is_explicit() == chosen);
+            if (chosen) CHECK(cfg::fills_screen(read.config.display.mode.value) == full);
+        }
+    }
+}
+
+TEST_CASE("the game begins in full screen for a player, and never for a picture or a test", "[first-run]") {
+    const auto starts = [](cfg::WindowMode mode, std::vector<const char*> args) {
+        args.insert(args.begin(), "opensupcom");
+        auto config = cfg::compiled_defaults();
+        config.display.mode.value = mode;
+        return osc::starts_in_full_screen(osc::cli::CommandLine(static_cast<int>(args.size()), args.data()), config);
+    };
+    CHECK_FALSE(starts(cfg::WindowMode::Windowed, {}));
+    for (const auto mode : {cfg::WindowMode::Fullscreen, cfg::WindowMode::Borderless}) {
+        CHECK(starts(mode, {}));
+        CHECK(starts(mode, {"--setup"}));
+        CHECK_FALSE(starts(mode, {"--capture-frames", "1"}));
+        CHECK_FALSE(starts(mode, {"--capture-frames", "1", "--show-window"}));
+        CHECK_FALSE(starts(mode, {"--start-test"}));
+        CHECK_FALSE(starts(mode, {"--first-run-back"}));
+    }
+}
+
+TEST_CASE("the next start comes when this run is over, and only if it was asked for", "[first-run]") {
+    std::vector<std::vector<std::string>> started;
+    const auto start = [&](const std::vector<std::string>& options) {
+        started.push_back(options);
+        return true;
+    };
+    { osc::NextStart next{.start = start}; }
+    { osc::NextStart next{.options = {{"--setup"}}}; } // a run that nobody watches starts nothing
+    CHECK(started.empty());
+    {
+        osc::NextStart next{.start = start};
+        next.options = {"--setup", "--lan"};
+        CHECK(started.empty());
+    }
+    CHECK(started == std::vector<std::vector<std::string>>{{"--setup", "--lan"}});
+}
+
+TEST_CASE("the line below the two games is about the one that is chosen", "[first-run][bootstrap]") {
+    Fixture fx("choice-help");
+    REQUIRE(fx.start());
+    const auto help = [&] {
+        REQUIRE(fx.shell->render_frame(0.016));
+        return require_widget(fx.shell->frame(), "help.choice")->text_key;
+    };
+    CHECK(help() == "choice.retail.help");
+    fx.host->set_field("content.profile", "faf");
+    CHECK(help() == "choice.faf.help");
+    // Or about the one that the keyboard is at.
+    while (fx.shell->frame().focus_id != "choice.retail") {
+        REQUIRE(fx.shell->key(ShellKey::Tab));
+        REQUIRE(fx.shell->render_frame(0.016));
+    }
+    CHECK(help() == "choice.retail.help");
 }
 
 TEST_CASE("the FAF route persists in order: config.json, then fa_path.lua",

@@ -12,7 +12,7 @@ enum class ShellKey {
     Tab,        // next in the focus ring
     ShiftTab,   // previous
     Enter,      // activate the focused widget
-    Escape,     // cancel / quit
+    Escape,     // quit, or go back
     Backspace,  // edit the focused field
     Delete,
     Left,

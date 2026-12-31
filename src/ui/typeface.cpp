@@ -76,6 +76,8 @@ std::string font_file_path(const std::string& family) {
         return "/fonts/ARLRDBD.TTF";
     if (lower == "vdub")
         return "/fonts/vdub.ttf";
+    if (lower == "chakra petch") // the setup screen's, for our own box in the menu (app/menu_corner.hpp)
+        return "/opensupcom/ChakraPetch-Regular.ttf";
 
     return "/fonts/" + family + ".TTF";
 }

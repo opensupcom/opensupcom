@@ -11,6 +11,7 @@ namespace {
 constexpr const char* kFaKey = "content.faPath";
 constexpr const char* kFafKey = "content.fafPath";
 constexpr const char* kProfileKey = "content.profile";
+constexpr const char* kModeKey = "display.mode";
 
 const char* key_for(content::RootKind kind) {
     return kind == content::RootKind::ForgedAlliance ? kFaKey : kFafKey;
@@ -43,6 +44,7 @@ DefaultBootstrapHost::DefaultBootstrapHost(HostServices services,
                                            config::ValidationReport report)
     : services_(std::move(services)),
       config_(std::move(config)),
+      first_mode_(config_.display.mode),
       resolver_report_(std::move(report)) {
     if (!services_.persist_config) {
         services_.persist_config = persist_config_not_implemented;
@@ -80,7 +82,7 @@ std::string DefaultBootstrapHost::field_value(content::RootKind kind) const {
 }
 
 void DefaultBootstrapHost::set_field(std::string_view key, std::string value) {
-    // Only the three fields for the game's folders. All else is for the game's own options.
+    // What has to be known before the game is loaded. All else is for the game's own options.
     const auto stamp = [](auto& field, auto v, const char* origin) {
         field.value = std::move(v);
         // As from config.json, where it will be.
@@ -101,6 +103,13 @@ void DefaultBootstrapHost::set_field(std::string_view key, std::string value) {
         config_.content.profile.source = config::ValueSource::ConfigFile;
         config_.content.profile.origin = kProfileKey;
         rebuild_report();
+    } else if (key == kModeKey) {
+        // Ticked and cleared again is as it was, and not a choice: whoever has made none goes on
+        // following the default.
+        const bool full = value == "fullscreen";
+        if (full == config::fills_screen(first_mode_.value)) config_.display.mode = first_mode_;
+        else stamp(config_.display.mode, full ? config::WindowMode::Fullscreen : config::WindowMode::Windowed,
+                   kModeKey);
     } else {
         // A fault in the bundle's own Lua.
         spdlog::warn("bootstrap: set_field ignored unknown key '{}'",
@@ -165,13 +174,17 @@ platform::DirectoryPicker::Result DefaultBootstrapHost::poll_browse() {
 }
 
 void DefaultBootstrapHost::choose_retail_only() {
-    // The path to FAF is cleared, so that nothing more is said about it.
     config_.content.profile.value = config::ContentProfile::RetailOnly;
     config_.content.profile.source = config::ValueSource::ConfigFile;
     config_.content.profile.origin = kProfileKey;
-    config_.content.faf_path.value.clear();
-    config_.content.faf_path.source = config::ValueSource::ConfigFile;
-    config_.content.faf_path.origin = kFafKey;
+    // A good folder of FAF's is kept, for whoever goes back to FAF. Another is cleared, so that
+    // nothing more is said about it.
+    auto& faf = config_.content.faf_path;
+    if (!faf.value.empty() && !validate(content::RootKind::FafData, std::filesystem::path(faf.value)).usable) {
+        faf.value.clear();
+        faf.source = config::ValueSource::ConfigFile;
+        faf.origin = kFafKey;
+    }
     memo_.clear();
     rebuild_report();
 }
@@ -181,6 +194,8 @@ void DefaultBootstrapHost::quit() {
     // Whoever has quit is still in Configuring; there is no state for it.
     if (services_.on_quit) services_.on_quit();
 }
+
+void DefaultBootstrapHost::back() { back_requested_ = true; }
 
 bool DefaultBootstrapHost::apply() {
     rebuild_report();

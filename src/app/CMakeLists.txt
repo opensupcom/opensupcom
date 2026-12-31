@@ -4,6 +4,7 @@ add_library(osc_app STATIC
     engine_stats.cpp
     host_settings.cpp
     match_start.cpp
+    menu_corner.cpp
     overlay_context.cpp
     memory_census.cpp
     preferences_dir.cpp
@@ -20,3 +21,5 @@ target_link_libraries(osc_app
            osc::renderer osc::audio osc::platform osc::config
     PRIVATE osc::bootstrap spdlog::spdlog
 )
+
+osc_embed_lua(osc_app app scripts)
