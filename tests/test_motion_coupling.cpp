@@ -4,6 +4,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "one_tick.hpp"
+
 #include "core/game_profile.hpp"
 #include "lua/lua_state.hpp"
 #include "map/heightmap.hpp"
@@ -274,7 +276,7 @@ TEST_CASE("a factory rally clears an air product from the build pad",
     REQUIRE_FALSE(product->command_queue().empty());
     REQUIRE(product->command_queue().front().type == CommandType::Move);
     auto ctx = context(sim, lua.raw());
-    for (int tick = 0; tick < 10; ++tick) product->update(0.1, ctx);
+    for (int tick = 0; tick < 10; ++tick) one_tick(*product, 0.1, ctx);
 
     const f32 dx = product->position().x - factory->position().x;
     const f32 dz = product->position().z - factory->position().z;
@@ -298,13 +300,13 @@ TEST_CASE("an order routes an air transport through the air controller",
     air->push_command(move, true);
 
     auto ctx = context(sim, lua.raw());
-    air->update(0.1, ctx);
+    one_tick(*air, 0.1, ctx);
 
     CHECK(air->current_airspeed() > 0.0f);
     CHECK(air->current_altitude() == Approx(20.0f));
     CHECK(air->position().y == Approx(20.0f));
     // One without wings leans over one step later.
-    air->update(0.1, ctx);
+    one_tick(*air, 0.1, ctx);
     CHECK(std::abs(air->bank_angle()) > 0.0f);
 }
 
@@ -339,7 +341,7 @@ TEST_CASE("an aircraft in weapon range keeps an attack pattern",
     auto ctx = context(sim, lua.raw());
     f32 farthest2 = 0.0f;
     for (int tick = 0; tick < 20; ++tick) {
-        attacker->update(0.1, ctx);
+        one_tick(*attacker, 0.1, ctx);
         const f32 dx = attacker->position().x - start.x;
         const f32 dz = attacker->position().z - start.z;
         farthest2 = std::max(farthest2, dx * dx + dz * dz);
@@ -353,7 +355,7 @@ TEST_CASE("an aircraft in weapon range keeps an attack pattern",
     // half a second of its flight.
     f32 nearest = 1e9f, farthest = 0;
     for (int tick = 0; tick < 200; ++tick) {
-        attacker->update(0.1, ctx);
+        one_tick(*attacker, 0.1, ctx);
         const f32 away = std::hypot(attacker->position().x - target->position().x,
                                     attacker->position().z - target->position().z);
         if (tick < 60) continue;
@@ -397,7 +399,7 @@ TEST_CASE("a winged aircraft passes the target before breaking off",
     auto ctx = context(sim, lua.raw());
     f32 farthest_past_target = 0.0f;
     for (int tick = 0; tick < 30; ++tick) {
-        attacker->update(0.1, ctx);
+        one_tick(*attacker, 0.1, ctx);
         farthest_past_target =
             std::max(farthest_past_target, attacker->position().z - 10.0f);
     }
@@ -424,7 +426,7 @@ TEST_CASE("SetElevation changes an active aircraft flight level",
     reference.mass=air.collision_mass();reference.winged=air.air_winged();
 
     for (int tick = 0; tick < 20; ++tick) {
-        // In the program Unit::update does this.
+        // In the program Unit::take_orders does this.
         air.navigator().begin_motion_tick();
         air.navigator().update_air(air, 0.1, nullptr);
         const auto step=osc::sim::step_air_flight(air.air_destination_parameters(),
@@ -469,12 +471,12 @@ TEST_CASE("an idle aircraft auto-lands instead of hovering",
     };
 
     auto ctx = context(sim, lua.raw());
-    for (int tick = 0; tick < 5; ++tick) { air->update(0.1, ctx);reference_tick(); }
+    for (int tick = 0; tick < 5; ++tick) { one_tick(*air, 0.1, ctx);reference_tick(); }
 
     // 0 means never (Moho 0x1029dd11).
     CHECK(air->current_altitude() == Approx(20.0f).margin(1e-4f));
 
-    for (int tick = 0; tick < 30; ++tick) { air->update(0.1, ctx);reference_tick(); }
+    for (int tick = 0; tick < 30; ++tick) { one_tick(*air, 0.1, ctx);reference_tick(); }
 
     CHECK(air->current_altitude() == Approx(reference.position.y).margin(1e-4f));
     CHECK(air->position().y == Approx(reference.position.y).margin(1e-4f));
@@ -530,7 +532,7 @@ struct TurnEventFixture {
 
     void fly(int ticks) {
         auto ctx = context(sim, lua.raw());
-        for (int i = 0; i < ticks; ++i) air->update(0.1f, ctx);
+        for (int i = 0; i < ticks; ++i) one_tick(*air, 0.1f, ctx);
     }
 
     /// What it has heard, and how often the new one was the same as the old one.
@@ -631,7 +633,7 @@ TEST_CASE("turn events are air-only, a ground unit never fires them",
     tank->push_command(move, true);
 
     auto ctx = context(sim, lua.raw());
-    for (int i = 0; i < 30; ++i) tank->update(0.1f, ctx);
+    for (int i = 0; i < 30; ++i) one_tick(*tank, 0.1f, ctx);
 
     lua_State* L = lua.raw();
     lua_getglobal(L, "__osc_turn_events");

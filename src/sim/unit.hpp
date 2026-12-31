@@ -545,7 +545,10 @@ public:
                         side(footprint_size_z_, skirt_size_z_, skirt_offset_z_));
     }
 
-    void update(f64 dt, SimContext& ctx);
+    /// The two halves of a tick. All units take their orders before anything moves (exe 0x007514d0,
+    /// 0x007514e6).
+    void take_orders(f64 dt, SimContext& ctx);
+    void move(f64 dt, SimContext& ctx);
     /// Take the place where it hangs on something. False if it hangs on nothing.
     bool follow_parent(const SimContext& ctx);
 
@@ -1407,13 +1410,13 @@ private:
     bool decay(u32 tick, lua_State* L);
     /// The product gets the factory's orders. After OnStopBuild, never before.
     void hand_over_factory_orders(EntityRegistry& registry);
-    // The parts of update().
-    void begin_turn(SimContext& ctx);
+    // The parts of a tick.
     void fall(f64 dt, SimContext& ctx);
     void lie_dead(f64 dt, SimContext& ctx);
     void be_carried(f64 dt, SimContext& ctx);
-    bool carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx);
-    void move(f64 dt, SimContext& ctx);
+    void carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx);
+    void move_body(f64 dt, SimContext& ctx);
+    bool hangs_on(const EntityRegistry& registry) const; ///< something that is there
     void use_weapons(f64 dt, SimContext& ctx);
     void fall_if_flying(SimContext& ctx);
     void update_fuel(f32 dt, EntityRegistry& registry, lua_State* L);

@@ -7,6 +7,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "one_tick.hpp"
+
 #include "core/game_profile.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/lua_value.hpp"
@@ -131,7 +133,7 @@ struct Fixture {
                 paid[0] += spent[0];
                 paid[1] += spent[1];
             }
-            u->update(0.1, ctx);
+            one_tick(*u, 0.1, ctx);
         }
     }
     osc::sim::ResourcePair paid{}; // energy, mass

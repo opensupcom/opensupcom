@@ -377,7 +377,7 @@ TEST_CASE("Navigator::update_air moves unit along heading", "[m157]") {
 
     // For some ticks.
     for (int i = 0; i < 20; i++) {
-        nav.begin_motion_tick(); // direct caller owns Unit::update's tick boundary
+        nav.begin_motion_tick(); // direct caller owns the tick boundary of Unit::take_orders
         nav.update_air(unit, 0.1, nullptr);
     }
 

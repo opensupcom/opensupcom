@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <utility>
+#include "one_tick.hpp"
+
 #include "lua/lua_state.hpp"
 #include "sim/manipulator.hpp"
 #include "sim/shield.hpp"
@@ -64,7 +66,7 @@ TEST_CASE("interrupted repair owes one stop even when its target remains alive",
         REQUIRE(builder->is_paused());
         SimContext ctx{sim.entity_registry(), lua.raw(), nullptr, nullptr,
                        nullptr, nullptr, &sim};
-        builder->update(0.1, ctx);
+        one_tick(*builder, 0.1, ctx);
         CHECK(builder->is_repairing());
         REQUIRE(lua.do_string("assert(builder.starts==1 and not builder.stops)").ok());
 
@@ -100,16 +102,16 @@ TEST_CASE("interrupted repair owes one stop even when its target remains alive",
                 own_end = true;
             }
             if (own_end) {
-                builder->update(0.1, ctx);
+                one_tick(*builder, 0.1, ctx);
                 CHECK(builder->is_repairing());
                 REQUIRE(lua.do_string("assert(builder.starts==1 and not builder.stops)").ok());
                 builder->clear_commands("804-test");
             }
         }
-        builder->update(0.1, ctx);
+        one_tick(*builder, 0.1, ctx);
         CHECK_FALSE(builder->is_repairing());
         REQUIRE(lua.do_string("assert(builder.starts==1 and builder.stops==1)").ok());
-        builder->update(0.1, ctx);
+        one_tick(*builder, 0.1, ctx);
         REQUIRE(lua.do_string("assert(builder.stops==1, 'stop must be idempotent')").ok());
         CHECK_FALSE(target->destroyed());
         CHECK(target->health() == 1);
@@ -169,7 +171,7 @@ TEST_CASE("Repair resumes partial construction and materializes once",
     SimContext ctx{sim.entity_registry(), lua.raw(), nullptr, nullptr,
                    nullptr, nullptr, &sim};
     SECTION("partial work, starvation, cancellation, and resumed completion") {
-        builder->update(1, ctx);
+        one_tick(*builder, 1, ctx);
         REQUIRE(builder->is_repairing());
         CHECK(target->fraction_complete() > .5f);
         CHECK(target->fraction_complete() < 1);
@@ -180,31 +182,31 @@ TEST_CASE("Repair resumes partial construction and materializes once",
         CHECK(target->fraction_complete() == fraction);
         CHECK(target->health() == health);
         builder->clear_commands("750-test");
-        builder->update(.1, ctx);
+        one_tick(*builder, .1, ctx);
         CHECK_FALSE(builder->is_repairing());
         CHECK(target->is_being_built());
         CHECK(target->fraction_complete() == fraction);
         REQUIRE(lua.do_string("assert(builder.starts==1 and builder.stops==1 and not target.materialized)").ok());
         builder->push_command(cmd, true);
-        builder->update(10, ctx);
+        one_tick(*builder, 10, ctx);
         CHECK_FALSE(target->is_being_built());
         CHECK(target->fraction_complete() == 1);
         CHECK(target->health() == 1000);
         CHECK_FALSE(builder->is_repairing());
         REQUIRE(lua.do_string("assert(builder.starts==2 and builder.stops==2 and target.materialized==1)").ok());
-        builder->update(1, ctx);
+        one_tick(*builder, 1, ctx);
         REQUIRE(lua.do_string("assert(builder.stops==2 and target.materialized==1)").ok());
     }
     SECTION("materializing a damaged target does not grant free healing") {
         target->set_fraction_complete(.999f);
         target->set_health(100);
-        builder->update(.1, ctx);
+        one_tick(*builder, .1, ctx);
         CHECK_FALSE(target->is_being_built());
         CHECK(target->fraction_complete() == 1);
         CHECK(target->health() == 110);
         REQUIRE(builder->is_repairing());
         REQUIRE(lua.do_string("assert(target.materialized==1 and not builder.stops)").ok());
-        builder->update(10, ctx);
+        one_tick(*builder, 10, ctx);
         CHECK(target->health() == 1000);
         CHECK_FALSE(builder->is_repairing());
         REQUIRE(lua.do_string("assert(target.materialized==1 and builder.stops==1)").ok());
@@ -215,7 +217,7 @@ TEST_CASE("Repair resumes partial construction and materializes once",
         REQUIRE(builder->progress_repair(1, sim.entity_registry(), lua.raw(), 0));
         CHECK(target->fraction_complete() == .5f);
         CHECK(target->health() == 900);
-        builder->update(.1, ctx);
+        one_tick(*builder, .1, ctx);
         CHECK(target->is_being_built());
         CHECK(target->fraction_complete() == .9f);
         CHECK(target->health() == 910);
@@ -224,7 +226,7 @@ TEST_CASE("Repair resumes partial construction and materializes once",
     }
     SECTION("full health does not discard unfinished construction") {
         target->set_health(1000);
-        builder->update(.1, ctx);
+        one_tick(*builder, .1, ctx);
         CHECK_FALSE(target->is_being_built());
         CHECK(target->fraction_complete() == 1);
         REQUIRE(lua.do_string("assert(builder.starts==1 and builder.stops==1 and target.materialized==1)").ok());

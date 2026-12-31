@@ -9,7 +9,7 @@
 -- name out here.
 local not_yet = {
     got_target = true, shot = true, target_there = true, looks_after_firing = true,
-    order_waits = true, product_moves = true, finished = true, stop_build = true,
+    order_waits = true, finished = true, stop_build = true,
     start_reclaim = true, stop_reclaim = true, boarded = true, chain = true, granted = true,
 }
 gate.want = 15

@@ -1,5 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include "one_tick.hpp"
+
 #include "lua/lua_state.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/manipulator.hpp"
@@ -108,7 +110,7 @@ TEST_CASE("Docked aircraft follow the posed bone rather than platform centre", "
     f.platform->set_orientation(osc::sim::euler_to_quat(1, 0, 0));
     osc::sim::SimContext ctx{f.registry(), f.lua.raw(), nullptr,
                              nullptr, nullptr, nullptr, &f.sim};
-    f.a->update(.1, ctx);
+    one_tick(*f.a, .1, ctx);
     const auto expected = osc::sim::entity_bone_world_position(*f.platform, bone);
     CHECK(f.a->position().x == Catch::Approx(expected.x));
     CHECK(f.a->position().y == Catch::Approx(expected.y));
@@ -177,7 +179,7 @@ TEST_CASE("Staging repair belongs to the aircraft army and fuel ignores resource
     osc::sim::SimContext ctx{f.registry(),f.lua.raw(),nullptr,nullptr,nullptr,nullptr,&f.sim};
     auto tick=[&] {
         army.update_economy(f.registry(),.1);
-        f.a->update(.1,ctx);
+        one_tick(*f.a, .1, ctx);
     };
     tick(); tick();
     REQUIRE(f.a->staging_repair_request(f.registry()));
@@ -215,7 +217,7 @@ TEST_CASE("Patrol staging reserves lands refuels departs and retains the parent 
     osc::sim::SimContext ctx{f.registry(),f.lua.raw(),nullptr,nullptr,nullptr,nullptr,&f.sim};
     bool docked=false,departed=false,resumed=false;
     for (int t=0;t<3000;++t) {
-        a.update(.1,ctx);
+        one_tick(a, .1, ctx);
         if (t==0) REQUIRE(a.staging_phase()==osc::sim::Unit::StagingPhase::Approach);
         REQUIRE_FALSE(a.command_queue().empty());
         CHECK(a.command_queue().front().type==osc::sim::CommandType::Patrol);
@@ -235,9 +237,9 @@ TEST_CASE("Staging ownership cancellation releases both approaching and docked p
     bool dock=false;
     SECTION("approaching") { dock=false; }
     SECTION("docked") { dock=true; }
-    f.a->update(.1,ctx);
+    one_tick(*f.a, .1, ctx);
     if (dock) {
-        for (int t=0;t<1000 && !f.a->transport_id();++t) f.a->update(.1,ctx);
+        for (int t=0;t<1000 && !f.a->transport_id();++t) one_tick(*f.a, .1, ctx);
         REQUIRE(f.a->transport_id()==f.platform->entity_id());
     } else REQUIRE(f.a->reserved_transport()==f.platform->entity_id());
     // The new order stays, and the one before is given up.
@@ -245,7 +247,7 @@ TEST_CASE("Staging ownership cancellation releases both approaching and docked p
     osc::sim::UnitCommand move;
     move.type=osc::sim::CommandType::Move; move.target_pos={50,18,50}; move.command_id=88;
     f.a->push_command(move,true);
-    f.a->update(.1,ctx);
+    one_tick(*f.a, .1, ctx);
     CHECK(f.a->staging_phase()==osc::sim::Unit::StagingPhase::None);
     CHECK(f.a->transport_id()==0);
     CHECK(f.a->reserved_transport()==0);
@@ -260,14 +262,14 @@ TEST_CASE("Staging aborts on aircraft death transfer or platform invalidation", 
     Pads f;
     f.stage_patrol();
     osc::sim::SimContext ctx{f.registry(),f.lua.raw(),nullptr,nullptr,nullptr,nullptr,&f.sim};
-    f.a->update(.1,ctx);
+    one_tick(*f.a, .1, ctx);
     REQUIRE(f.a->reserved_transport()==f.platform->entity_id());
     SECTION("aircraft death") { f.a->mark_destroyed(); }
     SECTION("aircraft transfer") { f.a->set_army(2); }
     SECTION("platform death") { f.platform->mark_destroyed(); }
     SECTION("platform transfer") { f.platform->set_army(2); }
     SECTION("platform becomes busy") { f.platform->set_busy(true); }
-    f.a->update(.1,ctx);
+    one_tick(*f.a, .1, ctx);
     CHECK(f.a->staging_phase()==osc::sim::Unit::StagingPhase::None);
     CHECK(f.a->reserved_transport()==0);
     CHECK(f.a->transport_id()==0);

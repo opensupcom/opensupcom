@@ -1131,6 +1131,7 @@ void SimState::tick() {
     }
 
     update_economies();
+    update_orders();
     update_entities();
     grants_in_hand_ = false;
 
@@ -1530,18 +1531,15 @@ void SimState::tick_economy_events() {
     }
 }
 
-void SimState::update_entities() {
-    PROFILE_ZONE("Sim::entities");
+SimContext SimState::context() {
+    return {entity_registry_, L_, terrain_.get(), pathfinder_.get(), pathfinding_grid_.get(), visibility_grid_.get(), this};
+}
+
+void SimState::update_orders() {
+    PROFILE_ZONE("Sim::orders");
     // By ascending id, which is the same on every machine; the order decides much of what
-    // happens. The list is walked live: a tree that a unit fells falls in this tick if its id
-    // is still to come. What is born meanwhile waits for the next tick, but for shots, which
-    // are put at the end of the original's list (exe 0x00409ac0).
-    const u32 born_now = entity_registry_.next_entity_id();
-
-    SimContext ctx{entity_registry_, L_, terrain_.get(),
-                   pathfinder_.get(), pathfinding_grid_.get(),
-                   visibility_grid_.get(), this};
-
+    // happens. The list is walked live, so what is begun meanwhile comes at its end.
+    SimContext ctx = context();
     size_t at = 0;
     u32 id = 0;
     // First how fast everybody was in the last tick, for who aims at somebody may come before that
@@ -1553,62 +1551,94 @@ void SimState::update_entities() {
     at = id = 0;
     while (auto* e = entity_registry_.next_awake(id, at)) {
         id = e->entity_id();
-        if (id >= born_now && !e->is_projectile()) {
-            // But what a factory has begun hangs on the pad from its first tick on.
-            if (e->is_unit() && !e->destroyed()) static_cast<Unit*>(e)->follow_parent(ctx);
+        if (!e->is_unit() || e->destroyed()) continue;
+        static_cast<Unit*>(e)->take_orders(SECONDS_PER_TICK, ctx);
+        thread_manager_.run_in_this_beat(tick_count_);
+    }
+}
+
+void SimState::update_entities() {
+    PROFILE_ZONE("Sim::entities");
+    // Until nobody is left: what is born meanwhile moves in this tick as well, at the end (exe
+    // 0x00409ac0), and what hangs on something that has not moved yet waits for that, also at the
+    // end (0x0068070c). A tree that a unit fells falls in this tick if its id is still to come.
+    SimContext ctx = context();
+    const auto waits = [&](const Entity& e) {
+        const u32 on = e.is_unit() && static_cast<const Unit&>(e).transport_id() != 0
+                           ? static_cast<const Unit&>(e).transport_id() : e.parent_entity_id();
+        const auto* parent = on != 0 ? entity_registry_.find(on) : nullptr;
+        return parent && !parent->destroyed() && parent->awake() && parent->last_update_tick() != tick_count_;
+    };
+    std::vector<u32> later;
+    size_t at = 0, next = 0;
+    size_t in_vain = 0; // how many of `later` were looked at since the last one that moved
+    u32 id = 0;
+    for (;;) {
+        Entity* e = entity_registry_.next_awake(id, at);
+        const bool again = !e;
+        if (e) {
+            id = e->entity_id();
+        } else {
+            if (next == later.size()) break;
+            e = entity_registry_.find(later[next++]);
+        }
+        if (!e || e->destroyed()) continue;
+        // Two that hang on each other would wait for ever.
+        if (waits(*e) && in_vain <= later.size() - next) {
+            later.push_back(e->entity_id());
+            if (again) ++in_vain;
             continue;
         }
-        if (e->destroyed()) continue;
-        e->tick_scroller();
-        if (e->is_unit()) {
-            // Counted down after everything has seen it, or a stun of one tick would stop
-            // nothing. Looked up again, because a script may have removed the unit.
-            PROFILE_ZONE("Sim::units");
-            auto* unit = static_cast<Unit*>(e);
-            unit->update(SECONDS_PER_TICK, ctx);
-            thread_manager_.run_in_this_beat(tick_count_);
-            if (entity_registry_.find(id) == unit) {
-                unit->tick_stun();
-                unit->help_of_itself(*this);
-            }
-        } else if (e->is_projectile()) {
-            PROFILE_ZONE("Sim::projectiles");
-            static_cast<Projectile*>(e)->update(SECONDS_PER_TICK,
-                                                 entity_registry_, L_, terrain_.get());
-        } else if (e->is_collision_beam()) {
-            // A beam is cast anew, not moved.
-            PROFILE_ZONE("Sim::beams");
-            tick_collision_beam(*e, entity_registry_, L_, terrain_.get(), this);
-        } else if (e->is_prop()) {
-            static_cast<Prop*>(e)->tick_fall_motor();
-        } else if (e->is_decoy()) {
-            static_cast<Decoy*>(e)->follow();
-        } else if (e->parent_entity_id() != 0) {
-            // A plain entity on another one follows it: a shield its unit, the sphere of a
-            // flare its projectile.
-            auto* parent = entity_registry_.find(e->parent_entity_id());
-            if (parent && !parent->destroyed()) {
-                // A child comes after its parent (exe 0x0068070c), so it gets this tick's
-                // place.
-                const Place at = attached_place(*parent, *e);
-                e->set_position(at.position);
-                e->set_orientation(at.orientation);
-            }
-        }
-
-        // After the entity's own update, which would undo it. Looked up again, because a script
-        // may have removed the entity.
-        if (auto* current = entity_registry_.find(id)) {
-            if (!current->destroyed()) {
-                current->tick_sink_away_motors();
-            }
-        }
+        in_vain = 0;
+        update_entity(*e, ctx);
     }
     end_ferries();
     // All positions are published together after everything has moved (FAF 0x0074a239), so that
     // no projectile sees another's new place early.
     PROFILE_ZONE("Sim::publish");
     entity_registry_.publish_positions();
+}
+
+void SimState::update_entity(Entity& entity, SimContext& ctx) {
+    const u32 id = entity.entity_id();
+    entity.set_last_update_tick(tick_count_);
+    entity.tick_scroller();
+    if (entity.is_unit()) {
+        // Counted down after everything has seen it, or a stun of one tick would stop
+        // nothing. Looked up again, because a script may have removed the unit.
+        PROFILE_ZONE("Sim::units");
+        auto& unit = static_cast<Unit&>(entity);
+        unit.move(SECONDS_PER_TICK, ctx);
+        if (entity_registry_.find(id) == &unit) {
+            unit.tick_stun();
+            unit.help_of_itself(*this);
+        }
+    } else if (entity.is_projectile()) {
+        PROFILE_ZONE("Sim::projectiles");
+        static_cast<Projectile&>(entity).update(SECONDS_PER_TICK, entity_registry_, L_, terrain_.get());
+    } else if (entity.is_collision_beam()) {
+        // A beam is cast anew, not moved.
+        PROFILE_ZONE("Sim::beams");
+        tick_collision_beam(entity, entity_registry_, L_, terrain_.get(), this);
+    } else if (entity.is_prop()) {
+        static_cast<Prop&>(entity).tick_fall_motor();
+    } else if (entity.is_decoy()) {
+        static_cast<Decoy&>(entity).follow();
+    } else if (entity.parent_entity_id() != 0) {
+        // A plain entity on another one follows it: a shield its unit, the sphere of a
+        // flare its projectile.
+        auto* parent = entity_registry_.find(entity.parent_entity_id());
+        if (parent && !parent->destroyed()) {
+            const Place at = attached_place(*parent, entity);
+            entity.set_position(at.position);
+            entity.set_orientation(at.orientation);
+        }
+    }
+
+    // After the entity's own update, which would undo it. Looked up again, because a script
+    // may have removed the entity.
+    if (auto* current = entity_registry_.find(id); current && !current->destroyed())
+        current->tick_sink_away_motors();
 }
 
 /// Follow a unit an army has a blip of, as far as the army can tell

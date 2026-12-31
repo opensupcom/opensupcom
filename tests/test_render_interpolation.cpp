@@ -3,6 +3,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "one_tick.hpp"
+
 #include "lua/bindings/moho_internal.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/unit_renderer.hpp"
@@ -417,14 +419,14 @@ TEST_CASE("physical halt dispatches Stopped while a task remains",
 
     osc::sim::SimContext ctx{fixture.sim.entity_registry(), L, nullptr,
                              nullptr, nullptr, nullptr, &fixture.sim};
-    fixture.unit->update(0.1, ctx);
+    one_tick(*fixture.unit, 0.1, ctx);
     const auto moving_position = fixture.unit->position();
     CHECK(fixture.unit->navigator().is_moving());
     CHECK(moving_position.x > 0.0f);
 
     // Stunned it keeps its order, but it does not move, and its legs stand still.
     fixture.unit->set_stunned_seconds(1.0f);
-    fixture.unit->update(0.1, ctx);
+    one_tick(*fixture.unit, 0.1, ctx);
     CHECK(fixture.unit->navigator().is_moving());
     CHECK(fixture.unit->position().x == Approx(moving_position.x));
 

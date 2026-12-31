@@ -3,7 +3,7 @@
 -- light, a sonar's or a missile defence's sphere, and the factories that FAF hangs behind its
 -- ships. Bone -1 is the middle of the body, half of SizeY up, and -2 its origin (0x006b1050).
 -- Bone 0 lies on its side in a quarter of the game's models.
-gate.want = 11
+gate.want = 12
 gate.ticks = 3000
 
 local function site(size)
@@ -43,6 +43,23 @@ ForkThread(function()
     WaitTicks(3)
     gate.row(reach > 2 and off(thing:GetPosition(), ship:GetPosition(bone)) < 0.01,
         'on a bone ' .. reach .. ' from the middle it is ' .. off(thing:GetPosition(), ship:GetPosition(bone)) .. ' from the bone')
+
+    -- What hangs on something younger that drives has its turn after that, and is not a tick behind.
+    local tag = Entity()
+    local cart = CreateUnitHPR('uel0201', 'ARMY_1', x + 4, GetSurfaceHeight(x + 4, z + 4), z + 4, 0, 0, 0)
+    tag:AttachTo(cart, 0)
+    IssueMove({ cart }, Vector(x + 4, 0, z + 60))
+    WaitTicks(20)
+    local lag, way = 0, 0
+    for _ = 1, 20 do
+        local was = { unpack(cart:GetPosition()) }
+        WaitTicks(1)
+        way = way + off(was, cart:GetPosition())
+        lag = math.max(lag, off(tag:GetPosition(), cart:GetPosition(0)))
+    end
+    gate.row(way > 2 and lag < 0.01, 'on a tank that is younger and drove ' .. way .. ' it was never more than ' .. lag .. ' from its bone')
+    tag:Destroy()
+    cart:Destroy()
 
     -- The gate's bones lie on their side, and it does not move.
     local hall = CreateUnitHPR('ueb0304', 'ARMY_1', x + 44, GetSurfaceHeight(x + 44, z + 20), z + 20, 0, math.pi / 3, 0)
