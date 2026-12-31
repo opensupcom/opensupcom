@@ -1309,10 +1309,12 @@ const vec4 VIOLET = vec4(0.5, 0.5, 1.0, 1.0), JADE = vec4(0.4, 1.0, 0.6, 0.8);
 const vec4 SKIN_SPEED = vec4(0.005, 0.02, -0.008, 0.008);
 const vec2 SKIN_SCALE = vec2(0.5, 4.0), SKIN_DIM = vec2(0.01, -0.0018);
 
+// The domes read all their pictures at the first set of coordinates. Up to FAF 3840 their models have the
+// same in the second one, and since 3841 nothing.
 vec4 uefDome() {
     vec4 frame = texture(texAlbedo, fragUV);
-    vec2 cloud = texture(texAlbedo, slid(3.0 * fragUV2, vec2(0.0003, 0.005))).rg;
-    vec3 grain = texture(texSpecTeam, slid(6.0 * fragUV2, vec2(-0.0003, -0.0008))).rgb;
+    vec2 cloud = texture(texAlbedo, slid(3.0 * fragUV, vec2(0.0003, 0.005))).rg;
+    vec3 grain = texture(texSpecTeam, slid(6.0 * fragUV, vec2(-0.0003, -0.0008))).rgb;
     vec3 bump = overBumped(
         2.0 * texture(texSecondary, slid(32.0 * fragUV, vec2(-0.001, -0.005))).ga - 1.0);
     float body = dot(bump, cloud.rgr);
@@ -1340,11 +1342,11 @@ vec4 uefDome() {
 vec4 cybranDome() {
     bool outer = pc.materialPass == 1u;
     vec4 ring = texture(texAlbedo, slid(fragUV, vec2(outer ? 0.01 : -0.01, 0.0)));
-    vec3 cells = texture(texAlbedo, slid(fragUV2, vec2(-0.002, 0.0))).rgb;
+    vec3 cells = texture(texAlbedo, slid(fragUV, vec2(-0.002, 0.0))).rgb;
     float speck = texture(texSpecTeam,
                           slid((outer ? 4.0 : 2.0) * fragUV, vec2(0.0, 0.0012))).b;
     vec2 veil = texture(texSpecTeam,
-                        slid(fragUV2, vec2(0.001, outer ? -0.003 : -0.0015))).gb;
+                        slid(fragUV, vec2(0.001, outer ? -0.003 : -0.0015))).gb;
 
     float shine = (cells.g - veil.y) * speck * ring.a;
     vec3 dome = vec3(0.05, 0.0, 0.3)
@@ -1365,10 +1367,10 @@ vec4 cybranDome() {
 
 vec4 aeonDome() {
     vec4 bands = texture(texAlbedo, fragUV);
-    float ripple = texture(texSpecTeam, slid(12.0 * fragUV2, vec2(0.0, 0.032))).r
+    float ripple = texture(texSpecTeam, slid(12.0 * fragUV, vec2(0.0, 0.032))).r
                  * texture(texSpecTeam, slid(8.0 * fragUV, vec2(0.012, -0.032))).r;
     Facet f = facet(bumped(
-        texture(texNormal, slid(12.0 * fragUV2, vec2(0.0, 0.0048)))));
+        texture(texNormal, slid(12.0 * fragUV, vec2(0.0, 0.0048)))));
     vec3 sky = skyMirrored(f);
     // The eye in its own mirror: bright where the dome faces it.
     float facing = clamp(2.0 * f.toEye * f.toEye - dot(f.eye, f.eye), 0.0, 1.0);
@@ -1384,7 +1386,7 @@ vec4 aeonDome() {
 }
 
 vec4 seraphimDome() {
-    vec3 normal = bumped(texture(texNormal, slid(11.0 * fragUV2, vec2(-0.005, -0.045))));
+    vec3 normal = bumped(texture(texNormal, slid(11.0 * fragUV, vec2(-0.005, -0.045))));
     vec2 bend = 0.1 * texture(texNormal, slid(fragUV, vec2(0.003, -0.0045))).rb;
     vec3 pattern = texture(texSpecTeam,
         slid(5.0 * fragUV, vec2(-0.00153, -0.0159)) + bend).rgb;
