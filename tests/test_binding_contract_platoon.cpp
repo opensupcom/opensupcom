@@ -410,3 +410,33 @@ unload=platoon:UnloadAllAtLocation({5,0,7})
     CHECK(lua_toboolean(L, -1) == 0);
     lua_pop(L, 1);
 }
+
+TEST_CASE("a squad of a template may be one kind of unit, by its name", "[platoon][template]") {
+    Fixture fixture;
+    fixture.unit("tank", 0, 10, 10, "Unassigned", {"LOW"})->set_blueprint_id("uel0201");
+    fixture.unit("bot", 0, 20, 10, "Unassigned", {"LOW"})->set_blueprint_id("uel0106");
+    CHECK(fixture.run(R"(
+        local function wants(name, min, max)
+            return {'template', 'plan', {name, min, max, 'Attack', 'None'}}
+        end
+        assert(platoon:CanFormPlatoon(wants('UEL0201', 1, 1), 1))
+        assert(platoon:CanFormPlatoon(wants('uel0201', 1, 1), 1, {10, 0, 10}, 5))
+        assert(not platoon:CanFormPlatoon(wants('uel0201', 1, 1), 1, {100, 0, 100}, 5), 'too far away')
+        assert(not platoon:CanFormPlatoon(wants('uel0201', 2, 2), 1), 'there is only one')
+        assert(not platoon:CanFormPlatoon(wants('url0107', 1, 1), 1), 'there is none')
+
+        -- The upgrades of the shields ask for at least none of each kind.
+        local either = wants('uel0106', 0, 1)
+        table.insert(either, {'url0107', 0, 1, 'Attack', 'None'})
+        assert(platoon:CanFormPlatoon(either, 1))
+        assert(not platoon:CanFormPlatoon(wants('url0107', 0, 1), 1), 'a platoon of nobody')
+        assert(not platoon:CanFormPlatoon(wants(highcat, 0, 1), 1), 'a platoon of nobody')
+        assert(platoon:CanFormPlatoon(wants(lowcat, 0, 1), 1))
+
+        local formed = platoon:FormPlatoon(wants('UEL0201', 1, 5), 1)
+        local units = formed:GetPlatoonUnits()
+        assert(table.getn(units) == 1 and units[1] == tank)
+        units = platoon:GetPlatoonUnits()
+        assert(table.getn(units) == 1 and units[1] == bot)
+    )"));
+}
