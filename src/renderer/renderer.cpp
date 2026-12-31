@@ -4410,12 +4410,11 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     }
     {
         PROFILE_ZONE("Render::overlay_update");
-        overlay_renderer_.update(sim, camera_, vp, texture_cache_,
+        overlay_renderer_.update(picture, camera_, vp, texture_cache_,
                                  ui_w, ui_h,
                                  presentation_dt_,
                                  &frustum,
-                                 fog(sim),
-                                 player_army_, &render_transforms_,
+                                 fog(sim), render_transforms_,
                                  presentation, ui_view.pixel_scale, hovered, &font_cache_);
     }
 
@@ -4441,8 +4440,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     {
         PROFILE_ZONE("Render::selection_update");
         selection_renderer_.update(
-            sim, presentation.select_boxes ? selected_ids : nullptr,
-            presentation.select_boxes ? hovered : 0, player_army_,
+            picture, presentation.select_boxes ? selected_ids : nullptr,
+            presentation.select_boxes ? hovered : 0,
             render_transforms_, mesh_cache_, texture_cache_, camera_, aspect,
             ui_width(), L, fi);
     }
@@ -4464,11 +4463,10 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     {
         PROFILE_ZONE("Render::icon_update");
-        strategic_icon_renderer_.update(sim, camera_, vp, selected_ids,
+        strategic_icon_renderer_.update(picture, sim.terrain(), camera_, vp, selected_ids,
                                         texture_cache_,
                                         ui_w, ui_h,
-                                        fog(sim),
-                                        player_army_, &render_transforms_,
+                                        fog(sim), render_transforms_,
                                         static_cast<f32>(ui_dispatch_.mouse_x()),
                                         static_cast<f32>(ui_dispatch_.mouse_y()),
                                         PresentationSwitches::current()
@@ -4489,20 +4487,19 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         const bool inside = v.view->contains(mx, my);
         constexpr f32 ELSEWHERE = std::numeric_limits<f32>::quiet_NaN();
         v.icons = strategic_icon_renderer_.add_view(
-            sim, *v.view->camera(), v.view->view_proj_matrix(), selected_ids,
+            picture, sim.terrain(), *v.view->camera(), v.view->view_proj_matrix(), selected_ids,
             v.ui.layout_w, v.ui.layout_h,
-            fog(sim), player_army_,
-            &render_transforms_, inside ? mx - v.view->left() : ELSEWHERE,
+            fog(sim), render_transforms_, inside ? mx - v.view->left() : ELSEWHERE,
             inside ? my - v.view->top() : ELSEWHERE,
             presentation.strategic_icon_scale);
         // No glow: these views lie over the finished picture.
         v.marks = overlay_renderer_.add_projectile_view(
-            sim, *v.view->camera(), v.view->view_proj_matrix(), v.ui.layout_w, v.ui.layout_h,
-            v.ui.pixel_scale, std::nullopt, fog(sim), player_army_, &render_transforms_,
+            picture, *v.view->camera(), v.view->view_proj_matrix(), v.ui.layout_w, v.ui.layout_h,
+            v.ui.pixel_scale, std::nullopt, fog(sim), render_transforms_,
             presentation);
         cartographic_selection_[i].update(
-            sim, presentation.select_boxes ? selected_ids : nullptr,
-            presentation.select_boxes ? hovered : 0, player_army_,
+            picture, presentation.select_boxes ? selected_ids : nullptr,
+            presentation.select_boxes ? hovered : 0,
             render_transforms_, mesh_cache_, texture_cache_, *v.view->camera(),
             v.ui.push_w() / v.ui.push_h(), v.ui.push_w(), L, fi);
     }

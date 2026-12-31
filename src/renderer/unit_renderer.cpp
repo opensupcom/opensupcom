@@ -7,8 +7,6 @@
 #include "renderer/vk_types.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/prop.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
 #include "map/visibility_grid.hpp"
 #include "picture/picture.hpp"
 
@@ -319,14 +317,6 @@ bool fow_should_draw(const map::VisibilityGrid* vis, u32 player_army,
 
 bool stowed(const picture::Unit& unit, bool own_or_ally) {
     return unit.carried && (own_or_ally ? unit.on_carrier : unit.flies);
-}
-
-bool stowed(const sim::SimState& sim, const sim::Unit& unit, bool own_or_ally) {
-    if (!unit.carried()) return false;
-    if (!own_or_ally) return unit.is_air_unit();
-    const auto* by = sim.entity_registry().find(
-        unit.transport_id() ? unit.transport_id() : unit.parent_entity_id());
-    return by && by->has_category("CARRIER");
 }
 
 void UnitRenderer::update(const picture::Picture& picture, MeshCache& mesh_cache,

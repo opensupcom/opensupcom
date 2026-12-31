@@ -24,15 +24,16 @@ namespace osc::blueprints {
 class BlueprintStore;
 }
 
-namespace osc::sim {
-class SimState;
-} // namespace osc::sim
+namespace osc::picture {
+struct Picture;
+} // namespace osc::picture
 
 namespace osc::vfs {
 class VirtualFileSystem;
 } // namespace osc::vfs
 
 namespace osc::map {
+class Terrain;
 class VisibilityGrid;
 } // namespace osc::map
 
@@ -150,15 +151,14 @@ public:
     static bool texel_takes_team_colour(u8 r, u8 g, u8 b);
 
     /// Once a frame. True if any unit is shown as an icon. `vis`: the fog hides the same units
-    /// as with meshes.
-    bool update(const sim::SimState& sim, const Camera& camera,
+    /// as with meshes. `terrain`: how high the deposits lie; null for where they say.
+    bool update(const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
                 const std::array<f32, 16>& vp_matrix,
                 const std::set<u32>* selected_ids,
                 TextureCache& tex_cache,
                 u32 viewport_w, u32 viewport_h,
-                const map::VisibilityGrid* vis = nullptr,
-                i32 player_army = 0,
-                const RenderTransformInterpolator* render_transforms = nullptr,
+                const map::VisibilityGrid* vis,
+                const RenderTransformInterpolator& transforms,
                 f32 mouse_x = std::numeric_limits<f32>::quiet_NaN(),
                 f32 mouse_y = std::numeric_limits<f32>::quiet_NaN(),
                 /// `ui_StrategicIconScale`. Given and not asked for here, because only
@@ -169,12 +169,11 @@ public:
     /// with a camera of its own. The mouse is in the view's coordinates, NaN when it is
     /// elsewhere. Returns the number render() and render_resources() take; update()'s own view
     /// is 0.
-    u32 add_view(const sim::SimState& sim, const Camera& camera,
+    u32 add_view(const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
                  const std::array<f32, 16>& vp_matrix,
                  const std::set<u32>* selected_ids, u32 viewport_w,
                  u32 viewport_h, const map::VisibilityGrid* vis,
-                 i32 player_army,
-                 const RenderTransformInterpolator* render_transforms,
+                 const RenderTransformInterpolator& transforms,
                  f32 mouse_x, f32 mouse_y, f32 icon_scale);
 
     /// With the program for icons.
@@ -297,12 +296,11 @@ private:
                                 f32& out_x, f32& out_y);
 
     /// Append one view's quads and remember which they are.
-    void collect_view(const sim::SimState& sim, const Camera& camera,
+    void collect_view(const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
                       const std::array<f32, 16>& vp_matrix,
                       const std::set<u32>* selected_ids, u32 viewport_w,
                       u32 viewport_h, const map::VisibilityGrid* vis,
-                      i32 player_army,
-                      const RenderTransformInterpolator* render_transforms,
+                      const RenderTransformInterpolator& transforms,
                       f32 mouse_x, f32 mouse_y, f32 icon_scale);
     void emit_quad(f32 x, f32 y, f32 w, f32 h,
                    f32 u0, f32 v0, f32 u1, f32 v1,
@@ -312,9 +310,9 @@ private:
                                 u32 cell_x, u32 cell_y, u32 cell_size,
                                 ProceduralIconShape shape);
 
-    /// The army's own, or by friend and foe as `viewer` sees it. Who only looks on, -1, has no
+    /// The army's own, or by friend and foe as the viewer sees it. Who only looks on, -1, has no
     /// friends, and sees the armies' own (exe 0x0086371e).
-    std::array<f32, 3> icon_color(const sim::SimState& sim, i32 army, i32 viewer) const;
+    std::array<f32, 3> icon_color(const picture::Picture& picture, i32 army) const;
 
     static std::string normalize_blueprint_id(std::string_view id);
     StrategicIconUV cell_uv(u32 cell) const;

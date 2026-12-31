@@ -5,15 +5,13 @@
 #include "core/color.hpp"
 #include "map/terrain.hpp"
 #include "map/visibility_grid.hpp"
+#include "picture/picture.hpp"
 #include "renderer/army_colors.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/dds_decode.hpp"
 #include "renderer/texture_cache.hpp"
 #include "renderer/unit_renderer.hpp"
 #include "renderer/render_transform.hpp"
-#include "sim/entity.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
 #include "vfs/virtual_file_system.hpp"
 
 #include <spdlog/spdlog.h>
@@ -37,7 +35,7 @@ namespace {
 constexpr const char* STRATEGIC_ICON_DIR =
     "/textures/ui/common/game/strategicicons/";
 
-// The pictures for mass and hydrocarbon, in the order of sim::ResourceDeposit::Type.
+// The pictures for mass and hydrocarbon, by picture::Deposit::type.
 constexpr std::array<std::string_view, 2> RESOURCE_ICON_PATHS = {
     "/env/common/splats/mass_strategic.dds",
     "/env/common/splats/hydrocarbon_strategic.dds",
@@ -140,7 +138,7 @@ std::unordered_map<std::string, std::string> module_strings(lua_State* L, const 
 }
 
 /// By whether it can move and the layer it is on (exe 0x008627c0).
-UnknownKind unknown_kind(const sim::BlipSnapshot& blip) {
+UnknownKind unknown_kind(const picture::Blip& blip) {
     if (!blip.mobile) return UnknownKind::Structure;
     if (blip.layer & 0x0E) return UnknownKind::Naval; // Seabed, Sub, Water
     return blip.layer & 0x10 ? UnknownKind::Air : UnknownKind::Land;
@@ -932,12 +930,11 @@ void StrategicIconRenderer::emit_quad(
 }
 
 bool StrategicIconRenderer::update(
-    const sim::SimState& sim, const Camera& camera,
+    const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
     const std::array<f32, 16>& vp_matrix,
     const std::set<u32>* selected_ids, TextureCache& texture_cache,
     u32 viewport_w, u32 viewport_h, const map::VisibilityGrid* vis,
-    i32 player_army,
-    const RenderTransformInterpolator* render_transforms,
+    const RenderTransformInterpolator& transforms,
     f32 mouse_x, f32 mouse_y,
     f32 icon_scale) {
     (void)texture_cache;
@@ -947,47 +944,45 @@ bool StrategicIconRenderer::update(
     views_.clear();
     quad_count_ = 0;
     strategic_zoom_active_ = false;
-    collect_view(sim, camera, vp_matrix, selected_ids, viewport_w, viewport_h,
-                 vis, player_army, render_transforms, mouse_x, mouse_y,
-                 icon_scale);
+    collect_view(picture, terrain, camera, vp_matrix, selected_ids, viewport_w, viewport_h,
+                 vis, transforms, mouse_x, mouse_y, icon_scale);
     return strategic_zoom_active_;
 }
 
-std::array<f32, 3> StrategicIconRenderer::icon_color(const sim::SimState& sim, i32 army,
-                                                     i32 viewer) const {
+std::array<f32, 3> StrategicIconRenderer::icon_color(const picture::Picture& picture, i32 army) const {
+    const i32 viewer = picture.viewer;
     if (team_colors_.on && army >= 0 && viewer >= 0) {
         if (static_cast<size_t>(army) < team_colors_.by_army.size())
             return team_colors_.by_army[static_cast<size_t>(army)];
-        const Relation relation = army == viewer              ? Self
-                                  : sim.is_ally(viewer, army)  ? Ally
-                                  : sim.is_enemy(viewer, army) ? Enemy
-                                                               : Neutral;
+        const Relation relation = army == viewer                  ? Self
+                                  : picture.is_ally(viewer, army)  ? Ally
+                                  : picture.is_enemy(viewer, army) ? Enemy
+                                                                   : Neutral;
         if (relation_colors_[relation]) return *relation_colors_[relation];
     }
-    return army_color(sim, army, 0.7f);
+    return army_color(picture, army, 0.7f);
 }
 
 u32 StrategicIconRenderer::add_view(
-    const sim::SimState& sim, const Camera& camera,
+    const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
     const std::array<f32, 16>& vp_matrix, const std::set<u32>* selected_ids,
     u32 viewport_w, u32 viewport_h, const map::VisibilityGrid* vis,
-    i32 player_army, const RenderTransformInterpolator* render_transforms,
+    const RenderTransformInterpolator& transforms,
     f32 mouse_x, f32 mouse_y, f32 icon_scale) {
     const bool main_view_zoomed_out = strategic_zoom_active_;
-    collect_view(sim, camera, vp_matrix, selected_ids, viewport_w, viewport_h,
-                 vis, player_army, render_transforms, mouse_x, mouse_y,
-                 icon_scale);
+    collect_view(picture, terrain, camera, vp_matrix, selected_ids, viewport_w, viewport_h,
+                 vis, transforms, mouse_x, mouse_y, icon_scale);
     strategic_zoom_active_ = main_view_zoomed_out;
     return static_cast<u32>(views_.size() - 1);
 }
 
 void StrategicIconRenderer::collect_view(
-    const sim::SimState& sim, const Camera& camera,
+    const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
     const std::array<f32, 16>& vp_matrix, const std::set<u32>* selected_ids,
     u32 viewport_w, u32 viewport_h, const map::VisibilityGrid* vis,
-    i32 player_army, const RenderTransformInterpolator* render_transforms,
+    const RenderTransformInterpolator& transforms,
     f32 mouse_x, f32 mouse_y, f32 icon_scale) {
-    vis = map::fog_of(vis, player_army);
+    vis = map::fog_of(vis, picture.viewer);
     View out;
     out.first_icon = quad_count_;
     const bool main_view = views_.empty();
@@ -1025,13 +1020,12 @@ void StrategicIconRenderer::collect_view(
 
     // `blip`: what the army knows of it, when it is not in sight (exe 0x00863470, 0x00863590).
     const auto admit_icon = [&](u32 entity_id, std::string_view blueprint_id,
-                                const sim::Vector3& position, i32 army,
-                                const sim::BlipSnapshot* blip, const sim::Entity* live) {
+                                const Vector3& position, i32 army,
+                                const picture::Blip* blip, const picture::Unit* live) {
         if (!unit_icons_enabled_) return;
-        const bool unknown = blip && !blip->seen_in_vision();
+        const bool unknown = blip && !blip->seen;
         // A contact has no mesh, so it has an icon however near (exe 0x00861d05).
-        const bool contact = blip && blip->presentation() !=
-                                         sim::BlipSnapshot::Presentation::FrozenStructure;
+        const bool contact = blip && blip->shown != picture::Blip::Shown::Building;
         const auto* metadata = blueprint_icon(blueprint_id);
         // A unit without a StrategicIconName is passed over (exe 0x008618dc): the drones that
         // build for a Cybran engineer, the factory FAF hangs on a Fatboy.
@@ -1057,8 +1051,8 @@ void StrategicIconRenderer::collect_view(
             return;
         }
         // Nor does its colour tell whose it is, until somebody has looked (exe 0x0086370a).
-        auto [r, g, b] = unknown ? unknown_color_ : icon_color(sim, army, player_army);
-        if (blip && (blip->flags & sim::kReconMaybeDead)) // half as bright (0x008637c9)
+        auto [r, g, b] = unknown ? unknown_color_ : icon_color(picture, army);
+        if (blip && blip->maybe_dead) // half as bright (0x008637c9)
             for (f32* channel : {&r, &g, &b})
                 *channel = std::floor(std::round(*channel * 255.0f) * 0.5f) / 255.0f;
         const auto cell_of = [&](StrategicIconState state) {
@@ -1088,7 +1082,7 @@ void StrategicIconRenderer::collect_view(
             screen_culled++;
             return;
         }
-        const auto mark = live ? underlay_cells_.find(live->strategic_underlay()) : underlay_cells_.end();
+        const auto mark = live ? underlay_cells_.find(live->underlay) : underlay_cells_.end();
         // What lies over what (exe 0x00861e52): what is on the ground or in the water, aircraft,
         // the important and what has a mark under it, the selected, the one under the mouse.
         const u8 layer = over ? 4
@@ -1100,81 +1094,49 @@ void StrategicIconRenderer::collect_view(
                            mark == underlay_cells_.end() ? kNoCell : mark->second, layer});
     };
 
-    sim.entity_registry().for_each_unit([&](const sim::Entity& entity) {
+    for (const auto& unit : picture.units) {
         // What dies has no icon any more, whoever's it is (exe 0x008616ec).
-        if (entity.destroyed() || entity.is_killed()) return;
+        if (unit.destroyed || unit.killed) continue;
         total_units++;
         // Nor has what is still being built (exe 0x00861cd1).
-        if (static_cast<const sim::Unit&>(entity).is_being_built()) return;
-        if (stowed(sim, static_cast<const sim::Unit&>(entity),
-                   !vis || entity.army() == player_army ||
-                       (entity.army() >= 0 && sim.is_ally(entity.army(), player_army))))
-            return;
-        if (vis) {
-            if (sim.recon_presentation_for(entity.entity_id(), player_army)) {
-                fog_culled++;
-                return;
-            }
-            const auto position = render_transforms
-                                      ? render_transforms->position(entity)
-                                      : entity.position();
-            const bool own_or_ally =
-                entity.army() == player_army ||
-                (entity.army() >= 0 &&
-                 sim.is_ally(entity.army(), player_army));
-            const bool has_intel =
-                own_or_ally
-                    ? false
-                    : sim.has_any_intel(&entity,
-                                        static_cast<u32>(player_army));
-            if (!fow_should_draw(vis, static_cast<u32>(player_army),
-                                 position.x, position.z, own_or_ally,
-                                 false, has_intel)) {
-                fog_culled++;
-                return;
-            }
+        if (unit.being_built) continue;
+        const bool own_or_ally = picture.friendly(unit.army);
+        if (stowed(unit, !vis || own_or_ally)) continue;
+        const auto position = transforms.position(unit);
+        if (vis && (unit.as_blip || !fow_should_draw(vis, static_cast<u32>(picture.viewer), position.x, position.z,
+                                                     own_or_ally, false, unit.detected))) {
+            fog_culled++;
+            continue;
         }
-        const auto position = render_transforms
-                                  ? render_transforms->position(entity)
-                                  : entity.position();
-        admit_icon(entity.entity_id(), entity.blueprint_id(), position,
-                   entity.army(), nullptr, &entity);
-    });
+        admit_icon(unit.id, unit.blueprint.str(), position, unit.army, nullptr, &unit);
+    }
 
     // What the army has only a blip of: contacts, and the buildings it remembers. One that was
     // killed while something detected it has no icon, though its blip stays until somebody
     // looks (exe 0x005c8790, 0x008616ec).
     if (vis) {
-        for (const auto* snap :
-             sim.recon_presentations(static_cast<u32>(player_army))) {
-            if (!snap || snap->dead) continue;
-            const auto* live = sim.entity_registry().find(snap->entity_id);
-            if (live && live->destroyed()) live = nullptr;
-            if (live && live->is_unit() &&
-                stowed(sim, static_cast<const sim::Unit&>(*live), /*own_or_ally=*/false))
-                continue;
+        for (const auto& blip : picture.blips) {
+            if (blip.dead) continue;
+            const auto* live = picture.find(blip.id);
+            if (live && live->destroyed) live = nullptr;
+            const auto* unit = live && live->is_unit() ? static_cast<const picture::Unit*>(live) : nullptr;
+            if (unit && stowed(*unit, /*own_or_ally=*/false)) continue;
             // A contact moves evenly between its places of the last two ticks, which the player
             // knows already. A building that is remembered stays where it was seen.
-            const bool current_contact =
-                snap->presentation() != sim::BlipSnapshot::Presentation::FrozenStructure;
-            const auto blip_position = current_contact && live && render_transforms
-                                           ? render_transforms->position(*live)
-                                           : snap->last_known_position;
+            const bool current_contact = blip.shown != picture::Blip::Shown::Building;
+            const auto blip_position =
+                current_contact && live ? transforms.position(*live) : blip.place.position;
             // OSC_BLIP_TRACE=1 writes where the icon was drawn and where the contact was in the
             // last tick, for a test.
             static const bool trace = std::getenv("OSC_BLIP_TRACE") != nullptr;
             if (trace)
                 spdlog::info("[BlipIcon] id={} current={} blend={:.3f} "
                              "admitted=({:.4f},{:.4f}) tick=({:.4f},{:.4f})",
-                             snap->entity_id, current_contact ? 1 : 0,
-                             render_transforms
-                                 ? render_transforms->blend_fraction() : -1.0f,
+                             blip.id, current_contact ? 1 : 0, transforms.blend_fraction(),
                              blip_position.x, blip_position.z,
-                             snap->last_known_position.x,
-                             snap->last_known_position.z);
-            admit_icon(snap->entity_id,
-                       snap->seen_in_vision() ? snap->blueprint_id : snap->source_blueprint,
-                       blip_position, snap->entity_army, snap, live);
+                             blip.place.position.x, blip.place.position.z);
+            admit_icon(blip.id, (blip.seen ? blip.blueprint : blip.source_blueprint).str(), blip_position,
+                       blip.army, &blip, unit);
         }
     }
 
@@ -1212,7 +1174,7 @@ void StrategicIconRenderer::collect_view(
     u32 resource_screen_culled = 0;
     std::array<u32, 2> resource_emitted{};
     const auto play = camera.playable_rect();
-    for (const sim::ResourceDeposit& deposit : sim.resource_deposits()) {
+    for (const auto& deposit : picture.deposits) {
         resource_total++;
         const size_t type = static_cast<size_t>(deposit.type);
         if (type >= resource_cells_ready_.size() ||
@@ -1224,9 +1186,7 @@ void StrategicIconRenderer::collect_view(
             deposit.x + half > play[2] || deposit.z + half > play[3])
             continue;
 
-        const f32 terrain_y = sim.terrain()
-            ? sim.terrain()->get_terrain_height(deposit.x, deposit.z)
-            : deposit.y;
+        const f32 terrain_y = terrain ? terrain->get_terrain_height(deposit.x, deposit.z) : deposit.y;
         const f32 lod_metric =
             renderer::lod_metric(lod_plane, deposit.x, terrain_y, deposit.z);
         if (!resource_threshold_reached(lod_metric)) {

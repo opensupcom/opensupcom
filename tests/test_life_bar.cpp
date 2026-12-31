@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "drawn_match.hpp"
 #include "blueprints/blueprint_store.hpp"
 #include "lua/lua_state.hpp"
 #include "renderer/camera.hpp"
@@ -107,8 +108,8 @@ struct LifeBarWorld {
         osc::u32 under_mouse = 0,
         int army = 0, osc::f32 pixel_scale = 1.0f) {
         camera.set_distance(zoom);
-        overlay.update(sim, camera, camera.view_proj(ASPECT),
-                       textures, W, H, 0.0f, nullptr, sim.visibility_grid(), army, nullptr,
+        overlay.update(*osc::picture::picture_of(sim, army), camera, camera.view_proj(ASPECT),
+                       textures, W, H, 0.0f, nullptr, sim.visibility_grid(), {},
                        switches, pixel_scale, under_mouse);
     }
 };
@@ -284,8 +285,8 @@ TEST_CASE("Every view has the marks of shots, by its own zoom",
     const renderer::PresentationSwitches switches;
     const auto add = [&](const renderer::Camera& c, f32 scale = 1.0f) {
         return world.overlay.add_projectile_view(
-            world.sim, c, c.view_proj(1.0f), 200, 200, scale, std::nullopt,
-            world.sim.visibility_grid(), 0, nullptr, switches);
+            *picture::picture_of(world.sim, 0), c, c.view_proj(1.0f), 200, 200, scale, std::nullopt,
+            world.sim.visibility_grid(), {}, switches);
     };
     const auto of = [&](u32 view) {
         std::vector<renderer::ProjectileMarkerProbe> out;
@@ -566,8 +567,9 @@ TEST_CASE("a name is black and then green, a quad for each letter", "[renderer][
     const auto quads = [&](const char* name) {
         unit.set_custom_name(name);
         world.camera.set_distance(130);
-        world.overlay.update(world.sim, world.camera, world.camera.view_proj(LifeBarWorld::ASPECT), world.textures,
-                             LifeBarWorld::W, LifeBarWorld::H, 0, nullptr, nullptr, 0, nullptr, {}, 1, 0,
+        world.overlay.update(*osc::picture::picture_of(world.sim, 0), world.camera,
+                             world.camera.view_proj(LifeBarWorld::ASPECT), world.textures,
+                             LifeBarWorld::W, LifeBarWorld::H, 0, nullptr, nullptr, {}, {}, 1, 0,
                              &window.renderer().font_cache());
         return world.overlay.quad_count();
     };
@@ -766,12 +768,12 @@ TEST_CASE("which bars lie under a life bar", "[renderer][life-bar]") {
     using osc::renderer::lower_bars;
     using Bars = std::vector<osc::renderer::LowerBar>;
     using Color = std::array<osc::f32, 4>;
-    osc::sim::Unit unit;
-    unit.set_work_progress(0.3f);
+    osc::picture::Unit unit;
+    unit.work = 0.3f;
     const Color work = lower_bars(unit, 0)[0].color;
-    unit.set_fuel_ratio(0.8f);
+    unit.fuel = 0.8f;
     const Color fuel = lower_bars(unit, 0)[0].color;
-    unit.set_shield_ratio(0.5f);
+    unit.shield = 0.5f;
     const Color shield = lower_bars(unit, 0)[0].color;
     CHECK((work != fuel && fuel != shield && shield != work));
     const auto same = [](const Bars& bars, const Bars& expected) {
@@ -782,19 +784,19 @@ TEST_CASE("which bars lie under a life bar", "[renderer][life-bar]") {
     };
 
     CHECK(same(lower_bars(unit, 0), {{0.5f, shield}, {0.8f, fuel}}));
-    unit.set_fuel_ratio(-1.0f); // it needs none
+    unit.fuel = -1.0f; // it needs none
     CHECK(same(lower_bars(unit, 0), {{0.5f, shield}, {0.3f, work}}));
-    unit.set_shield_ratio(0.0f);
+    unit.shield = 0.0f;
     CHECK(same(lower_bars(unit, 0), {{0.3f, work}}));
-    unit.set_fuel_ratio(0.2f);
+    unit.fuel = 0.2f;
     CHECK(same(lower_bars(unit, 0), {{0.3f, work}}));
 
     // An empty tank: a full red bar for the second half of every ten ticks.
-    unit.set_fuel_ratio(0.0f);
+    unit.fuel = 0.0f;
     const Color red{1, 0, 0, 1};
     CHECK(same(lower_bars(unit, 12), {{0.3f, work}}));
     CHECK(same(lower_bars(unit, 17), {{1.0f, red}}));
-    unit.set_shield_ratio(0.5f);
+    unit.shield = 0.5f;
     CHECK(same(lower_bars(unit, 12), {{0.5f, shield}, {0.0f, fuel}}));
     CHECK(same(lower_bars(unit, 17), {{0.5f, shield}, {1.0f, red}}));
 }

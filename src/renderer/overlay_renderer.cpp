@@ -1,20 +1,12 @@
 #include "renderer/overlay_renderer.hpp"
 #include "renderer/draw_counter.hpp"
-#include "renderer/entity_presentation.hpp"
 #include "renderer/army_colors.hpp"
 #include "blueprints/blueprint_store.hpp"
 #include "core/utf8.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/font_cache.hpp"
 #include "renderer/texture_cache.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/entity.hpp"
-#include "sim/unit.hpp"
-#include "sim/projectile.hpp"
-#include "sim/unit_command.hpp"
-#include "sim/shield.hpp"
-#include "sim/army_brain.hpp"
-#include "sim/bone_data.hpp"
+#include "picture/picture.hpp"
 #include "renderer/unit_renderer.hpp"
 #include "renderer/render_transform.hpp"
 #include "map/visibility_grid.hpp"
@@ -130,7 +122,7 @@ void OverlayRenderer::build_life_bar_catalog(
         explicit_size, explicit_height);
 }
 
-std::vector<LowerBar> lower_bars(const sim::Unit& unit, f32 ticks) {
+std::vector<LowerBar> lower_bars(const picture::Unit& unit, f32 ticks) {
     // ui_ShieldBarColor, ui_FuelBarColor, ui_FuelWarningColor, ui_ProgressBarColor and
     // ui_FuelEmptyBlinkRate as both exes ship them.
     static constexpr std::array<f32, 4> kShield{0.0f, 195 / 255.0f, 247 / 255.0f, 1.0f};
@@ -139,9 +131,9 @@ std::vector<LowerBar> lower_bars(const sim::Unit& unit, f32 ticks) {
     static constexpr std::array<f32, 4> kWork{1.0f, 0.6f, 0.0f, 1.0f};
     static constexpr f32 kBlinkRate = 0.1f;
 
-    const f32 shield = unit.shield_ratio();
-    const f32 fuel = unit.fuel_ratio(); // -1 for what needs none
-    const f32 work = unit.work_progress();
+    const f32 shield = unit.shield;
+    const f32 fuel = unit.fuel;
+    const f32 work = unit.work;
     const LowerBar blinking{1.0f, kWarning};
     const bool blinks = fuel > -1.0f && fuel <= 0.0f &&
                         std::fmod(ticks * kBlinkRate, 1.0f) > 0.5f;
@@ -474,17 +466,17 @@ void OverlayRenderer::emit_dashed_line(f32 x0, f32 y0, f32 x1, f32 y1,
     emit_to(dashed_batch_, x0, y0, x1, y1, thickness, r, g, b, a, u_scale);
 }
 
-void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
+void OverlayRenderer::update(const picture::Picture& picture, const Camera& camera,
                               const std::array<f32, 16>& vp_matrix,
                               TextureCache& tex_cache,
                               u32 viewport_w, u32 viewport_h,
                               f32 dt,
                               const Frustum* frustum,
                               const map::VisibilityGrid* vis,
-                              i32 player_army,
-                              const RenderTransformInterpolator* render_transforms,
+                              const RenderTransformInterpolator& transforms,
                               const PresentationSwitches& switches,
                               f32 framebuffer_scale, u32 under_mouse, FontCache* fonts) {
+    const i32 player_army = picture.viewer;
     vis = map::fog_of(vis, player_army);
     quads_.clear();
     quad_runs_.clear();
@@ -525,71 +517,48 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
     // Once for all units, as the icons (exe 0x00861be0).
     const bool near_enough_for_bars = target_width(camera) < switches.life_bar_lod;
 
-    auto& registry = sim.entity_registry();
-    auto presentation_position = [&](const sim::Entity& entity) {
-        return render_transforms ? render_transforms->position(entity)
-                                 : entity.position();
-    };
-
-    const f32 ticks = static_cast<f32>(sim.tick_count()) +
-                      (render_transforms ? render_transforms->blend_fraction() : 0.0f);
+    const f32 ticks = static_cast<f32>(picture.tick) + transforms.blend_fraction();
 
     // Who has bars (exe 0x00861bcb, FAF 0x0085bfdb): the living, and not what is built inside
     // the one that is upgraded to it. Own units and allies always, others while they are in
     // sight and under the mouse, or forced. What is remembered or a blip has none, nor what its
     // carrier stands for (stowed).
-    const auto may_have_bars = [&](const sim::Unit& unit) {
-        if (unit.is_killed()) return false;
-        const bool friendly = !map::has_fog(player_army) || unit.army() == player_army ||
-                              (unit.army() >= 0 && sim.is_ally(unit.army(), player_army));
+    const auto may_have_bars = [&](const picture::Unit& unit) {
+        if (unit.killed) return false;
+        const bool friendly = !map::has_fog(player_army) || picture.friendly(unit.army);
         if (!friendly) {
-            const bool in_sight =
-                !vis || (sim.recon_flags(&unit, static_cast<u32>(player_army)) & sim::kReconLosNow);
-            if (!in_sight || !(switches.force_enemy_bars || unit.entity_id() == under_mouse))
+            const bool in_sight = !vis || unit.in_sight;
+            if (!in_sight || !(switches.force_enemy_bars || unit.id == under_mouse))
                 return false;
         }
-        if (stowed(sim, unit, friendly) || (unit.carried() && !switches.attached_unit_bars)) // 0x00861c65
+        if (stowed(unit, friendly) || (unit.carried && !switches.attached_unit_bars)) // 0x00861c65
             return false;
-        return !unit.has_unit_state("BeingUpgraded");
+        return !unit.being_upgraded;
     };
 
     // The units' life bars. What joins two buildings is their scripts' beams alone (exe
     // 0x008749e0).
-    registry.for_each_unit([&](const sim::Entity& entity) {
-        if (entity.destroyed()) return;
-
-        const u32 id = entity.entity_id();
-        const i32 owner = entity.army();
-        if (sim.recon_presentation_for(id, player_army)) return; // a blip, or remembered
-        auto pos = presentation_position(entity);
+    for (const auto& unit : picture.units) {
+        if (unit.destroyed || unit.as_blip) continue;
+        const auto pos = transforms.position(unit);
 
         // Not in the picture.
-        if (frustum && !frustum->is_sphere_visible(pos.x, pos.y, pos.z, 10.0f)) return;
+        if (frustum && !frustum->is_sphere_visible(pos.x, pos.y, pos.z, 10.0f)) continue;
 
         // Nothing for what the fog hides.
-        if (vis) {
-            const bool own_or_ally =
-                owner == player_army ||
-                (owner >= 0 && sim.is_ally(owner, player_army));
-            const bool has_intel =
-                own_or_ally
-                    ? false
-                    : sim.has_any_intel(&entity, static_cast<u32>(player_army));
-            if (!fow_should_draw(vis, static_cast<u32>(player_army),
-                                 pos.x, pos.z, own_or_ally,
-                                 /*is_prop=*/false, has_intel))
-                return;
-        }
+        if (vis && !fow_should_draw(vis, static_cast<u32>(player_army), pos.x, pos.z, picture.friendly(unit.army),
+                                    /*is_prop=*/false, unit.detected))
+            continue;
 
         // -- The life bar --
         // As in retail, all that is at a unit's bar together (exe 0x00862930, FAF 0x0085cd40).
-        const f32 hp_frac = entity.max_health() > 0
-            ? std::clamp(entity.health() / entity.max_health(), 0.0f, 1.0f) : 1.0f;
+        const f32 hp_frac = unit.max_health > 0
+            ? std::clamp(unit.health / unit.max_health, 0.0f, 1.0f) : 1.0f;
         const LifeBarStyle default_style;
-        const LifeBarStyle* style = life_bar_style(entity.blueprint_id());
+        const LifeBarStyle* style = life_bar_style(unit.blueprint.str());
         if (!style) style = &default_style;
         if (switches.render_unit_bars && near_enough_for_bars && style->render &&
-            may_have_bars(static_cast<const sim::Unit&>(entity))) {
+            may_have_bars(unit)) {
             const f32 world_w = style->size > 0.0f
                                     ? style->size
                                     : DEFAULT_LIFE_BAR_WIDTH;
@@ -600,8 +569,8 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
             // space (exe 0x00862ab6), so it goes along the camera's up.
             const f32 yaw = camera.yaw();
             const f32 pitch = camera.pitch();
-            const sim::Vector3 right{std::cos(yaw), 0, -std::sin(yaw)};
-            const sim::Vector3 up{-std::sin(yaw) * std::sin(pitch), std::cos(pitch),
+            const Vector3 right{std::cos(yaw), 0, -std::sin(yaw)};
+            const Vector3 up{-std::sin(yaw) * std::sin(pitch), std::cos(pitch),
                                   -std::cos(yaw) * std::sin(pitch)};
             const f32 drop = style->offset + GLOBAL_LIFE_BAR_OFFSET;
             const auto project = [&](f32 along, f32 above, f32& x, f32& y) {
@@ -635,14 +604,14 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
                 else if (hp_frac > BAD_HEALTH_CUTOFF)
                     color = {1.0f, 1.0f, 0.0f, 1.0f};
                 draw_bar(bar_y, hp_frac, color);
-                life_bar_probes_.push_back({entity.entity_id(), bar_x, bar_y,
+                life_bar_probes_.push_back({unit.id, bar_x, bar_y,
                                             bar_w, bar_h, hp_frac, color});
                 // The bars under it stand 2 pixels apart, and one that is empty is not drawn
                 // (exe 0x00862e1f). Only of the viewer's own: of a stranger, and of an ally,
                 // the interface has the blip, and a blip has no shield, fuel or work (exe
                 // 0x005c5a80, 0x006b26c0). GetRolloverInfo says the same.
-                auto lower = !map::has_fog(player_army) || owner == player_army
-                                 ? lower_bars(static_cast<const sim::Unit&>(entity), ticks)
+                auto lower = !map::has_fog(player_army) || unit.army == player_army
+                                 ? lower_bars(unit, ticks)
                                  : std::vector<LowerBar>{};
                 f32 lowest = bar_y;
                 for (const auto& bar : lower) {
@@ -653,14 +622,13 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
                 life_bar_probes_.back().lower = std::move(lower);
                 // The name goes with the bars: whose have none, or from too far away, has no
                 // name either (exe 0x00861c8f, 0x00862547).
-                if (const auto& name = static_cast<const sim::Unit&>(entity).custom_name();
-                    switches.custom_names && !name.empty()) {
+                if (const std::string& name = unit.custom_name; switches.custom_names && !name.empty()) {
                     life_bar_probes_.back().name = name;
                     emit_name(fonts, name, bar_x + bar_w * 0.5f, lowest + bar_h);
                 }
             }
         }
-    });
+    }
 
     // There are no lines or flashes of ours for work, shots or deaths. Beams, emitters and
     // explosions are made by the shipped scripts and drawn in the scene.
@@ -675,53 +643,51 @@ void OverlayRenderer::update(const sim::SimState& sim, const Camera& camera,
     mark_runs_.clear();
     mark_views_.clear();
     projectile_marker_probes_.clear();
-    add_projectile_view(sim, camera, vp_matrix, viewport_w, viewport_h, framebuffer_scale,
-                        dt, vis, player_army, render_transforms, switches);
+    add_projectile_view(picture, camera, vp_matrix, viewport_w, viewport_h, framebuffer_scale,
+                        dt, vis, transforms, switches);
 }
 
-void OverlayRenderer::find_shots(const sim::SimState& sim, const map::VisibilityGrid* vis,
-                                 i32 player_army, const RenderTransformInterpolator* transforms,
+void OverlayRenderer::find_shots(const picture::Picture& picture, const map::VisibilityGrid* vis,
+                                 const RenderTransformInterpolator& transforms,
                                  const PresentationSwitches& switches) {
+    const i32 player_army = picture.viewer;
     vis = map::fog_of(vis, player_army);
     shots_found_ = true;
     shots_.clear();
-    sim.entity_registry().for_each_other([&](const sim::Entity& entity) {
-        if (!entity.is_projectile() || entity.destroyed() ||
-            entity_presentation_hidden(entity)) return;
-        const auto* style = projectile_marker_style(entity.blueprint_id());
-        if (!style || !style->projectile_category) return;
+    for (const auto& shot : picture.others) {
+        if (!shot.is_shot() || shot.destroyed || shot.hidden) continue;
+        const auto* style = projectile_marker_style(shot.blueprint.str());
+        if (!style || !style->projectile_category) continue;
         if (style->named_icon) {
             if (!switches.render_projectile_icons || !style->texture ||
-                !style->width || !style->height) return;
-        } else if (!std::isfinite(style->size) || style->size <= 0 || entity.army() < 0) return;
-        const auto pos = transforms ? transforms->position(entity) : entity.position();
-        const auto& projectile = static_cast<const sim::Projectile&>(entity);
-        if (vis && entity.army() != player_army &&
-            !vis->has_layer_vision(pos.x, pos.z, static_cast<u32>(player_army),
-                                   projectile.in_water)) return;
+                !style->width || !style->height) continue;
+        } else if (!std::isfinite(style->size) || style->size <= 0 || shot.army < 0) continue;
+        const auto pos = transforms.position(shot);
+        if (vis && shot.army != player_army &&
+            !vis->has_layer_vision(pos.x, pos.z, static_cast<u32>(player_army), shot.in_water)) continue;
         std::array<f32, 3> color{1, 1, 0};
         if (style->named_icon) {
             color = {1, 1, 1};
         } else if (!switches.force_weapons_yellow) {
-            color = army_color(sim, entity.army(), 1.0f);
+            color = army_color(picture, shot.army, 1.0f);
         }
-        shots_.push_back({entity.entity_id(), pos, style, color});
-    });
+        shots_.push_back({shot.id, pos, style, color});
+    }
 }
 
 // The marks of shots, in every view there is, the minimap too, and nearly the last of all (exe
 // 0x00867d90). They come on top of the shots themselves. All that is asked of the view is its
 // zoom.
 u32 OverlayRenderer::add_projectile_view(
-    const sim::SimState& sim, const Camera& camera, const std::array<f32, 16>& vp_matrix,
+    const picture::Picture& picture, const Camera& camera, const std::array<f32, 16>& vp_matrix,
     u32 viewport_w, u32 viewport_h, f32 pixel_scale, std::optional<f32> glow_dt,
-    const map::VisibilityGrid* vis, i32 player_army,
-    const RenderTransformInterpolator* transforms, const PresentationSwitches& switches) {
+    const map::VisibilityGrid* vis, const RenderTransformInterpolator& transforms,
+    const PresentationSwitches& switches) {
     MarkView view{static_cast<u32>(mark_runs_.size()), 0};
     const u32 index = static_cast<u32>(mark_views_.size());
     if (switches.draws_ui() && camera.distance() >= switches.strategic_projectile_lod) {
         // Where they are and who sees them is the same in every view.
-        if (!shots_found_) find_shots(sim, vis, player_army, transforms, switches);
+        if (!shots_found_) find_shots(picture, vis, transforms, switches);
         const f32 sw = static_cast<f32>(viewport_w), sh = static_cast<f32>(viewport_h);
         const f32 scale = pixel_scale > 0 ? pixel_scale : 1.0f;
         for (const auto& shot : shots_) {

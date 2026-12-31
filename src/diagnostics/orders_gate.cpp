@@ -1741,7 +1741,8 @@ void check_team_colours(Fixture& f) {
     };
     const auto drawn = [&](osc::u32 id) -> std::string {
         icons.set_team_colors(osc::renderer::TeamColors::current(f.ui()));
-        icons.update(f.sim(), f.cam, f.cam.view_proj(1600.0f / 900.0f), nullptr, textures, 1600, 900, nullptr, me);
+        icons.update(*osc::picture::picture_of(f.sim(), me), f.sim().terrain(), f.cam, f.cam.view_proj(1600.0f / 900.0f),
+                     nullptr, textures, 1600, 900, nullptr, {});
         for (const auto& icon : icons.drawn_icons()) {
             if (icon.entity_id != id) continue;
             osc::u32 rgb = 0;
@@ -1783,8 +1784,8 @@ void check_unit_names(Fixture& f) {
     osc::renderer::OverlayRenderer bars;
     bars.build_life_bar_catalog(f.ctx.store, f.sim_lua());
     const auto name = [&](osc::u32 id) -> std::string {
-        bars.update(f.sim(), f.cam, f.cam.view_proj(1600.0f / 900.0f), textures, 1600, 900, 0, nullptr, nullptr, 0, nullptr,
-                    osc::renderer::PresentationSwitches::current(), 1, /*under_mouse=*/other);
+        bars.update(*osc::picture::picture_of(f.sim(), 0), f.cam, f.cam.view_proj(1600.0f / 900.0f), textures, 1600, 900, 0,
+                    nullptr, nullptr, {}, osc::renderer::PresentationSwitches::current(), 1, /*under_mouse=*/other);
         for (const auto& bar : bars.life_bar_probes())
             if (bar.entity_id == id) return bar.name.empty() ? "no name" : bar.name;
         return "no bar";

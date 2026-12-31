@@ -21,9 +21,9 @@ namespace osc::blueprints {
 class BlueprintStore;
 }
 
-namespace osc::sim {
-class SimState;
-class Unit;
+namespace osc::picture {
+struct Picture;
+struct Unit;
 }
 
 namespace osc::map {
@@ -80,7 +80,7 @@ struct LowerBar {
 /// The bars under a unit's life bar (exe 0x00862ca2): its shield, and under it its fuel or, for
 /// what needs none, its work; without a shield the larger of the two. Fuel that is gone blinks
 /// red, by the game's clock. The viewer's own units have them.
-std::vector<LowerBar> lower_bars(const sim::Unit& unit, f32 ticks);
+std::vector<LowerBar> lower_bars(const picture::Unit& unit, f32 ticks);
 
 /// One for each life bar that is drawn, for tests, also without a graphics card.
 struct LifeBarProbe {
@@ -137,15 +137,14 @@ public:
 
     /// Once a frame. What is selected has its marks from the brackets, the range rings and the
     /// command graph, not from here.
-    void update(const sim::SimState& sim, const Camera& camera,
+    void update(const picture::Picture& picture, const Camera& camera,
                 const std::array<f32, 16>& vp_matrix,
                 TextureCache& tex_cache,
                 u32 viewport_w, u32 viewport_h,
-                f32 dt = 0.0f,
-                const Frustum* frustum = nullptr,
-                const map::VisibilityGrid* vis = nullptr,
-                i32 player_army = 0,
-                const RenderTransformInterpolator* render_transforms = nullptr,
+                f32 dt,
+                const Frustum* frustum,
+                const map::VisibilityGrid* vis,
+                const RenderTransformInterpolator& transforms,
                 const PresentationSwitches& switches = {},
                 f32 framebuffer_scale = 1.0f,
                 u32 under_mouse = 0,
@@ -155,11 +154,11 @@ public:
     /// main one: `pixel_scale` pixels of the screen for one of the interface, the size in the
     /// latter. With `glow_dt`, the time since the last frame, those with a picture get what the
     /// glow is made of. Returns the number of the view.
-    u32 add_projectile_view(const sim::SimState& sim, const Camera& camera,
+    u32 add_projectile_view(const picture::Picture& picture, const Camera& camera,
                             const std::array<f32, 16>& vp_matrix, u32 viewport_w,
                             u32 viewport_h, f32 pixel_scale, std::optional<f32> glow_dt,
-                            const map::VisibilityGrid* vis, i32 player_army,
-                            const RenderTransformInterpolator* transforms,
+                            const map::VisibilityGrid* vis,
+                            const RenderTransformInterpolator& transforms,
                             const PresentationSwitches& switches);
 
     /// The interface's pipeline has to be bound.
@@ -236,8 +235,8 @@ private:
         const ProjectileMarkerStyle* style;
         std::array<f32, 3> color;
     };
-    void find_shots(const sim::SimState& sim, const map::VisibilityGrid* vis,
-                    i32 player_army, const RenderTransformInterpolator* transforms,
+    void find_shots(const picture::Picture& picture, const map::VisibilityGrid* vis,
+                    const RenderTransformInterpolator& transforms,
                     const PresentationSwitches& switches);
     std::vector<Shot> shots_; // of this frame, once a view asked
     bool shots_found_ = false;

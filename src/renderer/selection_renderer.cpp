@@ -7,8 +7,7 @@
 #include "renderer/pipeline_builder.hpp"
 #include "renderer/shader_utils.hpp"
 #include "renderer/texture_cache.hpp"
-#include "sim/entity_registry.hpp"
-#include "sim/sim_state.hpp"
+#include "picture/picture.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -96,7 +95,7 @@ std::array<BracketVertex, 24> selection_brackets(const SelectionShape& shape,
     const f32 reach = thickness * longer;
 
     const auto turned = [&](const Vector3& v) {
-        return sim::quat_rotate(at.orientation, v);
+        return quat_rotate(at.orientation, v);
     };
     Vector3 centre = plus(at.position, turned(box_centre));
     centre.y = at.position.y + HEIGHT_FUDGE;
@@ -120,18 +119,14 @@ std::array<BracketVertex, 24> selection_brackets(const SelectionShape& shape,
     return out;
 }
 
-std::optional<Marked> marked(const sim::SimState& sim, i32 army, u32 id,
-                             const RenderTransformInterpolator& at) {
-    const auto* blip = sim.recon_presentation_for(id, army);
-    if (blip && !blip->seen_in_vision()) return std::nullopt;
-    if (blip && blip->presentation() == sim::BlipSnapshot::Presentation::FrozenStructure)
-        return Marked{blip->blueprint_id, blip->mesh_override,
-                      {blip->scale_x, blip->scale_y, blip->scale_z},
-                      {blip->last_known_position, blip->last_known_orientation}, blip->entity_army};
-    const auto* e = sim.entity_registry().find(id);
-    if (!e || !e->is_unit() || e->destroyed()) return std::nullopt;
-    return Marked{e->blueprint_id(), e->mesh_override(),
-                  {e->scale_x(), e->scale_y(), e->scale_z()}, at.transform(*e), e->army()};
+std::optional<Marked> marked(const picture::Picture& picture, u32 id, const RenderTransformInterpolator& at) {
+    const auto* unit = picture.find_unit(id);
+    const auto* blip = picture.in_fog ? picture.find_blip(id) : nullptr;
+    if (blip && !blip->seen) return std::nullopt;
+    if (blip && blip->shown == picture::Blip::Shown::Building)
+        return Marked{blip->blueprint, blip->mesh, blip->scale, blip->place, blip->army};
+    if (!unit || unit->destroyed) return std::nullopt;
+    return Marked{unit->blueprint, unit->mesh, unit->scale, at.transform(*unit), unit->army};
 }
 
 void SelectionRenderer::init(VkDevice device, VmaAllocator allocator,
@@ -193,9 +188,9 @@ VkDescriptorSet SelectionRenderer::texture(TextureCache& textures,
     return kept;
 }
 
-void SelectionRenderer::update(const sim::SimState& sim,
+void SelectionRenderer::update(const picture::Picture& picture,
                                const std::set<u32>* selected, u32 hovered,
-                               i32 army, const RenderTransformInterpolator& at,
+                               const RenderTransformInterpolator& at,
                                MeshCache& meshes, TextureCache& textures,
                                const Camera& camera, f32 aspect,
                                f32 screen_width, lua_State* L, u32 frame) {
@@ -242,23 +237,24 @@ void SelectionRenderer::update(const sim::SimState& sim,
     };
 
     if (selected && !selected->empty()) {
-        if (const auto picture = texture(textures, PLAYER)) {
+        if (const auto image = texture(textures, PLAYER)) {
             for (const u32 id : *selected)
-                if (const auto unit = marked(sim, army, id, at)) add(*unit);
-            if (used) draws_.push_back({picture, 0, used});
+                if (const auto unit = marked(picture, id, at)) add(*unit);
+            if (used) draws_.push_back({image, 0, used});
         }
     }
     // The unit under the mouse, unless it already has them.
     if (hovered && !(selected && selected->contains(hovered))) {
-        const auto unit = marked(sim, army, hovered, at);
+        const i32 army = picture.viewer;
+        const auto unit = marked(picture, hovered, at);
         if (!unit) return;
         const char* path = NEUTRAL;
-        if (army >= 0 && sim.is_ally(army, unit->army)) path = HIGHLIGHTED;
-        else if (army >= 0 && sim.is_enemy(army, unit->army)) path = ENEMY;
-        if (const auto picture = texture(textures, path)) {
+        if (army >= 0 && picture.is_ally(army, unit->army)) path = HIGHLIGHTED;
+        else if (army >= 0 && picture.is_enemy(army, unit->army)) path = ENEMY;
+        if (const auto image = texture(textures, path)) {
             const u32 first = used;
             add(*unit);
-            if (used > first) draws_.push_back({picture, first, 1});
+            if (used > first) draws_.push_back({image, first, 1});
         }
     }
 }

@@ -13,11 +13,6 @@
 
 struct lua_State;
 
-namespace osc::sim {
-class SimState;
-class Unit;
-}
-
 namespace osc::picture {
 struct Picture;
 struct Place;
@@ -50,7 +45,6 @@ bool fow_should_draw(const map::VisibilityGrid* vis, u32 player_army,
 /// Whether what carries a unit stands for it, so that it has neither an icon nor a life bar of
 /// its own: one's own on a CARRIER (exe 0x00861aff), others' aircraft on anything (0x00861b8f).
 bool stowed(const picture::Unit& unit, bool own_or_ally);
-bool stowed(const sim::SimState& sim, const sim::Unit& unit, bool own_or_ally);
 
 /// How many were drawn in a frame, left out and lost. Left out (`culled_`) is on purpose: not
 /// in the picture, in the fog, too far away. Lost (`dropped_`) means that there was no room;

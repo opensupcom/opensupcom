@@ -858,7 +858,7 @@ TEST_CASE("the brackets do not tell what became of a building, nor how large a c
           "[pick][fog]") {
     Scene s;
     s.sim.set_fog_presentation_enabled(true);
-    const osc::renderer::RenderTransformInterpolator still;
+    osc::test::DrawnMatch still{0};
     const BoneData box = mesh(4, 1, 4);
     auto& building = s.unit(&box, 256, 256, 1, "hall");
     building.set_scale(2, 1, 2);
@@ -866,7 +866,10 @@ TEST_CASE("the brackets do not tell what became of a building, nor how large a c
     auto& scout = s.unit(nullptr, 262, 256);
     scout.init_intel("Vision", 24);
     scout.init_intel("Radar", 24);
-    const auto round = [&](u32 of) { return osc::renderer::marked(s.sim, 0, of, still); };
+    const auto round = [&](u32 of) {
+        still.capture_sim_tick(s.sim);
+        return osc::renderer::marked(*still.picture, of, still);
+    };
     const auto same = [](const osc::renderer::Marked& a, const osc::renderer::Marked& b) {
         return a.blueprint == b.blueprint && a.mesh == b.mesh && a.scale == b.scale &&
                a.army == b.army && a.at.position.x == b.at.position.x &&
@@ -884,7 +887,7 @@ TEST_CASE("the brackets do not tell what became of a building, nor how large a c
     s.look_round();
     const auto seen = round(id);
     REQUIRE(seen);
-    CHECK((seen->blueprint == "hall" && seen->scale[0] == 2 && seen->army == 1));
+    CHECK((seen->blueprint.str() == "hall" && seen->scale[0] == 2 && seen->army == 1));
 
     scout.set_position({100, 0, 100});
     s.look_round();
