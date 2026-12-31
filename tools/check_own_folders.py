@@ -18,6 +18,8 @@ as well: names, kinds, rights, sizes and times, those of the folders too, so tha
 and of every small file what is in it. What a click cannot do in a hidden window is not reached: the system's own dialog
 for choosing a folder, full screen, the trash, the browser. And no run that nobody watches writes opensupcom.log, but
 opensupcom-unattended.log beside it.
+
+A computer without a graphics chip draws a frame in seconds: --size 640x400 --patience 3000 there.
 """
 from __future__ import annotations
 
@@ -191,6 +193,8 @@ def main(args: argparse.Namespace) -> int:
             "XDG_CONFIG_HOME": str(home / ".config"), "XDG_STATE_HOME": str(home / ".local/state"),
             "XDG_CACHE_HOME": str(home / ".cache"), "OSC_MUTE_AUDIO": "1", "OSC_NO_WINDOW": "1"}
     config = ours[0] / "config.json"
+    width, _, height = args.size.partition("x")
+    size = ["--width", width, "--height", height] if height else []
     count = 0
 
     def run(part: str, options: list[str], more: dict[str, str]) -> str:
@@ -200,8 +204,9 @@ def main(args: argparse.Namespace) -> int:
         begin = time.monotonic()
         with (work / f"{part}.log").open("w", encoding="utf-8") as out:
             code = subprocess.run([str(args.engine.resolve()), "--config", str(config), "--hidden-window",
-                                   "--capture-dir", str(work / f"{part}-pictures"), *options],
-                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=500, cwd=here,
+                                   "--capture-dir", str(work / f"{part}-pictures"), *size, *options],
+                                  stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                                  timeout=args.patience, cwd=here,
                                   env=env | more).returncode
         log = (work / f"{part}.log").read_text(encoding="utf-8", errors="replace")
         if re.search(r"No window could be opened|Failed to create Vulkan instance|windowing_extensions_not_present", log):
@@ -253,6 +258,8 @@ if __name__ == "__main__":
     parser.add_argument("--engine", type=Path)
     parser.add_argument("--profile", choices=("faf", "vanilla"))
     parser.add_argument("--selftest", action="store_true")
+    parser.add_argument("--size", default="", help="of the hidden window, as 640x400")
+    parser.add_argument("--patience", type=int, default=500, help="seconds for each of the two starts")
     options = parser.parse_args()
     if options.selftest:
         raise SystemExit(selftest())
