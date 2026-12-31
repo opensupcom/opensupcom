@@ -55,6 +55,18 @@ if(OSC_ENABLE_ASAN)
     endif()
 endif()
 
+# ThreadSanitizer, for tests/run_tsan_smoke.sh: two threads at the same memory without an order between
+# them. Very slow.
+option(OSC_ENABLE_TSAN "Build with ThreadSanitizer" OFF)
+if(OSC_ENABLE_TSAN)
+    if(MSVC OR OSC_ENABLE_ASAN)
+        message(FATAL_ERROR "OSC_ENABLE_TSAN needs Clang or GCC, and a build without OSC_ENABLE_ASAN")
+    endif()
+    add_compile_definitions(OSC_SANITIZERS=1)
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=thread)
+endif()
+
 # The build packs small archives for the tests with it, and most tests run it.
 find_package(Python3 COMPONENTS Interpreter)
 if(NOT Python3_Interpreter_FOUND)
