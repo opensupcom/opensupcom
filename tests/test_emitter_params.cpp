@@ -7,6 +7,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "drawn_match.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -54,7 +55,7 @@ struct EmitterFixture {
     osc::sim::SimState sim{lua.raw(), nullptr};
     osc::sim::Entity* entity = nullptr;
     EmitterBlueprintCache cache;
-    ParticleSystem particles;
+    osc::test::DrawnEffects particles;
     std::string blueprint;
 
     explicit EmitterFixture(const std::string& body,

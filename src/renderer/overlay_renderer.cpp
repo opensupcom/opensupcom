@@ -472,12 +472,11 @@ void OverlayRenderer::update(const picture::Picture& picture, const Camera& came
                               u32 viewport_w, u32 viewport_h,
                               f32 dt,
                               const Frustum* frustum,
-                              const map::VisibilityGrid* vis,
+                              const picture::Sight* vis,
                               const RenderTransformInterpolator& transforms,
                               const PresentationSwitches& switches,
                               f32 framebuffer_scale, u32 under_mouse, FontCache* fonts) {
     const i32 player_army = picture.viewer;
-    vis = map::fog_of(vis, player_army);
     quads_.clear();
     quad_runs_.clear();
     life_bar_probes_.clear();
@@ -546,7 +545,7 @@ void OverlayRenderer::update(const picture::Picture& picture, const Camera& came
         if (frustum && !frustum->is_sphere_visible(pos.x, pos.y, pos.z, 10.0f)) continue;
 
         // Nothing for what the fog hides.
-        if (vis && !fow_should_draw(vis, static_cast<u32>(player_army), pos.x, pos.z, picture.friendly(unit.army),
+        if (vis && !fow_should_draw(vis, pos.x, pos.z, picture.friendly(unit.army),
                                     /*is_prop=*/false, unit.detected))
             continue;
 
@@ -647,11 +646,10 @@ void OverlayRenderer::update(const picture::Picture& picture, const Camera& came
                         dt, vis, transforms, switches);
 }
 
-void OverlayRenderer::find_shots(const picture::Picture& picture, const map::VisibilityGrid* vis,
+void OverlayRenderer::find_shots(const picture::Picture& picture, const picture::Sight* vis,
                                  const RenderTransformInterpolator& transforms,
                                  const PresentationSwitches& switches) {
     const i32 player_army = picture.viewer;
-    vis = map::fog_of(vis, player_army);
     shots_found_ = true;
     shots_.clear();
     for (const auto& shot : picture.others) {
@@ -664,7 +662,7 @@ void OverlayRenderer::find_shots(const picture::Picture& picture, const map::Vis
         } else if (!std::isfinite(style->size) || style->size <= 0 || shot.army < 0) continue;
         const auto pos = transforms.position(shot);
         if (vis && shot.army != player_army &&
-            !vis->has_layer_vision(pos.x, pos.z, static_cast<u32>(player_army), shot.in_water)) continue;
+            !vis->has_layer_vision(pos.x, pos.z, shot.in_water)) continue;
         std::array<f32, 3> color{1, 1, 0};
         if (style->named_icon) {
             color = {1, 1, 1};
@@ -681,7 +679,7 @@ void OverlayRenderer::find_shots(const picture::Picture& picture, const map::Vis
 u32 OverlayRenderer::add_projectile_view(
     const picture::Picture& picture, const Camera& camera, const std::array<f32, 16>& vp_matrix,
     u32 viewport_w, u32 viewport_h, f32 pixel_scale, std::optional<f32> glow_dt,
-    const map::VisibilityGrid* vis, const RenderTransformInterpolator& transforms,
+    const picture::Sight* vis, const RenderTransformInterpolator& transforms,
     const PresentationSwitches& switches) {
     MarkView view{static_cast<u32>(mark_runs_.size()), 0};
     const u32 index = static_cast<u32>(mark_views_.size());

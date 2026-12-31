@@ -25,6 +25,7 @@ class BlueprintStore;
 }
 
 namespace osc::picture {
+class Sight;
 struct Picture;
 } // namespace osc::picture
 
@@ -34,7 +35,6 @@ class VirtualFileSystem;
 
 namespace osc::map {
 class Terrain;
-class VisibilityGrid;
 } // namespace osc::map
 
 namespace osc::renderer {
@@ -157,7 +157,7 @@ public:
                 const std::set<u32>* selected_ids,
                 TextureCache& tex_cache,
                 u32 viewport_w, u32 viewport_h,
-                const map::VisibilityGrid* vis,
+                const picture::Sight* vis,
                 const RenderTransformInterpolator& transforms,
                 f32 mouse_x = std::numeric_limits<f32>::quiet_NaN(),
                 f32 mouse_y = std::numeric_limits<f32>::quiet_NaN(),
@@ -172,7 +172,7 @@ public:
     u32 add_view(const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
                  const std::array<f32, 16>& vp_matrix,
                  const std::set<u32>* selected_ids, u32 viewport_w,
-                 u32 viewport_h, const map::VisibilityGrid* vis,
+                 u32 viewport_h, const picture::Sight* vis,
                  const RenderTransformInterpolator& transforms,
                  f32 mouse_x, f32 mouse_y, f32 icon_scale);
 
@@ -299,7 +299,7 @@ private:
     void collect_view(const picture::Picture& picture, const map::Terrain* terrain, const Camera& camera,
                       const std::array<f32, 16>& vp_matrix,
                       const std::set<u32>* selected_ids, u32 viewport_w,
-                      u32 viewport_h, const map::VisibilityGrid* vis,
+                      u32 viewport_h, const picture::Sight* vis,
                       const RenderTransformInterpolator& transforms,
                       f32 mouse_x, f32 mouse_y, f32 icon_scale);
     void emit_quad(f32 x, f32 y, f32 w, f32 h,

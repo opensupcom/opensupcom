@@ -6,7 +6,6 @@ add_library(osc_renderer STATIC
     shadow_projection.cpp
     presentation_switches.cpp
     bloom.cpp
-    decal_sight.cpp
     world_border.cpp
     buffer_patch.cpp
     ground_detail.cpp

@@ -586,7 +586,7 @@ TEST_CASE("who only looks on sees every icon: army -1 has no fog", "[renderer][s
         world.icons.update(*osc::picture::picture_of(world.sim, army), world.sim.terrain(), world.cam,
                            world.cam.view_proj(IconWorld::ASPECT), nullptr,
                            world.tex_cache, IconWorld::VIEWPORT_W, IconWorld::VIEWPORT_H,
-                           world.sim.visibility_grid(), {});
+                           osc::test::sight_in(world.sim.visibility_grid(), army).get(), {});
         return world.icons.icon_rects().size();
     };
     CHECK(icons(0) == 1);
@@ -662,10 +662,10 @@ struct ContactWorld : IconWorld {
         const auto vp = cam.view_proj(ASPECT);
         const auto picture = osc::picture::picture_of(sim, 0);
         icons.update(*picture, sim.terrain(), cam, vp, nullptr, tex_cache, VIEWPORT_W, VIEWPORT_H,
-                     sim.visibility_grid(), {});
+                     osc::test::sight_in(sim.visibility_grid(), 0).get(), {});
         // A minimap goes by the same rules, but for the zoom (one function, exe 0x00874a49).
         const osc::u32 other = icons.add_view(*picture, sim.terrain(), cam, vp, nullptr, VIEWPORT_W, VIEWPORT_H,
-                                              sim.visibility_grid(), {}, NAN, NAN, 1);
+                                              osc::test::sight_in(sim.visibility_grid(), 0).get(), {}, NAN, NAN, 1);
         std::array<std::optional<osc::renderer::StrategicIconRenderer::DrawnIcon>, 2> found;
         for (const auto& drawn : icons.drawn_icons()) {
             REQUIRE(drawn.view <= other);
@@ -825,7 +825,7 @@ TEST_CASE("by friend and foe an icon has the colour of what its army is to the v
     // Who only looks on has no friends.
     world.icons.update(*osc::picture::picture_of(world.sim, -1), world.sim.terrain(), world.cam,
                        world.cam.view_proj(IconWorld::ASPECT), nullptr, world.tex_cache,
-                       IconWorld::VIEWPORT_W, IconWorld::VIEWPORT_H, world.sim.visibility_grid(), {});
+                       IconWorld::VIEWPORT_W, IconWorld::VIEWPORT_H, nullptr, {});
     for (const auto& drawn : world.icons.drawn_icons())
         if (drawn.entity_id == mine) CHECK(drawn.color == own);
 

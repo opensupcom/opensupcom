@@ -5,6 +5,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <catch2/generators/catch_generators.hpp>
+
+#include "drawn_match.hpp"
 #include "renderer/render_transform.hpp"
 #include "sim/bone_data.hpp"
 #include "renderer/emitter_blueprint.hpp"
@@ -91,7 +93,7 @@ TEST_CASE("particle position curves follow the attachment bone not world axes",
 
     RenderTransformInterpolator transforms;
     const bool interpolated = GENERATE(false, true);
-    ParticleSystem particles;
+    osc::test::DrawnEffects particles;
     particles.sync_effects(state, cache, lua.raw(),
                            interpolated ? &transforms : nullptr);
     particles.update(0.1f);
@@ -145,7 +147,7 @@ TEST_CASE("SizeCurve scatter remains world horizontal after bone rotation",
     fx->set_entity_id(id);
     fx->set_bone_index(0);
     fx->set_blueprint_path(path);
-    ParticleSystem particles;
+    osc::test::DrawnEffects particles;
     particles.sync_effects(state, cache, lua.raw());
     particles.update(0.1f);
     const auto& instances = particles.build_instances(20, 20, 30);
@@ -198,7 +200,7 @@ TEST_CASE("LocalVelocity and LocalAcceleration follow the bone, gravity "
         fx->set_entity_id(id);
         fx->set_bone_index(0);
         fx->set_blueprint_path(path);
-        ParticleSystem particles;
+        osc::test::DrawnEffects particles;
         particles.sync_effects(state, cache, lua.raw());
         for (int tick = 0; tick < 4; ++tick) particles.update(0.1f);
         fx->mark_destroyed();
@@ -392,14 +394,16 @@ TEST_CASE("transient effect families share the current-vision boundary",
     const u32 ally_hidden = add_entity(2, hidden_x + 16.0f);
 
     // Of an enemy only what is in sight; of one's own and an ally's all.
-    CHECK(effect_entity_visible(sim, vis, 0,
-                                sim.entity_registry().find(enemy_visible)));
-    CHECK_FALSE(effect_entity_visible(sim, vis, 0,
-                                      sim.entity_registry().find(enemy_hidden)));
-    CHECK(effect_entity_visible(sim, vis, 0,
-                                sim.entity_registry().find(own_hidden)));
-    CHECK(effect_entity_visible(sim, vis, 0,
-                                sim.entity_registry().find(ally_hidden)));
+    {
+        const auto picture = picture::picture_of(sim, 0);
+        const auto seen = [&](u32 id) {
+            return effect_entity_visible(*picture, picture->sight.get(), picture->find(id));
+        };
+        CHECK(seen(enemy_visible));
+        CHECK_FALSE(seen(enemy_hidden));
+        CHECK(seen(own_hidden));
+        CHECK(seen(ally_hidden));
+    }
 
     lua::LuaState lua(lua::StandardLibraries::OsIo);
     EmitterBlueprintCache cache;
@@ -443,7 +447,7 @@ TEST_CASE("transient effect families share the current-vision boundary",
         fx->set_light_duration(100.0f);
     }
 
-    ParticleSystem particles;
+    osc::test::DrawnEffects particles;
     particles.sync_effects(sim, cache, lua.raw(), nullptr, 1.0f, vis, 0);
     const auto& census = particles.effect_submission_census();
     CHECK(census.billboard.matched == 3);
@@ -460,24 +464,23 @@ TEST_CASE("transient effect families share the current-vision boundary",
     CHECK(particles.visible_light_particle_count() == 3);
 
     // A beam needs both its ends in sight.
-    sim::EffectChanges changes;
-    sim::IEffect beam{changes};
-    beam.set_type(sim::EffectType::BEAM_ENTITY_TO_ENTITY);
-    beam.set_entity_id(enemy_visible);
-    beam.set_target_entity_id(enemy_visible);
-    CHECK(effect_visible(sim, vis, 0, beam, visible_x, visible_x));
-    beam.set_target_entity_id(enemy_hidden);
-    CHECK_FALSE(effect_visible(sim, vis, 0, beam, visible_x, visible_x));
-    beam.set_entity_id(enemy_hidden);
-    beam.set_target_entity_id(enemy_visible);
-    CHECK_FALSE(effect_visible(sim, vis, 0, beam, hidden_x, hidden_x));
-    beam.set_entity_id(own_hidden);
-    beam.set_target_entity_id(0);
-    CHECK(effect_visible(sim, vis, 0, beam, hidden_x, hidden_x));
-    beam.set_entity_id(0);
-    beam.set_army(-1);
-    CHECK(effect_visible(sim, vis, 0, beam, visible_x, visible_x));
-    CHECK_FALSE(effect_visible(sim, vis, 0, beam, hidden_x, hidden_x));
+    const auto picture = picture::picture_of(sim, 0);
+    const auto sight = osc::test::sight_in(vis, 0);
+    picture::Effect beam;
+    beam.on = beam.to = enemy_visible;
+    CHECK(effect_visible(*picture, sight.get(), beam, visible_x, visible_x));
+    beam.to = enemy_hidden;
+    CHECK_FALSE(effect_visible(*picture, sight.get(), beam, visible_x, visible_x));
+    beam.on = enemy_hidden;
+    beam.to = enemy_visible;
+    CHECK_FALSE(effect_visible(*picture, sight.get(), beam, hidden_x, hidden_x));
+    beam.on = own_hidden;
+    beam.to = 0;
+    CHECK(effect_visible(*picture, sight.get(), beam, hidden_x, hidden_x));
+    beam.on = 0;
+    beam.army = -1;
+    CHECK(effect_visible(*picture, sight.get(), beam, visible_x, visible_x));
+    CHECK_FALSE(effect_visible(*picture, sight.get(), beam, hidden_x, hidden_x));
 }
 
 // -- How long --

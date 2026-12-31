@@ -6,11 +6,6 @@
 #include "renderer/render_transform.hpp"
 
 #include "map/terrain.hpp"
-#include "sim/bone_data.hpp"
-#include "sim/entity.hpp"
-#include "sim/ieffect.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -30,33 +25,15 @@ static std::string particle_texture_path(const std::string& name) {
     return result;
 }
 
-// Where an effect on an entity is: at its bone, as that is posed now, or at the entity. The
-// offset is added in the world.
-static void resolve_attached_origin(const sim::Entity* ent, const sim::IEffect* fx,
-                                    const RenderTransformInterpolator* transforms,
+// Where an effect on a thing is: at its bone, as that is posed now, or at the thing. The offset is
+// added in the world.
+static void resolve_attached_origin(const picture::Thing& on, const picture::Effect& fx,
+                                    const RenderTransformInterpolator& transforms,
                                     f32& ox, f32& oy, f32& oz) {
-    if (transforms) {
-        const auto position = transforms->bone_position(*ent, fx->bone_index());
-        ox = position.x + fx->offset_x();
-        oy = position.y + fx->offset_y();
-        oz = position.z + fx->offset_z();
-        return;
-    }
-    i32 bi = fx->bone_index();
-    const auto* bd = ent->bone_data();
-    if (bi >= 0 && bd && bd->is_valid(bi)) {
-        // With the scale of the model.
-        auto bw = sim::entity_bone_world_position(*ent, bi);
-        ox = bw.x + fx->offset_x();
-        oy = bw.y + fx->offset_y();
-        oz = bw.z + fx->offset_z();
-        return;
-    }
-    const RenderTransform root{ent->position(), ent->orientation()};
-    const auto position = presentation_bone_position(*ent, bi, root);
-    ox = position.x + fx->offset_x();
-    oy = position.y + fx->offset_y();
-    oz = position.z + fx->offset_z();
+    const auto position = transforms.bone_position(on, fx.bone);
+    ox = position.x + fx.offset.x;
+    oy = position.y + fx.offset.y;
+    oz = position.z + fx.offset.z;
 }
 
 // -- What the scripts have made --
@@ -68,47 +45,33 @@ static Vector3 emitter_position_offset(const std::array<f32, 9>& m,
             m[2] * x + m[5] * y + m[8] * z};
 }
 
-static void resolve_attached_emitter(const sim::Entity* ent,
-                                     const sim::IEffect* fx,
-                                     const RenderTransformInterpolator* transforms,
-                                     EmitterState& es) {
+static void resolve_attached_emitter(const picture::Thing& on, const picture::Effect& fx,
+                                     const RenderTransformInterpolator& transforms, EmitterState& es) {
     // A trail is placed in another way.
-    if (!transforms || (es.blueprint && es.blueprint->bp_class == EmitterClass::Trail)) {
-        resolve_attached_origin(ent, fx, transforms,
-                                es.origin_x, es.origin_y, es.origin_z);
-        if (es.blueprint && es.blueprint->bp_class == EmitterClass::Trail) return;
+    if (es.blueprint && es.blueprint->bp_class == EmitterClass::Trail) {
+        resolve_attached_origin(on, fx, transforms, es.origin_x, es.origin_y, es.origin_z);
+        return;
     }
-    BoneFrame frame;
-    if (transforms) {
-        frame = transforms->bone_frame(*ent, fx->bone_index());
-    } else {
-        frame.position = {es.origin_x - fx->offset_x(), es.origin_y - fx->offset_y(),
-                          es.origin_z - fx->offset_z()};
-        for (size_t axis = 0; axis < 3; ++axis)
-            frame.axes[axis] = sim::entity_bone_world_axis(*ent, fx->bone_index(),
-                                                           static_cast<int>(axis));
-    }
+    const BoneFrame frame = transforms.bone_frame(on, fx.bone);
     for (size_t axis = 0; axis < 3; ++axis) {
         es.position_basis[axis * 3] = frame.axes[axis].x;
         es.position_basis[axis * 3 + 1] = frame.axes[axis].y;
         es.position_basis[axis * 3 + 2] = frame.axes[axis].z;
     }
     const auto offset = emitter_position_offset(
-        es.position_basis, fx->offset_x(), fx->offset_y(), fx->offset_z());
+        es.position_basis, fx.offset.x, fx.offset.y, fx.offset.z);
     es.origin_x = frame.position.x + offset.x;
     es.origin_y = frame.position.y + offset.y;
     es.origin_z = frame.position.z + offset.z;
 }
 
-// On no entity: the frame it was made in, and the offset in that.
-static void resolve_free_emitter(const sim::IEffect& fx, EmitterState& es) {
-    const auto& frame = fx.frame();
-    es.position_basis = frame.axes;
-    const auto offset = emitter_position_offset(frame.axes, fx.offset_x(), fx.offset_y(),
-                                                fx.offset_z());
-    es.origin_x = frame.position[0] + offset.x;
-    es.origin_y = frame.position[1] + offset.y;
-    es.origin_z = frame.position[2] + offset.z;
+// On nothing: the frame it was made in, and the offset in that.
+static void resolve_free_emitter(const picture::Effect& fx, EmitterState& es) {
+    es.position_basis = fx.axes;
+    const auto offset = emitter_position_offset(fx.axes, fx.offset.x, fx.offset.y, fx.offset.z);
+    es.origin_x = fx.position[0] + offset.x;
+    es.origin_y = fx.position[1] + offset.y;
+    es.origin_z = fx.position[2] + offset.z;
 }
 
 // An effect the player may not see leaves nothing behind, because what it has thrown would
@@ -128,61 +91,56 @@ static bool emitter_is_spent(const EmitterState& es) {
 
 // ScaleEmitter, SetEmitterParam and SetEmitterCurveParam may be called at any time in the
 // effect's life; the engine reads its parameter block every tick.
-static void copy_script_parameters(const sim::IEffect& fx, EmitterState& es) {
-    if (es.param_revision == fx.emitter_revision()) return;
-    es.param_revision = fx.emitter_revision();
+static void copy_script_parameters(const picture::Effect& fx, EmitterState& es) {
+    if (es.param_revision == fx.revision) return;
+    es.param_revision = fx.revision;
     es.batch = nullptr;
-    for (const auto& [param, value] : fx.emitter_params())
+    for (const auto& [param, value] : fx.params)
         es.params[static_cast<size_t>(param)] = value;
     es.replaced_curves.clear();
-    for (const auto& c : fx.emitter_curves())
+    for (const auto& c : fx.curves)
         es.replaced_curves.emplace_back(
             c.curve, EmitterCurve{0.0f, {{0.0f, c.height, c.size}}});
 }
 
-void ParticleSystem::sync_effects(const sim::SimState& sim,
-                                  EmitterBlueprintCache& bp_cache,
-                                  lua_State* L,
-                                  const RenderTransformInterpolator* render_transforms,
-                                  f32 presentation_tick,
-                                  const map::VisibilityGrid* vis,
-                                  i32 player_army) {
+void ParticleSystem::sync_effects(const picture::Picture& picture, EmitterBlueprintCache& bp_cache,
+                                  lua_State* L, const RenderTransformInterpolator& transforms,
+                                  f32 presentation_tick, const picture::Sight* sight) {
     if (presentation_tick < presentation_tick_) {
         // The clock has gone back, so nothing from before belongs to what comes now.
         for (auto& es : emitters_) es.trail_points.clear();
     }
     presentation_tick_ = presentation_tick;
-    terrain_ = sim.terrain();
     effect_submission_census_ = {};
-    const auto& effects = sim.effect_registry().all();
     // A tick or a script changes effects, and who sees what; most frames are between two.
-    const Seen now{sim::SimState::sim_generation(), sim.tick_count(), vis, player_army,
-                   sim.effect_registry().changes().clock()};
+    Seen now{picture.match, picture.tick, picture.viewer, sight != nullptr, picture.effects};
     const bool changed = seen_ != now;
-    if (seen_ && seen_->generation != now.generation) { // another match, with ids from one again
+    if (seen_ && seen_->match != now.match) { // another match, with ids from one again
         emitters_.clear();
         light_particles_.clear();
         newest_effect_ = 0;
     }
-    seen_ = now;
+    if (changed) seen_ = std::move(now);
 
     // Who sees what is already in the world: the entity's own rule while there is one, the
     // place it left it at afterwards.
-    const auto visible_after_all = [&](u32 entity_id, u32 target_id,
-                                       i32 lua_army, f32 x, f32 z) {
-        return entity_id == 0 || sim.entity_registry().find(entity_id)
-            ? effect_attachment_visible(sim, vis, player_army, entity_id,
-                                        target_id, lua_army, x, z)
-            : effect_position_visible(sim, vis, player_army, x, z,
-                                      effect_lua_army_to_sim(lua_army));
+    const auto visible_after_all = [&](u32 entity_id, u32 target_id, i32 army, f32 x, f32 z) {
+        return entity_id == 0 || picture.find(entity_id)
+            ? effect_attachment_visible(picture, sight, entity_id, target_id, army, x, z)
+            : effect_position_visible(picture, sight, x, z, army);
     };
 
     // Those that are over, and where the others are now.
     bool any_spent = false;
+    picture::Effects::Walk effects(*picture.effects, &picture::Effects::Piece::emitters);
     for (auto& es : emitters_) {
         const bool as_it_was = !changed && (es.entity_id == 0 || !es.active);
-        const auto* fx = as_it_was ? nullptr
-                                   : sim.effect_registry().find(es.effect_id); // none when destroyed
+        if (changed && es.active) {
+            const auto* found = effects.find(es.effect_id); // none when it is over
+            if (!found) es.effect = nullptr;
+            else if (*found != es.effect) es.effect = *found;
+        }
+        const auto* fx = es.effect.get();
         if (as_it_was) {
         } else if (!fx || !es.active) {
             es.active = false;
@@ -190,19 +148,17 @@ void ParticleSystem::sync_effects(const sim::SimState& sim,
             // was on: the engine retires particles by age alone (Moho 0x1008c933). With the
             // unit gone the place decides who sees them.
             es.visible = visible_after_all(es.entity_id, es.target_entity_id,
-                                           es.lua_army, es.origin_x,
+                                           es.army, es.origin_x,
                                            es.origin_z);
             if (!es.visible) forget_hidden(es);
         } else {
             // Those on an entity.
             copy_script_parameters(*fx, es);
-            if (fx->entity_id() > 0) {
-                auto* ent = sim.entity_registry().find(fx->entity_id());
-                if (ent) {
-                    resolve_attached_emitter(ent, fx, render_transforms, es);
+            if (fx->on > 0) {
+                if (const auto* on = picture.find(fx->on)) {
+                    resolve_attached_emitter(*on, *fx, transforms, es);
                     const bool was_visible = es.visible;
-                    es.visible = effect_visible(sim, vis, player_army, *fx,
-                                                es.origin_x, es.origin_z);
+                    es.visible = effect_visible(picture, sight, *fx, es.origin_x, es.origin_z);
                     if (!es.visible) {
                         // What it has thrown goes; its clock goes on.
                         forget_hidden(es);
@@ -224,8 +180,7 @@ void ParticleSystem::sync_effects(const sim::SimState& sim,
                 }
             } else {
                 resolve_free_emitter(*fx, es);
-                es.visible = effect_visible(sim, vis, player_army, *fx,
-                                            es.origin_x, es.origin_z);
+                es.visible = effect_visible(picture, sight, *fx, es.origin_x, es.origin_z);
                 if (!es.visible) forget_hidden(es);
             }
         }
@@ -239,7 +194,7 @@ void ParticleSystem::sync_effects(const sim::SimState& sim,
     for (auto& light : light_particles_) {
         light.visible = visible_after_all(light.entity_id,
                                           light.target_entity_id,
-                                          light.lua_army, light.origin_x,
+                                          light.army, light.origin_x,
                                           light.origin_z);
     }
 
@@ -252,80 +207,76 @@ void ParticleSystem::sync_effects(const sim::SimState& sim,
                        }),
         light_particles_.end());
 
-    // Create emitters for new effects, in the order the scripts made them. The registry keeps
-    // them by their ids, which go up.
-    size_t first_new = effects.size();
-    while (first_new > 0 && effects[first_new - 1]->id() > newest_effect_) --first_new;
-    if (first_new < effects.size()) newest_effect_ = effects.back()->id();
+    // Create emitters for new effects, in the order the scripts made them.
     const u32 fidelity = graphics_fidelity();
-    for (size_t i = first_new; i < effects.size(); ++i) {
-        const auto* fx = effects[i].get();
-        if (fx->destroyed()) continue;
-        const u32 id = fx->id();
-        auto t = fx->type();
-        if (t == sim::EffectType::LIGHT_PARTICLE) {
+    const auto begin = [&](const std::shared_ptr<const picture::Effect>& fx) {
+        const u32 id = fx->id;
+        if (fx->what == picture::Effect::What::Light) {
             LightParticleState light;
             light.effect_id = id;
-            light.entity_id = fx->entity_id();
-            light.target_entity_id = fx->target_entity_id();
-            light.lua_army = fx->army();
-            light.size = std::max(fx->light_size(), 0.0f);
+            light.entity_id = fx->on;
+            light.target_entity_id = fx->to;
+            light.army = fx->army;
+            light.size = std::max(fx->light_size, 0.0f);
             // The script gives ticks.
-            light.lifetime = std::max(fx->light_duration() * 0.1f, 0.0f);
-            light.texture_path = particle_texture_path(fx->glow_texture());
+            light.lifetime = std::max(fx->light_ticks * 0.1f, 0.0f);
+            light.texture_path = particle_texture_path(fx->texture);
             light.ramp_texture_path =
-                particle_texture_path(fx->ramp_texture());
-            if (fx->entity_id() > 0) {
-                auto* ent = sim.entity_registry().find(fx->entity_id());
-                if (!ent) continue;
-                resolve_attached_origin(ent, fx, render_transforms,
+                particle_texture_path(fx->ramp);
+            if (fx->on > 0) {
+                const auto* on = picture.find(fx->on);
+                if (!on) return;
+                resolve_attached_origin(*on, *fx, transforms,
                                         light.origin_x, light.origin_y,
                                         light.origin_z);
             } else {
-                light.origin_x = fx->offset_x();
-                light.origin_y = fx->offset_y();
-                light.origin_z = fx->offset_z();
+                light.origin_x = fx->offset.x;
+                light.origin_y = fx->offset.y;
+                light.origin_z = fx->offset.z;
             }
-            light.visible = effect_visible(sim, vis, player_army, *fx,
-                                            light.origin_x, light.origin_z);
+            light.visible = effect_visible(picture, sight, *fx, light.origin_x, light.origin_z);
             if (light.lifetime > 0.0f)
                 light_particles_.push_back(std::move(light));
-            continue;
-        }
-        if (t != sim::EffectType::EMITTER_AT_ENTITY &&
-            t != sim::EffectType::EMITTER_AT_BONE &&
-            t != sim::EffectType::ATTACHED_EMITTER &&
-            t != sim::EffectType::TRAIL_EMITTER) {
-            continue;
+            return;
         }
 
-        const auto* bp = bp_cache.get(fx->blueprint_path(), L);
-        if (!bp || !bp->at_fidelity[fidelity]) continue; // exe 0x0065cc52
+        const auto* bp = bp_cache.get(fx->blueprint, L);
+        if (!bp || !bp->at_fidelity[fidelity]) return; // exe 0x0065cc52
 
         EmitterState es;
         es.blueprint = bp;
         es.params = bp->params();
         copy_script_parameters(*fx, es);
         es.effect_id = id;
-        es.entity_id = fx->entity_id();
-        es.target_entity_id = fx->target_entity_id();
-        es.lua_army = fx->army();
+        es.effect = fx;
+        es.entity_id = fx->on;
+        es.target_entity_id = fx->to;
+        es.army = fx->army;
         // At its entity from the first frame on, or it would throw its first particles at the
         // corner of the map.
-        if (fx->entity_id() > 0) {
-            auto* ent = sim.entity_registry().find(fx->entity_id());
-            if (!ent) continue; // entity already gone: don't spawn at origin
-            resolve_attached_emitter(ent, fx, render_transforms, es);
+        if (fx->on > 0) {
+            const auto* on = picture.find(fx->on);
+            if (!on) return; // already gone: don't spawn at origin
+            resolve_attached_emitter(*on, *fx, transforms, es);
         } else {
             resolve_free_emitter(*fx, es);
         }
-        es.visible = effect_visible(sim, vis, player_army, *fx,
-                                    es.origin_x, es.origin_z);
+        es.visible = effect_visible(picture, sight, *fx, es.origin_x, es.origin_z);
         if (es.visible && bp->bp_class == EmitterClass::Trail) {
             sample_trail(es, es.origin_x, es.origin_y, es.origin_z,
                          presentation_tick_);
         }
         emitters_.push_back(std::move(es));
+    };
+    if (changed) {
+        const auto& pieces = picture.effects->pieces;
+        auto piece = pieces.end();
+        while (piece != pieces.begin() && ((*std::prev(piece))->number + 1) * picture::Effects::PIECE > newest_effect_)
+            --piece;
+        for (; piece != pieces.end(); ++piece)
+            for (const auto& fx : (*piece)->emitters)
+                if (fx->id > newest_effect_) begin(fx);
+        newest_effect_ = std::max(newest_effect_, picture.newest_effect);
     }
 
     // Counted before any are left out.

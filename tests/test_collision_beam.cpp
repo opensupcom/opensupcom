@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "drawn_match.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/collision_beam.hpp"
 #include "sim/entity_registry.hpp"
@@ -418,8 +419,7 @@ struct AuthoredBeam {
     drawn(osc::renderer::BeamStats& stats,
           const osc::renderer::EmitterView* view = nullptr,
           const osc::map::VisibilityGrid* fog = nullptr, i32 army = -1) {
-        return osc::renderer::collect_beams(f.sim, cache, f.L, nullptr, fog,
-                                            army, stats, view);
+        return osc::test::collect_beams(f.sim, cache, f.L, fog, army, stats, view);
     }
 };
 
@@ -457,7 +457,8 @@ TEST_CASE("a beam weapon draws its authored beam from muzzle to strike",
     CHECK(to.position.z == f.beam->beam_endpoint().z);
 
     // The muzzle flash sits on bone 0 and the impact on bone 1.
-    osc::renderer::RenderTransformInterpolator transforms;
+    osc::test::DrawnMatch transforms;
+    transforms.capture_sim_tick(f.sim);
     CHECK(transforms.bone_position(*f.beam, 0).x ==
           Catch::Approx(f.beam->beam_origin().x));
     CHECK(transforms.bone_position(*f.beam, 1).x ==

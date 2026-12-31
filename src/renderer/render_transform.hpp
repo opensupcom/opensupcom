@@ -29,7 +29,7 @@ struct BoneFrame {
 /// have jumped or missed a tick, are where they are.
 ///
 /// It goes by the pictures of the match. Those of its functions that take an entity itself are for
-/// what does not have the picture yet: effects, beams, orders on the map and the mouse.
+/// what does not have the picture yet: orders on the map and the mouse.
 class RenderTransformInterpolator {
 public:
     /// The picture after every tick, also when several come in one frame, or the place before would
@@ -40,7 +40,12 @@ public:
 
     RenderTransform transform(const picture::Thing& thing) const;
     Vector3 position(const picture::Thing& thing) const { return transform(thing).position; }
+    /// A bone as it is posed and where the thing is drawn, both for the same moment. The axes are of
+    /// length one: the thing's scale is not for offsets. Without `axes` the place alone.
     BoneFrame bone_frame(const picture::Thing& thing, i32 bone_index, bool axes = true) const;
+    Vector3 bone_position(const picture::Thing& thing, i32 bone_index) const {
+        return bone_frame(thing, bone_index, false).position;
+    }
     /// As the graphics card wants them, between their poses of the last two ticks. Good until the next
     /// call.
     const std::vector<picture::Matrix>& bone_matrices(const picture::Unit& unit) const;

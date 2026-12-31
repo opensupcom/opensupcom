@@ -9,7 +9,9 @@
 #include "lua/sim_bindings.hpp"
 #include "map/terrain.hpp"
 #include "map/visibility_grid.hpp"
-#include "renderer/decal_sight.hpp"
+#include "picture/decal_sight.hpp"
+#include "picture/effects_maker.hpp"
+#include "picture/names.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/ieffect.hpp"
 #include "sim/sim_state.hpp"
@@ -33,7 +35,9 @@ constexpr u32 kArmies = 4;
 struct Field {
     lua::LuaState lua;
     sim::SimState sim{lua.raw(), nullptr};
-    renderer::DecalSight sight;
+    picture::DecalSight sight;
+    picture::EffectsMaker effects;
+    picture::Names names;
 
     Field() {
         // Ground at 10, water at 20 on the whole map.
@@ -55,11 +59,12 @@ struct Field {
         step();
     }
 
+    void look() { sight.update(sim, *effects.make(sim, names)); }
     /// One tick and one frame.
     void step(int ticks = 1) {
         for (int i = 0; i < ticks; ++i) {
             sim.tick();
-            sight.update(sim);
+            look();
         }
     }
 
@@ -69,7 +74,7 @@ struct Field {
         REQUIRE(result.ok());
         REQUIRE_FALSE(sim.effect_registry().all().empty());
         const u32 id = sim.effect_registry().all().back()->id();
-        sight.update(sim); // the frame before the next tick
+        look(); // the frame before the next tick
         return id;
     }
     // A 12 by 12 tarmac centred on (128, 128), and a scorch mark there.

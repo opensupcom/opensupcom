@@ -7,7 +7,6 @@
 #include "renderer/vk_types.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/prop.hpp"
-#include "map/visibility_grid.hpp"
 #include "picture/picture.hpp"
 
 #include <spdlog/spdlog.h>
@@ -306,12 +305,12 @@ void UnitRenderer::preload_meshes(const picture::Picture& picture, MeshCache& me
                  tex_cache.texture_count() - textures_before, ms(meshes_read, now()));
 }
 
-bool fow_should_draw(const map::VisibilityGrid* vis, u32 player_army,
+bool fow_should_draw(const picture::Sight* vis,
                      f32 wx, f32 wz, bool own_or_ally, bool is_prop,
                      bool has_intel) {
     if (!vis) return true;          // fog of war off — draw everything
     if (own_or_ally) return true;   // never hide your own or an ally's units
-    if (is_prop) return vis->ever_seen(wx, wz, player_army);
+    if (is_prop) return vis->ever_seen(wx, wz);
     return has_intel;
 }
 
@@ -324,11 +323,9 @@ void UnitRenderer::update(const picture::Picture& picture, MeshCache& mesh_cache
                            const Camera* camera,
                            const std::set<u32>* selected_ids,
                            const Frustum* frustum,
-                           const map::VisibilityGrid* vis,
+                           const picture::Sight* vis,
                            const StrategicIconRenderer* strategic_icons,
                            const RenderTransformInterpolator& transforms) {
-    const i32 player_army = picture.viewer;
-    vis = map::fog_of(vis, player_army);
     mesh_groups_.clear();
     fow_culled_count_ = 0;
     stats_ = DrawStats{};
@@ -610,7 +607,7 @@ void UnitRenderer::update(const picture::Picture& picture, MeshCache& mesh_cache
                 stats_.culled_fow++;
                 return false;
             }
-            if (!fow_should_draw(vis, static_cast<u32>(player_army),
+            if (!fow_should_draw(vis,
                                  pos.x, pos.z, own_or_ally, is_prop,
                                  has_intel)) {
                 fow_culled_count_++;

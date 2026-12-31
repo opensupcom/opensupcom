@@ -109,7 +109,7 @@ struct LifeBarWorld {
         int army = 0, osc::f32 pixel_scale = 1.0f) {
         camera.set_distance(zoom);
         overlay.update(*osc::picture::picture_of(sim, army), camera, camera.view_proj(ASPECT),
-                       textures, W, H, 0.0f, nullptr, sim.visibility_grid(), {},
+                       textures, W, H, 0.0f, nullptr, osc::test::sight_in(sim.visibility_grid(), army).get(), {},
                        switches, pixel_scale, under_mouse);
     }
 };
@@ -286,7 +286,7 @@ TEST_CASE("Every view has the marks of shots, by its own zoom",
     const auto add = [&](const renderer::Camera& c, f32 scale = 1.0f) {
         return world.overlay.add_projectile_view(
             *picture::picture_of(world.sim, 0), c, c.view_proj(1.0f), 200, 200, scale, std::nullopt,
-            world.sim.visibility_grid(), {}, switches);
+            test::sight_in(world.sim.visibility_grid(), 0).get(), {}, switches);
     };
     const auto of = [&](u32 view) {
         std::vector<renderer::ProjectileMarkerProbe> out;

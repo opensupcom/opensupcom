@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "drawn_match.hpp"
 #include "map/visibility_grid.hpp"
 #include "map/terrain.hpp"
 #include "renderer/input_handler.hpp"
@@ -417,7 +418,8 @@ TEST_CASE("What the fog hides from the picture", "[fow]") {
     // -- What is drawn --
     VisibilityGrid seen(64, 64);
     const auto drawn = [&](const VisibilityGrid* grid, osc::u32 army, bool own, bool prop, bool intel) {
-        return osc::renderer::fow_should_draw(grid, army, 48, 48, own, prop, intel);
+        const auto sight = osc::test::sight_in(grid, static_cast<osc::i32>(army));
+        return osc::renderer::fow_should_draw(sight.get(), 48, 48, own, prop, intel);
     };
     CHECK(drawn(nullptr, 0, false, false, false)); // no grid: no fog
     CHECK_FALSE(drawn(&seen, 0, false, false, false));

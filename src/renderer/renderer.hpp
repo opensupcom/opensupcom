@@ -31,7 +31,6 @@
 #include "renderer/sky_renderer.hpp"
 #include "renderer/build_squares.hpp"
 #include "renderer/bloom.hpp"
-#include "renderer/decal_sight.hpp"
 #include "renderer/emitter_blueprint.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/selection_renderer.hpp"
@@ -658,14 +657,13 @@ private:
     };
     std::vector<RuntimeDecal> runtime_decals_;
     std::vector<RuntimeDecal> runtime_normal_decals_; ///< types 2 and 7
-    DecalSight decal_sight_;
     /// By path. They stay for the next match, as the textures do, because each call would make
     /// a new set.
     std::unordered_map<std::string, VkDescriptorSet> runtime_decal_texture_sets_;
     u64 runtime_decal_signature_ = 0;
     /// What the set of decals to draw follows from.
     struct DecalInputs {
-        const void* sim = nullptr;
+        picture::Picture::Match match;
         u32 tick = 0, newest = 0;
         i32 army = 0;
         bool fog = false;
@@ -683,7 +681,7 @@ private:
     u32 terrain_refresh_vertices_ = 0;
 
     /// Only when there are others, or the player knows of others.
-    void update_runtime_decals(const sim::SimState& sim);
+    void update_runtime_decals(const picture::Picture& picture, const map::Terrain* ground);
     /// Retail looks in /env/common/decals/ and /env/common/splats/.
     VkDescriptorSet runtime_decal_texture(const std::string& name,
                                           bool is_splat);
@@ -764,7 +762,7 @@ private:
     SelectionRenderer selection_renderer_;
 
     /// What hides things from the player now, or null.
-    const map::VisibilityGrid* fog(const sim::SimState& sim) const;
+    const picture::Sight* fog(const picture::Picture& picture) const;
 
     // The WorldViews that are drawn as a map: the minimap, and any other whose "Cartographic"
     // box is ticked.

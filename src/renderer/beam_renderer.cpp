@@ -6,8 +6,6 @@
 #include "renderer/render_transform.hpp"
 #include "renderer/shader_utils.hpp"
 #include "renderer/texture_cache.hpp"
-#include "sim/bone_data.hpp"
-#include "sim/collision_beam.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -36,63 +34,53 @@ PipelineBuilder beam_pipeline(u32 mode) {
     return particle_fx_pipeline(ParticleFx::Beam, mode);
 }
 
-std::vector<BeamDraw> collect_beams(const sim::SimState& sim,
+std::vector<BeamDraw> collect_beams(const picture::Picture& picture,
     EmitterBlueprintCache& cache, lua_State* L,
-    const RenderTransformInterpolator* transforms,
-    const map::VisibilityGrid* vis, i32 army, BeamStats& stats,
+    const RenderTransformInterpolator& transforms,
+    const picture::Sight* sight, BeamStats& stats,
     const EmitterView* view) {
+    using What=picture::Effect::What;
     stats={};
     std::vector<BeamDraw> out;
     const u32 fidelity=graphics_fidelity();
-    const auto& registry=sim.entity_registry();
-    for (const auto& ptr:sim.effect_registry().all()) {
-        if (!ptr || ptr->destroyed()) continue;
-        const auto& fx=*ptr;
-        if (fx.type()!=sim::EffectType::BEAM_ENTITY_TO_ENTITY &&
-            fx.type()!=sim::EffectType::ATTACHED_BEAM &&
-            fx.type()!=sim::EffectType::BEAM_EMITTER) continue;
+    for (const auto& piece:picture.effects->pieces) for (const auto& shared:piece->beams) {
+        const auto& fx=*shared;
         ++stats.matched;
         // CreateBeamEmitter alone puts it nowhere, AttachBeamToEntity does. One that is still
         // free is counted and not drawn.
-        if (fx.type()==sim::EffectType::BEAM_EMITTER && fx.entity_id()==0) {
+        if (fx.what==What::LooseBeam && fx.on==0) {
             ++stats.unimplemented; continue;
         }
-        const auto* owner=registry.find(fx.entity_id());
-        const auto* target=registry.find(fx.target_entity_id());
-        if (!owner || owner->destroyed() ||
-            (fx.type()==sim::EffectType::BEAM_ENTITY_TO_ENTITY &&
-             (!target || target->destroyed()))) {
+        const auto* owner=picture.find(fx.on);
+        const auto* target=picture.find(fx.to);
+        if (!owner || owner->destroyed ||
+            (fx.what==What::BeamBetween && (!target || target->destroyed))) {
             ++stats.orphaned; continue;
         }
-        auto bone=[&](const sim::Entity& entity,i32 index) {
-            return transforms ? transforms->bone_position(entity,index)
-                : presentation_bone_position(entity,index,
-                    RenderTransform{entity.position(),entity.orientation()});
-        };
         Vector3 start,end;
-        const bool weapon=owner->is_collision_beam();
+        const bool weapon=owner->kind==picture::Kind::Beam;
         if (weapon) {
             // The beam of a weapon goes from the muzzle to what it has hit. The engine writes
             // its length with every shot (Moho 0x102588eb).
-            if (!sim::beam_render_segment(*owner,start,end)) {
+            const auto* beam=picture.find_beam(owner->id);
+            if (!beam) {
                 ++stats.invalid; continue;
             }
+            start=beam->from; end=beam->to;
             // One end in sight is enough (Moho 0x1023b93e): a laser out of the fog is seen by
             // whom it hits.
-            const auto* launcher=registry.find(owner->beam_launcher_id());
-            const i32 side=launcher ? launcher->army() : owner->army();
-            if (!effect_position_visible(sim,vis,army,start.x,start.z,side) &&
-                !effect_position_visible(sim,vis,army,end.x,end.z,side)) {
+            if (!effect_position_visible(picture,sight,start.x,start.z,beam->side) &&
+                !effect_position_visible(picture,sight,end.x,end.z,beam->side)) {
                 ++stats.hidden; continue;
             }
         } else {
-            start=bone(*owner,fx.bone_index());
-            start.x+=fx.offset_x(); start.y+=fx.offset_y(); start.z+=fx.offset_z();
-            if (!effect_visible(sim,vis,army,fx,start.x,start.z)) {
+            start=transforms.bone_position(*owner,fx.bone);
+            start.x+=fx.offset.x; start.y+=fx.offset.y; start.z+=fx.offset.z;
+            if (!effect_visible(picture,sight,fx,start.x,start.z)) {
                 ++stats.hidden; continue;
             }
         }
-        const auto* bp=L ? cache.get(fx.blueprint_path(),L) : nullptr;
+        const auto* bp=L ? cache.get(fx.blueprint,L) : nullptr;
         if (!bp || bp->bp_class!=EmitterClass::Beam || bp->beam_blend>=5) {
             ++stats.unimplemented; continue;
         }
@@ -100,19 +88,15 @@ std::vector<BeamDraw> collect_beams(const sim::SimState& sim,
         if (weapon) {
             ++stats.weapon;
         } else if (target) {
-            end=bone(*target,fx.target_bone_index());
+            end=transforms.bone_position(*target,fx.to_bone);
         } else {
             // Along the bone, not along the unit.
-            const auto direction=transforms
-                ? transforms->bone_axis(*owner,fx.bone_index(),2)
-                : sim::entity_bone_world_axis(*owner,fx.bone_index(),2);
-            const f32 length=fx.has_param("LENGTH")
-                ? static_cast<f32>(fx.get_param("LENGTH")) : bp->beam_length;
+            const auto direction=transforms.bone_frame(*owner,fx.bone).axes[2];
+            const f32 length=fx.length.value_or(bp->beam_length);
             end={start.x+direction.x*length,start.y+direction.y*length,
                  start.z+direction.z*length};
         }
-        const f32 width=fx.has_param("THICKNESS")
-            ? static_cast<f32>(fx.get_param("THICKNESS")) : bp->beam_thickness;
+        const f32 width=fx.thickness.value_or(bp->beam_thickness);
         const f32 dx=end.x-start.x,dy=end.y-start.y,dz=end.z-start.z;
         if (!(width>0) || !std::isfinite(width) ||
             !std::isfinite(dx*dx+dy*dy+dz*dz) || dx*dx+dy*dy+dz*dz==0) {
@@ -177,11 +161,11 @@ void BeamRenderer::init(VkDevice device,VmaAllocator allocator,VkRenderPass pass
     }
 }
 
-void BeamRenderer::update(const sim::SimState& sim,EmitterBlueprintCache& cache,
+void BeamRenderer::update(const picture::Picture& picture,EmitterBlueprintCache& cache,
     lua_State* L,TextureCache& textures,u32 fi,
-    const RenderTransformInterpolator* transforms,
-    const map::VisibilityGrid* vis,i32 army,const EmitterView* view) {
-    const auto beams=collect_beams(sim,cache,L,transforms,vis,army,stats_,view);
+    const RenderTransformInterpolator& transforms,
+    const picture::Sight* sight,const EmitterView* view) {
+    const auto beams=collect_beams(picture,cache,L,transforms,sight,stats_,view);
     draws_.clear();
     for (const auto& beam:beams) {
         const auto* texture=beam.texture.empty() ? nullptr : textures.get(beam.texture);

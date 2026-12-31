@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
+
+#include "drawn_match.hpp"
 #include "renderer/beam_renderer.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/shader_utils.hpp"
@@ -140,8 +142,7 @@ TEST_CASE("beam collector preserves endpoint FOW destruction and sim digest", "[
     beam(900000); // destroyed/absent endpoint is not a world-origin beam
     const auto before = state.compute_sync_digest().aggregate();
     BeamStats stats;
-    RenderTransformInterpolator transforms;
-    auto draws = collect_beams(state,cache,lua.raw(),&transforms,vis,0,stats);
+    auto draws = osc::test::collect_beams(state,cache,lua.raw(),vis,0,stats);
     REQUIRE(stats.matched == 3);
     CHECK(stats.hidden == 1);
     CHECK(stats.orphaned == 1);
@@ -149,9 +150,9 @@ TEST_CASE("beam collector preserves endpoint FOW destruction and sim digest", "[
     CHECK(draws[0].vertices[0].half_width == .5f);
     CHECK(state.compute_sync_digest().aggregate() == before);
     admitted->set_param("THICKNESS",0); // presence matters; zero is not default .5
-    CHECK(collect_beams(state,cache,lua.raw(),nullptr,vis,0,stats).empty());
+    CHECK(osc::test::collect_beams(state,cache,lua.raw(),vis,0,stats).empty());
     CHECK(stats.invalid == 1);
     admitted->mark_destroyed();
-    CHECK(collect_beams(state,cache,lua.raw(),nullptr,vis,0,stats).empty());
+    CHECK(osc::test::collect_beams(state,cache,lua.raw(),vis,0,stats).empty());
     CHECK(stats.matched == 2);
 }
