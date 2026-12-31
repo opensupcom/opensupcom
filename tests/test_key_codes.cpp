@@ -6,6 +6,8 @@
 #include <GLFW/glfw3.h>
 
 #include <map>
+#include <string_view>
+#include <vector>
 
 #include "ui/keymap.hpp"
 
@@ -48,4 +50,30 @@ TEST_CASE("no two virtual keys share a key code", "[ui][keymap]") {
         INFO("vk " << vk);
         CHECK(seen.emplace(c, vk).second);
     }
+}
+
+TEST_CASE("IsKeyDown finds the keys that a script means, by name and by number", "[ui][keymap]") {
+    using Keys = std::vector<int>;
+    const Keys shift{GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT};
+    const Keys control{GLFW_KEY_LEFT_CONTROL, GLFW_KEY_RIGHT_CONTROL};
+    const Keys alt{GLFW_KEY_LEFT_ALT, GLFW_KEY_RIGHT_ALT};
+    const auto named = [](std::string_view name) {
+        const auto code = osc::ui::key_code_by_name(name);
+        return code ? osc::ui::glfw_keys_of(*code) : Keys{-1};
+    };
+    CHECK(named("Shift") == shift);
+    CHECK(named("Control") == control);
+    CHECK(named("MENU") == alt); // hotbuild.lua
+    CHECK(named("ESCAPE") == Keys{GLFW_KEY_ESCAPE});
+    CHECK(named("Alt").empty()); // it has a name, and no key
+    CHECK(named("F12") == Keys{GLFW_KEY_F12});
+    CHECK(named("nothing") == Keys{-1});
+
+    // worldview.lua has Windows' own numbers for these three.
+    CHECK(osc::ui::glfw_keys_of(16) == shift);
+    CHECK(osc::ui::glfw_keys_of(17) == control);
+    CHECK(osc::ui::glfw_keys_of(18) == alt);
+    // Any other key by what event.KeyCode says of it.
+    for (int key : {GLFW_KEY_A, GLFW_KEY_7, GLFW_KEY_DELETE, GLFW_KEY_F3, GLFW_KEY_UP, GLFW_KEY_KP_5})
+        CHECK(osc::ui::glfw_keys_of(code(key)) == Keys{key});
 }

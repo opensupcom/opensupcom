@@ -625,24 +625,28 @@ TEST_CASE("SetBallisticAcceleration(x,y,z) takes Y, not X",
     CHECK(p->ballistic_accel == -3.25f);
 }
 
-// SetScaleVelocity takes one number or three.
-TEST_CASE("SetScaleVelocity scales per axis when given three",
+// SetScaleVelocity takes one number or three. It lets the thing grow and leaves its flight alone.
+TEST_CASE("SetScaleVelocity lets a projectile grow, and does not change how it flies",
           "[projectile][physics][contract]") {
     Fixture f;
     flat_terrain(f.sim);
     auto* p = make_probe(f.sim, f.lua, "proj");
+    p->set_position({10.0f, 20.0f, 10.0f});
+    p->velocity = {1.0f, 0.0f, 0.0f};
+    p->collide_entity = false;
+    p->set_scale(1.0f, 1.0f, 1.0f);
 
-    p->velocity = {1.0f, 1.0f, 1.0f};
     REQUIRE(f.lua.do_string("proj:SetScaleVelocity(2, 3, 4) return true").ok());
-    CHECK(p->velocity.x == 2.0f);
-    CHECK(p->velocity.y == 3.0f);
-    CHECK(p->velocity.z == 4.0f);
+    tick_n(f.sim, f.lua, 10);
+    CHECK(p->velocity.x == 1.0f);
+    CHECK(std::abs(p->scale_x() - 3.0f) < 0.001f);
+    CHECK(std::abs(p->scale_y() - 4.0f) < 0.001f);
+    CHECK(std::abs(p->scale_z() - 5.0f) < 0.001f);
 
-    p->velocity = {1.0f, 1.0f, 1.0f};
-    REQUIRE(f.lua.do_string("proj:SetScaleVelocity(5) return true").ok());
-    CHECK(p->velocity.x == 5.0f);
-    CHECK(p->velocity.y == 5.0f);
-    CHECK(p->velocity.z == 5.0f);
+    REQUIRE(f.lua.do_string("proj:SetScaleVelocity(-1) return true").ok());
+    tick_n(f.sim, f.lua, 10);
+    CHECK(std::abs(p->scale_x() - 2.0f) < 0.001f);
+    CHECK(std::abs(p->scale_z() - 4.0f) < 0.001f);
 }
 
 // There is no drag: nothing but MaxSpeed ever takes speed away.

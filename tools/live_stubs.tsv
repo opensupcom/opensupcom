@@ -9,7 +9,6 @@ user	global	ClearFrame	noop
 user	global	RenderOverlayEconomy	noop
 user	global	RenderOverlayIntel	noop
 user	global	RenderOverlayMilitary	noop
-user	global	SessionCanRestart	false
 user	global	SessionIsBeingRecorded	false
 user	global	SessionIsObservingAllowed	false
 user	moho:entity_methods	AddManualScroller	noop

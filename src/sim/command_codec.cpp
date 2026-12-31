@@ -44,6 +44,8 @@ bool is_command_type(CommandType type) {
     case CommandType::SetTarget:
     case CommandType::Withdraw:
     case CommandType::AssistCommander:
+    case CommandType::KillSelf:
+    case CommandType::DestroySelf:
         return true;
     }
     return false;

@@ -1676,6 +1676,7 @@ foreach(osc_script
     beat_order
     speed_multiplier
     shell_and_barrel
+    last_orders
 )
     foreach(osc_script_profile faf vanilla)
         add_test(
@@ -1699,6 +1700,17 @@ add_test( # Only FAF's Loyalist has the script that this is about.
             -DSCRIPT=loyalists.lua
             -P ${CMAKE_SOURCE_DIR}/tests/check_sim_script_gate.cmake)
 set_tests_properties(loyalists_gate_faf PROPERTIES
+    SKIP_RETURN_CODE 77
+    TIMEOUT 300)
+
+add_test( # The shell that drills is one of FAF's.
+    NAME shell_strikes_twice_gate_faf
+    COMMAND "${CMAKE_COMMAND}"
+            -DENGINE=$<TARGET_FILE:opensupcom>
+            -DPROFILE=faf
+            -DSCRIPT=shell_strikes_twice.lua
+            -P ${CMAKE_SOURCE_DIR}/tests/check_sim_script_gate.cmake)
+set_tests_properties(shell_strikes_twice_gate_faf PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 300)
 

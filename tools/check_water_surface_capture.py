@@ -13,24 +13,18 @@ import subprocess
 import sys
 import zlib
 
-# The numbers are kept for each version of the game's files, see tools/corpus_tag.py.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import capture_dirs
-from corpus_tag import resolve_per_corpus, corpus_key  # noqa: E402
+import capture_dirs  # noqa: E402
 
 
 SKIP = 77
 CAPTURE_SIGNATURE_HELP = (
-    "write the measured signature into the contract under the "
-    "mounted corpus key instead of comparing")
+    "write the measured signature into the contract instead of comparing")
 
 
 def load_contract(path: pathlib.Path) -> dict:
     contract = json.loads(path.read_text(encoding="utf-8"))
-    signature, sig_key = resolve_per_corpus(contract)
-    # It says whose numbers it took.
-    contract["expected_signature"] = signature
-    contract["_signature_corpus"] = sig_key
+    signature = contract["expected_signature"]
     if len(signature) != 512:
         raise ValueError(
             f"expected_signature has {len(signature)} hex digits, expected 512"
@@ -129,9 +123,7 @@ def check_capture(contract: dict, capture: dict) -> None:
             f"water surface signature differs in {over}/256 cells "
             f"(limit {max_cells}, per-cell tolerance {tolerance}); "
             f"mean cell delta {mean:.3f}; inspect {capture['png']}\n"
-            f"  baseline corpus : {contract.get('_signature_corpus')}\n"
-            f"  mounted corpus  : {corpus_key()}\n"
-            f"  measured        : {signature}"
+            f"  measured: {signature}"
         )
     if not capture["png"].is_file():
         raise RuntimeError(f"manifest names no retained PNG: {capture['png']}")
@@ -396,21 +388,13 @@ def main() -> int:
             raw = json.loads(args.contract.read_text(encoding="utf-8"))
             manifest = args.manifest or capture(args.engine, args.output, raw)
             first = read_manifest(manifest, int(raw["frame"]))
-            key = corpus_key()
-            table = raw.get("expected_signature")
-            if isinstance(table, str):
-                table = {}          # legacy single value; supersede it
-            table = dict(table or {})
-            table[key] = first["signature"]
-            raw["expected_signature"] = table
+            raw["expected_signature"] = first["signature"]
             args.contract.write_text(json.dumps(raw, indent=1) + "\n",
                                      encoding="utf-8")
-            print(f"water-surface capture: sealed {key} = "
-                  f"{first['signature'][:32]}...")
-            print(f"  corpora in contract: {', '.join(sorted(table))}")
+            print(f"water-surface capture: sealed {first['signature'][:32]}...")
             return 0
         if args.manifest is None:
-            game_folders()      # before the seal, which is one per version of FAF
+            game_folders()
         contract = load_contract(args.contract)
         manifest = args.manifest
         if manifest is None:

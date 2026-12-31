@@ -257,7 +257,7 @@ IssueCapture	Sim	Sim	<global>	present	<global>	sim	2	6	-	(units, target) -> SimC
 IssueClearCommands	Sim	Sim	<global>	present	<global>	sim	61	242	-	(units) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
 IssueClearFactoryCommands	Sim	Sim	<global>	present	<global>	sim	2	9	-	(factories) -> SimCommand	lua.scd:lua/aibrain.lua	-
 IssueCommand	User	User	<global>	present	<global>	user	6	5	-	(command, luaParams, clear)	lua.scd:lua/ui/game/construction.lua	-
-IssueDestroySelf	Sim	Sim	<global>	missing	-	-	0	0	-	(units) -> SimCommand	-	-
+IssueDestroySelf	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units) -> SimCommand	-	-
 IssueDive	Sim	Sim	<global>	present	<global>	sim	2	9	-	(units) -> SimCommand	lua.scd:lua/platoon.lua	-
 IssueDockCommand	User	User	<global>	present	<global>	user	2	3	-	(clear)	lua.scd:lua/ui/game/orders.lua	-
 IssueFactoryAssist	Sim	Sim	<global>	present	<global>	sim	1	2	-	(units, target) -> SimCommand	lua.scd:lua/aibrain.lua	-
@@ -274,7 +274,7 @@ IssueMoveOffFactory	Sim	Sim	<global>	present	<global>	sim	8	12	-	(units, positio
 IssueNuke	Sim	Sim	<global>	present	<global>	sim	1	7	-	(units, position) -> SimCommand	lua.scd:lua/platoon.lua	-
 IssueOverCharge	Sim	Sim	<global>	present	<global>	sim	2	7	-	(units, target) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
 IssuePatrol	Sim	Sim	<global>	present	<global>	sim	12	16	-	(units, position) -> SimCommand	lua.scd:lua/ScenarioFramework.lua	-
-IssuePause	Sim	Sim	<global>	missing	-	-	0	3	-	(units)	-	-
+IssuePause	Sim	Sim	<global>	present	<global>	sim	0	3	-	(units)	-	-
 IssueReclaim	Sim	Sim	<global>	present	<global>	sim	2	12	-	(units, target) -> SimCommand	lua.scd:lua/AI/aiutilities.lua	-
 IssueRepair	Sim	Sim	<global>	present	<global>	sim	6	14	-	(units, target) -> SimCommand	lua.scd:lua/AI/OpAI/BaseManagerPlatoonThreads.lua	-
 IssueSacrifice	Sim	Sim	<global>	present	<global>	sim	0	0	-	(tblUnits, target) -> SimCommand	-	-
@@ -284,7 +284,7 @@ IssueSiloBuildTactical	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units) -> Si
 IssueStop	Sim	Sim	<global>	present	<global>	sim	13	53	-	(units)	lua.scd:lua/ScenarioPlatoonAI.lua	-
 IssueTactical	Sim	Sim	<global>	present	<global>	sim	1	9	-	(units, target) -> SimCommand	lua.scd:lua/platoon.lua	-
 IssueTeleport	Sim	Sim	<global>	present	<global>	sim	1	6	-	(units, position) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
-IssueTeleportToBeacon	Sim	Sim	<global>	missing	-	-	0	0	-	(units, beacon) -> SimCommand	-	-
+IssueTeleportToBeacon	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units, beacon) -> SimCommand	-	-
 IssueTransportLoad	Sim	Sim	<global>	present	<global>	sim	3	9	-	(units, transport) -> SimCommand	lua.scd:lua/AI/AIBehaviors.lua	-
 IssueTransportUnload	Sim	Sim	<global>	present	<global>	sim	5	22	-	(units, position) -> SimCommand	lua.scd:lua/platoon.lua	-
 IssueTransportUnloadSpecific	Sim	Sim	<global>	present	<global>	sim	0	0	-	(units, category, position) -> SimCommand	-	-
@@ -362,7 +362,7 @@ SavePreferences	User	User	<global>	present	<global>	user	6	13	lua_global	()	lua.
 SecondsPerTick	User	Core	<global>	present	<global>	both	1	1	-	() -> number	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
 SelectUnits	User	User	<global>	present	<global>	user	18	72	-	(units)	lua.scd:lua/ui/game/avatars.lua	-
 SelectedUnit	Sim	Sim	<global>	missing	-	-	0	0	-	() -> Unit	-	-
-SessionCanRestart	User	User	<global>	stubbed	<global>	user	0	0	-	() -> boolean	-	-
+SessionCanRestart	User	User	<global>	present	<global>	user	0	0	-	() -> boolean	-	-
 SessionEndGame	User	User	<global>	present	<global>	user	1	3	-	()	lua.scd:lua/ui/dialogs/score.lua	-
 SessionGetCommandSourceNames	User	User	<global>	present	<global>	user	2	4	-	() -> string[]	lua.scd:lua/ui/game/tabs.lua	-
 SessionGetLocalCommandSource	User	User	<global>	present	<global>	user	2	3	-	() -> number	lua.scd:lua/ui/game/gamemain.lua	-
@@ -964,8 +964,8 @@ moho.UIWorldView	User	User	CUIWorldView	missing	-	-	0	0	-	-	-	-
 GetUnit	-	-	CUnitScriptTask	missing	no port table for this class	-	11	19	-	-	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
 SetAIResult	Sim	Sim	CUnitScriptTask	missing	no port table for this class	-	5	30	-	-	lua.scd:lua/sim/tasks/EnhanceTask.lua	-
 moho.ScriptTask_Methods	Sim	Sim	CUnitScriptTask	missing	no port table for this class	-	0	0	-	-	-	-
-DisableEaseInOut	-	-	CameraImpl	missing	-	-	0	0	lua_global,lua_method	-	-	-
-EnableEaseInOut	User	User	CameraImpl	missing	-	-	0	0	lua_global,lua_method	-	-	-
+DisableEaseInOut	-	-	CameraImpl	present	camera_methods	both	0	0	lua_global,lua_method	-	-	-
+EnableEaseInOut	User	User	CameraImpl	present	camera_methods	both	0	0	lua_global,lua_method	-	-	-
 GetFocusPosition	User	User	CameraImpl	present	camera_methods	both	0	3	-	-	-	-
 GetMaxZoom	User	User	CameraImpl	present	camera_methods	both	4	7	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
 GetMinZoom	User	User	CameraImpl	present	camera_methods	both	4	5	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
@@ -979,16 +979,16 @@ Reset	User	User	CameraImpl	present	camera_methods	both	23	35	lua_global,lua_meth
 RestoreSettings	User	User	CameraImpl	present	camera_methods	both	5	9	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
 RevertRotation	User	User	CameraImpl	present	camera_methods	both	4	10	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
 SaveSettings	User	User	CameraImpl	present	camera_methods	both	4	11	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
-SetAccMode	User	User	CameraImpl	missing	-	-	1	1	lua_global,lua_method	-	lua.scd:lua/usercamera.lua	-
+SetAccMode	User	User	CameraImpl	present	camera_methods	both	1	1	lua_global,lua_method	-	lua.scd:lua/usercamera.lua	-
 SetMaxZoomMult	User	User	CameraImpl	present	camera_methods	both	3	5	-	-	lua.scd:lua/ui/controls/worldview.lua	-
 SetTargetZoom	User	User	CameraImpl	present	camera_methods	both	2	2	-	-	lua.scd:lua/ui/game/zoomslider.lua	-
 SetZoom	User	User	CameraImpl	present	camera_methods	both	2	4	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
 SnapTo	User	User	CameraImpl	present	camera_methods	both	2	4	-	-	lua.scd:lua/usercamera.lua	-
-Spin	User	User	CameraImpl	missing	-	-	7	9	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
+Spin	User	User	CameraImpl	present	camera_methods	both	7	9	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
 TargetEntities	User	User	CameraImpl	missing	-	-	0	0	-	-	-	-
-TrackEntities	User	User	CameraImpl	missing	-	-	2	2	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
-UseGameClock	User	User	CameraImpl	missing	-	-	1	5	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
-UseSystemClock	User	User	CameraImpl	missing	-	-	5	8	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
+TrackEntities	User	User	CameraImpl	present	camera_methods	both	2	2	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
+UseGameClock	User	User	CameraImpl	present	camera_methods	both	1	5	lua_global,lua_method	-	lua.scd:lua/cinematics.lua	-
+UseSystemClock	User	User	CameraImpl	present	camera_methods	both	5	8	lua_global,lua_method	-	lua.scd:lua/ScenarioFramework.lua	-
 Disable	-	-	CollisionBeamEntity	present	collision_beam_methods	both	95	211	lua_global,lua_method	-	lua.scd:lua/ui/game/construction.lua	-
 Enable	Sim	Sim	CollisionBeamEntity	present	collision_beam_methods	both	62	135	lua_global,lua_method	-	lua.scd:lua/ui/game/construction.lua	-
 GetLauncher	Sim	Sim	CollisionBeamEntity	present	collision_beam_methods	both	60	71	lua_global,lua_method	-	effects.scd:effects/Entities/InainoEffectController01/InainoEffectController01_script.lua	-
@@ -1074,7 +1074,7 @@ SetPrecedence	Sim	Sim	IAniManipulator	present	manipulator_methods	both	101	122	-
 moho.manipulator_methods	Sim	Sim	IAniManipulator	missing	-	-	0	0	-	-	-	-
 Destroy	-	-	IEffect	present	ieffect_methods	both	613	1151	lua_global,lua_method	-	lua.scd:lua/sim/Unit.lua	-
 OffsetEmitter	Sim	Sim	IEffect	present	ieffect_methods	both	70	106	-	-	lua.scd:lua/defaultunits.lua	-
-ResizeEmitterCurve	Sim	Sim	IEffect	missing	-	-	0	0	-	-	-	-
+ResizeEmitterCurve	Sim	Sim	IEffect	present	ieffect_methods	both	0	0	-	-	-	-
 ScaleEmitter	Sim	Sim	IEffect	present	ieffect_methods	both	114	210	-	-	lua.scd:lua/defaultunits.lua	-
 SetBeamParam	Sim	Sim	IEffect	missing	-	-	0	5	-	-	-	-
 SetEmitterCurveParam	Sim	Sim	IEffect	present	ieffect_methods	both	16	27	-	-	lua.scd:lua/EffectUtilities.lua	-

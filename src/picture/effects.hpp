@@ -38,12 +38,8 @@ struct Effect {
     std::array<f32, 9> axes{1, 0, 0, 0, 1, 0, 0, 0, 1};
 
     /// What a script has set in place of the blueprint's.
-    struct Curve {
-        sim::EmitterCurveId curve;
-        f32 height, size;
-    };
     std::vector<std::pair<sim::EmitterParam, f32>> params;
-    std::vector<Curve> curves;
+    std::vector<sim::EmitterCurveChange> curves;
     u32 revision = 0; ///< goes up with these two
     std::optional<f32> length, thickness; ///< of a beam
 

@@ -1715,6 +1715,30 @@ int entity_SetVizToNeutrals(lua_State* L) {
     return 0;
 }
 
+f32 blueprint_scale(lua_State* L, const sim::Entity& e) {
+    f32 own = 1.0f;
+    const int top = lua_gettop(L);
+    auto* store = LuaState::get_blueprint_store(L);
+    if (const auto* entry = store ? store->find(e.blueprint_id()) : nullptr) {
+        store->push_lua_table(*entry, L);
+        for (const char* key : {"Display", "UniformScale"})
+            if (lua_istable(L, -1)) {
+                lua_pushstring(L, key);
+                lua_rawget(L, -2);
+            }
+        if (lua_isnumber(L, -1) && lua_tonumber(L, -1) != 0) own = static_cast<f32>(lua_tonumber(L, -1));
+    }
+    lua_settop(L, top);
+    return own;
+}
+
+/// What a script gives is the whole scale, in place of the blueprint's (exe 0x006975c5 writes where
+/// 0x006a2436 has put UniformScale). Ours is a factor on that.
+static void set_whole_scale(lua_State* L, sim::Entity& e, f32 x, f32 y, f32 z) {
+    const f32 own = blueprint_scale(L, e);
+    e.set_scale(x / own, y / own, z / own);
+}
+
 // Entity:SetScale(s) or (sx, sy, sz). Returns self, because the scripts chain the calls.
 int entity_SetScale(lua_State* L) {
     auto* e = check_entity(L);
@@ -1724,7 +1748,7 @@ int entity_SetScale(lua_State* L) {
         const bool per_axis = lua_isnumber(L, 3) && lua_isnumber(L, 4);
         const f32 sy = per_axis ? static_cast<f32>(lua_tonumber(L, 3)) : sx;
         const f32 sz = per_axis ? static_cast<f32>(lua_tonumber(L, 4)) : sx;
-        e->set_scale(sx, sy, sz);
+        set_whole_scale(L, *e, sx, sy, sz);
     }
     lua_pushvalue(L, 1); // return self for chaining
     return 1;
@@ -1735,7 +1759,7 @@ static int entity_SetDrawScale(lua_State* L) {
     auto* e = check_entity(L);
     if (e) {
         const f32 scale = static_cast<f32>(luaL_checknumber(L, 2));
-        e->set_scale(scale, scale, scale);
+        set_whole_scale(L, *e, scale, scale, scale);
     }
     return 0;
 }

@@ -3,7 +3,8 @@
 
 It finds each call of ConExecute and ConExecuteSave in the archives of both games and looks
 for its name in our two tables, console_verbs() in src/ui/console_command.cpp and
-src/ui/console_var_table.inc. One that is in neither is a fault.
+src/ui/console_var_table.inc. One that is in neither is a fault, unless the original program
+and FAF's do not know it either: since 3841 some of FAF's scripts also serve another engine.
 
 Finding nothing would look like finding no fault, so there are three lowest numbers:
 
@@ -154,6 +155,16 @@ def our_tables():
     return verbs, cvars
 
 
+def unknown_to_the_programs(names):
+    """Those that stand neither in the original program nor in FAF's; none if one is not there."""
+    paths = [pathlib.Path(os.environ.get("OSC_FA_PATH", "")) / "bin" / "SupremeCommander.exe",
+             pathlib.Path(os.environ.get("OSC_FAF_PATH", "")) / "bin" / "ForgedAlliance.exe"]
+    if not all(p.is_file() for p in paths):
+        return []
+    programs = [p.read_bytes().lower() for p in paths]
+    return [n for n in names if not any(n.lower().encode() in p for p in programs)]
+
+
 def retail_registry():
     """Retail's own list, if pefile is there."""
     try:
@@ -229,6 +240,10 @@ def main(argv=None):
               % len(dynamic))
         for d in dynamic[:10]:
             print("     %s" % d)
+    elsewhere = unknown_to_the_programs(unresolved)
+    unresolved = [n for n in unresolved if n not in elsewhere]
+    for n in elsewhere:
+        print("   ELSEWHERE  %-36s %s, and neither program has it" % (n, names[n][0]))
     for n in unresolved:
         print("   UNHEARD  %-38s %s" % (n, names[n][0]))
 
@@ -253,7 +268,7 @@ def main(argv=None):
             print("== retail registry: SKIPPED -- %s" % why)
         else:
             print("== retail registry: %s" % why)
-            missing = [n for n in names if n.lower() not in reg]
+            missing = [n for n in names if n.lower() not in reg and n not in elsewhere]
             for n in sorted(missing, key=str.lower):
                 print("   NOT-IN-RETAIL %-34s %s" % (n, names[n][0]))
             print("   %d of %d shipped-Lua names are registered by retail"
@@ -270,7 +285,7 @@ def main(argv=None):
             print("FAIL: %s" % f)
         return 1 if args.check else 0
     print("PASS: every one of the %d names the shipped Lua ConExecutes "
-          "resolves to a console command or a console variable" % len(names))
+          "resolves to a console command or a console variable" % (len(names) - len(elsewhere)))
     return 0
 
 

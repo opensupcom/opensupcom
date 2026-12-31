@@ -982,11 +982,13 @@ void check_carried_factory(Fixture& f) {
         f.g.check(std::abs(cap() - before - std::stod(cost)) < 0.01 && std::stod(counted) == 0,
                   X + "it counts once, " + std::to_string(cap() - before) + " of the unit cap, and " + counted + " helpers in the score");
 
-        // A click on it and on where its factory is, and a box round all of it.
+        // A click on it and on where its factory hangs, and a box round all of it.
         std::string taken;
-        for (const osc::u32 id : {ship, hall}) {
+        const auto bone = [&](int axis) {
+            return std::stof(f.sim_eval("local u = " + it + " return u:GetPosition(u.FactoryAttachBone or 0)[" + std::to_string(axis) + "]"));
+        };
+        for (const osc::sim::Vector3& at : {f.unit(ship)->position(), osc::sim::Vector3{bone(1), bone(2), bone(3)}}) {
             osc::f32 x = 0, y = 0;
-            const auto at = f.unit(id)->position();
             f.wv->project(at.x, at.y, at.z, x, y);
             f.ih.set_selected({});
             click_at(f, x, y, 0);

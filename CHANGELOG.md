@@ -14,6 +14,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
 - A replay that becomes another match says in the log when that happened and in which part of the match.
 - Mac: macOS can turn on its Game Mode when you play in full screen.
+- FAF: made for today's version, 3841, as well as for the one of July: the new chat with its commands, and the shell of
+  the Aeon's heavy artillery that drills through a shield.
 - A new player begins with the finest picture: units keep their details further away, the ground has more of them, and in FAF
   shadows are seen from higher up. If you have played before, your options stay as you have them.
 - Nothing outside of OpenSupcom's own folders is changed any more. The folders of the game and of FAF are only read.
@@ -25,10 +27,12 @@ What is new for players, the newest version first. The [known issues](docs/known
 - Artillery no longer shoots flat over the ground at what no shell of it can reach. It holds its fire.
 - FAF: a Loyalist under heavy fire of tactical missiles goes on turning them away. It could stop for the rest of the match.
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.
+- FAF: holding `Alt` or `Ctrl` counts, in *Hold alt to force attack move*, in the hotbuild keys and when you paint on the map.
 - Large battles slow the game down less, most of all with FAF.
 - The air shimmers over fires, explosions and behind strategic missiles, where there were whirls of red and green. Only with
   *Fidelity* at High, as in the original.
 - With *Shadow Fidelity* Off the picture costs less.
+- The clouds of nuclear explosions rise and spread as in the original. They kept the size they began with.
 - Windows: folders may have names in any letters, and FAF can be updated while OpenSupcom is open.
 
 ## 0.2.0, 31 December 2026

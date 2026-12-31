@@ -71,7 +71,7 @@ struct ParticleBatch;
 struct EmitterState {
     const EmitterBlueprintData* blueprint = nullptr;
     // The blueprint's parameter block with whatever ScaleEmitter, SetEmitterParam and
-    // SetEmitterCurveParam replaced in it.
+    // those for curves replaced in it.
     sim::EmitterParams params{};
     std::vector<std::pair<sim::EmitterCurveId, EmitterCurve>> replaced_curves;
     u32 param_revision = 0; // Effect::revision already copied

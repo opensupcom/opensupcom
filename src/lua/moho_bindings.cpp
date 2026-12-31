@@ -1292,7 +1292,6 @@ void register_front_end_fallback_bindings(LuaState& state) {
     set_bool_fn("SessionIsObservingAllowed", false);
     // SessionIsGameOver has a real function.
     set_bool_fn("SessionIsBeingRecorded", false);
-    set_bool_fn("SessionCanRestart", false);
     // The sources of commands and GetAntiAliasingOptions have real functions.
 
     if (!global_is_defined(L, "__installedlanguages")) {
@@ -1596,6 +1595,7 @@ void register_ui_bindings(LuaState& state, ui::UIControlRegistry& registry) {
 
     // A function of the engine in retail as well.
     state.register_function("RestartSession", l_RestartSession);
+    state.register_function("SessionCanRestart", l_SessionCanRestart);
 
     state.register_function("SessionSendChatMessage", l_SessionSendChatMessage);
     state.register_function("GetSessionClients", l_GetSessionClients);

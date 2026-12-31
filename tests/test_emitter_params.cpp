@@ -259,6 +259,40 @@ TEST_CASE("SetEmitterCurveParam replaces a curve with height and range",
     CHECK(high - low > 1.5f); // `size` is the whole range
 }
 
+TEST_CASE("ResizeEmitterCurve lets a curve run its course in other ticks",
+          "[particles][emitter]") {
+    // Size at birth climbs by one per tick of emitter time, and stays at the end.
+    const char* course = " = { XRange = 40, Keys = { { x=0, y=1, z=0 }, { x=20, y=21, z=0 },"
+                         " { x=40, y=41, z=0 } } },\n";
+    const std::string body = kEndless + curve("EmitRateCurve", 1) + curve("LifetimeCurve", 100) +
+                             "StartSizeCurve" + course + "EndSizeCurve" + course;
+    const auto resized = [](const std::string& ticks) {
+        return ":ResizeEmitterCurve('BEGINSIZE_CURVE', " + ticks + ")"
+               ":ResizeEmitterCurve('ENDSIZE_CURVE', " + ticks + ")";
+    };
+    const auto sizes = [&](const std::string& script) {
+        EmitterFixture f(body, script.c_str());
+        std::vector<f32> all;
+        for (int i = 0; i < 60; ++i) {
+            f.advance(1);
+            all.push_back(f.newest().size);
+        }
+        return all;
+    };
+    const auto plain = sizes(""), quick = sizes(resized("10")), slow = sizes(resized("80"));
+    for (size_t i = 0; i < 9; ++i) CHECK(quick[i] == Approx(plain[i * 4]).epsilon(0.01));
+    CHECK(quick.back() == Approx(plain.back()));
+    for (size_t i = 0; i < 30; ++i) CHECK(slow[i * 2] == Approx(plain[i]).epsilon(0.01));
+    // The last word counts, and it is said about the curve of the blueprint.
+    CHECK(sizes(resized("80") + resized("10")) == quick);
+
+    // One value for all time has no length, and one that is given later takes the place.
+    const std::string flat = ":SetEmitterCurveParam('BEGINSIZE_CURVE', 5, 0)"
+                             ":SetEmitterCurveParam('ENDSIZE_CURVE', 5, 0)";
+    for (const auto& script : {flat + resized("10"), resized("10") + flat})
+        for (f32 size : sizes(script)) CHECK(size == Approx(5.0f));
+}
+
 TEST_CASE("LIFETIME counts ticks, on both sides, from creation",
           "[particles][emitter]") {
     const auto ticks_alive = [](const std::string& body, const char* script) {
@@ -344,6 +378,8 @@ TEST_CASE("a name the engine does not have raises, as in retail",
     CHECK(f.run("fx:SetEmitterParam('SIZE_OF_IT', 1)").find(
               "an effect has no parameter 'SIZE_OF_IT'") != std::string::npos);
     CHECK(f.run("fx:SetEmitterCurveParam('SCALE', 1, 0)").find(
+              "an emitter has no curve 'SCALE'") != std::string::npos);
+    CHECK(f.run("fx:ResizeEmitterCurve('SCALE', 1)").find(
               "an emitter has no curve 'SCALE'") != std::string::npos);
     // The name tables line up with the enums at both ends.
     CHECK(osc::sim::emitter_param_by_name("position") ==

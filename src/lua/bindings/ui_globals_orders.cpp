@@ -43,6 +43,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <tuple>
 
 namespace osc::lua {
@@ -1508,36 +1509,14 @@ int l_GetUnitById(lua_State* L) {
     return 1;
 }
 
-/// IsKeyDown(key). Scripts give a name: 'Shift' is either of the two.
+/// IsKeyDown(key), by its name or its number (exe 0x007a4db0).
 int l_IsKeyDown(lua_State* L) {
-    auto* r = get_renderer(L);
-    if (!r) { lua_pushboolean(L, 0); return 1; }
-
-    if (lua_type(L, 1) == LUA_TSTRING) {
-        std::string name = lua_tostring(L, 1);
-        std::transform(name.begin(), name.end(), name.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        auto either = [&](int a, int b) {
-            return r->is_key_pressed(a) || r->is_key_pressed(b);
-        };
-        bool down = false;
-        // GLFW's codes: 340 left shift, 341 left control, 342 left alt, and 344 to 346 on the
-        // right.
-        if (name == "shift")     down = either(340, 344);
-        else if (name == "ctrl" || name == "control")
-                                 down = either(341, 345);
-        else if (name == "alt")  down = either(342, 346);
-        else if (name.size() == 1)
-                                 down = r->is_key_pressed(std::toupper(name[0]));
-        else
-            spdlog::warn("IsKeyDown('{}'): unmapped key name", name);
-        lua_pushboolean(L, down ? 1 : 0);
-        return 1;
-    }
-
-    // For most keys the numbers are GLFW's.
-    int key_code = static_cast<int>(luaL_checknumber(L, 1));
-    lua_pushboolean(L, r->is_key_pressed(key_code) ? 1 : 0);
+    const auto code = lua_isnumber(L, 1) ? std::optional{static_cast<int>(lua_tonumber(L, 1))}
+                                         : ui::key_code_by_name(luaL_checkstring(L, 1));
+    if (!code) spdlog::warn("IsKeyDown('{}'): there is no such key", lua_tostring(L, 1));
+    const auto* r = get_renderer(L);
+    const auto keys = r && code ? ui::glfw_keys_of(*code) : std::vector<int>{};
+    lua_pushboolean(L, std::ranges::any_of(keys, [&](int key) { return r->is_key_pressed(key); }));
     return 1;
 }
 

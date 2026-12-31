@@ -181,6 +181,7 @@ sim	global	IssueBuildMobile	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueCapture	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueClearCommands	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueClearFactoryCommands	function	c	retail-engine	LUADOC: Sim
+sim	global	IssueDestroySelf	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueDive	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueFactoryAssist	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueFactoryRallyPoint	function	c	retail-engine	LUADOC: Sim
@@ -196,6 +197,7 @@ sim	global	IssueMoveOffFactory	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueNuke	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueOverCharge	function	c	retail-engine	LUADOC: Sim
 sim	global	IssuePatrol	function	c	retail-engine	LUADOC: Sim
+sim	global	IssuePause	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueReclaim	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueRepair	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueSacrifice	function	c	retail-engine	LUADOC: Sim
@@ -205,6 +207,7 @@ sim	global	IssueSiloBuildTactical	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueStop	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueTactical	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueTeleport	function	c	retail-engine	LUADOC: Sim
+sim	global	IssueTeleportToBeacon	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueTransportLoad	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueTransportUnload	function	c	retail-engine	LUADOC: Sim
 sim	global	IssueTransportUnloadSpecific	function	c	retail-engine	LUADOC: Sim
@@ -556,6 +559,7 @@ sim	moho:FootPlantManipulator	__index	table	other	moho-method	class method table
 sim	moho:FootPlantManipulator	__spec	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:IEffect	Destroy	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:IEffect	OffsetEmitter	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+sim	moho:IEffect	ResizeEmitterCurve	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:IEffect	ScaleEmitter	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:IEffect	SetEmitterCurveParam	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 sim	moho:IEffect	SetEmitterParam	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
@@ -2099,6 +2103,7 @@ user	moho:FootPlantManipulator	__index	table	other	moho-method	class method tabl
 user	moho:FootPlantManipulator	__spec	table	other	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:IEffect	Destroy	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:IEffect	OffsetEmitter	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
+user	moho:IEffect	ResizeEmitterCurve	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:IEffect	ScaleEmitter	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:IEffect	SetEmitterCurveParam	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py
 user	moho:IEffect	SetEmitterParam	function	c	moho-method	class method table; state placement is covered by state_placement_audit.py

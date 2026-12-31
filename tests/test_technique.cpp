@@ -166,6 +166,26 @@ TEST_CASE("the marks of an order fade, grow or shrink as their techniques say", 
     osc::set_game_profile(kept);
 }
 
+TEST_CASE("a mote is as large as the fraction of its scale and fades in with the rest", "[technique][material]") {
+    using osc::blueprints::mote_look;
+    for (const float size : {0.084f, 0.21f, 0.5f}) {
+        for (int tenths = 0; tenths <= 10; ++tenths) {
+            const auto look = mote_look(static_cast<float>(tenths) + size);
+            CHECK(look.size == Catch::Approx(size).margin(1e-5));
+            CHECK(look.opacity == Catch::Approx(1.0f - 0.1f * static_cast<float>(tenths)).margin(1e-6));
+        }
+    }
+    const auto kept = osc::game_profile();
+    osc::set_game_profile(osc::GameProfile::FafExe);
+    const auto* row = find_technique("SonanceFade");
+    REQUIRE(row != nullptr);
+    CHECK(row->bucket() == MeshBucket::Shields);
+    CHECK_FALSE(row->casts_shadow());
+    osc::set_game_profile(osc::GameProfile::VanillaExe);
+    CHECK(find_technique("SonanceFade") == nullptr);
+    osc::set_game_profile(kept);
+}
+
 TEST_CASE("Seraphim LookupName is per LOD with LOD1 inheritance",
           "[technique][material][seraphim]") {
     osc::lua::LuaState lua;

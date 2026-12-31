@@ -41,7 +41,8 @@ local function select(category)
 end
 local function state(what)
     say(what .. ': tick ' .. GameTick() .. ', speed ' .. GetGameSpeed() .. ', army ' .. GetFocusArmy() .. ', replay '
-        .. tostring(SessionIsReplay()) .. ', paused ' .. tostring(SessionIsPaused()) .. ', over ' .. tostring(SessionIsGameOver()))
+        .. tostring(SessionIsReplay()) .. ', paused ' .. tostring(SessionIsPaused()) .. ', over ' .. tostring(SessionIsGameOver())
+        .. ', again ' .. tostring(SessionIsActive() and SessionCanRestart()))
 end
 
 -- A click so many ogrids beside the commander, when an order waits for it.
