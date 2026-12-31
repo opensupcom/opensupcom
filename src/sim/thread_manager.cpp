@@ -558,7 +558,7 @@ void ThreadManager::resume_all(u32 current_tick) {
     for (; i < threads_.size(); i++) {
         auto& t = threads_[i];
         if (!t.dead) ++live_this_tick;
-        if (t.until && (!Waitable::is_live(t.until) || t.until->is_done())) {
+        if (t.until && (!Waitable::is_live(Side::Watcher, t.until) || t.until->is_done())) {
             t.until = nullptr;
             t.suspended = t.parked = false;
             t.wait_until_tick = 0;

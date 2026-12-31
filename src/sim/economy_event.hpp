@@ -16,7 +16,8 @@ namespace osc::sim {
 class EconomyEvent : public Waitable {
 public:
     EconomyEvent(u32 unit_id, f64 mass, f64 energy, f64 seconds)
-        : unit_id_(unit_id)
+        : Waitable(Side::Match)
+        , unit_id_(unit_id)
         , ticks_total_(static_cast<i32>(static_cast<f32>(seconds) * 10.0f))
         , ticks_left_(std::max(1, ticks_total_)) {
         const f64 part = 1.0 / ticks_left_;

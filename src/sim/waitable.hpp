@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/side.hpp"
 #include "core/types.hpp"
 
 #include <string>
@@ -9,18 +10,14 @@ namespace osc::sim {
 
 class Waitable {
 public:
-    /// Every waitable that is alive. WaitFor() gets an address out of a Lua table that may be
-    /// older than the object, so it looks here first. Never iterated.
-    static std::unordered_set<const Waitable*>& live() {
-        static std::unordered_set<const Waitable*> s;
-        return s;
-    }
-    static bool is_live(const Waitable* w) {
-        return w != nullptr && live().count(w) > 0;
+    /// WaitFor() gets an address out of a Lua table that may be older than the object, so it asks
+    /// here first, for the side whose scripts have the table.
+    static bool is_live(Side side, const Waitable* w) {
+        return w != nullptr && live(side).count(w) > 0;
     }
 
-    Waitable() { live().insert(this); }
-    virtual ~Waitable() { live().erase(this); }
+    explicit Waitable(Side side) : side_(side) { live(side).insert(this); }
+    virtual ~Waitable() { live(side_).erase(this); }
 
     Waitable(const Waitable&) = delete;
     Waitable& operator=(const Waitable&) = delete;
@@ -43,6 +40,14 @@ public:
 
 protected:
     int waiting_thread_ref_ = -2; // LUA_NOREF
+
+private:
+    /// Every one that is alive. Never iterated.
+    static std::unordered_set<const Waitable*>& live(Side side) {
+        static std::unordered_set<const Waitable*> both[2];
+        return both[static_cast<size_t>(side)];
+    }
+    const Side side_;
 };
 
 } // namespace osc::sim
