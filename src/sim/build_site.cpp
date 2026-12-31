@@ -105,16 +105,15 @@ SiteRules read_site_rules(lua_State* L, const std::string& bp_id) {
 
 } // namespace
 
-/// SiteRules by blueprint id. One that is not in it (a test's, or something that is not
-/// put on the ground) is read when somebody asks.
+/// SiteRules by blueprint id, of all that say how large they are or what ground they want. Both sides
+/// ask, so it is written once and then only read.
 struct SiteRuleBook {
-    lua_State* L;
-    std::unordered_map<std::string, SiteRules> known{};
+    std::unordered_map<std::string, SiteRules> known;
+    SiteRules unknown;
 
-    const SiteRules& of(const std::string& bp_id) {
+    const SiteRules& of(const std::string& bp_id) const {
         const auto at = known.find(bp_id);
-        return at != known.end() ? at->second
-                                 : known.emplace(bp_id, read_site_rules(L, bp_id)).first->second;
+        return at != known.end() ? at->second : unknown;
     }
 };
 
@@ -251,7 +250,7 @@ const char* ground_refuses(const SiteRules& r, f32 x, f32 z, const map::Terrain*
 }
 
 /// The skirts of what the army has ordered and not begun, but for one order.
-std::vector<GroundRect> ordered_skirts(SiteRuleBook& book, const EntityRegistry& registry,
+std::vector<GroundRect> ordered_skirts(const SiteRuleBook& book, const EntityRegistry& registry,
                                        i32 army, u64 but_for = 0) {
     std::vector<GroundRect> out;
     for (u32 id : registry.ordered_unit_ids(army)) {
@@ -276,7 +275,7 @@ bool any_overlap(const std::vector<GroundRect>& rects, const GroundRect& with) {
 /// gets as far as to need it, and serves all of them.
 class Claims {
 public:
-    Claims(SiteRuleBook& book, const EntityRegistry& registry, i32 army, u32 except)
+    Claims(const SiteRuleBook& book, const EntityRegistry& registry, i32 army, u32 except)
         : book_(book), registry_(registry), army_(army), except_(except) {}
 
     /// `in_reach`: only a building whose body touches the skirt as well.
@@ -295,7 +294,7 @@ public:
     }
 
 private:
-    SiteRuleBook& book_;
+    const SiteRuleBook& book_;
     const EntityRegistry& registry_;
     i32 army_;
     u32 except_;
@@ -345,20 +344,28 @@ const char* refuses_who_looks(const SiteRules& r, const Claims& claims, f32 x, f
 } // namespace
 
 void SimState::read_site_rules() const {
-    site_rules_ = std::make_shared<SiteRuleBook>(SiteRuleBook{L_});
+    const auto book = std::make_shared<SiteRuleBook>();
+    site_rules_ = book;
     if (!L_) return;
     const int top = lua_gettop(L_);
+    book->unknown = osc::sim::read_site_rules(L_, "");
     lua_pushstring(L_, "__blueprints");
     lua_rawget(L_, LUA_GLOBALSINDEX);
     if (lua_istable(L_, -1)) {
         const int all = lua_gettop(L_);
         for (lua_pushnil(L_); lua_next(L_, all) != 0; lua_pop(L_, 1)) {
             if (lua_type(L_, -2) != LUA_TSTRING || !lua_istable(L_, -1)) continue;
-            lua_pushstring(L_, "Physics");
-            lua_rawget(L_, -2);
-            const bool on_ground = lua_istable(L_, -1);
-            lua_pop(L_, 1);
-            if (on_ground) site_rules_->of(lua_tostring(L_, -2));
+            bool says = false;
+            for (const char* what : {"Physics", "Footprint", "SizeX", "SizeZ"}) {
+                if (says) break;
+                lua_pushstring(L_, what);
+                lua_rawget(L_, -2);
+                says = !lua_isnil(L_, -1);
+                lua_pop(L_, 1);
+            }
+            if (!says) continue;
+            const std::string id = lua_tostring(L_, -2);
+            book->known.emplace(id, osc::sim::read_site_rules(L_, id));
         }
     }
     lua_settop(L_, top);

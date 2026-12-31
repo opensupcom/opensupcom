@@ -766,7 +766,7 @@ private:
     void tell_detected(u32 entity_id, u32 army);
 
     lua_State* L_;
-    mutable std::shared_ptr<struct SiteRuleBook> site_rules_; // build_site.cpp
+    mutable std::shared_ptr<const struct SiteRuleBook> site_rules_; // build_site.cpp
     i32 focus_army_ = 0;
     // Before entity_registry_, which points to it and must go first.
     SimRandom sim_random_;                    // deterministic, seeded per game

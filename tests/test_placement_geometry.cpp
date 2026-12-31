@@ -395,9 +395,14 @@ TEST_CASE("the interface asks about a site with what the player knows",
 
     // This is asked in every frame, so the scripts' state is not asked again: what a screen
     // shows must not move a garbage collection of theirs.
-    REQUIRE(lua.do_string("__blueprints = nil").ok());
+    REQUIRE(lua.do_string(R"(
+        __blueprints = { late = { Categories = { 'DRAGBUILD' }, Footprint = { SizeX = 9, SizeZ = 9 } } }
+    )").ok());
     CHECK(sim.can_order_build_at("testmex", 84.0f, 50.0f, 0));
     CHECK_FALSE(sim.can_order_build_at("testmex", 83.0f, 50.0f, 0));
+    // Nor for a name that the match did not begin with.
+    CHECK(sim.build_row_step("late") == 0.0f);
+    CHECK(sim.build_place("late", 84.0f, 50.0f).x == sim.build_place("nothing", 84.0f, 50.0f).x);
 }
 
 // -- What can move and is built in the field --
