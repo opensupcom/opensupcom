@@ -114,9 +114,8 @@ that as passed. Some of the tests are shell scripts, which run in the `bash` tha
 
 With the original game, set `OSC_FA_PATH` to its folder and `OSC_VANILLA_INIT` to `src\bootstrap\lua\init_retail.lua` of this
 repository. Without FAF, or to leave yours alone, set `OSC_FAF_PATH` to an empty folder, or the program looks for one itself.
-Under emulation a few tests are too slow: `acu_path_gate_vanilla` runs
-into its limit, and `start_gate_vanilla` has to run alone. A test of the profiler measures short times and may fail once on a
-busy computer; run it again by itself.
+Under emulation a few tests are too slow: `acu_path_gate_vanilla` runs into its limit, and `start_gate_vanilla` has to run
+alone.
 
 With the game, start `build-release\Release\opensupcom.exe`. The setup screen asks for its folder. The log is in
 `%LOCALAPPDATA%\OpenSupcom\logs`. [The first match](../../README.md#the-first-match) is the same as on a Mac.
