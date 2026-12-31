@@ -186,7 +186,7 @@ bool Unit::assist_commander(f64 dt, f32 efficiency, SimContext& ctx) {
             const Vector3 way = home->tick_velocity();
             navigator_.land_at({place.x + way.x * 10, place.y + way.y * 10, place.z + way.z * 10},
                                entity_bone_world_axis(*home, reserved_slot_.anchor, 2), place.y);
-            navigator_.update_air(*this, dt, ctx.terrain);
+            go_on();
             return true;
         }
         case Step::Attach:

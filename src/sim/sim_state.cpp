@@ -3063,6 +3063,10 @@ SyncDigest SimState::compute_sync_digest() const {
             for (const auto& point : nav.surface_spline_) hash_spline_point(point);
             orders.integer(id);
             orders.integer(unit.command_queue().size());
+            orders.integer(static_cast<u64>(unit.motion_.way));
+            orders.boolean(unit.navigator_.arrived());
+            orders.integer(unit.sent_.order);
+            hash_vector(orders, unit.sent_.to);
             for (const auto& command : unit.command_queue())
                 hash_command(orders, command);
 

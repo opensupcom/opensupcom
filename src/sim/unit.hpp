@@ -676,14 +676,14 @@ public:
     // What a unit does, one tick of it, from the walk to the end: for an order,
     // or as the errand of a guard or a patrol. False when it is over.
     // `enough` says that it ended because the place had its share of shots.
-    bool attack(u32 target_id, const Vector3& place, const Vector3* offset, f64 dt, SimContext& ctx,
+    bool attack(u32 target_id, const Vector3& place, const Vector3* offset, SimContext& ctx,
                 bool* enough = nullptr);
-    bool reclaim(u32 target_id, f64 dt, SimContext& ctx);
+    bool reclaim(u32 target_id, SimContext& ctx);
     bool repair(u32 target_id, f64 dt, f32 efficiency, SimContext& ctx);
-    bool capture(u32 target_id, f64 dt, SimContext& ctx);
+    bool capture(u32 target_id, SimContext& ctx);
     bool assist(u32 target_id, f64 dt, f32 efficiency, SimContext& ctx);
 
-    bool launch(const UnitCommand& order, f64 dt, SimContext& ctx);
+    bool launch(const UnitCommand& order, SimContext& ctx);
 
     /// How far round it a unit asks what there is (Moho 0x1028c1b6): bp
     /// AI.GuardScanRadius, or as far as its guns look.
@@ -979,7 +979,7 @@ public:
     bool could_carry(const Unit& cargo, const EntityRegistry& registry) const;
 
     /// One tick of an order to load, board, unload or ferry. False when it is over.
-    bool progress_transport_order(const UnitCommand& cmd, f64 dt, SimContext& ctx);
+    bool progress_transport_order(const UnitCommand& cmd, SimContext& ctx);
     /// A beam lifts it onto its transport; it does not move by itself.
     bool is_lifted() const {
         return transport_order_.board && transport_order_.board->step == BoardTask::Step::Lift;
@@ -1417,12 +1417,12 @@ private:
     void use_weapons(f64 dt, SimContext& ctx);
     void fall_if_flying(SimContext& ctx);
     void update_fuel(f32 dt, EntityRegistry& registry, lua_State* L);
-    bool update_staging(f64 dt, SimContext& ctx);
+    bool update_staging(SimContext& ctx);
     bool start_staging(SimContext& ctx);
     /// To that pad, if it has a place for us.
     bool start_staging_on(Unit& pad, SimContext& ctx);
     /// One tick of an order to dock. False when it is over.
-    bool progress_dock(const UnitCommand& cmd, f64 dt, SimContext& ctx);
+    bool progress_dock(const UnitCommand& cmd, SimContext& ctx);
     void cancel_staging(SimContext& ctx);
     friend class SimState;  // its digest reads the private state
 
@@ -1431,12 +1431,21 @@ private:
     /// go.
     void dispatch_motion_state(lua_State* L, bool step_alive);
     void set_motion_state(MotionHorzState next, lua_State* L);
-    bool nav_update(f64 dt, const map::Terrain* terrain);
+    /// What its orders want of its motion. They only say it; the body moves once they are done, as
+    /// in the original (exe 0x007514d0, 0x007514e6), and an order hears in the tick after that
+    /// its way is at an end. Stands until they have their turn again.
+    struct Motion {
+        enum class Way : u8 { None, Travel, Combat } way = Way::None;
+        Vector3 towards{}, facing{}; // of an aircraft at an enemy, see update_air_combat
+        AirCombatPhase phase = AirCombatPhase::None;
+    } motion_;
+    /// It is to go on to where its navigator was sent. False when it is there.
+    bool go_on();
     /// Where a guard stands while there is nothing to help with. An engineer takes a place
     /// beside what it guards, and another one only when it is twice its MaxBuildDistance away
     /// (Moho 0x101fe58e). Everybody else has a slot in the ring round it, the script's
     /// GuardFormation, which goes and turns with it (0x101fcbc0).
-    void stand_guard(Unit& guarded, const UnitCommand& cmd, f64 dt, const SimContext& ctx);
+    void stand_guard(Unit& guarded, const UnitCommand& cmd, const SimContext& ctx);
     /// The ring of those who guard this unit, `guard` among them; nothing on the
     /// first tick.
     FormationInstance* guard_ring(const Unit& guard, const SimContext& ctx);
@@ -1448,7 +1457,7 @@ private:
     bool work_walk_decided(u64 order, u32 subject) const {
         return work_walk_.order == order && work_walk_.subject == subject;
     }
-    bool walking_to_work(f64 dt, const SimContext& ctx);
+    bool walking_to_work();
     bool has_room(const UnitCommand& cmd, const SimContext& ctx);
     /// The order in front is not to begin again yet.
     bool waits_to_begin(const UnitCommand& cmd, const SimContext& ctx) const;
@@ -1461,9 +1470,9 @@ private:
     u64 closed_in_order_ = 0; // queue_serial of the attack that has
     WeaponTarget closed_in_target_;
     void fly_attack(u64 order, const Entity* target, const Vector3& aim,
-                    const Weapon& lead, f64 dt, const SimContext& ctx);
+                    const Weapon& lead, const SimContext& ctx);
     /// Round something it guards or works on.
-    void fly_round(const Vector3& at, f32 range, f64 dt, const map::Terrain* terrain);
+    void fly_round(const Vector3& at, f32 range);
     /// The navigator's step for everything that does not fly.
     bool advance_on_surface(f32 speed, f64 dt, const map::Terrain* terrain);
     /// The first SlavedToBody weapon that has a target, a unit or a place, and
@@ -1581,7 +1590,7 @@ private:
         u32 wreck = 0;    // of the same kind: goes when the building is begun (exe task +0xc0)
         f32 share = 0;    // which the building then has already (+0x5c)
     } site_;
-    bool clears_site(const UnitCommand& cmd, f64 dt, SimContext& ctx);
+    bool clears_site(const UnitCommand& cmd, SimContext& ctx);
     Entity* lies_on_site(const UnitCommand& cmd, const SimContext& ctx) const;
     void take_wreck(const UnitCommand& cmd, SimState& sim);
     struct OwnPlace {
@@ -1640,7 +1649,12 @@ private:
     } in_place_;
     std::optional<bool> group_arrived(const UnitCommand& cmd, const SimContext& ctx) const;
     void arrive_with_group();
-    bool travels_on(const UnitCommand& cmd, const Vector3& to, f64 dt, const SimContext& ctx);
+    /// Where an order to move has sent it, and which one that was.
+    struct {
+        u64 order = 0;
+        Vector3 to{};
+    } sent_;
+    bool travels_on(const UnitCommand& cmd, const Vector3& to, const SimContext& ctx);
     bool looks_round(u64 order, u32 every, const SimContext& ctx);
     void set_out(CommandType type, u32 target);
     bool run_errand(f64 dt, f32 efficiency, SimContext& ctx);
@@ -1666,7 +1680,7 @@ private:
     void strike_off(size_t at);
     void find_patrol_work(const UnitCommand& cmd, const SimContext& ctx);
     u32 find_enemy(const ContactBox* within, const SimContext& ctx);
-    std::optional<bool> walk_up(const Unit& target, f64 dt, const SimContext& ctx);
+    std::optional<bool> walk_up(const Unit& target, const SimContext& ctx);
     const Unit& work_place(const Unit& target, const EntityRegistry& registry) const;
 
     enum class Help : u8 { Mend, Enhance, Missile } helps_ = Help::Mend; // what its repair is

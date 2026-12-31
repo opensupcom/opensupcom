@@ -82,6 +82,7 @@ bool Navigator::takes(const Vector3& pos) const {
 
 void Navigator::set_goal(const Vector3& pos, u32 behind) {
     if (!takes(pos)) return;
+    arrived_ = false;
     if (routed()) {
         const map::Footprint body = owner_->footprint();
         const map::Ogrid asked = body.origin(pos.x, pos.z);
@@ -214,6 +215,7 @@ void Navigator::abort_move() {
     local_stop_type_ = 0;
     contact_interrupted_ = false;
     status_ = Status::Idle;
+    arrived_ = false;
     if (route_) route_->stop();
     if (!braking) current_speed_ = 0.0f;
     // Asks for a stop once, not on every idle tick.
@@ -235,6 +237,7 @@ void Navigator::arrive() {
     prediction_ = {};
     contact_interrupted_ = false;
     status_ = Status::Idle;
+    arrived_ = true;
     if (route_) route_->stop();
     current_speed_ = 0.0f;
 }
@@ -1243,11 +1246,13 @@ bool Navigator::update_air(Unit& unit, f64 dt, const map::Terrain* terrain) {
     check_map_bounds(unit,pos,wp,terrain); // aircraft may legitimately cross the map edge
     if (air_down_) { // it has arrived when it is down (CUnitMotion::AtTarget, DLL 0x102980d4)
         if (air_landed_) status_=Status::Idle;
+        arrived_=air_landed_;
         return !air_landed_;
     }
     const auto tolerance=air_arrival_tolerance(unit);
     if (maths::length(wp.x-pos.x,wp.z-pos.z)<=tolerance) {
         status_=Status::Idle;
+        arrived_=true;
         return false;
     }
     return true;

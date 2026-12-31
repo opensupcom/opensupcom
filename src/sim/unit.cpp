@@ -1410,12 +1410,12 @@ bool Unit::lost_product(const UnitCommand& cmd, const SimContext& ctx) {
     return true;
 }
 
-bool Unit::walking_to_work(f64 dt, const SimContext& ctx) {
-    if (work_walk_.under_way) work_walk_.under_way = nav_update(dt, ctx.terrain);
+bool Unit::walking_to_work() {
+    if (work_walk_.under_way) work_walk_.under_way = go_on();
     return work_walk_.under_way;
 }
 
-void Unit::stand_guard(Unit& guarded, const UnitCommand& cmd, f64 dt, const SimContext& ctx) {
+void Unit::stand_guard(Unit& guarded, const UnitCommand& cmd, const SimContext& ctx) {
     const u32 now = ctx.sim ? ctx.sim->tick_count() : 0;
     const bool first = post_.order != cmd.queue_serial;
     if (first) post_ = {cmd.queue_serial, std::nullopt, true};
@@ -1447,7 +1447,7 @@ void Unit::stand_guard(Unit& guarded, const UnitCommand& cmd, f64 dt, const SimC
         if (slot && navigator_.follows())
             navigator_.follow(guarded.entity_id(), slot, guarded.navigator().waits_for_path());
     }
-    if (navigator_.is_moving()) nav_update(dt, ctx.terrain);
+    go_on();
     if (!navigator_.is_under_way()) post_.walks_up = false;
 }
 
@@ -1525,13 +1525,13 @@ f32 Unit::travel_speed() const {
     return cmd.formation->speed_of(*this, navigator_.in_slot(), most);
 }
 
-bool Unit::nav_update(f64 dt, const map::Terrain* terrain) {
-    if (is_air_unit())
-        return navigator_.update_air(*this, dt, terrain);
-    // A second order may begin in the same tick, but the unit moves only once.
-    if (navigator_.updated_this_tick())
-        return navigator_.is_moving();
-    return advance_on_surface(travel_speed(), dt, terrain);
+bool Unit::go_on() {
+    // What cannot walk at all is there at once. One that is only held still goes on later.
+    const bool held = is_stunned() || (immobile_ && !pushed_);
+    if (navigator_.arrived() || !navigator_.is_moving() || (!is_air_unit() && !held && effective_speed() <= 0))
+        return false;
+    motion_ = {Motion::Way::Travel};
+    return true;
 }
 
 bool Unit::advance_on_surface(f32 speed, f64 dt, const map::Terrain* terrain) {
@@ -1979,7 +1979,7 @@ void Unit::hear_attached(lua_State* L) {
 
 /// One tick of an attack (CUnitAttackTargetTask), be it an order or what a patrol
 /// ran into. False when it is over.
-bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset, f64 dt,
+bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset,
                   SimContext& ctx, bool* enough) {
     // An attack goes no closer than its weapon needs. A place is a target like any other.
     Vector3 aim = place;
@@ -2020,7 +2020,7 @@ bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset, f6
         closed_in_target_ = what;
     };
     if (is_air_unit()) {
-        fly_attack(command_queue_.front().queue_serial, target, aim, *lead, dt, ctx);
+        fly_attack(command_queue_.front().queue_serial, target, aim, *lead, ctx);
         if (air_engaged_) close_in();
         return true;
     }
@@ -2052,7 +2052,7 @@ bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset, f6
             navigator_.goal().z != approach.z) {
             navigator_.set_goal(approach);
         }
-        nav_update(dt, ctx.terrain);
+        go_on();
     }
     // An attack lasts until it is cancelled or the target dies.
     return true;
@@ -2061,7 +2061,7 @@ bool Unit::attack(u32 target_id, const Vector3& place, const Vector3* offset, f6
 /// A missile out of a silo, at a unit or a place (exe 0x00611e60). It goes to where the weapon
 /// reaches it from, has a missile built if there is none, and is over when the launcher has
 /// closed again. False when it is over.
-bool Unit::launch(const UnitCommand& cmd, f64 dt, SimContext& ctx) {
+bool Unit::launch(const UnitCommand& cmd, SimContext& ctx) {
     const bool nuke = cmd.type == CommandType::Nuke;
     const i32 index = find_silo_weapon(*this, nuke);
     Weapon* silo = index >= 0 ? get_weapon(index) : nullptr;
@@ -2098,7 +2098,7 @@ bool Unit::launch(const UnitCommand& cmd, f64 dt, SimContext& ctx) {
         const auto go = [&](const Vector3& to) {
             if (!can_walk(*this)) return false;
             if (!navigator_.is_moving()) navigator_.set_goal(to);
-            nav_update(dt, ctx.terrain);
+            go_on();
             return true;
         };
         if (distance < silo->min_range) {
@@ -2141,7 +2141,7 @@ void Unit::end_air_attack() {
 }
 
 void Unit::fly_attack(u64 order, const Entity* target, const Vector3& aim,
-                      const Weapon& lead, f64 dt, const SimContext& ctx) {
+                      const Weapon& lead, const SimContext& ctx) {
     if (air_attack_order_ != order) {
         end_air_attack();
         air_attack_order_ = order;
@@ -2155,7 +2155,7 @@ void Unit::fly_attack(u64 order, const Entity* target, const Vector3& aim,
     // HoverOverAttack leaves it to the ordinary flight: it goes on to the target
     // and stays over it (Moho 0x1029d0dc).
     if (!air_engaged_ || !ctx.sim || (!air_winged_ && hover_over_attack_)) {
-        navigator_.update_air(*this, dt, ctx.terrain);
+        go_on();
         return;
     }
 
@@ -2197,16 +2197,15 @@ void Unit::fly_attack(u64 order, const Entity* target, const Vector3& aim,
     if (air_winged_) {
         const Vector3 way = winged_combat(bp, air_combat_, in, random);
         set_unit_state("MakingAttackRun", making_attack_run(air_combat_.phase));
-        navigator_.update_air_combat(*this, way, air_combat_.phase, {}, dt, terrain);
+        motion_ = {Motion::Way::Combat, way, {}, air_combat_.phase};
     } else {
         Vector3 facing;
         const Vector3 way = circling_flight(bp, air_combat_, in, lead.max_range, random, facing);
-        navigator_.update_air_combat(*this, way, AirCombatPhase::None, facing, dt, terrain);
+        motion_ = {Motion::Way::Combat, way, facing, AirCombatPhase::None};
     }
 }
 
-void Unit::fly_round(const Vector3& at, f32 range, f64 dt,
-                     const map::Terrain* terrain) {
+void Unit::fly_round(const Vector3& at, f32 range) {
     if (!is_air_unit()) return;
     if (air_attack_order_ != 0) end_air_attack();
     const Vector3 pos = position();
@@ -2226,7 +2225,7 @@ void Unit::fly_round(const Vector3& at, f32 range, f64 dt,
     if (!navigator_.is_moving() || gx * gx + gz * gz > 1.0f) navigator_.set_goal(goal);
     // At its ordinary rate; CirclingTurnMult is for what hovers round an enemy (Moho
     // 0x1029d15a).
-    navigator_.update_air(*this, dt, terrain);
+    go_on();
 }
 
 void Unit::destroy_through_lua(lua_State* L, EntityRegistry& registry) {
@@ -2416,7 +2415,7 @@ void Unit::cancel_staging(SimContext& ctx) {
         set_layer_with_callback("Air",ctx.L);
 }
 
-bool Unit::update_staging(f64 dt, SimContext& ctx) {
+bool Unit::update_staging(SimContext& ctx) {
     if (staging_phase_==StagingPhase::None) return false;
     auto* entity=ctx.registry.find(staging_platform_);
     auto* pad=entity && entity->is_unit() ? static_cast<Unit*>(entity) : nullptr;
@@ -2471,9 +2470,10 @@ bool Unit::update_staging(f64 dt, SimContext& ctx) {
         if (n>0) { forward.x/=n; forward.z/=n; }
         // A flight like any other, at its own height, and down onto the place when it
         // is near (exe 0x00621bec: a move to the layer Land). It is on when it is down.
-        navigator_.land_at(target,forward,target.y);
-        navigator_.update_air(*this,dt,ctx.terrain);
-        if (navigator_.air_landed()) {
+        if (!navigator_.arrived()) {
+            navigator_.land_at(target,forward,target.y);
+            go_on();
+        } else {
             attach_to_transport(pad,ctx.registry,ctx.L);
             if (transport_id_==staging_platform_) {
                 staging_phase_=StagingPhase::Docked;
@@ -2484,7 +2484,7 @@ bool Unit::update_staging(f64 dt, SimContext& ctx) {
         return true;
     }
     if (staging_phase_==StagingPhase::Depart) {
-        navigator_.update_air(*this,dt,ctx.terrain);
+        go_on();
         return true;
     }
     return false;
@@ -2525,7 +2525,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
     // function has just noted that it is carried (0x006afb8d) and does not ask.
     if (!is_being_built() && regen_rate() > 0 && health() > 0)
         adjust_health(regen_rate() * static_cast<f32>(dt), ctx.L);
-    const bool on_its_way_to_a_pad = update_staging(dt, ctx);
+    const bool on_its_way_to_a_pad = update_staging(ctx);
     settle_pod(ctx);
     if (is_killed() || destroyed()) return;
 
@@ -2554,6 +2554,7 @@ void Unit::begin_turn(SimContext& ctx) {
     set_last_update_tick(ctx.registry.current_tick());
     on_attack_run_ = making_attack_run(air_combat_.phase);
     navigator_.begin_motion_tick();
+    motion_ = {};
     if (ctx.sim) follow_blips(*ctx.sim);
     if ((destroyed() || is_killed()) && staging_phase_!=StagingPhase::None)
         cancel_staging(ctx);
@@ -2765,7 +2766,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
 
         case CommandType::Move:
             end_air_attack();
-            if (!travels_on(cmd, move_destination, dt, ctx)) {
+            if (!travels_on(cmd, move_destination, ctx)) {
                 drop_order(cmd);
                 continue;
             }
@@ -2775,7 +2776,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             const Vector3 offset{move_destination.x - cmd.target_pos.x, 0,
                                  move_destination.z - cmd.target_pos.z};
             bool enough = false;
-            if (!attack(cmd.target_id, cmd.target_pos, cmd.formation ? &offset : nullptr, dt, ctx, &enough)) {
+            if (!attack(cmd.target_id, cmd.target_pos, cmd.formation ? &offset : nullptr, ctx, &enough)) {
                 // A place that has been shot at often enough goes to the back, as
                 // a point of a patrol does, while there is another order (exe
                 // 0x0059faab, FAF's WayPointArrive.cpp). An attack in formation and
@@ -2802,7 +2803,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
                         if (is_current_order(cmd))
                             command_queue_.front().target_pos = cmd.target_pos;
                     }
-                    if (clears_site(cmd, dt, ctx)) return true;
+                    if (clears_site(cmd, ctx)) return true;
                     const GroundRect site = skirt_rect(L, cmd.blueprint_id, cmd.target_pos);
                     std::optional<Vector3> to;
                     if (can_walk(*this) &&
@@ -2813,7 +2814,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
                     begin_work_walk(cmd.queue_serial, 0, to, ctx);
                     begin_task(Work::Build, 0, L, registry, ctx.pathfinding_grid);
                 }
-                if (walking_to_work(dt, ctx)) return true;
+                if (walking_to_work()) return true;
                 if (!builder_in_build_range(L, *this, cmd.blueprint_id, cmd.target_pos)) {
                     drop_order(cmd);
                     continue;
@@ -2931,7 +2932,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             // the patrol is over (0x0059fae1). A player's first click makes two
             // of them, here and there.
             if (start_staging(ctx)) {
-                update_staging(dt,ctx);
+                update_staging(ctx);
                 return true;
             }
             if (!patrols_on(cmd, move_destination, dt, econ_eff, ctx)) {
@@ -2944,7 +2945,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
         }
 
         case CommandType::Reclaim:
-            if (!reclaim(cmd.target_id, dt, ctx)) {
+            if (!reclaim(cmd.target_id, ctx)) {
                 drop_order(cmd);
                 continue;
             }
@@ -2979,7 +2980,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             return true;
 
         case CommandType::Capture:
-            if (!capture(cmd.target_id, dt, ctx)) {
+            if (!capture(cmd.target_id, ctx)) {
                 drop_order(cmd);
                 continue;
             }
@@ -2987,7 +2988,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
 
         case CommandType::Guard: {
             if (start_staging(ctx)) {
-                update_staging(dt,ctx);
+                update_staging(ctx);
                 return true;
             }
             if (cmd.target_id == 0 && guard_is_over(cmd, nullptr, ctx)) {
@@ -2998,14 +2999,14 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             // At a place it keeps watch for as long as the order stands (exe 0x006f764f).
             if (cmd.target_id == 0 && is_mobile()) {
                 if (is_air_unit()) {
-                    fly_round(cmd.target_pos, 2.0f, dt, ctx.terrain);
+                    fly_round(cmd.target_pos, 2.0f);
                     return true;
                 }
                 if (post_.order != cmd.queue_serial) {
                     post_ = {cmd.queue_serial, cmd.target_pos, true};
                     go_to(cmd.target_pos, cmd, ctx);
                 }
-                if (navigator_.is_moving()) nav_update(dt, ctx.terrain);
+                go_on();
                 if (!navigator_.is_under_way()) post_.walks_up = false;
                 return true;
             }
@@ -3067,9 +3068,9 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
                 const Entity& about = !work ? *target : work->is_unit()
                     ? static_cast<const Entity&>(work_place(static_cast<const Unit&>(*work), registry))
                     : *work;
-                fly_round(about.position(), footprint_side(L, about) * 0.5f + 2.0f, dt, ctx.terrain);
+                fly_round(about.position(), footprint_side(L, about) * 0.5f + 2.0f);
             } else if (!busy) {
-                stand_guard(*target_unit, cmd, dt, ctx);
+                stand_guard(*target_unit, cmd, ctx);
             }
             return true;
         }
@@ -3108,7 +3109,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             // A carrier takes it into its storage, as when it is told to load.
             const auto* pad = registry.find(cmd.target_id);
             if (!pad || !pad->is_unit() || static_cast<const Unit*>(pad)->storage_slots() <= 0) {
-                if (progress_dock(cmd, dt, ctx)) return true;
+                if (progress_dock(cmd, ctx)) return true;
                 drop_order(cmd);
                 continue;
             }
@@ -3128,7 +3129,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             auto* transport = static_cast<Unit*>(target);
             if (transport->is_air_transport() || transport->has_category("FERRYBEACON") ||
                 (transport->has_category("FACTORY") && !transport->has_category("AIRSTAGINGPLATFORM"))) {
-                if (progress_transport_order(cmd, dt, ctx)) return true;
+                if (progress_transport_order(cmd, ctx)) return true;
                 drop_order(cmd);
                 continue;
             }
@@ -3161,7 +3162,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
                     navigator_.goal().z != transport->position().z) {
                     navigator_.set_goal(transport->position());
                 }
-                nav_update(dt, ctx.terrain);
+                go_on();
                 return true;
             }
             navigator_.abort_move();
@@ -3173,7 +3174,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
 
         case CommandType::Nuke:
         case CommandType::Tactical:
-            if (!launch(cmd, dt, ctx)) {
+            if (!launch(cmd, ctx)) {
                 drop_order(cmd);
                 continue;
             }
@@ -3217,7 +3218,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
                 if (!navigator_.is_moving()) {
                     navigator_.set_goal(target->position());
                 }
-                nav_update(dt, ctx.terrain);
+                go_on();
                 return true;
             }
             navigator_.abort_move();
@@ -3256,7 +3257,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
                                     skirt_rect(L, at->blueprint_id(), at->position()), 1, ctx);
                     begin_work_walk(cmd.queue_serial, cmd.target_id, to, ctx);
                 }
-                if (walking_to_work(dt, ctx)) return true;
+                if (walking_to_work()) return true;
                 if (gap() > max_build_distance(L, *this)) {
                     drop_order(cmd);
                     continue;
@@ -3300,7 +3301,7 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
         case CommandType::TransportUnload:
         case CommandType::TransportUnloadSpecific:
         case CommandType::AssistMove:
-            if (progress_transport_order(cmd, dt, ctx)) return true;
+            if (progress_transport_order(cmd, ctx)) return true;
             drop_order(cmd);
             continue;
 
@@ -3312,10 +3313,18 @@ bool Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
     return true;
 }
 
-/// What moves it when no order has, and what follows from where it is now.
+/// Goes where its orders want it, or what its body does by itself, and what follows from where it is
+/// then.
 void Unit::move(f64 dt, SimContext& ctx) {
     auto& registry = ctx.registry;
     auto* L = ctx.L;
+
+    if (motion_.way == Motion::Way::Combat)
+        navigator_.update_air_combat(*this, motion_.towards, motion_.phase, motion_.facing, dt, ctx.terrain);
+    else if (motion_.way == Motion::Way::Travel && is_air_unit())
+        navigator_.update_air(*this, dt, ctx.terrain);
+    else if (motion_.way == Motion::Way::Travel)
+        advance_on_surface(travel_speed(), dt, ctx.terrain);
 
     // Without an order an aircraft comes down after its AutoLandTime; a move is gone from the
     // list as soon as it has arrived. One that is not finished does not fly, though its layer
@@ -4442,7 +4451,7 @@ void Unit::stop_silo_build(lua_State* L) {
 
 /// One tick of a reclaim, from the walk to the end (exe 0x00625ad0): of an order,
 /// or of what a guard or a patrol found to do. False when it is over.
-bool Unit::reclaim(u32 target_id, f64 dt, SimContext& ctx) {
+bool Unit::reclaim(u32 target_id, SimContext& ctx) {
     lua_State* L = ctx.L;
     const u64 order = command_queue_.front().queue_serial;
     // First the unit it was sent to, and then what that leaves behind.
@@ -4465,7 +4474,7 @@ bool Unit::reclaim(u32 target_id, f64 dt, SimContext& ctx) {
                         skirt_rect(L, target->blueprint_id(), target->position(), true), 0, ctx);
         begin_work_walk(order, target_id, to, ctx);
     }
-    if (!at_work && walking_to_work(dt, ctx)) return true;
+    if (!at_work && walking_to_work()) return true;
     if ((!at_work || target->is_unit()) && out_of_reach()) return false;
 
     if (!at_work) begin_task(Work::Reclaim, target_id, L, ctx.registry, ctx.pathfinding_grid);
@@ -4652,7 +4661,7 @@ bool Unit::repair(u32 target_id, f64 dt, f32 efficiency, SimContext& ctx) {
     if (!needs_work(*target)) return false;
 
     if (!under_way || task_.engaged)
-        if (const auto there = walk_up(*target, dt, ctx)) return *there;
+        if (const auto there = walk_up(*target, ctx)) return *there;
     if (!task_.engaged) {
         const auto called_off = [&] {
             return command_queue_.empty() || command_queue_.front().queue_serial != order ||
@@ -4677,7 +4686,7 @@ bool Unit::repair(u32 target_id, f64 dt, f32 efficiency, SimContext& ctx) {
 
 /// A tick of the walk to a unit there is something to do for. Nothing when this
 /// one may work; otherwise whether it is still on its way, or has failed.
-std::optional<bool> Unit::walk_up(const Unit& target, f64 dt, const SimContext& ctx) {
+std::optional<bool> Unit::walk_up(const Unit& target, const SimContext& ctx) {
     const UnitCommand& order = command_queue_.front();
     const Unit& at = work_place(target, ctx.registry);
     // The walk is decided once (exe 0x00600150). What it works on may then go no farther off
@@ -4698,7 +4707,7 @@ std::optional<bool> Unit::walk_up(const Unit& target, f64 dt, const SimContext& 
                             skirt_rect(ctx.L, at.blueprint_id(), at.position()), 1, ctx);
             begin_work_walk(order.queue_serial, target.entity_id(), to, ctx);
         }
-        if (walking_to_work(dt, ctx)) return true;
+        if (walking_to_work()) return true;
     }
     if (out_of_reach()) return false;
     return std::nullopt;
@@ -4729,7 +4738,7 @@ bool Unit::assist(u32 target_id, f64 dt, f32 efficiency, SimContext& ctx) {
     if (!found || found->destroyed() || found->is_killed() || !found->is_unit() ||
         found->fraction_complete() >= 1.0f)
         return false;
-    if (const auto there = walk_up(static_cast<Unit&>(*found), dt, ctx)) return *there;
+    if (const auto there = walk_up(static_cast<Unit&>(*found), ctx)) return *there;
     if (task_.work != Work::Assist) {
         if (paused_) return true;
         // What its own blueprint says; its fields are about what it would build itself.
@@ -4766,8 +4775,8 @@ bool Unit::run_errand(f64 dt, f32 efficiency, SimContext& ctx) {
     switch (errand_.type) {
     case CommandType::BuildMobile: going = assist(errand_.target, dt, efficiency, ctx); break;
     case CommandType::Repair:      going = repair(errand_.target, dt, efficiency, ctx); break;
-    case CommandType::Reclaim:     going = reclaim(errand_.target, dt, ctx); break;
-    case CommandType::Capture:     going = capture(errand_.target, dt, ctx); break;
+    case CommandType::Reclaim:     going = reclaim(errand_.target, ctx); break;
+    case CommandType::Capture:     going = capture(errand_.target, ctx); break;
     case CommandType::Attack: {
         // It does not let itself be lured away: from the unit it guards, or
         // from where it left its patrol (GuardReturnRadius, exe 0x005df5a0).
@@ -4780,7 +4789,7 @@ bool Unit::run_errand(f64 dt, f32 efficiency, SimContext& ctx) {
         const auto* enemy = ctx.registry.find(errand_.target);
         going = enemy && !enemy->destroyed() && !enemy->is_killed() &&
                 dx * dx + dy * dy + dz * dz <= leash * leash &&
-                attack(errand_.target, {}, nullptr, dt, ctx);
+                attack(errand_.target, {}, nullptr, ctx);
         if (!going) end_air_attack();
         break;
     }
@@ -4815,7 +4824,7 @@ void Unit::arrive_with_group() {
 /// when they are all there. Who comes first waits in its place until then (exe 0x00620120).
 /// Ours: whose way has ended farther off does not stay on the order. In the original it does,
 /// and the others wait for it (0x00620150, 0x00570dd0).
-bool Unit::travels_on(const UnitCommand& cmd, const Vector3& to, f64 dt, const SimContext& ctx) {
+bool Unit::travels_on(const UnitCommand& cmd, const Vector3& to, const SimContext& ctx) {
     const auto group = group_arrived(cmd, ctx);
     if (group && *group) {
         arrive_with_group();
@@ -4823,8 +4832,12 @@ bool Unit::travels_on(const UnitCommand& cmd, const Vector3& to, f64 dt, const S
     }
     if (in_place_.order == cmd.queue_serial && in_place_.at.x == to.x && in_place_.at.z == to.z)
         return true;
-    go_to(to, cmd, ctx);
-    if (nav_update(dt, ctx.terrain)) return true;
+    const bool there = navigator_.arrived() && sent_.order == cmd.queue_serial && sent_.to.x == to.x && sent_.to.z == to.z;
+    if (!there) {
+        go_to(to, cmd, ctx);
+        sent_ = {cmd.queue_serial, to};
+        if (go_on()) return true;
+    }
     if (group && cmd.formation->near_place(*this, ctx)) {
         in_place_ = {cmd.queue_serial, to};
         return true;
@@ -4860,10 +4873,12 @@ bool Unit::patrols_on(const UnitCommand& cmd, const Vector3& to, f64 dt, f32 eff
         find_patrol_work(cmd, ctx);
     }
     if (!patrol_.at_end) {
-        if (cmd.type == CommandType::AggressiveMove) end_air_attack();
-        go_to(to, cmd, ctx);
-        patrol_.under_way = true;
-        if (nav_update(dt, ctx.terrain)) return true;
+        if (!patrol_.under_way || !navigator_.arrived()) {
+            if (cmd.type == CommandType::AggressiveMove) end_air_attack();
+            go_to(to, cmd, ctx);
+            patrol_.under_way = true;
+            if (go_on()) return true;
+        }
         if (is_air_unit()) return false;
         patrol_.at_end = true;
     }
@@ -4879,7 +4894,9 @@ bool Unit::patrols_on(const UnitCommand& cmd, const Vector3& to, f64 dt, f32 eff
 
 bool Unit::has_move_task() const {
     // Who is sent aside has a goal and no task (0x006353e6).
-    if (!navigator_.is_under_way() || command_queue_.empty()) return false;
+    // And who has just arrived has it until the orders have their turn again.
+    const bool goes = navigator_.is_under_way() || motion_.way == Motion::Way::Travel;
+    if (!goes || command_queue_.empty()) return false;
     const auto& order = command_queue_.front();
     const bool errand = errand_.order == order.queue_serial && errand_.target != 0;
     switch (order.type) {
@@ -5490,7 +5507,7 @@ bool Unit::ask_costs(lua_State* L, const char* method, Entity& target, WorkCosts
 
 /// One tick of a capture, from the walk to the end (exe 0x0060aeb0). False when
 /// it is over.
-bool Unit::capture(u32 target_id, f64 dt, SimContext& ctx) {
+bool Unit::capture(u32 target_id, SimContext& ctx) {
     lua_State* L = ctx.L;
     auto& registry = ctx.registry;
     const u64 order = command_queue_.front().queue_serial;
@@ -5519,7 +5536,7 @@ bool Unit::capture(u32 target_id, f64 dt, SimContext& ctx) {
                         skirt_rect(L, ctarget->blueprint_id(), ctarget->position()), 0, ctx);
         begin_work_walk(order, target_id, to, ctx);
     }
-    if (!at_work && walking_to_work(dt, ctx)) return true;
+    if (!at_work && walking_to_work()) return true;
     if (gap() > 10) {
         return false;
     }
