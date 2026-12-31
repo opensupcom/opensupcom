@@ -12,6 +12,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <cstdint>
 #include <vector>
 
@@ -214,6 +215,10 @@ public:
         on_unregister_ = std::move(cb);
     }
 
+    /// The ids of all that was destroyed since the last call, some of them twice.
+    std::vector<u32> take_gone() { return std::exchange(gone_, {}); }
+    void note_gone(u32 id) { gone_.push_back(id); }
+
     /// Frees what was unregistered since the last call. At the end of a tick, because an entity
     /// may be unregistered from inside its own update().
     void flush_destroyed();
@@ -228,6 +233,7 @@ private:
     /// By id, for find().
     std::vector<Entity*> by_id_;
     std::vector<std::unique_ptr<Entity>> pending_destroy_;
+    std::vector<u32> gone_;
     u32 next_id_ = 1;
 
     /// Kept ascending. Ids only grow, so a new one is appended.

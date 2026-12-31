@@ -209,7 +209,7 @@ public:
     void set_last_update_tick(u32 t) { last_update_tick_ = t; }
 
     bool destroyed() const { return destroyed_; }
-    void mark_destroyed() { destroyed_ = true; look_changed(); }
+    void mark_destroyed();
     /// `Destroy` was called for it (exe +0x1b9, set at 0x0068059f), and that is all
     /// Destroy does: it goes when the tick is over (SimState::queue_destroy). Until
     /// then scripts find it, and it answers them; `BeenDestroyed` tells. The engine

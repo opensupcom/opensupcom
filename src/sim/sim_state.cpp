@@ -1107,6 +1107,7 @@ void SimState::tick() {
         for (const auto& army : armies_)
             units += entity_registry_.ordered_unit_ids(army->index()).size();
         profiler.count("units", units);
+        profiler.count("effects", effect_registry_.count());
     }
     game_time_ = tick_count_ * SECONDS_PER_TICK;
     entity_registry_.set_current_tick(tick_count_);
@@ -1161,7 +1162,8 @@ void SimState::tick() {
             [this](u32 eid) {
                 const auto* e = entity_registry_.find(eid);
                 return e && !e->destroyed();
-            });
+            },
+            entity_registry_.take_gone());
         beam_trace_.poll(effect_registry_, entity_registry_, tick_count_);
         effect_registry_.gc();
         // A leak here would not show otherwise.

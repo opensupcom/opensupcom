@@ -290,6 +290,7 @@ void EntityRegistry::unregister_entity(u32 id) {
         } else {
             ++prop_clock_;
         }
+        if (!it->second->destroyed()) note_gone(id);
         it->second->set_registry(nullptr);
         // The object is freed in flush_destroyed(): the caller may be its own update().
         it->second->mark_destroyed();
