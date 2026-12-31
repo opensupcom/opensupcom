@@ -35,10 +35,13 @@ void (*osc_lua_nil_foreach_hook)(lua_State *L) = NULL;
 
 
 
-/* function to convert a lua_Number to a string */
-#ifndef lua_number2str
-#define lua_number2str(s,n)     sprintf((s), LUA_NUMBER_FMT, (n))
-#endif
+/* function to convert a lua_Number to a string. For what is no number the
+** systems have words of their own; these are the original's, and FAF's scripts
+** look for the `#' in them. */
+static void lua_number2str (char *s, lua_Number n) {
+  if (n - n == 0) sprintf(s, LUA_NUMBER_FMT, n);
+  else strcpy(s, n > 0 ? "1.#INF" : n < 0 ? "-1.#INF" : "-1.#IND");
+}
 
 
 /* limit for table tag-method chains (to avoid loops) */
@@ -587,15 +590,13 @@ StkId luaV_execute (lua_State *L) {
       /* GPG/SupCom bitwise operators: unsigned-32-bit semantics on numbers,
          matching FAForever/lua-lang. No metamethods; operands must be
          numbers (string coercion intentionally not applied, as in lua-lang).
-         Conversion goes through long long first: casting a negative double
-         straight to unsigned int is undefined and SATURATES to 0 on ARM64
-         (fcvtzu) instead of wrapping like x86. */
+         A shift counts modulo 32, as the processor of the original does it. */
       case OP_BAND: {
         TObject *rb = RKB(i);
         TObject *rc = RKC(i);
         if (ttisnumber(rb) && ttisnumber(rc)) {
-          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) &
-                                     (unsigned int)(long long)nvalue(rc)));
+          setnvalue(ra, (lua_Number)(lua_numbertobits(nvalue(rb)) &
+                                     lua_numbertobits(nvalue(rc))));
         }
         else
           luaG_runerror(L, "`&' operands must be numbers");
@@ -605,8 +606,8 @@ StkId luaV_execute (lua_State *L) {
         TObject *rb = RKB(i);
         TObject *rc = RKC(i);
         if (ttisnumber(rb) && ttisnumber(rc)) {
-          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) |
-                                     (unsigned int)(long long)nvalue(rc)));
+          setnvalue(ra, (lua_Number)(lua_numbertobits(nvalue(rb)) |
+                                     lua_numbertobits(nvalue(rc))));
         }
         else
           luaG_runerror(L, "`|' operands must be numbers");
@@ -616,8 +617,8 @@ StkId luaV_execute (lua_State *L) {
         TObject *rb = RKB(i);
         TObject *rc = RKC(i);
         if (ttisnumber(rb) && ttisnumber(rc)) {
-          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) <<
-                                     (unsigned int)(long long)nvalue(rc)));
+          setnvalue(ra, (lua_Number)(lua_numbertobits(nvalue(rb)) <<
+                                     (lua_numbertobits(nvalue(rc)) & 31)));
         }
         else
           luaG_runerror(L, "`<<' operands must be numbers");
@@ -627,8 +628,8 @@ StkId luaV_execute (lua_State *L) {
         TObject *rb = RKB(i);
         TObject *rc = RKC(i);
         if (ttisnumber(rb) && ttisnumber(rc)) {
-          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) >>
-                                     (unsigned int)(long long)nvalue(rc)));
+          setnvalue(ra, (lua_Number)(lua_numbertobits(nvalue(rb)) >>
+                                     (lua_numbertobits(nvalue(rc)) & 31)));
         }
         else
           luaG_runerror(L, "`>>' operands must be numbers");
@@ -638,8 +639,8 @@ StkId luaV_execute (lua_State *L) {
         TObject *rb = RKB(i);
         TObject *rc = RKC(i);
         if (ttisnumber(rb) && ttisnumber(rc)) {
-          setnvalue(ra, (lua_Number)((unsigned int)(long long)nvalue(rb) ^
-                                     (unsigned int)(long long)nvalue(rc)));
+          setnvalue(ra, (lua_Number)(lua_numbertobits(nvalue(rb)) ^
+                                     lua_numbertobits(nvalue(rc))));
         }
         else
           luaG_runerror(L, "`^' operands must be numbers");

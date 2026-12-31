@@ -6,6 +6,12 @@
 #include "core/maths.h"
 #include "sim/sim_random.hpp"
 
+extern "C" {
+#include <lauxlib.h>
+#include <lua.h>
+#include <lualib.h>
+}
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -213,6 +219,41 @@ void chance() {
     sum.expect("SimRandom", 0x4f6093f6e31cb12d);
 }
 
+/// What an expression gives in a state of Lua.
+f32 number(lua_State* L, const std::string& expression) {
+    const std::string code = "return " + expression;
+    if (luaL_loadbuffer(L, code.data(), code.size(), code.c_str()) != 0 || lua_pcall(L, 0, 1, 0) != 0)
+        check(false, code + ": " + lua_tostring(L, -1));
+    const f32 answer = lua_isboolean(L, -1) ? static_cast<f32>(lua_toboolean(L, -1)) : lua_tonumber(L, -1);
+    lua_pop(L, 1);
+    return answer;
+}
+
+lua_State* new_state() {
+    lua_State* L = lua_open();
+    luaopen_base(L);
+    luaopen_string(L);
+    luaopen_math(L);
+    lua_settop(L, 0);
+    return L;
+}
+
+void scripts() {
+    lua_State* L = new_state();
+    for (const char* right : {
+             // FAF's SetBallisticAcceleration looks for the '#'.
+             "tostring(1/0) == '1.#INF'", "tostring(-1/0) == '-1.#INF'", "tostring(0/0) == '-1.#IND'",
+             "tostring(0.1) == '0.10000000149012'", "tonumber('0.1') == 0.1", "tostring(1e30) == '1.0000000150475e+30'",
+             // Bits of what does not fit into 32, or is negative.
+             "(-1 & 255) == 255", "((1/0) | 0) == 0", "((0/0) | 0) == 0", "(1e30 | 0) == 0", "(1 << 33) == 2",
+             "string.format('%x', -1) == 'ffffffff'", "string.format('%d', 1e30) == '-2147483648'",
+             "string.format('%d', 0/0) == '-2147483648'",
+             "string.format('%.2f %g', 0/0, 1/0) == '-1.#IND 1.#INF'", "tonumber('ff', 16) == 255",
+             "tonumber('fffffffff', 16) == tonumber('ffffffff', 16)", "tonumber('-10', 16) == 4294967280"})
+        check(number(L, right) == 1, std::string("in Lua: ") + right);
+    lua_close(L);
+}
+
 } // namespace
 
 int main() {
@@ -220,6 +261,7 @@ int main() {
     functions();
     roundings_of_the_original();
     chance();
+    scripts();
     if (!failures.empty()) {
         std::printf("%zu failure(s). A match would not be the same here: docs/same-on-every-system.md\n", failures.size());
         return 1;
