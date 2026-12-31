@@ -2935,9 +2935,7 @@ void Renderer::clear_scene() {
     decal_mask_ds_ = VK_NULL_HANDLE;
     // The match's own marks. The sets of their textures stay, because they go by the path and
     // the cache stays as well.
-    runtime_decals_.clear();
-    runtime_normal_decals_.clear();
-    runtime_decal_signature_ = 0;
+    runtime_marks_.clear();
     runtime_decal_inputs_ = {};
     runtime_decal_id_watermark_ = 0;
     runtime_decal_census_ = {};
@@ -3761,128 +3759,130 @@ VkDescriptorSet Renderer::runtime_decal_texture(const std::string& name,
 void Renderer::update_runtime_decals(const picture::Picture& picture) {
     if (!ground_) return;
 
-    // Only when it has changed which there are, which of them the player has found, or the
-    // ground under them. Between two ticks none of this can happen.
+    // Only when it can have changed which there are, or which of them the player has found: between
+    // two ticks neither can.
     const DecalInputs inputs{picture.match, picture.tick, picture.newest_effect, player_army_, fog_enabled_};
-    const bool looked = inputs == runtime_decal_inputs_;
-    runtime_decal_inputs_ = inputs;
-    const auto player_sees = [&](const picture::Effect& fx) {
-        return !fog_enabled_ || picture.shows_mark(fx.id);
-    };
-    const auto each_mark = [&](const auto& look) {
-        for (const auto& piece : picture.effects->pieces)
-            for (const auto& fx : piece->marks) look(*fx);
-    };
-    u64 signature = 1;
-    u32 records = 0, unseen = 0;
-    if (looked) {
-        signature = runtime_decal_signature_;
-        records = runtime_decal_census_.records;
-        unseen = runtime_decal_census_.unseen;
+    if (std::exchange(runtime_decal_inputs_, inputs) == inputs) return;
+
+    const auto started = std::chrono::steady_clock::now();
+    bool other = false;
+    std::vector<MarkPiece> next;
+    next.reserve(runtime_marks_.size() + 16);
+    auto old = runtime_marks_.begin();
+    for (const auto& piece : picture.effects->pieces) {
+        for (; old != runtime_marks_.end() && old->of->number < piece->number; ++old) other = other || old->shown != 0;
+        const bool known = old != runtime_marks_.end() && old->of->number == piece->number;
+        if (piece->marks.empty()) continue;
+        next.push_back(known ? std::move(*old++) : MarkPiece{});
+        auto& marks = next.back();
+        const u32 seen = fog_enabled_ ? picture.marks_shown(piece->number) : ~0u;
+        if (marks.of == piece && marks.seen == seen) continue;
+        u32 shown = 0;
+        for (const auto& fx : piece->marks) shown |= 1u << fx->id % picture::Effects::PIECE & seen;
+        other = other || shown != marks.shown;
+        marks.of = piece;
+        marks.seen = seen;
+        marks.shown = shown;
+        marks.decals.clear();
+        marks.normals.clear();
+        marks.census = {};
+        for (const auto& fx : piece->marks) make_mark(marks, *fx);
+    }
+    for (; old != runtime_marks_.end(); ++old) other = other || old->shown != 0;
+    runtime_marks_ = std::move(next);
+
+    const u32 rebuilds = runtime_decal_census_.rebuilds + other;
+    const u32 rebuild_us = other ? static_cast<u32>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                                        std::chrono::steady_clock::now() - started).count())
+                                 : runtime_decal_census_.rebuild_us;
+    runtime_decal_census_ = {};
+    for (const auto& marks : runtime_marks_) runtime_decal_census_.add(marks.census);
+    runtime_decal_census_.rebuilds = rebuilds;
+    runtime_decal_census_.rebuild_us = rebuild_us;
+}
+
+/// What there is to draw of one mark, if anything, and it is counted.
+void Renderer::make_mark(MarkPiece& marks, const picture::Effect& fx) {
+    auto& census = marks.census;
+    ++census.records;
+    const bool is_splat = fx.what == picture::Effect::What::Splat;
+    if ((marks.shown >> fx.id % picture::Effects::PIECE & 1u) == 0) {
+        ++census.unseen;
+        return;
+    }
+
+    // A splat is always of the first kind. A decal has its kind from the script.
+    const u32 decal_type =
+        is_splat ? static_cast<u32>(map::StaticDecalType::Albedo)
+                 : map::static_decal_type_from_name(fx.ramp.str());
+    const auto pass = map::static_decal_pass(decal_type);
+    // These go to the terrain normal target, with the map's own; they have their own
+    // three numbers in the census.
+    const bool normals =
+        pass == map::StaticDecalPass::TerrainNormals ||
+        pass == map::StaticDecalPass::TerrainNormalsAlpha;
+    if (normals) {
+        ++census.normal_only;
+    } else if (pass != map::StaticDecalPass::TerrainAlbedo &&
+               pass != map::StaticDecalPass::WaterAlbedo &&
+               pass != map::StaticDecalPass::Glow &&
+               pass != map::StaticDecalPass::GlowMask) {
+        ++census.undrawable;
+        return;
     } else {
-        each_mark([&](const picture::Effect& fx) {
-            ++records;
-            if (!player_sees(fx)) ++unseen;
-            else signature = signature * 1000003ull + fx.id;
-        });
+        ++census.drawable;
     }
 
-    const bool rebuild = signature != runtime_decal_signature_;
-    if (rebuild) {
-        const auto rebuild_started = std::chrono::steady_clock::now();
-        runtime_decal_signature_ = signature;
-        const u32 rebuilds = runtime_decal_census_.rebuilds + 1;
-        runtime_decal_census_ = {};
-        runtime_decal_census_.rebuilds = rebuilds;
-        runtime_decals_.clear();
-        runtime_normal_decals_.clear();
+    // The script gives the middle, and the corner is needed.
+    const f32 rotation = fx.turn, width = fx.width, length = fx.depth;
 
-        each_mark([&](const picture::Effect& fx) {
-            const bool is_splat = fx.what == picture::Effect::What::Splat;
-            if (!player_sees(fx)) return;
+    map::DecalInfo info = map::runtime_decal_footprint(
+        fx.offset.x, fx.offset.y, fx.offset.z, rotation, width, length);
+    info.decal_id = fx.id;
+    info.decal_type = decal_type;
+    info.cut_off_lod = fx.lod_cutoff;
+    if (!(info.cut_off_lod > 0.0f)) info.cut_off_lod = 1000.0f;
 
-            // A splat is always of the first kind. A decal has its kind from the script.
-            const u32 decal_type =
-                is_splat ? static_cast<u32>(map::StaticDecalType::Albedo)
-                         : map::static_decal_type_from_name(fx.ramp.str());
-            const auto pass = map::static_decal_pass(decal_type);
-            // These go to the terrain normal target, with the map's own; they have their own
-            // three numbers in the census.
-            const bool normals =
-                pass == map::StaticDecalPass::TerrainNormals ||
-                pass == map::StaticDecalPass::TerrainNormalsAlpha;
-            if (normals) {
-                ++runtime_decal_census_.normal_only;
-            } else if (pass != map::StaticDecalPass::TerrainAlbedo &&
-                       pass != map::StaticDecalPass::WaterAlbedo &&
-                       pass != map::StaticDecalPass::Glow &&
-                       pass != map::StaticDecalPass::GlowMask) {
-                ++runtime_decal_census_.undrawable;
-                return;
-            } else {
-                ++runtime_decal_census_.drawable;
-            }
-
-            // The script gives the middle, and the corner is needed.
-            const f32 rotation = fx.turn, width = fx.width, length = fx.depth;
-
-            map::DecalInfo info = map::runtime_decal_footprint(
-                fx.offset.x, fx.offset.y, fx.offset.z, rotation, width, length);
-            info.decal_id = fx.id;
-            info.decal_type = decal_type;
-            info.cut_off_lod = fx.lod_cutoff;
-            if (!(info.cut_off_lod > 0.0f)) info.cut_off_lod = 1000.0f;
-
-            const auto place = map::decal_place(ground_->heightmap(), info);
-            if (place.empty()) {
-                if (!normals) ++runtime_decal_census_.no_geometry;
-                return;
-            }
-
-            RuntimeDecal rd;
-            rd.effect_id = fx.id;
-            rd.decal_type = decal_type;
-            rd.texture_ds = runtime_decal_texture(fx.blueprint, is_splat);
-            if (!rd.texture_ds) {
-                if (!normals) ++runtime_decal_census_.texture_missing;
-                return;
-            }
-            rd.post_scene = fx.id > runtime_decal_id_watermark_;
-            if (normals) {
-                rd.rotation_y = rotation;
-                ++runtime_decal_census_.normal_stored;
-            } else {
-                const VkDescriptorSet spec =
-                    runtime_decal_texture(fx.texture, is_splat);
-                rd.texture2_ds =
-                    spec ? spec : texture_cache_.specteam_fallback_descriptor();
-                ++runtime_decal_census_.stored;
-                if (rd.post_scene) ++runtime_decal_census_.post_scene;
-            }
-            rd.position_x = fx.offset.x;
-            rd.position_y = fx.offset.y;
-            rd.position_z = fx.offset.z;
-            rd.cut_off_lod = info.cut_off_lod;
-            rd.place = place;
-            // Only those of the running match, because a battle leaves very many.
-            if (rd.post_scene)
-              spdlog::debug("runtime decal id={} type={} tex='{}' spec='{}' "
-                            "centre=({:.2f},{:.2f},{:.2f}) size={:.2f}x{:.2f} "
-                            "rot={:.3f} lod={:.1f}",
-                            fx.id, decal_type, fx.blueprint.str(), fx.texture.str(), fx.offset.x, fx.offset.y,
-                            fx.offset.z, width, length, rotation,
-                            info.cut_off_lod);
-            (normals ? runtime_normal_decals_ : runtime_decals_).push_back(rd);
-        });
-
-        runtime_decal_census_.rebuild_us = static_cast<u32>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - rebuild_started).count());
+    const auto place = map::decal_place(ground_->heightmap(), info);
+    if (place.empty()) {
+        if (!normals) ++census.no_geometry;
+        return;
     }
 
-    // Every frame: one more decal the player has not found is no rebuild.
-    runtime_decal_census_.records = records;
-    runtime_decal_census_.unseen = unseen;
+    RuntimeDecal rd;
+    rd.effect_id = fx.id;
+    rd.decal_type = decal_type;
+    rd.texture_ds = runtime_decal_texture(fx.blueprint, is_splat);
+    if (!rd.texture_ds) {
+        if (!normals) ++census.texture_missing;
+        return;
+    }
+    rd.post_scene = fx.id > runtime_decal_id_watermark_;
+    if (normals) {
+        rd.rotation_y = rotation;
+        ++census.normal_stored;
+    } else {
+        const VkDescriptorSet spec =
+            runtime_decal_texture(fx.texture, is_splat);
+        rd.texture2_ds =
+            spec ? spec : texture_cache_.specteam_fallback_descriptor();
+        ++census.stored;
+        if (rd.post_scene) ++census.post_scene;
+    }
+    rd.position_x = fx.offset.x;
+    rd.position_y = fx.offset.y;
+    rd.position_z = fx.offset.z;
+    rd.cut_off_lod = info.cut_off_lod;
+    rd.place = place;
+    // Only those of the running match, because a battle leaves very many.
+    if (rd.post_scene)
+      spdlog::debug("runtime decal id={} type={} tex='{}' spec='{}' "
+                    "centre=({:.2f},{:.2f},{:.2f}) size={:.2f}x{:.2f} "
+                    "rot={:.3f} lod={:.1f}",
+                    fx.id, decal_type, fx.blueprint.str(), fx.texture.str(), fx.offset.x, fx.offset.y,
+                    fx.offset.z, width, length, rotation,
+                    info.cut_off_lod);
+    (normals ? marks.normals : marks.decals).push_back(rd);
 }
 
 void Renderer::collect_custom_world_render(
@@ -4643,9 +4643,9 @@ void Renderer::render(lua_State* L,
 
         // The marks with normals change only the normals (RG) and not the slope of the ground
         // (BA). The map's own first, then what the running game laid.
-        const auto draw_normal_decals = [&](const auto& decals) -> u32 {
+        const auto draw_normal_decals = [&](auto&& decals) -> u32 {
             if (!decals_enabled_ || !terrain_normal_decal_pipeline_ ||
-                decals.empty() || !terrain_mesh_.ready() || !decal_mask_ds_ ||
+                decals.begin() == decals.end() || !terrain_mesh_.ready() || !decal_mask_ds_ ||
                 !scene_ubo_ds_[fi])
                 return 0;
             vkCmdBindDescriptorSets(cmd_buf_[fi],
@@ -4710,7 +4710,7 @@ void Renderer::render(lua_State* L,
         };
         draw_normal_decals(stored_normal_decals_);
         runtime_decal_census_.normal_submitted =
-            draw_normal_decals(runtime_normal_decals_);
+            draw_normal_decals(all_of(runtime_marks_, &MarkPiece::normals));
         vkCmdEndRenderPass(cmd_buf_[fi]);
 
         VkClearValue basis_clear{};
@@ -5166,8 +5166,8 @@ void Renderer::render(lua_State* L,
     // 2. The marks on the ground, the map's own first and then those of the match. They are the
     // ground's own pieces once more; type 4's vertex program lifts them to the water. No map
     // has types 3 and 5.
-    const auto draw_decals = [&](const auto& decals, const auto& count) {
-        if (!decals_enabled_ || decals.empty() || !decal_pipeline_ ||
+    const auto draw_decals = [&](auto&& decals, const auto& count) {
+        if (!decals_enabled_ || decals.begin() == decals.end() || !decal_pipeline_ ||
             !terrain_mesh_.ready() || !decal_mask_ds_ || !terrain_tex_ds_ ||
             !shadow_ds_[fi] || !scene_ubo_ds_[fi])
             return;
@@ -5226,7 +5226,7 @@ void Renderer::render(lua_State* L,
             ++submitted_decal_counts_[d.decal_type];
     });
     // Counted apart from the map's own, or nobody would see that these are missing.
-    draw_decals(runtime_decals_, [&](const RuntimeDecal& d) {
+    draw_decals(all_of(runtime_marks_, &MarkPiece::decals), [&](const RuntimeDecal& d) {
         ++runtime_decal_census_.submitted;
         if (d.post_scene) ++runtime_decal_census_.post_scene_submitted;
     });

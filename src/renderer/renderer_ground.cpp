@@ -21,7 +21,7 @@ void Renderer::choose_ground(const map::Terrain& terrain, const Frustum& camera,
         lod_metric(look.width, x, terrain.get_terrain_height(x, z), z);
     terrain_mesh_.choose(look, camera, light);
 
-    const auto lay = [&](auto& decals) {
+    const auto lay = [&](auto&& decals) {
         for (auto& d : decals) {
             d.pieces = {};
             if (map::static_decal_lod(d.cut_off_lod, d.near_cut_off_lod,
@@ -34,8 +34,8 @@ void Renderer::choose_ground(const map::Terrain& terrain, const Frustum& camera,
     if (decals_enabled_) {
         lay(stored_decals_);
         lay(stored_normal_decals_);
-        lay(runtime_decals_);
-        lay(runtime_normal_decals_);
+        lay(all_of(runtime_marks_, &MarkPiece::decals));
+        lay(all_of(runtime_marks_, &MarkPiece::normals));
     }
     terrain_mesh_.write(fi);
 }

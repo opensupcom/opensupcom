@@ -45,6 +45,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -260,6 +261,20 @@ public:
         u32 post_scene_submitted = 0; ///< of `submitted`, post-build_scene
         u32 rebuilds = 0;        ///< how often the list was made
         u32 rebuild_us = 0;      ///< wall time of the last rebuild
+
+        /// The counts of some more marks, but for the rebuilds.
+        void add(const RuntimeDecalCensus& other) {
+            records += other.records;
+            unseen += other.unseen;
+            normal_only += other.normal_only;
+            normal_stored += other.normal_stored;
+            undrawable += other.undrawable;
+            drawable += other.drawable;
+            no_geometry += other.no_geometry;
+            texture_missing += other.texture_missing;
+            stored += other.stored;
+            post_scene += other.post_scene;
+        }
     };
     const RuntimeDecalCensus& runtime_decal_census() const {
         return runtime_decal_census_;
@@ -673,12 +688,24 @@ private:
         f32 cut_off_lod = 1000.0f;
         f32 near_cut_off_lod = 0.0f;
     };
-    std::vector<RuntimeDecal> runtime_decals_;
-    std::vector<RuntimeDecal> runtime_normal_decals_; ///< types 2 and 7
+    /// What there is to draw of a piece of the picture's effects. A battle leaves hundreds of thousands
+    /// of marks, so only those pieces are made anew that are other ones than before.
+    struct MarkPiece {
+        std::shared_ptr<const picture::Effects::Piece> of;
+        u32 seen = 0;  ///< which the player has found, by the bits of picture::MarksFound,
+        u32 shown = 0; ///< and which of them are there
+        std::vector<RuntimeDecal> decals, normals; ///< these of types 2 and 7
+        RuntimeDecalCensus census;                 ///< of these marks alone
+    };
+    std::vector<MarkPiece> runtime_marks_; ///< by rising number
+    void make_mark(MarkPiece& piece, const picture::Effect& mark);
+    /// All of them, one after the other in the order of their numbers.
+    static auto all_of(auto& marks, std::vector<RuntimeDecal> MarkPiece::*list) {
+        return marks | std::views::transform(list) | std::views::join;
+    }
     /// By path. They stay for the next match, as the textures do, because each call would make
     /// a new set.
     std::unordered_map<std::string, VkDescriptorSet> runtime_decal_texture_sets_;
-    u64 runtime_decal_signature_ = 0;
     /// What the set of decals to draw follows from.
     struct DecalInputs {
         picture::Picture::Match match;

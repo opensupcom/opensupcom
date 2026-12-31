@@ -325,12 +325,18 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
         PROFILE_ZONE("Picture::sight");
         p.sight = viewer >= 0 && sim.visibility_grid() ? sight_.make(*sim.visibility_grid(), static_cast<u32>(viewer))
                                                        : nullptr;
+    }
+    {
+        PROFILE_ZONE("Picture::looks");
         p.looks.clear();
         if (viewer >= 0) {
             std::vector<sim::VisionVolumeCircle> circles;
             sim.collect_vision_volume_circles(static_cast<u32>(viewer), circles);
             for (const auto& c : circles) p.looks.push_back({c.x, c.z, c.radius});
         }
+    }
+    {
+        PROFILE_ZONE("Picture::marks");
         decals_.update(sim, *p.effects);
         p.found = viewer >= 0 ? decals_.found_by(viewer) : nullptr;
     }
