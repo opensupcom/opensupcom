@@ -128,6 +128,15 @@ bool faf_cargo_weighs_nothing();
 /// 0x005f6ed2). In vanilla it is all that is RECLAIMABLE, each single tree (exe 0x005fd9a2).
 bool faf_reclaims_only_what_obstructs();
 
+/// An engineer that mends a shield gives it as much of a tick's health as its army has paid of the
+/// tick's work (ShieldRepairEfficiency.hook of FAF's patches). In the original it is all or nothing
+/// (exe 0x005fcb7d).
+bool faf_mends_shields_as_paid();
+
+/// Nobody mends the shield of a damaged unit while that is off or down (ShieldRepairRegenFix.hook). The
+/// original asks for it only when the unit itself is whole (exe 0x005fcabf).
+bool faf_mends_no_shield_that_is_off();
+
 /// How many steps of path search an army gets per tick: path_ArmyBudget is 2500 in FAF's exe
 /// (0x00bd9b83), 1000 in retail's (0x00c1d213). The other path_ variables are the same in both.
 bool faf_path_army_budget();
