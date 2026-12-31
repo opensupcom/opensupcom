@@ -1,4 +1,5 @@
 #include "sim/prop.hpp"
+#include "core/maths.h"
 
 #include <algorithm>
 #include <cmath>
@@ -72,9 +73,8 @@ void Prop::tick_fall_motor() {
     }
 
     const f32 half = fall_angle_ * 0.5f;
-    const f32 sine = std::sin(half);
-    const Quaternion fall_rotation{
-        fall_axis_x_ * sine, 0.0f, fall_axis_z_ * sine, std::cos(half)};
+    const auto [sine, cosine] = maths::sincos(half);
+    const Quaternion fall_rotation{fall_axis_x_ * sine, 0.0f, fall_axis_z_ * sine, cosine};
     set_orientation(quat_multiply(fall_rotation, fall_base_orientation_));
 }
 

@@ -1,5 +1,6 @@
 #include "sim/unit.hpp"
 #include "core/game_profile.hpp"
+#include "core/maths.h"
 #include "core/profiler.hpp"
 #include "sim/command_names.hpp"
 #include "sim/bone_data.hpp"
@@ -472,7 +473,7 @@ std::vector<Unit*> walkers_in(EntityRegistry& registry, const GroundRect& r) {
                          {(r.x1 - r.x0) * 0.5f, 100.f, (r.z1 - r.z0) * 0.5f}};
     std::vector<Unit*> found;
     for (Entity* e : registry.units_touching(box.center.x, box.center.z,
-                                             std::hypot(box.extent[0], box.extent[2]))) {
+                                             maths::length(box.extent[0], box.extent[2]))) {
         auto& unit = static_cast<Unit&>(*e);
         if (!walks_about(unit) ||
             !box_surface_contact(world_collision_box(unit), box).intersects)
@@ -516,7 +517,7 @@ void send_off(const GroundRect& site, i32 army, const SimContext& ctx) {
             return true;
         };
         const f32 dx = at.x - mid_x, dz = at.z - mid_z;
-        const f32 length = std::hypot(dx, dz);
+        const f32 length = maths::length(dx, dz);
         const f32 ux = length > 0.001f ? dx / length : 0, uz = length > 0.001f ? dz / length : 0;
         // Ogrid by ogrid along the line, one side at a time.
         f32 x = std::floor(at.x + 0.5f), z = std::floor(at.z + 0.5f);
@@ -1214,7 +1215,7 @@ bool Unit::goes_to_look(const UnitCommand& cmd, bool begins, const EntityRegistr
                               ? !begins : has_category("DIRECTFIRE") || cmd.in_formation;
         if (!goes) return false;
     }
-    const f32 away = std::hypot(cmd.target_pos.x - position().x, cmd.target_pos.z - position().z);
+    const f32 away = maths::length(cmd.target_pos.x - position().x, cmd.target_pos.z - position().z);
     return std::none_of(weapons_.begin(), weapons_.end(), [&](const auto& w) {
         return w->enabled && w->max_range > away;
     });
@@ -1423,7 +1424,7 @@ void Unit::stand_guard(Unit& guarded, const UnitCommand& cmd, f64 dt, const SimC
         const auto v = guarded.tick_velocity();
         const bool moved = v.x != 0 || v.y != 0 || v.z != 0;
         const Vector3 from = moved && post_.place ? *post_.place : position();
-        const f32 away = std::hypot(from.x - guarded.position().x, from.z - guarded.position().z);
+        const f32 away = maths::length(from.x - guarded.position().x, from.z - guarded.position().z);
         if (first || away >= 2 * max_build_distance(ctx.L, *this)) {
             post_.place = beside(*this, guarded.position(), ground, 0, ctx);
             navigator_.set_goal(*post_.place);
@@ -1570,7 +1571,7 @@ const Weapon* Unit::slaved_gun(const EntityRegistry& registry,
 bool Unit::turn_body(f32 bearing, f64 dt) {
     constexpr f32 kRadians = 3.14159265f / 180.0f;
     const f32 left = std::remainder(bearing - heading(), 2.0f * 3.14159265f);
-    if (std::cos(left) >= 0.9999f) return false; // 0x006c8fe4
+    if (maths::cos(left) >= 0.9999f) return false; // 0x006c8fe4
     const f32 rate = (motion_type_ == "RULEUMT_Hover" ? turn_facing_rate_
                                                       : surface_turn_rate_degrees_) *
                      kRadians * turn_mult_ * static_cast<f32>(dt);
@@ -1585,11 +1586,11 @@ void Unit::turn_on_the_way(f64 dt, const EntityRegistry& registry) {
     Vector3 there;
     const Weapon* gun = slaved_gun(registry, there);
     if (gun && (attack_angle_ > 0 || gun->slaved_to_body_arc < 180.0f)) {
-        turn_body(std::atan2(there.x - position().x, there.z - position().z), dt);
+        turn_body(maths::atan2(there.x - position().x, there.z - position().z), dt);
         return;
     }
     const Vector3 ahead = quat_rotate(course_, {0.0f, 0.0f, 1.0f});
-    turn_body(std::atan2(ahead.x, ahead.z), dt);
+    turn_body(maths::atan2(ahead.x, ahead.z), dt);
 }
 
 bool Unit::turn_to_aim(f64 dt, const EntityRegistry& registry) {
@@ -1600,7 +1601,7 @@ bool Unit::turn_to_aim(f64 dt, const EntityRegistry& registry) {
         return false;
     }
     constexpr f32 kRadians = 3.14159265f / 180.0f;
-    f32 bearing = std::atan2(there.x - position().x, there.z - position().z);
+    f32 bearing = maths::atan2(there.x - position().x, there.z - position().z);
     const f32 off = std::remainder(bearing - heading(), 2.0f * 3.14159265f);
     if (attack_angle_ > 0) {
         // Broadside: the target stays that far off the bow, on the side where
@@ -1728,7 +1729,7 @@ void Unit::lie_on_ground(const map::Terrain& terrain) {
 
     Quaternion level = level_orientation();
     if (level.x != 0 || level.z != 0) { // of a carrier or a script: its turn alone
-        const f32 n = std::hypot(level.y, level.w);
+        const f32 n = maths::length(level.y, level.w);
         level = n > 0 ? Quaternion{0, level.y / n, 0, level.w / n} : Quaternion{};
     }
     // Its corners are those of the way it looks, not of the way it lies.
@@ -1909,7 +1910,7 @@ void Unit::tick_depth(const map::Terrain& terrain, lua_State* L) {
         constexpr f32 per_tick = kDiveSurfaceSpeed * 0.1f;
         f32 way = bottom != 0 ? std::fabs(sub_elevation_ / bottom) : 0.0f;
         if (way > 0.5f) way = 1.0f - way;
-        const f32 step = std::max(per_tick * 0.1f, std::sin(way * 3.14159274f) * per_tick);
+        const f32 step = std::max(per_tick * 0.1f, maths::sin(way * 3.14159274f) * per_tick);
         if (up) {
             sub_elevation_ = std::min(sub_elevation_ + step, 0.0f);
             if (sub_elevation_ == 0) {
@@ -2091,7 +2092,7 @@ bool Unit::launch(const UnitCommand& cmd, f64 dt, SimContext& ctx) {
     }
     if (launch_.step == LaunchTask::Step::Approach) {
         const Vector3 from = position();
-        const f32 distance = std::hypot(from.x - at.x, from.z - at.z);
+        const f32 distance = maths::length(from.x - at.x, from.z - at.z);
         const auto go = [&](const Vector3& to) {
             if (!can_walk(*this)) return false;
             if (!navigator_.is_moving()) navigator_.set_goal(to);
@@ -2146,7 +2147,7 @@ void Unit::fly_attack(u64 order, const Entity* target, const Vector3& aim,
     const Vector3 pos = position();
     if (!air_engaged_)
         air_engaged_ = lead.range_status(*this, aim) == Weapon::RangeStatus::InRange ||
-                       std::hypot(aim.x - pos.x, aim.z - pos.z) < engage_distance_;
+                       maths::length(aim.x - pos.x, aim.z - pos.z) < engage_distance_;
     const f32 gx = navigator_.goal().x - aim.x, gz = navigator_.goal().z - aim.z;
     if (!navigator_.is_moving() || gx * gx + gz * gz > 1.0f) navigator_.set_goal(aim);
     // HoverOverAttack leaves it to the ordinary flight: it goes on to the target
@@ -2214,9 +2215,10 @@ void Unit::fly_round(const Vector3& at, f32 range, f64 dt,
     Vector3 goal = at;
     if (std::sqrt(dx * dx + dz * dz) <= radius * 1.35f) {
         const f32 direction = (entity_id() & 1u) ? 1.0f : -1.0f;
-        const f32 lookahead = std::atan2(-dx, -dz) + direction * 0.75f;
-        goal.x = at.x + std::sin(lookahead) * radius;
-        goal.z = at.z + std::cos(lookahead) * radius;
+        const f32 lookahead = maths::atan2(-dx, -dz) + direction * 0.75f;
+        const auto [sine, cosine] = maths::sincos(lookahead);
+        goal.x = at.x + sine * radius;
+        goal.z = at.z + cosine * radius;
     }
     const f32 gx = navigator_.goal().x - goal.x, gz = navigator_.goal().z - goal.z;
     if (!navigator_.is_moving() || gx * gx + gz * gz > 1.0f) navigator_.set_goal(goal);
@@ -2463,7 +2465,7 @@ bool Unit::update_staging(f64 dt, SimContext& ctx) {
         const auto target=entity_bone_world_position(*pad,reserved_slot_.anchor);
         auto forward=entity_bone_world_axis(*pad,reserved_slot_.anchor,2);
         forward.y=0;
-        const f32 n=std::hypot(forward.x,forward.z);
+        const f32 n=maths::length(forward.x,forward.z);
         if (n>0) { forward.x/=n; forward.z/=n; }
         // A flight like any other, at its own height, and down onto the place when it
         // is near (exe 0x00621bec: a move to the layer Land). It is on when it is down.
@@ -5194,7 +5196,7 @@ void Unit::find_patrol_work(const UnitCommand& cmd, const SimContext& ctx) {
                                  ? last.target_pos : position();
         const Vector3& to = cmd.target_pos;
         Vector3 way{to.x - from.x, 0, to.z - from.z};
-        const f32 length = std::hypot(way.x, way.z);
+        const f32 length = maths::length(way.x, way.z);
         way = length < 0.001f ? Vector3{0, 0, 1} : Vector3{way.x / length, 0, way.z / length};
         patrol_.leg = ContactBox{{(from.x + to.x) * 0.5f, position().y, (from.z + to.z) * 0.5f},
                                  {{{way.z, 0, -way.x}, {0, 1, 0}, way}},
@@ -5226,7 +5228,7 @@ void Unit::find_patrol_work(const UnitCommand& cmd, const SimContext& ctx) {
     u32 best = 0;
     bool mends = false;
     f32 nearest = std::numeric_limits<f32>::infinity();
-    const f32 bound = std::hypot(leg.extent[0], leg.extent[2]);
+    const f32 bound = maths::length(leg.extent[0], leg.extent[2]);
     // Beside the leg or beyond its ends by more than any corner of its body.
     const auto out_of_leg = [&](const Entity& e) {
         const f32 x = e.position().x - leg.center.x, z = e.position().z - leg.center.z;

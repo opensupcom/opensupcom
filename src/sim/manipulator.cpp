@@ -1,4 +1,5 @@
 #include "sim/manipulator.hpp"
+#include "core/maths.h"
 #include "sim/anim_cache.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/mat4.hpp"
@@ -377,7 +378,7 @@ bool AimManipulator::turn_yaw(f32 dt, bool rest) {
                            : owner_->direction_in_bone(dir_, yaw_bone_);
     f32 to_go = 0;
     const f32 off = turn_axis(heading_, goal_heading_,
-                              std::atan2(d.x, d.z) * kDegPerRad +
+                              maths::atan2(d.x, d.z) * kDegPerRad +
                                   aim_heading_offset_,
                               yaw_min_, yaw_max_, yaw_speed_, dt, to_go);
     // (a builder's arm 0x00ea2c64)
@@ -397,10 +398,10 @@ bool AimManipulator::turn_pitch(f32 dt, bool rest) {
     const f32 centre = wrap_degrees((pitch_min_ + pitch_max_) * 0.5f);
     const f32 c = centre / kDegPerRad;
     const f32 len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-    const f32 y = len > 0 ? (d.y * std::cos(c) - d.z * std::sin(c)) / len : 0;
+    const f32 y = len > 0 ? (d.y * maths::cos(c) - d.z * maths::sin(c)) / len : 0;
     f32 to_go = 0;
     const f32 off = turn_axis(pitch_, goal_pitch_,
-                              std::asin(std::clamp(y, -1.0f, 1.0f)) * kDegPerRad +
+                              maths::asin(std::clamp(y, -1.0f, 1.0f)) * kDegPerRad +
                                   centre,
                               pitch_min_, pitch_max_, pitch_speed_, dt, to_go);
     rotate_bone(pitch_bone_, 'x', -pitch_);

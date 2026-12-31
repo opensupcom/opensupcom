@@ -2,6 +2,7 @@
 #include "sim/scm_parser.hpp"
 #include "blueprints/blueprint_store.hpp"
 #include "blueprints/mesh_paths.hpp"
+#include "core/maths.h"
 #include "vfs/virtual_file_system.hpp"
 
 #include <spdlog/spdlog.h>
@@ -77,7 +78,7 @@ const BoneData* BoneCache::get(const std::string& own_id, lua_State* L,
         const auto &lo = bone_data->mesh_min, &hi = bone_data->mesh_max;
         largest_reach_ = std::max(
             largest_reach_,
-            bone_data->model_scale * std::hypot(std::max(-lo.x, hi.x), std::max(-lo.y, hi.y),
+            bone_data->model_scale * maths::length(std::max(-lo.x, hi.x), std::max(-lo.y, hi.y),
                                                 std::max(-lo.z, hi.z)));
     }
 

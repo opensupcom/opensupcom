@@ -1,4 +1,5 @@
 #include "sim/air_flight.hpp"
+#include "core/maths.h"
 
 #include <numbers>
 
@@ -35,7 +36,7 @@ AirDestinationResult step_air_control(const AirDestinationParameters& p,
     AirDestinationResult r{i.position,i.velocity,i.orientation,false};
     if (dt<=0) return r;
     const auto distance=length(delta); // before the winged helper changes it
-    const auto horizontal=std::hypot(delta.x,delta.z);
+    const auto horizontal=maths::length(delta.x,delta.z);
     if (!s.initialized) { s.previous_velocity=i.velocity; s.initialized=true; }
     Quaternion target_q;
     f32 turn_gain=p.turn;
@@ -57,8 +58,8 @@ AirDestinationResult step_air_control(const AirDestinationParameters& p,
         // The heading ignores height, but the target frame keeps it, or the climb would be lost
         // (0x1029c2f6).
         const auto desired_xz=normal(Vector3{desired.x,0,desired.z});
-        const f32 angle=std::remainder(std::atan2(desired_xz.x,desired_xz.z)-
-            std::atan2(forward.x,forward.z),2*std::numbers::pi_v<f32>);
+        const f32 angle=std::remainder(maths::atan2(desired_xz.x,desired_xz.z)-
+            maths::atan2(forward.x,forward.z),2*std::numbers::pi_v<f32>);
         const f32 rate=i.combat==3 ? i.combat_turn_speed : i.turn_speed; // 1029c435
         const f32 turn=std::clamp(angle,-rate*.1f,rate*.1f);
         const auto rotated=quat_rotate(euler_to_quat(turn*10,0,0),forward);
@@ -96,7 +97,7 @@ AirDestinationResult step_air_control(const AirDestinationParameters& p,
     const f32 sine2=error.x*error.x+error.y*error.y+error.z*error.z;
     // 0x1029f550.
     const f32 angle_scale=sine2>1e-6f
-        ? 2*std::acos(std::clamp(error.w,-1.0f,1.0f))/std::sqrt(sine2) : 0;
+        ? 2*maths::acos(std::clamp(error.w,-1.0f,1.0f))/std::sqrt(sine2) : 0;
     const Vector3 rotation{error.x*angle_scale,error.y*angle_scale,error.z*angle_scale};
     const Vector3 inv_i{1/(i.mass*p.inertia.x),1/(i.mass*p.inertia.y),1/(i.mass*p.inertia.z)};
     auto omega=quat_rotate(inverse,s.angular_momentum);
@@ -109,9 +110,10 @@ AirDestinationResult step_air_control(const AirDestinationParameters& p,
     auto rotation_step=quat_rotate(inverse,scale(add(s.angular_momentum,next_momentum),dt*.5f));
     rotation_step={rotation_step.x*inv_i.x,rotation_step.y*inv_i.y,rotation_step.z*inv_i.z};
     const f32 arc=length(rotation_step);
-    const f32 qscale=arc>0 ? std::sin(arc*.5f)/arc : 0;
+    const auto half=maths::sincos(arc*.5f);
+    const f32 qscale=arc>0 ? half.sin/arc : 0;
     r.orientation=normalize(quat_multiply(i.orientation,
-        {rotation_step.x*qscale,rotation_step.y*qscale,rotation_step.z*qscale,std::cos(arc*.5f)}));
+        {rotation_step.x*qscale,rotation_step.y*qscale,rotation_step.z*qscale,half.cos}));
     s.angular_momentum=next_momentum;
 
     const f32 damping=target_chaser_damping ? 1.f

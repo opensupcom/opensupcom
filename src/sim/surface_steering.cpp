@@ -1,4 +1,6 @@
 #include "sim/surface_steering.hpp"
+#include "core/maths.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -43,12 +45,10 @@ bool surface_has_priority(const SurfacePriorityBody& a,
 }
 
 Vector3 surface_turn_vector(Vector3 from, Vector3 toward, float radians) {
-    const float a = static_cast<float>(std::sqrt(
-        static_cast<double>(from.x) * from.x + static_cast<double>(from.z) * from.z));
-    const float b = static_cast<float>(std::sqrt(
-        static_cast<double>(toward.x) * toward.x + static_cast<double>(toward.z) * toward.z));
+    const float a = maths::length(from.x, from.z);
+    const float b = maths::length(toward.x, toward.z);
     const float product = a * b;
-    const float cosine = static_cast<float>(std::cos(static_cast<double>(radians)));
+    const float cosine = maths::cos(radians);
     if (product == 0) return {from.x, 0, from.z};
     if (from.z * toward.z + from.x * toward.x >= cosine * product) {
         const float scale = a / b;

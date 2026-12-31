@@ -92,7 +92,7 @@ lower left of the main menu leads back there, or the option `--setup`. What the 
 
 - A disk of Linux tells `SCMP_009` from `scmp_009`, and the game's scripts do not. The virtual file system looks for a name
   whatever its capitals; code that opens a file by itself has to do so too.
-- The library of the system may calculate the last bit of a sine or an `atan2` for floats in its own way.
-  `src/core/float_functions_linux.cpp` has our own. If a match needs one that is not there, add it.
+- Whatever a match calculates takes sines, lengths and the like from `src/core/maths.h` and not from the library of the
+  system, which rounds the last bit in its own way.
 - GNU's linker reads each library once, in the order of the command line. If it does not find a function that is there, a
   library in some `CMakeLists.txt` does not name another one that it uses.

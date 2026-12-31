@@ -10,6 +10,7 @@
 #include "core/game_profile.hpp"
 #include "core/profiler.hpp"
 #include "core/game_profile.hpp"
+#include "core/maths.h"
 #include "map/pathfinder.hpp"
 #include "map/pathfinding_grid.hpp"
 #include "map/terrain.hpp"
@@ -424,7 +425,7 @@ void SimState::flatten_map_rect(f32 x, f32 z, f32 sizex, f32 sizez,
         const f32 ax = kept(x0 - 1, w), az = kept(z0 - 1, h), bx = kept(x1 + 1, w), bz = kept(z1 + 1, h);
         const f32 mid_x = (ax + bx) * 0.5f, mid_z = (az + bz) * 0.5f;
         for (u32 id : entity_registry_.collect_in_radius(
-                 mid_x, mid_z, std::hypot(bx - ax, bz - az), EntityRegistry::Among::Units)) {
+                 mid_x, mid_z, maths::length(bx - ax, bz - az), EntityRegistry::Among::Units)) {
             auto* e = entity_registry_.find(id);
             if (!e || !e->is_unit() || e->destroyed() || e->is_killed()) continue;
             auto& unit = static_cast<Unit&>(*e);
@@ -813,7 +814,7 @@ std::vector<u32> join_transport_order(const EntityRegistry& registry, std::vecto
             if (!cargo || !t || cargo->max_speed() <= 0 || t->is_being_built() || !t->is_air_transport() ||
                 t->has_category("TELEPORTATION") || !t->could_carry(*cargo, registry))
                 continue;
-            f32 way = std::hypot(t->position().x - cargo->position().x, t->position().z - cargo->position().z);
+            f32 way = maths::length(t->position().x - cargo->position().x, t->position().z - cargo->position().z);
             if (t->command_queue().empty()) way *= 0.5f;
             if (way < nearest) {
                 nearest = way;
@@ -1938,7 +1939,7 @@ u32 SimState::make_decoy(const Unit& unit) {
     const u32 span = static_cast<u32>(std::max(0, jammer.max_radius - jammer.min_radius));
     const f32 reach = static_cast<f32>(jammer.min_radius + static_cast<i32>(random.below(span)));
     const f32 z = random.gaussian(), x = random.gaussian();
-    const f32 length = std::hypot(x, z);
+    const f32 length = maths::length(x, z);
     const f32 far = length > 0 ? random.unit() * reach / length : 0.0f;
     const u32 unit_id = unit.entity_id();
     const u32 id = entity_registry_.register_entity(
@@ -2147,11 +2148,7 @@ u32 SimState::compute_sync_checksum() const {
         h ^= v;
         h *= 1099511628211ULL;
     };
-    auto mix_f32 = [&](f32 f) {
-        u32 bits;
-        std::memcpy(&bits, &f, sizeof(bits));
-        mix(bits);
-    };
+    auto mix_f32 = [&](f32 f) { mix(maths::bits(f)); };
 
     mix(tick_count_);
     mix(sim_random_.draws());
@@ -2193,16 +2190,8 @@ public:
         hash_ *= 1099511628211ULL;
     }
     void boolean(bool value) { integer(value ? 1 : 0); }
-    void number(f32 value) {
-        u32 bits = 0;
-        std::memcpy(&bits, &value, sizeof(bits));
-        integer(bits);
-    }
-    void number(f64 value) {
-        u64 bits = 0;
-        std::memcpy(&bits, &value, sizeof(bits));
-        integer(bits);
-    }
+    void number(f32 value) { integer(maths::bits(value)); }
+    void number(f64 value) { integer(maths::bits(value)); }
     void string(const std::string& value) {
         integer(value.size());
         for (unsigned char c : value) integer(c);

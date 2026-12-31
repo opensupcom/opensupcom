@@ -4,6 +4,7 @@
 // docs/same-on-every-system.md says what to do then.
 
 #include "core/maths.h"
+#include "sim/sim_random.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -200,12 +201,25 @@ void roundings_of_the_original() {
     check(std::isnan(maths::pow(std::numeric_limits<f32>::quiet_NaN(), 0.0f)), "pow of what is no number");
 }
 
+void chance() {
+    sim::SimRandom random(4711);
+    Checksum sum;
+    for (int i = 0; i < kArguments; ++i) {
+        sum.add(random.unit());
+        sum.add(random.range(-3, 5));
+        sum.add(static_cast<f32>(random.below(1000)));
+        sum.add(random.gaussian());
+    }
+    sum.expect("SimRandom", 0x4f6093f6e31cb12d);
+}
+
 } // namespace
 
 int main() {
     sums_are_rounded_as_written();
     functions();
     roundings_of_the_original();
+    chance();
     if (!failures.empty()) {
         std::printf("%zu failure(s). A match would not be the same here: docs/same-on-every-system.md\n", failures.size());
         return 1;

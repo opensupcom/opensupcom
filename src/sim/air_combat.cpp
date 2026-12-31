@@ -1,4 +1,5 @@
 #include "sim/air_combat.hpp"
+#include "core/maths.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,7 +50,7 @@ Vector3 winged_combat(const AirCombatBlueprint& bp, AirCombatState& s,
     using P = AirCombatPhase;
     const Vector3 to{in.target.x - in.position.x, in.target.y - in.position.y,
                      in.target.z - in.position.z};
-    const f32 away = length(to), across = std::hypot(to.x, to.z);
+    const f32 away = length(to), across = maths::length(to.x, to.z);
     const Vector3 dir = away > 0 ? Vector3{to.x / away, to.y / away, to.z / away} : Vector3{};
     const f32 speed = bp.max_speed;
     const bool target_moves = length(in.target_velocity) > 0;

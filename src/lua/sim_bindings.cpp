@@ -40,6 +40,7 @@
 #include "sim/unit_command.hpp"
 #include "sim/weapon.hpp"
 #include "blueprints/blueprint_store.hpp"
+#include "core/maths.h"
 // For DebugGetSelection.
 #include "renderer/input_handler.hpp"
 #include "renderer/renderer.hpp"
@@ -3692,7 +3693,7 @@ static int l_CreateSplatOnBone(lua_State* L) {
         fx->set_offset(at.x + x.x * ox + y.x * oy + z.x * oz,
                        at.y + x.y * ox + y.y * oy + z.y * oz,
                        at.z + x.z * ox + y.z * oy + z.z * oz);
-        fx->set_param("ROTATION", -std::atan2(z.x, z.z));
+        fx->set_param("ROTATION", -maths::atan2(z.x, z.z));
     } else {
         fx->set_offset(ox, oy, oz);
     }
@@ -6687,7 +6688,7 @@ void register_sim_bindings(LuaState& state, sim::SimState& sim) {
             pose->prop_place = {to->position(), to->orientation()};
             const auto &lo = from->mesh_min, &hi = from->mesh_max;
             pose->reach = from->model_scale *
-                std::hypot(std::max(-lo.x, hi.x), std::max(-lo.y, hi.y), std::max(-lo.z, hi.z));
+                maths::length(std::max(-lo.x, hi.x), std::max(-lo.y, hi.y), std::max(-lo.z, hi.z));
             static_cast<sim::Prop&>(*to).set_copied_pose(std::move(pose));
         }
         lua_pushboolean(L, same);

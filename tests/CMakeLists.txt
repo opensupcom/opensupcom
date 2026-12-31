@@ -160,7 +160,6 @@ add_executable(osc_tests
     test_string_bindings.cpp  # characters and colours
     test_key_codes.cpp  # event.KeyCode
     test_sim_rand.cpp
-    test_float_functions.cpp  # the last bit of sin and atan2
     test_mux_transport.cpp
     test_lan_lobby.cpp
     test_video_decoder.cpp

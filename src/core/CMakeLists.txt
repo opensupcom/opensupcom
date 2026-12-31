@@ -12,7 +12,6 @@ add_library(osc_core STATIC
     jpeg_file.cpp
     picture_file.cpp # PNG, TGA, BMP and JPEG
     category_index.cpp
-    float_functions_linux.cpp # empty on other systems
 )
 add_library(osc::core ALIAS osc_core)
 
