@@ -32,13 +32,11 @@ in them are not ours, and must not be published.
 A test should read a value from the installed game and check what follows from it
 ([CONTRIBUTING.md](../../CONTRIBUTING.md#changing-the-code)). These are the exceptions that we know of.
 
-**They depend on the version of FAF.** With another than 3836 they can be red without a fault of yours;
-say in a pull request which version you have.
+**They depend on the version of FAF.** They pass with 3836 and 3841. With another they can be red without a fault of
+yours; say in a pull request which version you have.
 
 - `water_surface_capture` compares a picture of water with a coarse one that was recorded (16 x 16
-  values of brightness, `tests/data/water-surface-capture.json`). It has one for game version 3836 and one for a
-  version of 2023, and none for any other.
-- `artillery_gate_faf` knows the same two versions, by the size of `units.nx2`, and stops at any other.
+  values of brightness, `tests/data/water-surface-capture.json`), one for all versions.
 - `error_invariant_threads` and `error_invariant_naval_threads` know some faults in FAF's own scripts, by a
   checksum of the line (`tests/data/shipped-script-faults.tsv`). When FAF has changed such a line, they ask
   for the entry to be taken out.

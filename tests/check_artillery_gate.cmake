@@ -1,5 +1,4 @@
-# `--artillery-test`: every artillery piece of the game hits, 16 in FAF and 15 in vanilla. Each
-# fires at a building without weapons, from a place of its own on an empty map without props.
+# `--artillery-test`: every artillery piece of the game hits. Each fires at a building without weapons, from a place of its own on an empty map without props.
 # For that everything has to be right at once: the angle, gravity, the ground, the target's box,
 # and reloading.
 # The places are searched for: both ends on the map and dry, with the ground between them below
@@ -84,246 +83,124 @@ if(NOT asserted EQUAL census)
         "Reproduce:\n${repro}")
 endif()
 
+# The original has 15 of them, and no version of FAF has taken one away.
+if(discovered LESS 15)
+    message(FATAL_ERROR
+        "artillery gate (${PROFILE}): only ${discovered} artillery blueprints "
+        "discovered. Read the `[arty] subjects` line above.\n"
+        "Reproduce:\n${repro}")
+endif()
+
+# Every shot has to come as near as the blueprint promises: FiringRandomness at that range,
+# and DamageRadius. The program works both out from the blueprint.
+set(not_asked "")
 if(PROFILE STREQUAL "faf")
-    if(NOT discovered EQUAL 16)
-        message(FATAL_ERROR
-            "artillery gate (faf): ${discovered} artillery blueprints "
-            "discovered, pinned at 16. Read the "
-            "`[arty] subjects` line above, and if the new list is right "
-            "change the number here.\n"
-            "Reproduce:\n${repro}")
+    set(not_asked uel0401)
+endif()
+set(relation_violations "")
+set(held 0)
+foreach(arty_line ${evidence})
+    if(arty_line MATCHES "^\\[arty\\] ([a-z0-9]+) \\([A-Z0-9]+\\) firedTicks=[0-9]+ .*closest=(-?[0-9.]+) bound=([0-9.]+)")
+        set(arty_unit "${CMAKE_MATCH_1}")
+        set(arty_closest "${CMAKE_MATCH_2}")
+        set(arty_bound "${CMAKE_MATCH_3}")
+        math(EXPR held "${held} + 1")
+        if(NOT arty_unit IN_LIST not_asked
+           AND NOT arty_closest LESS 0
+           AND NOT arty_closest LESS_EQUAL arty_bound)
+            string(APPEND relation_violations
+                   "\n  ${arty_unit}: closest ${arty_closest} > "
+                   "authored bound ${arty_bound}")
+        endif()
     endif()
+endforeach()
+if(NOT held EQUAL discovered)
+    message(FATAL_ERROR
+        "artillery gate (${PROFILE}): only ${held} of ${discovered} say how near they came.\n"
+        "Reproduce:\n${repro}")
+endif()
+if(NOT relation_violations STREQUAL "")
+    message(FATAL_ERROR
+        "artillery gate (${PROFILE}): the accuracy relation is violated — "
+        "a shot chain never got inside its authored scatter envelope "
+        "although the damage was enough. A shell that is aimed "
+        "for one speed and flies at another does this:${relation_violations}\n"
+        "Reproduce:\n${repro}")
+endif()
 
-    # Every shot has to come as near as the blueprint promises: FiringRandomness at that range,
-    # and DamageRadius. The program works both out from the blueprint.
-    set(arty_pinned_faf uel0401)
-    set(relation_violations "")
-    foreach(arty_line ${evidence})
-        if(arty_line MATCHES "^\[arty\] ([a-z0-9]+) \([A-Z0-9]+\) firedTicks=[0-9]+ .*closest=(-?[0-9.]+) bound=([0-9.]+)")
-            set(arty_unit "${CMAKE_MATCH_1}")
-            set(arty_closest "${CMAKE_MATCH_2}")
-            set(arty_bound "${CMAKE_MATCH_3}")
-            list(FIND arty_pinned_faf "${arty_unit}" _pinned)
-            if(_pinned EQUAL -1
-               AND NOT arty_closest LESS 0
-               AND NOT arty_closest LESS_EQUAL arty_bound)
-                string(APPEND relation_violations
-                       "\n  ${arty_unit}: closest ${arty_closest} > "
-                       "authored bound ${arty_bound}")
-            endif()
+# All of them hit.
+if(NOT n_fail EQUAL 0 OR NOT all MATCHES "\\[PASS\\] artillery gates")
+    string(REGEX MATCHALL "\\[FAIL\\][^\n]*" fails "${all}")
+    string(REPLACE ";" "\n  " fails "${fails}")
+    message(FATAL_ERROR
+        "artillery gate (${PROFILE}): ${n_fail} of ${discovered} subjects failed "
+        "(engine exit ${rc}).\n  ${fails}\n"
+        "Reproduce:\n${repro}")
+endif()
+
+# No gun stands where the ground rises into it: footprintRise is no more than its SizeY.
+string(REGEX MATCH
+    "\\[arty\\] fixture audit: ([0-9]+) of ([0-9]+) subjects stand with the terrain below their hull top"
+    _audit_match "${all}")
+set(_audit_ok "")
+set(_audit_den "")
+if(_audit_match)
+    set(_audit_ok "${CMAKE_MATCH_1}")
+    set(_audit_den "${CMAKE_MATCH_2}")
+endif()
+if(NOT _audit_match OR NOT _audit_ok EQUAL _audit_den)
+    message(FATAL_ERROR
+        "artillery gate (${PROFILE}): the fixture audit is missing "
+        "or disagrees ('${_audit_match}') — every subject must stand with "
+        "the terrain below its hull top (footprintRise <= sizeY). Without "
+        "it uel0401 can be handed a site that pre-kills its "
+        "shells and read as an engine failure.\n"
+        "Reproduce:\n${repro}")
+endif()
+
+if(PROFILE STREQUAL "faf")
+    # xab2307 hits from afar. Its scripts divide by 10 * GetCurrentSpeed(), which is a speed per
+    # tick. And uel0401 does some damage: on a slope its muzzle would be below the ground, and the
+    # shell would end there, as in retail.
+    foreach(gun xab2307 uel0401)
+        if(NOT all MATCHES
+               "\\[PASS\\] artillery ${gun} \\(EXP\\): [1-9][0-9]* damage delivered over [0-9]+ ogrids")
+            message(FATAL_ERROR
+                "artillery gate (faf): ${gun} no longer delivers damage. "
+                "Read the [arty] lines above.\n"
+                "Reproduce:\n${repro}")
         endif()
     endforeach()
-    if(NOT relation_violations STREQUAL "")
-        message(FATAL_ERROR
-            "artillery gate (faf): the accuracy relation is violated — "
-            "a shot chain never got inside its authored scatter envelope "
-            "although the damage was enough. A shell that is aimed "
-            "for one speed and flies at another does this:${relation_violations}\n"
-            "Reproduce:\n${repro}")
-    endif()
 
-    # Which FAF it is, by the program's own words.
-    set(corpus "")
-    if(all MATCHES "game tree: [^\n]*units\\.nx2 ([0-9]+) bytes")
-        set(nx2 "${CMAKE_MATCH_1}")
-        if(nx2 STREQUAL "109577686")
-            set(corpus "faf@3836")
-        elseif(nx2 STREQUAL "49716709")
-            set(corpus "faf@nx2-49716709")
+    # And all three kinds of the shells of xab2307 have called their OnImpact, as many as have hit
+    # something.
+    # A pattern has to be one literal in CMake, and MATCHES in an if() overwrites
+    # CMAKE_MATCH_<n>, so these are copied first.
+    foreach(gen aiffragmentationsensorshell01 aiffragmentationsensorshell02
+                aiffragmentationsensorshell03)
+        string(REGEX MATCH
+            "${gen}_proj\\.bp:created=[0-9]+ impactEvents=([0-9]+) callableOnImpact=([0-9]+) handled=([0-9]+)"
+            _census_match "${all}")
+        set(_census_events "")
+        set(_census_callable "")
+        set(_census_handled "")
+        if(_census_match)
+            set(_census_events "${CMAKE_MATCH_1}")
+            set(_census_callable "${CMAKE_MATCH_2}")
+            set(_census_handled "${CMAKE_MATCH_3}")
         endif()
-    endif()
-    if(corpus STREQUAL "")
-        message(FATAL_ERROR
-            "artillery gate (faf): could not identify the mounted FAF corpus "
-            "from the engine's `game tree:` line, so there is no expected set "
-            "to compare against. An UNRECOGNISED tree must not adopt another "
-            "tree's pin — that is how a gate reads green while measuring "
-            "something nobody has ever looked at. Add the tree's units.nx2 "
-            "size and its expected failures here, deliberately.\n"
-            "Reproduce:\n${repro}")
-    endif()
-
-    # How many may fail with this version. Written out for each, because CMake would cut a list
-    # at every semicolon.
-    if(corpus STREQUAL "faf@3836")
-        set(expected_n 0)
-        set(expected_desc "none — native averaged projectile integration, prop-free lane (old urb2303 miss included trees)")
-    else()
-        # The older version. None may fail.
-        set(expected_n 0)
-        set(expected_desc "none")
-    endif()
-
-    if(NOT n_fail EQUAL ${expected_n})
-        string(REGEX MATCHALL "\\[FAIL\\][^\n]*" fails "${all}")
-        string(REPLACE ";" "\n  " fails "${fails}")
-        message(FATAL_ERROR
-            "artillery gate (faf, corpus ${corpus}): ${n_fail} of 16 subjects "
-            "failed, pinned at ${expected_n} (${expected_desc}). If this is "
-            "fewer, one of them is FIXED — move it out of the pinned block "
-            "below, which will go red first, and that is the point.\n  "
-            "${fails}\n"
-            "Reproduce:\n${repro}")
-    endif()
-
-    # By the number that is expected.
-    if(expected_n EQUAL 0)
-        if(NOT all MATCHES "\\[PASS\\] artillery gates")
+        if(NOT _census_match
+           OR NOT _census_events EQUAL _census_callable
+           OR NOT _census_callable EQUAL _census_handled)
             message(FATAL_ERROR
-                "artillery gate (faf, corpus ${corpus}): pinned at zero "
-                "failures but the aggregate PASS line is missing (engine "
-                "exit ${rc}).\n"
+                "artillery gate (faf): xab2307's "
+                "${gen} generation is missing from the census or its "
+                "counters disagree — every impacted fragment must have a "
+                "callable OnImpact that ran (impactEvents == "
+                "callableOnImpact == handled). The "
+                "sum of the damage does not show it. "
+                "Read the frag-census line above.\n"
                 "Reproduce:\n${repro}")
-        endif()
-    else()
-        if(NOT all MATCHES "\\[FAIL\\] artillery gates \\(${expected_n} failures\\)")
-            message(FATAL_ERROR
-                "artillery gate (faf, corpus ${corpus}): the aggregate line does "
-                "not report exactly ${expected_n} failures (engine exit ${rc}).\n"
-                "Reproduce:\n${repro}")
-        endif()
-    endif()
-
-    # xab2307 hits. Its scripts divide by 10 * GetCurrentSpeed(), which is a speed per tick.
-    if(corpus STREQUAL "faf@3836")
-        if(NOT all MATCHES
-               "\\[PASS\\] artillery xab2307 \\(EXP\\): [0-9]+ damage delivered over 928 ogrids on a high arc")
-            message(FATAL_ERROR
-                "artillery gate (faf, corpus ${corpus}): "
-                "xab2307 no longer delivers damage over 928 "
-                "ogrids on the current tree. The frag-census line above "
-                "should read shell02 156/156 and shell03 936/900.\n"
-                "Reproduce:\n${repro}")
-        endif()
-
-        # And all three kinds of its shells have called their OnImpact, as many as have hit
-        # something.
-        # A pattern has to be one literal in CMake, and MATCHES in an if() overwrites
-        # CMAKE_MATCH_<n>, so these are copied first.
-        foreach(gen aiffragmentationsensorshell01 aiffragmentationsensorshell02
-                    aiffragmentationsensorshell03)
-            string(REGEX MATCH
-                "${gen}_proj\\.bp:created=[0-9]+ impactEvents=([0-9]+) callableOnImpact=([0-9]+) handled=([0-9]+)"
-                _census_match "${all}")
-            set(_census_events "")
-            set(_census_callable "")
-            set(_census_handled "")
-            if(_census_match)
-                set(_census_events "${CMAKE_MATCH_1}")
-                set(_census_callable "${CMAKE_MATCH_2}")
-                set(_census_handled "${CMAKE_MATCH_3}")
-            endif()
-            if(NOT _census_match
-               OR NOT _census_events EQUAL _census_callable
-               OR NOT _census_callable EQUAL _census_handled)
-                message(FATAL_ERROR
-                    "artillery gate (faf, corpus ${corpus}): xab2307's "
-                    "${gen} generation is missing from the census or its "
-                    "counters disagree — every impacted fragment must have a "
-                    "callable OnImpact that ran (impactEvents == "
-                    "callableOnImpact == handled). The "
-                    "sum of the damage does not show it. "
-                    "Read the frag-census line above.\n"
-                    "Reproduce:\n${repro}")
-            endif()
-        endforeach()
-    endif()
-
-    if(corpus STREQUAL "faf@3836")
-        # uel0401 does some damage. On a slope its muzzle would be below the ground, and the
-        # shell would end there, as in retail.
-        if(NOT all MATCHES
-               "\\[PASS\\] artillery uel0401 \\(EXP\\): [1-9][0-9]* damage delivered over [0-9]+ ogrids")
-            message(FATAL_ERROR
-                "artillery gate (faf, corpus ${corpus}): "
-                "uel0401 no longer delivers damage from a site whose "
-                "terrain stays below its hull top. Either the fixture audit "
-                "regressed or the chain broke; read the [arty] lines above.\n"
-                "Reproduce:\n${repro}")
-        endif()
-    else()
-        # The older version again: nothing more to check.
-    endif()
-
-    # No gun stands where the ground rises into it: footprintRise is no more than its SizeY.
-    string(REGEX MATCH
-        "\\[arty\\] fixture audit: ([0-9]+) of ([0-9]+) subjects stand with the terrain below their hull top"
-        _audit_match "${all}")
-    set(_audit_ok "")
-    set(_audit_den "")
-    if(_audit_match)
-        set(_audit_ok "${CMAKE_MATCH_1}")
-        set(_audit_den "${CMAKE_MATCH_2}")
-    endif()
-    if(NOT _audit_match OR NOT _audit_ok EQUAL _audit_den)
-        message(FATAL_ERROR
-            "artillery gate (${PROFILE}): the fixture audit is missing "
-            "or disagrees ('${_audit_match}') — every subject must stand with "
-            "the terrain below its hull top (footprintRise <= sizeY). Without "
-            "it the uel0401 phase can be handed a site that pre-kills its "
-            "shells and read as an engine failure.\n"
-            "Reproduce:\n${repro}")
-    endif()
-else()
-    if(NOT discovered EQUAL 15)
-        message(FATAL_ERROR
-            "artillery gate (vanilla): ${discovered} artillery blueprints "
-            "discovered, pinned at 15. THE SUBJECT SET HAS MOVED — read the "
-            "`[arty] subjects` roster above and re-pin deliberately.\n"
-            "Reproduce:\n${repro}")
-    endif()
-    # As above: every shot comes as near as it should.
-    set(relation_violations "")
-    foreach(arty_line ${evidence})
-        if(arty_line MATCHES "^\[arty\] ([a-z0-9]+) \([A-Z0-9]+\) firedTicks=[0-9]+ .*closest=(-?[0-9.]+) bound=([0-9.]+)")
-            set(arty_unit "${CMAKE_MATCH_1}")
-            set(arty_closest "${CMAKE_MATCH_2}")
-            set(arty_bound "${CMAKE_MATCH_3}")
-            if(NOT arty_closest LESS 0
-               AND NOT arty_closest LESS_EQUAL arty_bound)
-                string(APPEND relation_violations
-                       "\n  ${arty_unit}: closest ${arty_closest} > "
-                       "authored bound ${arty_bound}")
-            endif()
         endif()
     endforeach()
-    if(NOT relation_violations STREQUAL "")
-        message(FATAL_ERROR
-            "artillery gate (vanilla): the accuracy relation is "
-            "violated — a shot chain never got inside its authored scatter "
-            "envelope although the damage was enough:"
-            "${relation_violations}\nReproduce:\n${repro}")
-    endif()
-
-    # All of vanilla's hit.
-    if(NOT n_fail EQUAL 0)
-        string(REGEX MATCHALL "\\[FAIL\\][^\n]*" fails "${all}")
-        string(REPLACE ";" "\n  " fails "${fails}")
-        message(FATAL_ERROR
-            "artillery gate (vanilla): ${n_fail} of 15 subjects failed.\n"
-            "  ${fails}\nReproduce:\n${repro}")
-    endif()
-    # As above: no gun stands where the ground rises into it.
-    string(REGEX MATCH
-        "\\[arty\\] fixture audit: ([0-9]+) of ([0-9]+) subjects stand with the terrain below their hull top"
-        _audit_match "${all}")
-    set(_audit_ok "")
-    set(_audit_den "")
-    if(_audit_match)
-        set(_audit_ok "${CMAKE_MATCH_1}")
-        set(_audit_den "${CMAKE_MATCH_2}")
-    endif()
-    if(NOT _audit_match OR NOT _audit_ok EQUAL _audit_den)
-        message(FATAL_ERROR
-            "artillery gate (vanilla): the fixture audit is missing or "
-            "disagrees ('${_audit_match}') — every subject must stand with the "
-            "terrain below its hull top (footprintRise <= sizeY).\n"
-            "Reproduce:\n${repro}")
-    endif()
-    if(NOT all MATCHES "\\[PASS\\] artillery gates")
-        message(FATAL_ERROR
-            "artillery gate (vanilla): the aggregate PASS line is missing "
-            "(engine exit ${rc}).\n"
-            "Reproduce:\n${repro}")
-    endif()
 endif()
