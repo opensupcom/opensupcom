@@ -8,23 +8,26 @@ yet in the [known issues](docs/known-issues.md).
 **Do you want to take something?** Open an issue first, so that nobody does it twice.
 [CONTRIBUTING.md](CONTRIBUTING.md) says the rest.
 
-## 0.3: the rhythm of a match, speed and graphics
+## 0.3: Performance and Fidelity
 
-1. **Measure:** where the time goes in large, late matches with both games, and what makes a frame come late. The same
-   matches again at the end.
-2. **Weapons, scripts and movement take turns as in the original.** Now the scripts have theirs a moment too late, and
-   so a Loyalist under fire can lose its missile defence.
-3. **The match is calculated beside the drawing,** so that a frame no longer waits for it.
-4. **No more short stops late in a match,** when Lua clears its memory in one go.
-5. **Graphics options that do something:** shadow quality and resolution, anti-aliasing, Fidelity, Texture Detail,
-   then FAF's own look of units and ground, and how fine the ground is drawn.
+A match in the rhythm of the original, even frames, and replays that play on every system. What is ready for it
+already is in the [changelog](CHANGELOG.md), under 0.3.0.
+
+1. **The match is calculated beside the drawing,** so that a frame no longer waits for it.
+2. **No more short stops late in a match,** when Lua clears its memory in one go.
+3. **Large battles go faster:** the search for targets, movement in a crowd, shots.
+4. **Measure at the end** what we measured at the start: large, late matches with both games, and how many units can
+   fight before the game slows down.
+5. **Play the same matches and replays** on a Mac, on Windows and on Linux once more, to their last moment.
 
 ## After that
 
-1. **Saving and loading,** also within a mission. The hard part is to save scripts that are running.
-2. **Mods**, and with them perhaps FAF's own co-op campaign.
-3. **Playing together,** first on a local network, then online. Today two computers in one match drift apart.
-4. **Windows and Linux to download,** when somebody with a real graphics card has seen it run.
+1. **FAF's own look** of units and ground, which it draws differently from the original game.
+2. **Saving and loading,** also within a mission. The hard part is to save scripts that are running.
+3. **Mods**, and with them perhaps FAF's own co-op campaign.
+4. **Playing together,** first on a local network, then online. Replays show that two computers can calculate the same
+   match; what is sent between them is not finished.
+5. **Windows and Linux to download,** when somebody with a real graphics card has seen it run.
 
 ## When it fits in between
 
