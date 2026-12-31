@@ -113,6 +113,7 @@ add_executable(osc_tests
     test_ui_session_lifetime.cpp
     test_motion_coupling.cpp
     test_surface_collision.cpp  # how units push each other
+    test_crowd.cpp  # what is asked of all that is near, against looking at everybody
     test_formation_layout.cpp  # the places in a formation
     test_formation_drag.cpp  # dragging with the right button
     test_surface_pick.cpp # what a camera ray lands on
@@ -774,6 +775,15 @@ add_test(
 add_test(
     NAME system_maths
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_system_maths.py" --check)
+
+# No shader of ours is a copy of one of the game's, also not in other words.
+add_test(
+    NAME shader_copies_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_shader_copies.py")
+add_test(
+    NAME shader_copies
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_shader_copies.py")
+set_tests_properties(shader_copies PROPERTIES SKIP_RETURN_CODE 77)
 
 # Which folder may include which. First the test of the checker itself.
 add_test(
@@ -2374,7 +2384,7 @@ add_test(
 set_tests_properties(bloom_sync_capture PROPERTIES
     SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
 
-# The same without bloom, which is how both games begin: ten frames.
+# The same without bloom: ten frames.
 foreach(osc_bs_game faf vanilla)
     add_test(NAME default_picture_capture_${osc_bs_game}
         COMMAND "${Python3_EXECUTABLE}"

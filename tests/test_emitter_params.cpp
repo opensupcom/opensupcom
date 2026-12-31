@@ -197,7 +197,7 @@ TEST_CASE("an effect is there at the steps of Fidelity that its blueprint names"
             EmitterFixture f(body + (off < name.size() ? name[off] + " = false,\n" : ""));
             f.advance(1);
             f.advance(1);
-            CHECK(f.drawn().empty() == (off == step));
+            CHECK(f.drawn().empty() == (off == std::max<size_t>(step, 1))); // no Low
         }
     }
     osc::ui::console_vars_reset();

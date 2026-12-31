@@ -124,9 +124,8 @@ def run_engine(engine: pathlib.Path, run_dir: pathlib.Path, fa_path: pathlib.Pat
                "--no-fow", "--capture-dir", str(run_dir)]
     environment = os.environ.copy()
     environment["OSC_MUTE_AUDIO"] = "1"
-    if bloom:  # both games leave the option off
-        environment["OSC_STAGE_UI_LUA"] = "ConExecute('ren_bloom 1')"
-        environment["OSC_STAGE_UI_FRAME"] = "5"
+    environment["OSC_STAGE_UI_LUA"] = f"ConExecute('ren_bloom {int(bloom)}')"
+    environment["OSC_STAGE_UI_FRAME"] = "5"
     result = subprocess.run(command, capture_output=True, text=True, env=environment,
                             timeout=300)
     log = result.stdout + result.stderr

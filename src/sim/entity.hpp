@@ -197,7 +197,7 @@ public:
     void set_last_update_tick(u32 t) { last_update_tick_ = t; }
 
     bool destroyed() const { return destroyed_; }
-    void mark_destroyed() { destroyed_ = true; look_changed(); }
+    void mark_destroyed();
     /// `Destroy` was called for it (exe +0x1b9, set at 0x0068059f), and that is all
     /// Destroy does: it goes when the tick is over (SimState::queue_destroy). Until
     /// then scripts find it, and it answers them; `BeenDestroyed` tells. The engine
@@ -325,6 +325,9 @@ public:
     i32 grid_cell_x() const { return grid_cell_x_; }
     i32 grid_cell_z() const { return grid_cell_z_; }
     void set_grid_cell(i32 cx, i32 cz) { grid_cell_x_ = cx; grid_cell_z_ = cz; }
+    /// Which of its cell's entries it is.
+    u32 grid_slot() const { return grid_slot_; }
+    void set_grid_slot(u32 slot) { grid_slot_ = slot; }
     void set_registry(EntityRegistry* r) { registry_ = r; }
     const EntityRegistry* registry() const { return registry_; }
 
@@ -483,6 +486,7 @@ private:
     std::vector<ChildAttachment> children_;
     i32 grid_cell_x_ = -1; // spatial grid cell, -1 = not in grid
     i32 grid_cell_z_ = -1;
+    u32 grid_slot_ = 0;
     EntityRegistry* registry_ = nullptr; // back-pointer for auto grid update
     bool is_collision_beam_ = false;
     bool beam_enabled_ = false;

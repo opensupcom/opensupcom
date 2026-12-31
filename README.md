@@ -18,6 +18,21 @@ place of the original program and runs the game's own scripts, units and maps, a
 
 Pictures and more: **[opensupcom.org](https://opensupcom.org)**
 
+## Why OpenSupcom?
+
+- **Both games in one program:** the original *Forged Alliance* and FAF. You switch between them in the main menu.
+- **Native on today's computers:** 64-bit C++20 and Vulkan, at home on Apple Silicon. It also builds on Windows and Linux.
+- **The same match on every system:** a replay recorded on a Mac plays to its end on Windows and Linux, and the other way
+  round. [How it stays so](docs/same-on-every-system.md)
+- **Open, and made to be changed:** about 200,000 lines in [clearly separated parts](docs/architecture/README.md), and more
+  than 1,800 tests that need no files of the game. It is under the GPL, and
+  [whoever contributes](CONTRIBUTING.md#licence-of-your-contribution) keeps the copyright of what they write.
+- **Written anew:** no decompiled engine code, no copied shaders and no game files. We studied how the original program behaves
+  and then wrote our own. [How this was made](docs/how-it-was-made.md) tells you exactly what we read.
+
+**What it does not try:** to play in one match with the original program from 2007. That would mean imitating an old 32-bit
+program down to the last bit. Without that, the engine stays small and runs natively everywhere.
+
 ## State: beta
 
 The beta is made for **skirmish matches against the computer**, with the original game files or with FAF's, and for the

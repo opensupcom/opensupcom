@@ -81,7 +81,7 @@ HostConfig compiled_defaults() {
     set(cfg.display.high_dpi, TriState::Auto);
     set(cfg.display.render_scale, 1.0);
     set(cfg.display.vsync, true);
-    set(cfg.display.ground_detail, GroundDetail::Normal);
+    set(cfg.display.ground_detail, GroundDetail::High);
 
     set(cfg.audio.enabled, true);
     set(cfg.audio.master_volume, 0.8);

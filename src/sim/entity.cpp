@@ -71,6 +71,12 @@ void Entity::set_collision_shape(const CollisionShape& s) {
     registry_->update_collision_cells(*this);
 }
 
+void Entity::mark_destroyed() {
+    if (!destroyed_ && registry_) registry_->note_gone(entity_id_);
+    destroyed_ = true;
+    look_changed();
+}
+
 bool Entity::set_position(const Vector3& p) {
     if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
         // Said where it arises: one step later nobody knows whose position it was.
