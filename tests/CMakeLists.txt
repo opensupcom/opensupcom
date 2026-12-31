@@ -96,6 +96,7 @@ add_executable(osc_tests
     test_game_profile.cpp
     test_thread_kill.cpp
     test_thread_wait.cpp
+    test_two_sides.cpp             # the match and the interface on two threads
     test_starting_layer.cpp
     test_footprint_ground.cpp  # may this body stand here
     test_route.cpp  # units that follow a route

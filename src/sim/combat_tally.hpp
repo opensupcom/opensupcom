@@ -119,7 +119,7 @@ private:
     Origin origin_of(const Entity* instigator);
     static bool friends(const SimState& sim, Origin origin, const Entity& target);
 
-    static inline Origin current_{};
+    static inline thread_local Origin current_{};
     std::vector<Row> rows_;
     std::map<std::pair<std::string, std::string>, i32> index_;
     std::unordered_map<u32, Shot> flying_;
