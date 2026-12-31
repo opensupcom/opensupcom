@@ -2033,11 +2033,11 @@ void UIDispatch::dispatch_hotkey(lua_State* L, const UIEvent& ev) {
     }
     // Enter that no binding claims opens the chat: the engine's own action,
     // which is why no shipped key map has it (EXE 0x83e96e -> UI_ActivateChat
-    // 0x8444f0, only while a game is running).
+    // 0x8444f0, only while a game is running). Since FAF 3837 nobody else loads that file.
     if ((ev.key_code == GLFW_KEY_ENTER || ev.key_code == GLFW_KEY_KP_ENTER) &&
         wv_get_sim(L) &&
-        osc::core::push_module_fn(L, "/lua/ui/game/chat.lua",
-                                  "ActivateChat")) {
+        osc::core::push_imported_fn(L, "/lua/ui/game/chat.lua",
+                                    "ActivateChat")) {
         lua_newtable(L);
         const std::pair<const char*, i32> modifiers[] = {
             {"Shift", GLFW_MOD_SHIFT},
