@@ -120,6 +120,13 @@ def main():
     fixture("GREEN-1 clean repo", lambda root, tj: None, 0,
             ["gate census: PASSED", "DENOMINATOR SOURCE: --tests-json"])
 
+    def plant_source_of_src(root, tj):
+        """The program's own file, built into the tests as well."""
+        write(os.path.join(root, "tests", "CMakeLists.txt"),
+              CMAKELISTS.replace("    test_two.cpp\n",
+                                 "    test_two.cpp\n    ${CMAKE_SOURCE_DIR}/src/probe.cpp\n"))
+    fixture("GREEN-3 a source of src/ among the tests", plant_source_of_src, 0, ["gate census: PASSED"])
+
     def plant_orphan_script(root, tj):
         write(os.path.join(root, "tests", "check_orphan.cmake"), "# nobody\n")
     fixture("RED-1 unregistered gate script", plant_orphan_script, 1,
