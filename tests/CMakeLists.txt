@@ -777,6 +777,14 @@ add_test(
     NAME system_maths
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_system_maths.py" --check)
 
+# Every place that can write, delete or rename a file is listed with where that goes.
+add_test(
+    NAME file_writes_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_file_writes.py")
+add_test(
+    NAME file_writes
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_file_writes.py" --check)
+
 # No shader of ours is a copy of one of the game's, also not in other words.
 add_test(
     NAME shader_copies_fixtures

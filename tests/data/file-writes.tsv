@@ -1,0 +1,57 @@
+# Every place in src/ that can write, delete or rename a file, or start another program: file, call, how often, where it goes.
+# "Our folder" is the one with the player's settings (src/platform/platform_paths.hpp), and a temporary one in a run that
+# nobody plays. tools/audit_file_writes.py --check compares this list with the source.
+src/app/preferences_dir.cpp	make a folder	1	<temp>/opensupcom-prefs-*, for a run that nobody plays
+src/app/preferences_dir.cpp	change a file	1	the same: nobody else may read it
+src/app/preferences_dir.cpp	remove	1	the same, at the end of the run
+src/app/replay.cpp	ofstream	2	our folder, replays/, or the file of --record
+src/app/replay.cpp	make a folder	2	the same
+src/app/replay.cpp	copy	1	from there to our folder, replays/<profile>/, under a name without a path (ui_special_files.cpp)
+src/audio/wma_transcoder.cpp	ofstream	1	our folder in the system's one for caches, OpenSupcom/transcoded
+src/audio/wma_transcoder.cpp	remove	4	the same
+src/audio/wma_transcoder.cpp	rename	1	the same
+src/audio/wma_transcoder.cpp	copy	1	the same
+src/audio/wma_transcoder.cpp	make a folder	1	the same
+src/audio/wma_transcoder.cpp	start a program	1	ffmpeg, which reads from there and writes there
+src/config/config_file.cpp	open	1	our folder, config.json, or the file of --config
+src/config/config_file.cpp	CreateFile	1	the same, on Windows
+src/config/config_file.cpp	remove	5	the same, a file beside it that could not be written to its end
+src/config/config_file.cpp	rename	2	the same, over config.json
+src/config/config_file.cpp	make a folder	1	the same
+src/core/log.cpp	log file	1	our folder for logs
+src/core/log.cpp	ofstream	1	the same, a log that has got too long
+src/core/log.cpp	remove	1	the same
+src/core/log.cpp	rename	2	the same, and the logs of earlier starts
+src/core/log.cpp	make a folder	1	the same
+src/core/preferences.cpp	ofstream	1	our folder, Game.prefs
+src/core/preferences.cpp	remove	2	the same, a file beside it
+src/core/preferences.cpp	rename	1	the same
+src/core/preferences.cpp	copy	1	the same: one that cannot be read is kept
+src/core/profiler.hpp	fopen	1	the file of OSC_PROFILE_ROWS, for whoever measures
+src/diagnostics/binding_report.cpp	fopen	1	the file of --dump-bindings-live
+src/diagnostics/picture_series.cpp	fopen	2	the folder of --capture-dir
+src/diagnostics/picture_series.cpp	make a folder	1	the same
+src/diagnostics/session_gate.cpp	ofstream	7	a temporary folder of a test
+src/diagnostics/session_gate.cpp	remove	1	the same
+src/diagnostics/session_gate.cpp	make a folder	5	the same
+src/diagnostics/start_gate.cpp	ofstream	1	a temporary folder of a test
+src/diagnostics/start_gate.cpp	remove	1	the same
+src/diagnostics/start_gate.cpp	make a folder	1	the same
+src/lua/bindings/ui_globals_system.cpp	start a program	1	the browser, with an address that a script names (http and https only)
+src/lua/bindings/ui_special_files.cpp	remove	1	our folder, savegames/ and replays/, where the system has no trash; names without a path
+src/lua/deprecated_bindings.cpp	ofstream	1	the file of --deprecation-evidence
+src/lua/init_loader.cpp	make a folder	1	our folder
+src/lua/loader_trace.cpp	ofstream	1	the file of --loader-manifest
+src/lua/smoke_test.cpp	ofstream	1	smoke_report.txt in the working directory, with --instrument and in tests
+src/lua/start_script_files.cpp	fopen	2	what the start script asks for, if it is in our folder, "Gas Powered Games"
+src/lua/start_script_files.cpp	remove	1	the same
+src/lua/start_script_files.cpp	rename	1	the same
+src/lua/start_script_files.cpp	make a folder	1	that folder
+src/main.cpp	make a folder	1	our folder
+src/platform/show_in_folder.cpp	start a program	1	the system's file manager, with the folder of the log
+src/platform/start_again.cpp	start a program	2	this program
+src/platform/trash_mac.mm	trash	1	what the menu deletes in our folder, savegames/ and replays/
+src/renderer/frame_capture.cpp	fopen	1	the folder of --capture-dir
+src/renderer/frame_capture.cpp	remove	1	the same: a picture that could not be written to its end
+src/setup_screen.cpp	make a folder	1	the folder of --capture-dir
+src/sim/combat_tally.cpp	ofstream	1	the file of OSC_COMBAT_TALLY, for whoever measures
