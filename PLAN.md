@@ -28,6 +28,9 @@ already is in the [changelog](CHANGELOG.md), under 0.3.0.
 4. **Playing together,** first on a local network, then online. Replays show that two computers can calculate the same
    match; what is sent between them is not finished.
 5. **Windows and Linux to download,** when somebody with a real graphics card has seen it run.
+6. **A benchmark, and a camera for replays that moves by itself.** The same large match on every computer, played
+   faster than it was, with a camera that goes to where the battles are: three minutes, and the figures at the end.
+   The same camera makes a film of a replay of your own.
 
 ## When it fits in between
 
