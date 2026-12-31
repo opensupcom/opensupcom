@@ -61,6 +61,10 @@ struct PresentationSwitches {
     f32 projectile_glow_max = 0.15f;
     f32 projectile_glow_period = 2.0f;
 
+    /// `SC_AntiAliasingSamples`: samples a pixel. The option's number is `count << 5 | quality`
+    /// (exe 0x008cf3be), and 0 is none.
+    u32 samples = 1;
+
     /// `cam_ShakeMult`, FAF's option "Shake intensity" (exe 0x00fb7ec4).
     f32 camera_shake = 1.0f;
     /// `SC_ToggleCursorClip`, the option "Lock Fullscreen Cursor To Window".

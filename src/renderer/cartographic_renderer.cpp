@@ -40,6 +40,7 @@ constexpr VkShaderStageFlags BOTH =
 
 void CartographicRenderer::init(VkDevice device, VmaAllocator allocator,
                                 VkRenderPass frame_pass,
+                                VkSampleCountFlagBits samples,
                                 VkRenderPass screen_pass,
                                 VkDescriptorSetLayout texture,
                                 VkDescriptorSetLayout scene_ubo,
@@ -48,6 +49,7 @@ void CartographicRenderer::init(VkDevice device, VmaAllocator allocator,
     device_ = device;
     allocator_ = allocator;
     frame_pass_ = frame_pass;
+    samples_ = samples;
     texture_layout_ = texture;
     ubo_layout_ = scene_ubo;
     color_format_ = color;
@@ -121,6 +123,7 @@ void CartographicRenderer::free_picture(Target& target) {
             vmaDestroyImage(allocator_, image->image, image->allocation);
         *image = {};
     }
+    target.sampled.free(device_, allocator_);
     target.framebuffer = VK_NULL_HANDLE;
     target.width = target.height = 0;
 }
@@ -195,13 +198,20 @@ bool CartographicRenderer::make_target(Target& target, u32 width, u32 height) {
     free_picture(target);
     if (!image(target.color, color_format_,
                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-               VK_IMAGE_ASPECT_COLOR_BIT) ||
-        !image(target.depth, depth_format_,
-               VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-               VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT))
+               VK_IMAGE_ASPECT_COLOR_BIT))
         return false;
-
-    const std::array<VkImageView, 2> views{target.color.view, target.depth.view};
+    std::vector<VkImageView> views;
+    if (samples_ == VK_SAMPLE_COUNT_1_BIT) {
+        if (!image(target.depth, depth_format_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                   VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT))
+            return false;
+        views = {target.color.view, target.depth.view};
+    } else {
+        if (!target.sampled.make(device_, allocator_, {width, height}, color_format_,
+                                 depth_format_, samples_, false))
+            return false;
+        views = {target.sampled.color.view, target.sampled.depth.view, target.color.view};
+    }
     VkFramebufferCreateInfo fb{};
     fb.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     fb.renderPass = frame_pass_;

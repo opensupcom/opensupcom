@@ -859,6 +859,8 @@ private:
         follows("strat_icons_always_on", 0, 1, [&] { return now().always_icons; });
         follows("lock_fullscreen_cursor_to_window", 0, 1, [&] { return now().clip_cursor; });
         follows("vsync", 0, 1, [&] { return now().vertical_sync; });
+        follows("antialiasing", 0, 4 << 5, [&] { return now().samples == 4; });
+        option("antialiasing", 0);
         // Low sets each of them, and Ultra too, on a device without anti-aliasing.
         h.check_(h.lua("local item = import('/lua/options/optionslogic.lua')"
                        ".FindOptionItem('fidelity_presets')\n"
@@ -890,7 +892,11 @@ private:
                  "M22 every profile is brought in step with the device, not only the one in use");
         only("primary_adapter", "windowed");
         only("secondary_adapter", "disabled");
-        only("antialiasing", "0");
+        h.check_(h.truth("import('/lua/user/prefs.lua').GetOption('antialiasing') == 0 and "
+                         "table.getn(import('/lua/options/optionslogic.lua')"
+                         ".FindOptionItem('antialiasing').custom.states) == "
+                         "table.getn(GetAntiAliasingOptions())"),
+                 "M22 antialiasing offers what the graphics chip can do");
         option("bloom_render", 0);
         option("strat_icons_always_on", 0);
         option("lock_fullscreen_cursor_to_window", 0);

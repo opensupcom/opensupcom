@@ -600,6 +600,7 @@ edge	renderer	core	renderer/growing_buffer.hpp
 edge	renderer	core	renderer/input_handler.hpp
 edge	renderer	core	renderer/mesh_cache.cpp
 edge	renderer	core	renderer/mesh_cache.hpp
+edge	renderer	core	renderer/multisample.hpp
 edge	renderer	core	renderer/overlay_renderer.cpp
 edge	renderer	core	renderer/overlay_renderer.hpp
 edge	renderer	core	renderer/particle_renderer.hpp
@@ -786,6 +787,7 @@ edge	ui	core	ui/edit_control.hpp
 edge	ui	core	ui/font_metrics_provider.cpp
 edge	ui	core	ui/formation_drag.hpp
 edge	ui	core	ui/lua_call.cpp
+edge	ui	core	ui/saved_options.hpp
 edge	ui	core	ui/scrolling.hpp
 edge	ui	core	ui/selection_events.cpp
 edge	ui	core	ui/selection_events.hpp

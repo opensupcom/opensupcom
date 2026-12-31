@@ -4,9 +4,9 @@
 local logic = import('/lua/options/optionslogic.lua')
 
 local samples = {{text = '<LOC OPTIONS_0029>Off', key = 0}}
-for _, count in pairs(GetAntiAliasingOptions()) do
-    if count > 0 then
-        table.insert(samples, {text = tostring(count), key = count})
+for _, key in ipairs(GetAntiAliasingOptions()) do
+    if key > 0 then
+        table.insert(samples, {text = tostring(key / 32), key = key})
     end
 end
 local lists = {

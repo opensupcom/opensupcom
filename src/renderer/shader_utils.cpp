@@ -4,6 +4,10 @@
 #include <shaderc/shaderc.hpp>
 #include <spdlog/spdlog.h>
 
+#include <string>
+#include <unordered_map>
+#include <vector>
+
 namespace osc::renderer {
 
 namespace {
@@ -14,10 +18,16 @@ const shaderc::Compiler& glsl_compiler() {
     static const auto* compiler = new shaderc::Compiler;
     return *compiler;
 }
-} // namespace
 
-VkShaderModule compile_glsl(VkDevice device, const char* source,
-                            const char* name, bool is_vertex) {
+/// What has been translated already. The pipelines are made again when the window changes its size
+/// or the player the number of samples, and translating is most of the time that takes.
+std::unordered_map<std::string, std::vector<uint32_t>>& translated() {
+    static std::unordered_map<std::string, std::vector<uint32_t>> programs;
+    return programs;
+}
+
+bool translate(const char* source, const char* name, bool is_vertex,
+               std::vector<uint32_t>& program) {
     const shaderc::Compiler& compiler = glsl_compiler();
     shaderc::CompileOptions options;
     options.SetTargetEnvironment(shaderc_target_env_vulkan,
@@ -36,13 +46,23 @@ VkShaderModule compile_glsl(VkDevice device, const char* source,
     if (result.GetCompilationStatus() != shaderc_compilation_status_success) {
         spdlog::error("Shader compile error ({}): {}", name,
                       result.GetErrorMessage());
-        return VK_NULL_HANDLE;
+        return false;
     }
+
+    program.assign(result.begin(), result.end());
+    return true;
+}
+} // namespace
+
+VkShaderModule compile_glsl(VkDevice device, const char* source,
+                            const char* name, bool is_vertex) {
+    std::vector<uint32_t>& program = translated()[(is_vertex ? "v" : "f") + std::string(source)];
+    if (program.empty() && !translate(source, name, is_vertex, program)) return VK_NULL_HANDLE;
 
     VkShaderModuleCreateInfo ci{};
     ci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    ci.codeSize = (result.end() - result.begin()) * sizeof(uint32_t);
-    ci.pCode = result.begin();
+    ci.codeSize = program.size() * sizeof(uint32_t);
+    ci.pCode = program.data();
 
     VkShaderModule mod = VK_NULL_HANDLE;
     if (checked_shader_module(device, &ci, nullptr, &mod, name) != VK_SUCCESS) {

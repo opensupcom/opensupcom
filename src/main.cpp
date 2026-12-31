@@ -972,6 +972,7 @@ int main(int argc, char* argv[]) {
     if (map_path.empty()) {
         game_state_mgr.transition_to(osc::GameState::FRONT_END, ui_lua_state.raw());
     }
+    if (boot_renderer) osc::ui::offer_samples(ui_lua_state.raw(), boot_renderer->sample_counts());
     osc::ui::apply_saved_options(ui_lua_state.raw());
 
     // A test that nobody runs is an error.

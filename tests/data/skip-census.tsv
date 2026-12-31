@@ -45,6 +45,7 @@ default_picture_capture_faf	install-faf,render
 default_picture_capture_vanilla	install-vanilla,render
 options_capture_faf	install-faf,render
 options_capture_vanilla	install-vanilla,render
+picture_quality_capture_antialiasing	install-faf,render
 interface_edges_faf	install-faf,render
 interface_edges_vanilla	install-vanilla,render
 units_from_afar_capture_faf	install-faf,render

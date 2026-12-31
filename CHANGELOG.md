@@ -2,6 +2,12 @@
 
 What is new for players, the newest version first. The [known issues](docs/known-issues.md) say what does not work yet.
 
+## 0.3.0, not released yet
+
+**New**
+
+- The option *Anti-Aliasing* smooths the edges of units, buildings and hills.
+
 ## 0.2.0, 31 December 2026
 
 **New**

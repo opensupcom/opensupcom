@@ -7,9 +7,25 @@
 #include <array>
 #include <iterator>
 #include <stdexcept>
+#include <unordered_map>
 #include <vector>
 
 namespace osc::renderer {
+
+namespace {
+
+/// Only the passes with more than one sample.
+std::unordered_map<VkRenderPass, VkSampleCountFlagBits>& sampled_passes() {
+    static std::unordered_map<VkRenderPass, VkSampleCountFlagBits> many_sampled;
+    return many_sampled;
+}
+
+} // namespace
+
+void set_pass_samples(VkRenderPass pass, VkSampleCountFlagBits samples) {
+    if (samples == VK_SAMPLE_COUNT_1_BIT) sampled_passes().erase(pass);
+    else sampled_passes()[pass] = samples;
+}
 
 VkPipelineRasterizationStateCreateInfo PipelineBuilder::rasterization_state() const {
     VkPipelineRasterizationStateCreateInfo state{};
@@ -372,7 +388,9 @@ VkPipeline PipelineBuilder::build_variant(VkDevice device,
 
     VkPipelineMultisampleStateCreateInfo ms{};
     ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    const auto sampled = sampled_passes().find(render_pass);
+    ms.rasterizationSamples = sampled == sampled_passes().end() ? VK_SAMPLE_COUNT_1_BIT
+                                                                : sampled->second;
 
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
