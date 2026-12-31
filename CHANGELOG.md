@@ -14,6 +14,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - `Ctrl+E` shows the icons in the colours of friend and foe.
 - A unit's name is shown under its life bar. In FAF the option *Always Show Custom Names* switches it on.
 - A sky over every map, with its clouds, planets and stars. The option *Render Sky* switches it off.
+- Build on the wreck of a building of the same kind, and the new one starts partly built.
 - FAF: game speed up to +50, as fast as your Mac can.
 
 **Fixed**
@@ -28,6 +29,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The buttons that mark a place for your allies work.
 - The panel for the unit under the mouse works for every unit.
 - The preview of a shipyard floats on the water, under the mouse. It was down on the sea floor.
+- Engineers reclaim what is in the way before they build.
 
 ## 0.1.1, 29 December 2026
 

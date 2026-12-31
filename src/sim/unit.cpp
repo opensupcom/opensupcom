@@ -1144,7 +1144,11 @@ void Unit::set_order_target(u64 number, const UnitCommand& to, lua_State* L,
         return;
     case CommandType::BuildMobile:
         // 0x005feb90: it hears OnStopBuild and not that it has failed, and what it has
-        // begun stays.
+        // begun stays. A reclaim that comes before it is a task of its own and ends first. The
+        // wreck to build on is forgotten only once something is begun (0x005fec18), and its
+        // share never: both count for the next site, too.
+        if (site_.order == before.queue_serial && site_.clearing != 0) return;
+        if (is_building()) site_.wreck = 0;
         task_.ending = true;
         disengage(L, registry);
         clear_task();
@@ -2782,6 +2786,7 @@ void Unit::update(f64 dt, SimContext& ctx) {
                         if (is_current_order(cmd))
                             command_queue_.front().target_pos = cmd.target_pos;
                     }
+                    if (clears_site(cmd, dt, ctx)) goto done_commands;
                     const GroundRect site = skirt_rect(L, cmd.blueprint_id, cmd.target_pos);
                     std::optional<Vector3> to;
                     if (can_walk(*this) &&
@@ -3711,6 +3716,8 @@ bool Unit::start_build(const UnitCommand& cmd, EntityRegistry& registry,
     }
     begin_task(Work::Build, target_id, L, registry);
     task_.type = cmd.type; // the order in front may be to help another factory
+    if (cmd.type == CommandType::BuildMobile && navigator_.sim_state())
+        take_wreck(cmd, *navigator_.sim_state());
     // Its fire state is its maker's (exe 0x00601412, Moho 0x101e450b).
     if (build_at_self) static_cast<Unit*>(target)->set_fire_state(fire_state_);
     // (exe 0x005fef54, 0x005ff493, 0x005ff5aa)
@@ -3797,6 +3804,14 @@ bool Unit::start_build(const UnitCommand& cmd, EntityRegistry& registry,
 
     lua_pop(L, 2); // pop entity_id + target_tbl from create_building_unit
     work_progress_ = 0.0f;
+    // The part of it that the wreck was good for counts as work done (0x005fc673).
+    auto* begun = registry.find(target_id);
+    if (cmd.type == CommandType::BuildMobile && site_.order == cmd.queue_serial &&
+        site_.share > 0 && begun && !begun->destroyed()) {
+        static_cast<Unit*>(begun)->worked_on(registry.current_tick());
+        static_cast<Unit*>(begun)->take_work(site_.share, L);
+        work_progress_ = begun->fraction_complete();
+    }
     return true;
 }
 

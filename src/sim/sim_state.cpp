@@ -2868,6 +2868,12 @@ SyncDigest SimState::compute_sync_digest() const {
                 entities.integer(unit.work_walk_.order);
                 entities.integer(unit.work_walk_.subject);
             }
+            if (unit.site_.clearing != 0 || unit.site_.wreck != 0 || unit.site_.share != 0) {
+                entities.integer(unit.site_.order);
+                entities.integer(unit.site_.clearing);
+                entities.integer(unit.site_.wreck);
+                entities.number(unit.site_.share);
+            }
             if (unit.in_place_.order != 0) {
                 entities.integer(unit.in_place_.order);
                 hash_vector(entities, unit.in_place_.at);

@@ -495,7 +495,8 @@ void check_mobile_sites(Fixture& f, Player& p) {
         const auto green = p.drag(good.x, good.z, good.x, good.z);
         const bool ordered = f.unit(engineer)->command_queue().size() == 1;
         const sim::Unit* begun = nullptr;
-        for (int i = 0; i < 100 && !begun && f.unit(engineer); ++i) {
+        // Trees that stand there are reclaimed first, each for itself in vanilla.
+        for (int i = 0; i < 1500 && !begun && f.unit(engineer) && !f.unit(engineer)->command_queue().empty(); ++i) {
             p.frames(12);
             for (u32 own : f.own_units())
                 if (const auto* u = f.unit(own); u->blueprint_id() == id && u->is_being_built()) begun = u;

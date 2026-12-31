@@ -163,6 +163,7 @@ int test_buildperm(TestContext& ctx) {
         spdlog::info("Buildperm test: {}/{} passed", pass, pass + fail);
         return fail;
     }
+    clear_ground(sim, ex + 12.0f, ez, 8.0f);
     struct Builder {
         osc::sim::Unit* unit;
         double rate, categories, build_time;

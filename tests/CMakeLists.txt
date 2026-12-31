@@ -1615,6 +1615,7 @@ foreach(osc_script
     homing_crowd
     wet_layers
     out_of_sight
+    build_on_wreck
 )
     foreach(osc_script_profile faf vanilla)
         add_test(

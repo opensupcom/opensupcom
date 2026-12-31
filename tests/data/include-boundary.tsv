@@ -742,6 +742,7 @@ edge	sim	core	sim/thread_manager.cpp
 edge	sim	core	sim/thread_manager.hpp
 edge	sim	core	sim/unit.cpp
 edge	sim	core	sim/unit_command.hpp
+edge	sim	core	sim/unit_site.cpp
 edge	sim	core	sim/unit_transport.cpp
 edge	sim	core	sim/waitable.hpp
 edge	sim	core	sim/weapon.cpp

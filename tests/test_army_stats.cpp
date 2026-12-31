@@ -15,6 +15,7 @@
 #include "sim/shield.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
+#include "lua/lua_handles.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_bindings.hpp"
@@ -1933,6 +1934,131 @@ TEST_CASE("Only what is RECLAIMABLE is reclaimed, and what is not finished", "[r
             CHECK((left() < before) == may);
             CHECK(eng->command_queue().empty() == !may);
         }
+}
+
+namespace {
+/// A builder two ogrids from the site of a mass extractor, on which something lies.
+struct SiteFixture : StatFixture {
+    static constexpr osc::f32 kX = 54, kZ = 50;
+    Unit* eng = create_complete("eng", "uel0001", 1, 52.0f, kZ);
+    osc::sim::Entity* there = nullptr;
+    osc::sim::SimContext ctx{sim.entity_registry(), lua.raw(), sim.terrain(), nullptr, nullptr, nullptr, &sim};
+
+    SiteFixture() {
+        bps.store.expose_to_lua(lua.raw());
+        eng->add_category("RECLAIM");
+        eng->set_build_rate(0.01f);
+        REQUIRE(lua.do_string("eng.GetReclaimCosts = function(self, what) return 0.5, 0, 100 end\n"
+                              "eng.GetRebuildBonus = function(self, bp) asked = bp.BlueprintId return 0.4 end\n"
+                              "asked = false\n"
+                              "__blueprints.ueb1103.Economy.RebuildBonusIds = {'ueb1302', 'UEB1103'}\n"
+                              "__blueprints.ueb1103.Footprint = {SizeX = 2, SizeZ = 2}\n"
+                              "return true").ok());
+    }
+    /// The wreck of `of`, or with "" something else; `left` of it.
+    void lay(const char* of, osc::f32 x, const char* category, osc::f32 left = 1) {
+        REQUIRE(lua.do_string("lies = CreateProp({" + std::to_string(x) + ", 25, 50}, '/props/thing_prop.bp')\n" +
+                              (*of ? "lies.AssociatedBP = '" + std::string(of) + "'\n" : "") + "return true").ok());
+        lua_getglobal(lua.raw(), "lies");
+        there = osc::lua::check_entity(lua.raw(), -1);
+        lua_pop(lua.raw(), 1);
+        REQUIRE(there);
+        there->add_category("RECLAIMABLE");
+        there->add_category(category);
+        there->set_reclaimable(true);
+        osc::sim::CollisionShape shape;
+        shape.type = osc::sim::CollisionShapeType::BOX;
+        shape.sx = shape.sy = shape.sz = 0.4f;
+        there->set_collision_shape(shape);
+        there->set_fraction_complete(left);
+    }
+    void order() {
+        osc::sim::UnitCommand cmd;
+        cmd.type = osc::sim::CommandType::BuildMobile;
+        cmd.blueprint_id = "ueb1103";
+        cmd.target_pos = {kX, 25, kZ};
+        cmd.made = 7;
+        eng->push_command(cmd, false);
+    }
+    /// What it puts up, once it has begun.
+    Unit* begun(bool& reclaimed) {
+        reclaimed = false;
+        for (int i = 0; i < 40 && !eng->is_building(); ++i) {
+            eng->update(0.1, ctx);
+            reclaimed = reclaimed || eng->is_reclaiming();
+        }
+        auto* e = sim.entity_registry().find(eng->build_target_id());
+        return e && e->is_unit() ? static_cast<Unit*>(e) : nullptr;
+    }
+    bool bonus_asked() {
+        lua_getglobal(lua.raw(), "asked");
+        const bool yes = lua_isstring(lua.raw(), -1) && std::string(lua_tostring(lua.raw(), -1)) == "ueb1103";
+        lua_pop(lua.raw(), 1);
+        return yes;
+    }
+};
+} // namespace
+
+TEST_CASE("what lies on a site is reclaimed first, but for a wreck of the same kind",
+          "[reclaim][build][profile]") {
+    struct ProfileGuard {
+        osc::GameProfile saved = osc::game_profile();
+        ~ProfileGuard() { osc::set_game_profile(saved); }
+    } guard;
+    struct Case {
+        const char* of;
+        osc::f32 x;
+        const char* category;
+        bool reclaimed_vanilla, reclaimed_faf;
+        osc::f32 share;
+    };
+    for (const auto& c : {Case{"ueb1103", 54, "OBSTRUCTSBUILDING", false, false, 0.2f},
+                          Case{"ueb1302", 54, "OBSTRUCTSBUILDING", false, false, 0.2f},
+                          Case{"ueb5101", 54, "OBSTRUCTSBUILDING", true, true, 0},
+                          Case{"ueb1103", 54.5f, "OBSTRUCTSBUILDING", true, true, 0},
+                          Case{"", 54, "TREE", true, false, 0},
+                          Case{"ueb5101", 56, "OBSTRUCTSBUILDING", false, false, 0}})
+        for (const auto profile : {osc::GameProfile::VanillaExe, osc::GameProfile::FafExe}) {
+            osc::set_game_profile(profile);
+            CAPTURE(c.of, c.x, c.category, osc::game_profile_name());
+            SiteFixture fx;
+            fx.lay(c.of, c.x, c.category, 0.5f); // half of it is left
+            fx.order();
+            bool reclaimed = false;
+            const Unit* building = fx.begun(reclaimed);
+            REQUIRE(building);
+            CHECK(reclaimed == (profile == osc::GameProfile::FafExe ? c.reclaimed_faf : c.reclaimed_vanilla));
+            CHECK(fx.bonus_asked() == (c.share > 0));
+            CHECK(std::abs(building->fraction_complete() - c.share) < 0.01f);
+            CHECK(fx.there->destroyed() == (reclaimed || c.share > 0));
+        }
+}
+
+TEST_CASE("a wreck to build on goes also when the order is moved away from it first",
+          "[reclaim][build]") {
+    // The task forgets it only when it has begun something (exe 0x005fec18).
+    SiteFixture fx;
+    fx.lay("ueb1103", fx.kX, "OBSTRUCTSBUILDING");
+    fx.order();
+    fx.eng->set_builder_ready(false); // its arm is still on its way
+    fx.eng->update(0.1, fx.ctx);
+    REQUIRE(fx.bonus_asked());
+    REQUIRE_FALSE(fx.eng->is_building());
+    REQUIRE_FALSE(fx.there->destroyed());
+
+    osc::sim::UnitCommand to;
+    to.target_pos = {fx.kX, 25, fx.kZ + 4};
+    fx.eng->set_order_target(7, to, fx.lua.raw(), fx.sim.entity_registry(), nullptr);
+    bool reclaimed = false;
+    for (int i = 0; i < 40 && !fx.eng->is_building(); ++i) {
+        fx.eng->set_builder_ready(true);
+        fx.eng->update(0.1, fx.ctx);
+    }
+    const Unit* building = fx.begun(reclaimed);
+    REQUIRE(building);
+    CHECK(building->position().z == fx.kZ + 4);
+    CHECK(std::abs(building->fraction_complete() - 0.4f) < 0.01f);
+    CHECK(fx.there->destroyed());
 }
 
 TEST_CASE("a paused unit does not advance a NON-reclaim command",
