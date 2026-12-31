@@ -16,6 +16,12 @@ IN_AddKeyMapTable({
 })
 function seen.window()
     local said = ''
+    if DiskGetFileInfo('/lua/ui/game/chat/ChatModel.lua') then -- FAF since 3837
+        for _, entry in import('/lua/ui/game/chat/ChatModel.lua').GetSingleton().History() do
+            said = said .. entry.Name .. entry.Text
+        end
+        return said
+    end
     for _, line in import('/lua/ui/game/chat.lua').GUI.chatLines do
         said = said .. line.name:GetText() .. line.text:GetText()
     end

@@ -362,6 +362,12 @@ private:
         check_(window.find(message.substr(0, 11)) != std::string::npos &&
                    window.find(text("GetSessionClients()[1].name")) != std::string::npos,
                "M5 the chat window shows '" + window + "'");
+        const auto on_screen = [&](const std::string& words) {
+            return std::ranges::any_of(ctx_.ui_registry.all(), [&](const auto& c) {
+                return c && !c->destroyed() && !c->hidden() && c->text_content().find(words) != std::string::npos;
+            });
+        };
+        check_(on_screen(message.substr(0, 11)), "M5 and it can be read there");
         if (!lua("SessionSendChatMessage({Taunt = true, data = 3})", "M5")) return;
         frames(3);
         check_(text("rawget(_G, '__m5').window()").size() > window.size(),
@@ -370,6 +376,31 @@ private:
         // Up recalls it: a non-text key, answered by chat.lua itself.
         key(GLFW_KEY_UP);
         shows(message, "Up");
+
+        // FAF's chat knows commands since 3837: a list comes with the first letter, and nobody else hears them.
+        if (truth("DiskGetFileInfo('/lua/ui/game/chat/commands/ChatCommandRegistry.lua')")) {
+            const f64 sent = number("table.getn(rawget(_G, '__m5').sent)");
+            for (int i = utf8::length(line()); i > 0; --i) key(GLFW_KEY_BACKSPACE);
+            type("/");
+            frame();
+            check_(on_screen("/help"), "M5 a / brings the list of commands");
+            type("help");
+            key(GLFW_KEY_ENTER);
+            frames(3);
+            check_(on_screen("/whisper") && text("rawget(_G, '__m5').window()").find("/pause") != std::string::npos,
+                   "M5 /help tells what there is");
+            const bool paused = truth("SessionIsPaused()");
+            type("/pause");
+            key(GLFW_KEY_ENTER);
+            frames(3);
+            check_(!paused && truth("SessionIsPaused()"), "M5 /pause holds the match");
+            type("/resume");
+            key(GLFW_KEY_ENTER);
+            frames(3);
+            check_(!truth("SessionIsPaused()"), "M5 /resume lets it go on");
+            check_(number("table.getn(rawget(_G, '__m5').sent)") == sent, "M5 and no command was sent as a message");
+            type(message);
+        }
 
         // MaxChars, whatever the script set it to.
         const i32 limit = field->max_chars();
