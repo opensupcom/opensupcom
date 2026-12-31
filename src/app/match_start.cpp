@@ -310,10 +310,9 @@ Result<void> start_sim(const BootContext& ctx, const lua::SessionConfig& config,
     lua::seed_session(*sim); // simInit.lua may draw already
     sim->set_fog_presentation_enabled(ctx.fog_on);
 
-    // The process's one mixer, which the user state has had since the start.
+    // The process's one mixer belongs to the user state; this one only says what is to be heard.
     auto* sound = get_pointer<audio::SoundManager>(ctx.ui_lua_state.raw(), "osc_sound_manager");
-    set_pointer(L, "osc_sound_manager", sound);
-    sim->set_sound_manager(sound);
+    sim->set_listener(sound && !sound->is_headless());
     sim->set_bone_cache(std::make_unique<sim::BoneCache>(&ctx.vfs, &ctx.store));
     sim->set_anim_cache(std::make_unique<sim::AnimCache>(&ctx.vfs));
     set_pointer(L, "__osc_game_state_mgr", &ctx.game_state_mgr);

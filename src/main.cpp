@@ -1117,7 +1117,8 @@ int main(int argc, char* argv[]) {
     int failures = 0;
 
     if (sim_state && sim_lua_state) {
-    osc::test::TestContext test_ctx{*sim_state, *sim_lua_state, sim_lua_state->raw(), vfs, store};
+    osc::test::TestContext test_ctx{*sim_state, *sim_lua_state, sim_lua_state->raw(), vfs, store,
+                                    sound_mgr_raw};
 
     for (const auto& suite : kSuites)
         if (asked(suite.flag)) failures += suite.run(test_ctx);

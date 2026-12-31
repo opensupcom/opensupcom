@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/sound_orders.hpp"
 #include "map/footprint.hpp"
 #include "sim/armor_definition.hpp"
 #include "sim/army_brain.hpp"
@@ -19,6 +20,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 struct lua_State;
@@ -32,10 +34,6 @@ class Terrain;
 class PathfindingGrid;
 class Pathfinder;
 class VisibilityGrid;
-}
-
-namespace osc::audio {
-class SoundManager;
 }
 
 namespace osc::vfs {
@@ -305,18 +303,19 @@ public:
     void collect_vision_volume_circles(
         u32 army, std::vector<VisionVolumeCircle>& out) const;
 
-    // Not owned: one for the whole process. It must outlive this.
-    void set_sound_manager(audio::SoundManager* mgr) { sound_manager_ = mgr; }
-    audio::SoundManager* sound_manager() { return sound_manager_; }
-    /// Is there anybody for whom a sound is worth looking up?
-    bool has_listener() const;
+    /// Is there anybody for whom a sound is worth looking up? Whoever says so has to come for
+    /// them (take_sounds).
+    void set_listener(bool on) { has_listener_ = on; }
+    bool has_listener() const { return has_listener_; }
+    /// What there was to hear since the last time.
+    SoundOrders take_sounds() { return std::exchange(sounds_, {}); }
     /// Does the player hear what sounds where this is?
     bool hears(const Entity& e) const;
     /// Entity:PlaySound: once, where it is now.
     void play_sound(const Entity& e, const std::string& bank, const std::string& cue,
                     const std::string& cutoff);
     /// Entity:SetAmbientSound: its loop from now on, or none.
-    void set_ambient_sound(Entity& e, std::unique_ptr<Entity::AmbientSound> sound);
+    void set_ambient_sound(Entity& e, std::shared_ptr<const SoundCue> sound);
 
     void set_bone_cache(std::unique_ptr<BoneCache> cache);
     BoneCache* bone_cache() const { return bone_cache_.get(); }
@@ -783,9 +782,9 @@ private:
     u32 nan_flatten_calls_ = 0;
     std::unique_ptr<map::Pathfinder> pathfinder_;
     std::unique_ptr<map::VisibilityGrid> visibility_grid_;
-    audio::SoundManager* sound_manager_ = nullptr;
+    bool has_listener_ = false;
+    SoundOrders sounds_;
     std::unordered_set<std::string> cues_this_tick_;
-    void quiet_ambient_sound(Entity& e);
     void update_sounds();
     std::unique_ptr<BoneCache> bone_cache_;
     std::unique_ptr<AnimCache> anim_cache_;

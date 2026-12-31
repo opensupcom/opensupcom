@@ -362,7 +362,7 @@ TEST_CASE("a loop follows the camera, a shot keeps the place it had", "[audio]")
     const Vector3 at{500, 0, 500};
     mgr.set_listener_position({500, 60, 500}, 60);
     const auto shot = mgr.play("Tone", "gun", &at);
-    const auto loop = mgr.play_loop("Tone", "gun", &at, 7);
+    const auto loop = mgr.play_loop("Tone", "gun", &at);
     const f32 then = mgr.voice_volume(shot);
     CHECK(mgr.voice_volume(loop) == Approx(then));
     mgr.set_listener_position({100, 60, 100}, 60);
@@ -375,7 +375,7 @@ TEST_CASE("the fight steps back while the computer speaks", "[audio]") {
     auto& mgr = bank.with({{"gun", 1, 180, 180, bank.ducked(), {}}, {"voice", 2, 180, 180, {}, {}}});
     const Vector3 at{500, 0, 500};
     mgr.set_listener_position({500, 60, 500}, 60);
-    const auto gun = mgr.play_loop("Tone", "gun", &at, 7);
+    const auto gun = mgr.play_loop("Tone", "gun", &at);
     const f32 before = mgr.voice_volume(gun);
     const auto wait = [&](f32 seconds) {
         for (f32 t = 0; t < seconds; t += 0.05f) {
@@ -437,11 +437,15 @@ struct Field {
         sim.build_visibility_grid();
         sim.set_fog_presentation_enabled(true);
         sim.set_focus_army(kPlayer);
-        sim.set_sound_manager(&mgr);
+        sim.set_listener(true);
         mgr.set_listener_position({128, 60, 128}, 60);
-        sim.tick();
+        tick();
     }
-    ~Field() { sim.set_sound_manager(nullptr); }
+    void listen() { mgr.hear(sim.take_sounds()); }
+    void tick() {
+        sim.tick();
+        listen();
+    }
 
     sim::Unit& unit(i32 army, f32 x, const char* layer = "Land") {
         auto& u = test::registered<sim::Unit>(sim);
@@ -456,14 +460,15 @@ struct Field {
         e.set_position({x, 20, 128});
         e.init_intel(sense, 10.0f);
         e.enable_intel(sense);
-        sim.tick();
+        tick();
         return e;
     }
     size_t shots(const sim::Entity& from) {
         const size_t before = mgr.active_voice_count();
         sim.play_sound(from, "Tone", "gun", "");
+        listen();
         const size_t made = mgr.active_voice_count() - before;
-        sim.tick();
+        tick();
         return made;
     }
 };
@@ -511,11 +516,14 @@ TEST_CASE("of the same shot there is one in a beat", "[audio]") {
     auto& b = f.unit(kPlayer, 130);
     f.sim.play_sound(a, "Tone", "gun", "");
     f.sim.play_sound(b, "Tone", "gun", "");
+    f.listen();
     CHECK(f.mgr.active_voice_count() == 1);
     f.sim.play_sound(b, "Tone", "other", "");
+    f.listen();
     CHECK(f.mgr.active_voice_count() == 2);
-    f.sim.tick();
+    f.tick();
     f.sim.play_sound(b, "Tone", "gun", "");
+    f.listen();
     CHECK(f.mgr.active_voice_count() == 3);
 }
 
@@ -523,45 +531,95 @@ TEST_CASE("the loop of a unit is there while the unit is in sight", "[audio][fow
     Field f;
     auto& factory = f.unit(kEnemy, 60);
     const auto set = [&](const char* cue) {
-        f.sim.set_ambient_sound(factory, std::make_unique<sim::Entity::AmbientSound>(
-                                             sim::Entity::AmbientSound{"Tone", cue, ""}));
-        f.sim.tick();
+        f.sim.set_ambient_sound(factory, std::make_shared<SoundCue>(SoundCue{"Tone", cue, ""}));
+        f.tick();
     };
     set("gun");
     CHECK(f.mgr.active_voice_count() == 0);
 
     auto& eye = f.eye(kPlayer, 60);
-    f.sim.tick();
+    f.tick();
     CHECK(f.mgr.active_voice_count() == 1);
-    const u32 playing = factory.ambient_sound_handle();
+    const size_t begun = f.mgr.plays_accepted();
     set("gun"); // the same again goes on
-    CHECK(factory.ambient_sound_handle() == playing);
+    CHECK(f.mgr.plays_accepted() == begun);
     set("other");
-    CHECK(factory.ambient_sound_handle() != playing);
+    CHECK(f.mgr.plays_accepted() == begun + 1);
     CHECK(f.mgr.active_voice_count() == 1);
 
     eye.set_position({200, 20, 128});
-    f.sim.tick();
-    f.sim.tick();
+    f.tick();
+    f.tick();
     CHECK(f.mgr.active_voice_count() == 0);
     eye.set_position({60, 20, 128});
-    f.sim.tick();
-    f.sim.tick();
+    f.tick();
+    f.tick();
     CHECK(f.mgr.active_voice_count() == 1);
 
     // It begins only with the camera near and on it, and goes on after that.
     f.mgr.stop_all();
     f.mgr.set_listener_position({128, 400, 128}, 400);
-    f.sim.tick();
+    f.tick();
     CHECK(f.mgr.active_voice_count() == 0);
     f.mgr.set_listener_position({128, 60, 128}, 60);
     f.mgr.set_view([](const Vector3&, f32) { return false; });
-    f.sim.tick();
+    f.tick();
     CHECK(f.mgr.active_voice_count() == 0);
     f.mgr.set_view([](const Vector3&, f32) { return true; });
-    f.sim.tick();
+    f.tick();
     CHECK(f.mgr.active_voice_count() == 1);
     f.mgr.set_view([](const Vector3&, f32) { return false; });
+    f.tick();
+    CHECK(f.mgr.active_voice_count() == 1);
+}
+
+TEST_CASE("what a match wants to be heard waits until somebody listens, in its order", "[audio]") {
+    Field f;
+    f.sim.set_fog_presentation_enabled(false);
+    auto& factory = f.unit(kPlayer, 120);
+    const auto begun = f.mgr.plays_accepted();
+    f.sim.play_sound(factory, "Tone", "gun", "");
+    f.sim.set_ambient_sound(factory, std::make_shared<SoundCue>(SoundCue{"Tone", "other", ""}));
     f.sim.tick();
+    f.sim.set_ambient_sound(factory, nullptr);
+    f.sim.tick();
+    CHECK(f.mgr.plays_accepted() == begun);
+
+    const auto said = f.sim.take_sounds();
+    CHECK(f.sim.take_sounds().list.empty());
+    REQUIRE(said.list.size() == 4);
+    CHECK(std::holds_alternative<SoundOrders::Once>(said.list[0]));
+    REQUIRE(std::holds_alternative<SoundOrders::Loops>(said.list[1]));
+    CHECK(std::get<SoundOrders::Loops>(said.list[1]).all.size() == 1);
+    CHECK(std::holds_alternative<SoundOrders::LoopEnds>(said.list[2]));
+    CHECK(std::get<SoundOrders::Loops>(said.list[3]).all.empty());
+
+    // The shot and the loop begin, and the loop ends again.
+    f.mgr.hear(said);
+    CHECK(f.mgr.plays_accepted() == begun + 2);
+    CHECK(f.mgr.active_voice_count() == 1);
+}
+
+TEST_CASE("the loop of a unit ends when the unit is gone, between two beats as well", "[audio]") {
+    Field f;
+    f.sim.set_fog_presentation_enabled(false);
+    auto& factory = f.unit(kPlayer, 120);
+    f.sim.set_ambient_sound(factory, std::make_shared<SoundCue>(SoundCue{"Tone", "gun", ""}));
+    f.tick();
+    CHECK(f.mgr.active_voice_count() == 1);
+    f.sim.entity_registry().unregister_entity(factory.entity_id());
+    f.listen();
+    CHECK(f.mgr.active_voice_count() == 0);
+}
+
+TEST_CASE("the loops of a match end with it, music does not", "[audio]") {
+    Field f;
+    f.sim.set_fog_presentation_enabled(false);
+    auto& factory = f.unit(kPlayer, 120);
+    f.mgr.play_loop("Tone", "gun");
+    f.sim.set_ambient_sound(factory, std::make_shared<SoundCue>(SoundCue{"Tone", "other", ""}));
+    f.tick();
+    CHECK(f.mgr.active_voice_count() == 2);
+    f.mgr.end_match();
     CHECK(f.mgr.active_voice_count() == 1);
 }

@@ -27,7 +27,8 @@ namespace osc::diagnostics {
 PictureSeries::PictureSeries(const BootContext& ctx, renderer::Renderer& renderer,
                              const cli::CommandLine& args)
     : renderer(renderer), sim_state(ctx.sim_state), sim_lua_state(ctx.sim_lua_state),
-      capture_frames(args.list("--capture-frames")), capture_dir(args.text("--capture-dir", "capture")),
+      sound(ctx.sound_manager), capture_frames(args.list("--capture-frames")),
+      capture_dir(args.text("--capture-dir", "capture")),
       capture_unit_kill_frame(args.integer("--capture-unit-kill-frame", -1)) {
     std::sort(capture_frames.begin(), capture_frames.end());
 }
@@ -72,12 +73,11 @@ void PictureSeries::open(const cli::CommandLine& args) {
 }
 
 void PictureSeries::probe_voices(long frame_index) {
-    if (voice_probe_file && sim_state && sim_state->sound_manager()) {
-        auto* sm = sim_state->sound_manager();
+    if (voice_probe_file && sim_state && sound) {
         std::fprintf(voice_probe_file, "%ld\t%.1f\t%zu\t%zu\n",
                      frame_index, renderer.camera().distance(),
-                     sm->active_voice_count(),
-                     sm->audible_voice_count());
+                     sound->active_voice_count(),
+                     sound->audible_voice_count());
         std::fflush(voice_probe_file);
     }
 }
@@ -306,9 +306,8 @@ bool PictureSeries::close(long frame_index) {
     }
     if (voice_probe_file) {
         // Which sounds they were.
-        if (sim_state && sim_state->sound_manager()) {
-            for (const auto& [key, n] :
-                 sim_state->sound_manager()->audible_voice_histogram()) {
+        if (sim_state && sound) {
+            for (const auto& [key, n] : sound->audible_voice_histogram()) {
                 spdlog::info("[audio-voice-probe] audible {}\t{}", n, key);
             }
         }

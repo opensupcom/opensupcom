@@ -699,7 +699,6 @@ edge	renderer	vfs	renderer/mesh_extent_probe.cpp
 edge	renderer	vfs	renderer/strategic_icon_renderer.cpp
 edge	renderer	vfs	renderer/texture_cache.cpp
 edge	scripts	core	scripts/embedded_script.hpp
-edge	sim	audio	sim/sim_state.cpp
 edge	sim	blueprints	sim/bone_cache.cpp
 edge	sim	core	sim/aa_stats.hpp
 edge	sim	core	sim/armor_definition.hpp
@@ -736,6 +735,7 @@ edge	sim	core	sim/scm_parser.cpp
 edge	sim	core	sim/sim_input.hpp
 edge	sim	core	sim/sim_random.hpp
 edge	sim	core	sim/sim_state.cpp
+edge	sim	core	sim/sim_state.hpp
 edge	sim	core	sim/starting_layer.hpp
 edge	sim	core	sim/surface_spline.hpp
 edge	sim	core	sim/surface_steering.hpp
