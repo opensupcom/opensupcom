@@ -12,6 +12,7 @@
 #include "config/command_line.hpp"
 #include "core/app_clock.hpp"
 #include "core/due_ticks.hpp"
+#include "core/frame_lengths.hpp"
 #include "core/frame_meter.hpp"
 #include "core/game_state.hpp"
 #include "core/profiler.hpp"
@@ -97,6 +98,11 @@ struct FrameLoop {
     u64 sim_ticks = 0;
     u64 beats = 0;
     u64 paused_beat_count = 0;
+    /// How even the frames of the match are, and those of its pauses.
+    FrameLengths playing, standing;
+    /// Where the running frame will be counted. Nowhere before the first tick, for that is still
+    /// loading, and when the match is over.
+    FrameLengths* frame_of = nullptr;
 
     void count_frame(double dt);
     void begin_match();
@@ -109,6 +115,7 @@ struct FrameLoop {
     void update_title(double dt, size_t selected);
     void report_profile(double dt);
     void log_cadence(long frame_index, std::chrono::steady_clock::time_point begin) const;
+    void log_frames();
 };
 
 /// For the title.
@@ -124,6 +131,7 @@ void FrameLoop::count_frame(double dt) {
 
 /// Another match, or none, is on the screen from now on.
 void FrameLoop::begin_match() {
+    log_frames(); // of one that was left before its end
     sim_accumulator = 0.0;
     prev_selection.clear();
     session_end_notified = false;
@@ -137,6 +145,7 @@ void FrameLoop::announce_end() {
     const auto* replay = replay_on_screen(ctx);
     if (!sim_state->game_ended() && !(replay && replay->finished(*sim_state))) return;
     session_end_notified = true;
+    log_frames();
     game_state_mgr.set_game_over(true);
     lua_State* uiL = ui_lua_state.raw();
     const osc::i32 player = sim_state->focus_army();
@@ -192,6 +201,9 @@ void FrameLoop::beat() {
 
 /// The ticks, in fixed steps and by the speed of the game.
 void FrameLoop::advance_match(double dt) {
+    frame_of = !sim_state || session_end_notified || sim_state->tick_count() == 0 ? nullptr
+               : game_state_mgr.paused()                                        ? &standing
+                                                                                : &playing;
     if (game_state_mgr.take_end() && sim_state && !sim_state->game_ended() && !osc::lua::mp_net_state().active()) {
         sim_state->leave();
         sim_state->tick();
@@ -356,6 +368,22 @@ void FrameLoop::log_cadence(long frame_index, std::chrono::steady_clock::time_po
         wall > 0.0 ? static_cast<double>(sim_ticks) / wall : 0.0);
 }
 
+/// For the match that was on the screen, once, and then the count begins anew.
+void FrameLoop::log_frames() {
+    const auto say = [](const char* when, FrameLengths& lengths) {
+        const auto f = lengths.figures();
+        lengths = {};
+        if (f.frames == 0) return;
+        spdlog::info("[frames] {}: {} in {:.1f} s, {:.1f} a second; middle {:.2f} ms, slowest 1 % {:.2f} ms, "
+                     "slowest 0.1 % {:.2f} ms, longest {:.2f} ms; over 33 ms {}, over 50 ms {}, over 100 ms {}",
+                     when, f.frames, f.seconds, f.seconds > 0 ? static_cast<double>(f.frames) / f.seconds : 0.0,
+                     f.middle, f.slowest_hundredth, f.slowest_thousandth, f.longest, f.over[0], f.over[1], f.over[2]);
+    };
+    say("playing", playing);
+    say("paused", standing);
+    frame_of = nullptr;
+}
+
 /// A frame of the loading screen. No beat, for there is no simulation yet.
 static void pump_ui_frame_no_beat(
     osc::lua::LuaState& ui_lua_state,
@@ -481,7 +509,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
         FrameLoop loop{ctx, renderer, input_handler};
         auto& prev_selection = loop.prev_selection;
-        auto prev_time = std::chrono::high_resolution_clock::now();
+        auto prev_time = std::chrono::steady_clock::now();
 
         osc::diagnostics::PictureSeries pictures(ctx, renderer, args);
         osc::diagnostics::CaptureCamera capture_camera(ctx, renderer, args);
@@ -522,9 +550,10 @@ bool run_windowed_session(const osc::BootContext& ctx,
         while (!renderer.should_close() && !renderer.device_lost()) {
             osc::Profiler::instance().begin_frame();
             osc::FrameMeter::next_frame();
-            auto now = std::chrono::high_resolution_clock::now();
+            auto now = std::chrono::steady_clock::now();
             double dt = std::chrono::duration<double>(now - prev_time).count();
             prev_time = now;
+            if (loop.frame_of) loop.frame_of->add(dt * 1000);
             // Not more than that, or it would never catch up.
             if (dt > 0.25) dt = 0.25;
 
@@ -685,6 +714,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
         osc::lua::set_replay_opener({});
         loop.log_cadence(frame_index, loop_wall_t0);
+        loop.log_frames();
 
         const bool all_captured = pictures.close(frame_index);
 

@@ -145,6 +145,7 @@ add_executable(osc_tests
     test_binding_contract_personality.cpp
     test_binding_contract_global.cpp
     test_overlay_context.cpp
+    test_frame_lengths.cpp
     test_frame_meter.cpp
     test_missing_bindings.cpp
     test_map_painting.cpp  # UI_Draw* and OnRenderWorld
