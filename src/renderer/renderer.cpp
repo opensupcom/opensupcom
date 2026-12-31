@@ -4299,7 +4299,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                                       &render_transforms_, water_animation_time,
                                       fog(sim),
                                       player_army_);
-        particle_system_.update(presentation_dt_, &sim.effect_registry());
+        particle_system_.update(presentation_dt_);
     }
     f32 p_eye_x, p_eye_y, p_eye_z;
     camera_.eye_position(p_eye_x, p_eye_y, p_eye_z);

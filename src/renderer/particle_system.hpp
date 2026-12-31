@@ -223,9 +223,8 @@ struct TrailGroup {
 /// here changes the match.
 class ParticleSystem {
 public:
-    /// What the scripts have made, ended and moved. An effect on an entity that is gone ends as
-    /// well.
-    void sync_effects(sim::SimState& sim,
+    /// What the scripts have made, ended and moved.
+    void sync_effects(const sim::SimState& sim,
                       EmitterBlueprintCache& bp_cache,
                       struct lua_State* L,
                       const RenderTransformInterpolator* render_transforms = nullptr,
@@ -236,9 +235,10 @@ public:
     /// The camera this frame, before sync_effects(). Without one every emitter counts as seen.
     void set_view(const std::optional<EmitterView>& view) { view_ = view; }
 
-    /// Throws new particles and takes away old ones. An emitter whose time is over also ends
-    /// its effect in `effects`, or it would come back.
-    void update(f32 dt, sim::IEffectRegistry* effects = nullptr);
+    /// Throws new particles and takes away old ones. An emitter ends here for the picture alone.
+    /// Its effect stays until the simulation ends it: the scripts hold it in their tables, and
+    /// what is in those must not go by where the camera looks.
+    void update(f32 dt);
 
     /// After update(). What an emitter has thrown is drawn wherever the emitter is by now, also
     /// beyond the edge of the map. They go into `room` when they fit, the buffer the GPU reads

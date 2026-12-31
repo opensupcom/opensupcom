@@ -2,6 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/game_profile.hpp"
+#include "lua/lua_state.hpp"
+#include "lua/moho_bindings.hpp"
+#include "lua/sim_bindings.hpp"
 #include "sim/decoy.hpp"
 #include "sim/manipulator.hpp"
 #include "sim/sim_state.hpp"
@@ -122,4 +125,19 @@ TEST_CASE("the digest knows how far a launch has come", "[digest]") {
     REQUIRE(launch(a));
     registry.set_current_tick(0);
     CHECK(a.digest() != b.digest());
+}
+
+TEST_CASE("the digest does not tell who watches", "[digest]") {
+    // Scripts of both games start a thread for the watched army alone, to show or to say something.
+    lua::LuaState watched, unwatched;
+    SimState a(watched.raw(), nullptr), b(unwatched.raw(), nullptr);
+    lua::register_moho_bindings(watched, a);
+    lua::register_sim_bindings(watched, a);
+    lua::register_moho_bindings(unwatched, b);
+    lua::register_sim_bindings(unwatched, b);
+    REQUIRE(watched.do_string("ForkThread(function() end)").ok());
+    a.tick();
+    b.tick();
+    REQUIRE(a.thread_manager().total_forked() == b.thread_manager().total_forked() + 1);
+    CHECK(a.compute_sync_digest().clock_rng_ids == b.compute_sync_digest().clock_rng_ids);
 }

@@ -108,6 +108,7 @@ add_executable(osc_tests
     test_army_start_height.cpp
     test_prop_categories.cpp
     test_digest_state.cpp
+    test_garbage_collection.cpp
     test_factory_rally.cpp
     test_enhance_command.cpp
     test_script_task.cpp
@@ -1635,6 +1636,15 @@ foreach(osc_seed_profile faf vanilla)
     set_tests_properties(sim_seed_gate_${osc_seed_profile} PROPERTIES
         SKIP_RETURN_CODE 77
         TIMEOUT 300)
+endforeach()
+
+# The same match without a window and with an observer in front of it.
+foreach(osc_watched_profile faf vanilla)
+    add_test(NAME watched_match_gate_${osc_watched_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_watched_match.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_watched_profile})
+    set_tests_properties(watched_match_gate_${osc_watched_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 600 PROCESSORS 2)
 endforeach()
 
 # A garbage collection takes nothing that is alive out of FAF's weak tables.

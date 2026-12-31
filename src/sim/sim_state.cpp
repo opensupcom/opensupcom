@@ -44,6 +44,7 @@ extern "C" {
 #include <cmath>
 #include <cctype>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <utility>
 #include <vector>
@@ -65,6 +66,12 @@ void retire_table(lua_State* L, int ref) {
     }
     lua_pop(L, 1);
     luaL_unref(L, LUA_REGISTRYINDEX, ref);
+}
+
+/// Lua collects when its heap has doubled, and does so again after each collection. No heap
+/// gets as far as this.
+void hold_collector(lua_State* L) {
+    if (L) lua_setgcthreshold(L, std::numeric_limits<int>::max());
 }
 
 void release_ref(lua_State* L, int& ref) {
@@ -107,6 +114,7 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
     : L_(L), thread_manager_(L), blueprint_store_(store),
       beam_trace_(std::getenv("OSC_BEAM_TRACE") != nullptr) {
     ++s_sim_generation_;
+    hold_collector(L_);
     effect_registry_.set_on_remove([this](IEffect& fx) {
         if (L_ && fx.lua_table_ref() >= 0) {
             luaL_unref(L_, LUA_REGISTRYINDEX, fx.lua_table_ref());
@@ -1174,26 +1182,35 @@ void SimState::tick() {
         }
     }
 
-    // No forced collection: retail has none, and Lua collects when its heap has doubled.
-    // OSC_LUA_GC_EVERY=<ticks> collects on a timer, to see how far a game depends on it
-    // (tools/compare_collections.py); OSC_LUA_WEAK_CHECK=<ticks> asks whether a collection
-    // takes anything alive out of the scripts' weak tables.
-    static const int collect_every = [] {
-        const char* v = std::getenv("OSC_LUA_GC_EVERY");
-        return v ? std::atoi(v) : 0;
-    }();
-    if (L_ && collect_every > 0 && tick_count_ % collect_every == 0)
-        lua_setgcthreshold(L_, 0);
-
     end_beat();
 
-    // After the beat, when nothing destroyed is left to be freed.
+    // OSC_LUA_WEAK_CHECK=<ticks> asks whether a collection takes anything alive out of the
+    // scripts' weak tables.
     static const int check_every = [] {
         const char* v = std::getenv("OSC_LUA_WEAK_CHECK");
         return v ? std::atoi(v) : 0;
     }();
     if (L_ && check_every > 0 && tick_count_ % check_every == 0)
         lua::log_weak_table_check(L_, tick_count_);
+
+    // Last, as in the original (exe 0x007519ad). OSC_LUA_GC_EVERY=<ticks> takes another distance.
+    static const u32 collect_every = [] {
+        const char* v = std::getenv("OSC_LUA_GC_EVERY");
+        const int ticks = v ? std::atoi(v) : 0;
+        return ticks > 0 ? static_cast<u32>(ticks) : TICKS_BETWEEN_COLLECTIONS;
+    }();
+    if (tick_count_ % collect_every == 0) collect_garbage();
+    hold_collector(L_); // a script or a check may have woken it
+}
+
+void SimState::collect_garbage() {
+    if (!L_) return;
+    PROFILE_ZONE("Sim::collect_garbage");
+    const int before = lua_getgccount(L_);
+    lua_setgcthreshold(L_, 0);
+    hold_collector(L_);
+    spdlog::debug("[lua] garbage collected after tick {}: {} KB, {} left", tick_count_, before,
+                  lua_getgccount(L_));
 }
 
 void SimState::end_beat() {
@@ -2389,7 +2406,10 @@ SyncDigest SimState::compute_sync_digest() const {
     clock.boolean(sim_random_.has_spare());
     clock.number(sim_random_.spare());
     clock.integer(entity_registry_.next_entity_id());
-    clock.integer(thread_manager_.next_thread_id());
+    // Not the number of the next thread, which says who watches: scripts of both games start
+    // some for the watched army alone, and when another is watched. The 1 stands for it in
+    // tests/data/determinism-digest.tsv.
+    clock.integer(1);
     clock.integer(next_command_id_);
     clock.integer(command_delay_);
     clock.boolean(game_ended_);

@@ -8,17 +8,13 @@
       by, further off, the same with units selected, and from the greatest height, with the
       game's interface, and plays the time between undrawn.
         --sample s   a native profile (`sample`) of s seconds after each of those points
-        --lua n      which script functions every n-th VM instruction is in. Needs --collect:
-                     to look at a thread makes its stack grow, which counts as heap and so
-                     moves the collector, on which a FAF game depends
+        --lua n      which script functions every n-th VM instruction is in
         --digest     the state's hash every 50 ticks, for `same`
         --plain      without --profile, for the other side of `same`
         --unit u     instructions or cycles, not time (macOS): a million is a "ms" then. The
                      first is the same in every run, whatever else the machine does
-        --collect n  a full collection of the scripts' garbage every n ticks. FAF keeps
-                     units in weak tables, so its game depends on when the collector runs,
-                     and another size of any script object moves that: `same` over more
-                     than about 12,000 ticks of FAF needs --collect 25 on both sides
+        --collect n  the scripts' garbage goes every n ticks and not as often as the engine
+                     does it. FAF keeps units in weak tables, so that is another game
   profile_game.py report <out folder>   medians, worst 1 % and means of every part
   profile_game.py compare <before> <after>   the same ticks of the same game, in pairs
   profile_game.py same <a> <b>           is it the same game? By its hashes and its log

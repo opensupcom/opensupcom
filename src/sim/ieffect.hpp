@@ -201,7 +201,7 @@ public:
     }
 
     /// By an index, not a search: there can be very many.
-    IEffect* find(u32 id) {
+    IEffect* find(u32 id) const {
         auto it = by_id_.find(id);
         if (it == by_id_.end()) return nullptr;
         // One that is destroyed counts as gone at once.

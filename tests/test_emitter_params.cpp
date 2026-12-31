@@ -116,7 +116,7 @@ struct EmitterFixture {
 
     void advance(f32 ticks) {
         particles.sync_effects(sim, cache, lua.raw());
-        particles.update(ticks * 0.1f, &sim.effect_registry());
+        particles.update(ticks * 0.1f);
     }
     std::span<const ParticleInstance> drawn() {
         return particles.build_instances(0, 0, 0);
@@ -486,6 +486,22 @@ TEST_CASE("CreateIfVisible decides once, on the first tick",
     CHECK(seen.particles.particle_count() == 6);
 }
 
+TEST_CASE("an emitter that ends for the picture does not end for the scripts",
+          "[particles][emitter]") {
+    // The scripts keep effects in their tables, and who looks where must not be in those.
+    EmitterFixture f(kEndless + "CreateIfVisible = true,\n" + curve("EmitRateCurve", 1) +
+                     curve("LifetimeCurve", 1));
+    const auto id = f.sim.effect_registry().all().back()->id();
+    f.look_from(60, 600);
+    f.advance(1);
+    REQUIRE(f.particles.active_emitter_count() == 0);
+    f.sim.tick();
+    CHECK(f.sim.effect_registry().find(id));
+    f.look_from(60); // and it does not begin again
+    for (int i = 0; i < 3; ++i) f.advance(1);
+    CHECK(f.particles.emitter_count() == 0);
+}
+
 TEST_CASE("batches are drawn by SortOrder, equals by blend mode, and the "
           "lowest under the water",
           "[particles][emitter]") {
@@ -611,7 +627,7 @@ TEST_CASE("a tick alone can hide an emitter that is on no entity, and show it",
     osc::map::VisibilityGrid grid = lit;
     const auto frame = [&] {
         f.particles.sync_effects(f.sim, f.cache, f.lua.raw(), nullptr, 0, &grid, 0);
-        f.particles.update(0.1f, &f.sim.effect_registry());
+        f.particles.update(0.1f);
         return f.particles.particle_count();
     };
     CHECK(frame() == 1);
@@ -780,7 +796,7 @@ TEST_CASE("what a dead unit's effect threw lives out its time",
     const auto frame = [&](osc::i32 player) {
         f.particles.sync_effects(f.sim, f.cache, f.lua.raw(), nullptr, 0.0f,
                                  fog, player);
-        f.particles.update(0.1f, &f.sim.effect_registry());
+        f.particles.update(0.1f);
         return f.drawn().size();
     };
     const auto thrown = frame(0);

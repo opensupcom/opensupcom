@@ -233,6 +233,7 @@ void drain_sim_callbacks(sim::SimCallbackQueue& queue, sim::SimState& sim,
 
     // These are the player's own orders, so in a network match they are sent to everybody.
     sim.set_human_input_active(true);
+    const size_t waiting = sim.destructions_pending();
 
     // Once for all of them.
     lua_pushstring(sim_L, "import");
@@ -308,8 +309,9 @@ void drain_sim_callbacks(sim::SimCallbackQueue& queue, sim::SimState& sim,
     // In the original they come with the player's commands (Moho 0x102c0260), at the
     // start of a beat whose end empties the queue, also while the game is paused
     // (0x103194a7). Ours come after the tick, and no frame is to show what they
-    // destroyed.
-    if (sim.destruction_pending()) sim.end_beat();
+    // destroyed. What loading has destroyed waits for the end of the first tick: the interface
+    // names the player's commander before it, and for an observer it does not.
+    if (sim.destructions_pending() > waiting) sim.end_beat();
 }
 
 } // namespace osc::lua

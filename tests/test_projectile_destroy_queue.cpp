@@ -351,6 +351,24 @@ TEST_CASE("what a player's callback destroys goes without a tick",
     CHECK(f.sim.tick_count() == ticks);
 }
 
+TEST_CASE("a callback that destroys nothing leaves the rest to the tick", "[unit][destroy]") {
+    // As at the start of a match: a script has destroyed something, no tick has been, and the
+    // interface names the player's commander.
+    DestructionFixture f;
+    const auto id = f.projectile("gone").entity_id();
+    f.script("gone.OnDestroy = function(self) destroys = destroys + 1 end gone:Destroy()");
+    osc::sim::SimCallbackQueue queue;
+    osc::sim::SimCallbackEntry call;
+    call.func_name = "ProcessInfo";
+    queue.push(std::move(call));
+    osc::lua::drain_sim_callbacks(queue, f.sim, f.lua.raw());
+    CHECK(f.integer("destroys") == 0);
+    CHECK(f.sim.entity_registry().find(id) != nullptr);
+    f.sim.tick();
+    CHECK(f.integer("destroys") == 1);
+    CHECK(f.sim.entity_registry().find(id) == nullptr);
+}
+
 TEST_CASE("pending destruction callback order contributes to sync digest",
           "[projectile][binding]") {
     DestructionFixture first;

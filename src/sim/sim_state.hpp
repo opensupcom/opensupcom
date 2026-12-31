@@ -214,10 +214,17 @@ public:
     /// Prop:AddBoundedProp: at most 1000 such props stand on the map. For one more the least
     /// important goes, and of equals the oldest (exe 0x0068b6c0).
     void add_bounded_prop(const Entity& prop, i32 priority);
-    bool destruction_pending() const { return !pending_destruction_.empty(); }
+    size_t destructions_pending() const { return pending_destruction_.size(); }
     /// The end of a beat: what has been destroyed goes, until nothing is left. A tick
     /// ends with it, and so do the player's callbacks between two ticks.
     void end_beat();
+
+    /// The original has 70 beats between two collections, and a thread for them that no picture
+    /// waits for. Here each stops the match, for 60 to 120 ms late in it, so there are fewer.
+    static constexpr u32 TICKS_BETWEEN_COLLECTIONS = 300;
+    /// All garbage of the scripts goes. FAF counts dead units in weak tables until then, so it is
+    /// done at fixed moments and never by Lua itself, whose own moment is one of the heap's size.
+    void collect_garbage();
 
     /// This order has a beacon, which goes when nobody has the order any more.
     void remember_ferry(const std::shared_ptr<SharedOrder>& order);

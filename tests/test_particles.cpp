@@ -515,26 +515,6 @@ TEST_CASE("Infinite-lifetime emitter never self-terminates (Lifetime<0)",
     REQUIRE(psys.emitter_count() == 1);
 }
 
-TEST_CASE("Completed finite emitter expires its backing IEffect",
-          "[particles][system][lifetime]") {
-    using namespace osc::renderer;
-
-    // One that is over is marked as destroyed, or it would come back in the next frame.
-    osc::sim::IEffectRegistry reg;
-    auto* fx = reg.create();
-    const auto fx_id = fx->id();
-    REQUIRE(reg.find(fx_id) != nullptr);
-
-    ParticleSystem psys;
-    EmitterBlueprintData bp;
-    bp.lifetime = 2.0f;
-    bp.repeattime = 2.0f;
-    psys.seed_emitter_for_test(&bp, 0.0f, 0.0f, 0.0f, fx_id);
-
-    for (int i = 0; i < 60; ++i) psys.update(0.05f, &reg); // 3 s
-    REQUIRE(reg.find(fx_id) == nullptr); // destroyed on completion
-}
-
 // -- Without a renderer --
 // The simulation takes them away itself, or there would be more and more.
 
