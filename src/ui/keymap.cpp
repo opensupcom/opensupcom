@@ -110,8 +110,10 @@ std::vector<int> glfw_keys_of(int key_code) {
             if (vk_to_key_code(i) == key_code) vk = i;
     std::vector<int> keys;
     if (vk > 255) return keys;
-    for (int key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key)
-        if (glfw_key_to_vk(key) == vk) keys.push_back(key);
+    for (int key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key) {
+        const bool same = key == GLFW_KEY_SPACE || (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z');
+        if (glfw_key_to_vk(key) == vk && (key != vk || same)) keys.push_back(key); // else GLFW has no such key
+    }
     return keys;
 }
 
