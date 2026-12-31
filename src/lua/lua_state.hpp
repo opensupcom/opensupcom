@@ -28,7 +28,7 @@ constexpr const char* REG_UI_STATE_FLAG = "osc_is_ui_state";
 /// Which libraries a state opens, as in retail (exe 0x00976220): OsIo is for the init file's
 /// own state, which is soon gone, and Base for the rules, the simulation and the interface.
 /// `io` and `os` are for OsIo only, because map and mod scripts run in the others, and those
-/// are downloads.
+/// are downloads. In OsIo they change files in one folder only (start_script_files.hpp).
 enum class StandardLibraries { Base, OsIo };
 
 class LuaState {

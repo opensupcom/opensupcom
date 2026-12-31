@@ -429,6 +429,8 @@ faf_launch_gate	install-faf
 # Unit tests with a SKIP() in them, by their names.
 the shipped music bed actually decodes	audio
 path round trips cover symlinks	symlink
+a link counts for the place that it leads to	symlink
+a file that has a second name elsewhere is not written to	symlink
 Folder mount: links are followed, and a broken one is not there	symlink
 a read-only config directory fails the write without a partial file	nonroot
 shape 6: chmod 000 fa-path -> fa_path_unreadable	nonroot

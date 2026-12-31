@@ -88,7 +88,7 @@ TEST_CASE("an init file that empties a folder in LOCAL_APPDATA empties ours", "[
     // FAF's does so with the cache of the original game, which is the player's. The home folder
     // is made up. Windows does not go by it, so the name in it is one that no program has.
     Folders f("local-appdata");
-    const fs::path home = f.root / "home", cache = "OpenSupcom test of the init file/cache";
+    const fs::path home = f.root / "home", cache = "Gas Powered Games/OpenSupcom test/cache";
 #ifdef _WIN32
     const osc::test::ScopedEnv system("LOCALAPPDATA", home.string().c_str());
     const fs::path theirs = home / cache;

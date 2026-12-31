@@ -56,7 +56,7 @@ It plays like the original, but not every detail is the same. See the [known iss
 - **A Mac with Apple Silicon**. Made for macOS 26 and later, tested on macOS 27
 - **Supreme Commander: Forged Alliance**, tested with version 1.6.6. [How to get the files onto a Mac](docs/game-files.md)
 - **Optional: the data folder of the FAF client**, tested with game version 3836. Treat it like a program: use the one from
-  your own FAF client, not a copy from a stranger, because it contains scripts that can [access your files](SECURITY.md).
+  your own FAF client, not a copy from a stranger, because it contains scripts that can [read your files](SECURITY.md).
 
 **Windows and Linux are the goal too.** The engine builds on both and passes the tests that need no files of the game, but
 nobody has played it there yet. Want to be the first? Build it on [Linux](docs/building/linux.md) or on

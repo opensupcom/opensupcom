@@ -4,6 +4,7 @@ add_library(osc_core STATIC
     log.cpp
     preferences.cpp
     localization.cpp
+    own_folder.cpp
     game_state.cpp
     frame_lengths.cpp
     frame_meter.cpp

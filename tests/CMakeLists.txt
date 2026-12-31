@@ -23,6 +23,7 @@ add_executable(osc_tests
     test_lua_state.cpp
     test_binding_placement.cpp
     test_init_loader.cpp
+    test_start_script_files.cpp
     test_blueprint_loading.cpp
     test_unit_script_class.cpp  # the script class of factories
     test_map.cpp

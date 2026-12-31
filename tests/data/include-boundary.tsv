@@ -474,6 +474,7 @@ edge	lua	core	lua/session_manager.hpp
 edge	lua	core	lua/sim_bindings.cpp
 edge	lua	core	lua/sim_loader.hpp
 edge	lua	core	lua/smoke_test.hpp
+edge	lua	core	lua/start_script_files.cpp
 edge	lua	core	lua/string_bindings.cpp
 edge	lua	core	lua/string_bindings.hpp
 edge	lua	core	lua/sync_channel.cpp

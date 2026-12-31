@@ -22,15 +22,19 @@ list and delete saved games and replays in its own folder, put the folder of a d
 page (`http` or `https`) in your browser, and connect to a network game. A way to do more than that is a security problem
 too. `tests/test_script_sandbox.cpp` has the tests.
 
-**The start file: everything that you can do.** Before the menu one script runs that says which folders and archives belong
-to the game. It gets `io` and `os`, as in the original, and with them it can read, change and delete your files and start
-programs. OpenSupcom does not check what it does. When it has ended, its Lua state is closed, and no other script gets into
-it.
+**The start file: read all your files, and change none.** Before the menu one script runs that says which folders and archives
+belong to the game. It gets `io` and `os`, as in the original, and with them it can read every file that you can read. It cannot
+start programs, and it can write, rename and delete in one folder alone, `Gas Powered Games` beside your settings. The original
+game keeps its cache in a folder of that name, and FAF's start file empties it; here that is ours, and the original's stays as it
+is. What the script tries elsewhere is refused and stands in the log. A way round that is a security problem too: the rule is in
+`src/lua/start_script_files.cpp`, and `tests/test_start_script_files.cpp` has the tests. When the script has ended, its Lua state is
+closed, and no other script gets into it.
 
 - For the original game the start file is our own, `src/bootstrap/lua/init_retail.lua`.
 - For FAF it is `bin/init_faf.lua` in FAF's data folder. It loads `fa_path.lua` from the same data folder, and could load any
   other file.
 - With `--init` it is the file that you name.
 
-So use only a FAF folder that comes from the FAF client itself or from a computer you trust, and do not start with an init
+It could name a folder of yours as one of the game's. The scripts of the menu could then read what is in there and open a web page
+with it. So use only a FAF folder that comes from the FAF client itself or from a computer you trust, and do not start with an init
 file that a stranger gave you.

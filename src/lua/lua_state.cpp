@@ -2,6 +2,7 @@
 #include "lua/lua_shape.hpp"
 #include "lua/loader_trace.hpp"
 #include "lua/lua_profiler.hpp"   // note_cfunction_name
+#include "lua/start_script_files.hpp"
 #include "vfs/virtual_file_system.hpp"
 #include "blueprints/blueprint_store.hpp"
 
@@ -62,7 +63,10 @@ LuaState::LuaState(StandardLibraries libs) {
     luaopen_base(L_);
     luaopen_table(L_);
     // luaopen_io registers `os` as well as `io` (liolib.c).
-    if (libs == StandardLibraries::OsIo) luaopen_io(L_);
+    if (libs == StandardLibraries::OsIo) {
+        luaopen_io(L_);
+        guard_start_script_files(L_);
+    }
     luaopen_string(L_);
     luaopen_math(L_);
     luaopen_debug(L_);
