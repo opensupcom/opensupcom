@@ -27,6 +27,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.
 - FAF: holding `Alt` or `Ctrl` counts, in *Hold alt to force attack move*, in the hotbuild keys and when you paint on the map.
 - Large battles slow the game down less, most of all with FAF.
+- The cloud over a Cybran nuclear hit has its full size. It was drawn at a third of it.
 
 ## 0.2.0, 31 December 2026
 
