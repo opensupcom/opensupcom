@@ -457,6 +457,7 @@ private:
     VkPipelineLayout unit_layout_ = VK_NULL_HANDLE;
     VkPipeline water_pipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout water_layout_ = VK_NULL_HANDLE;
+    VkPipeline plain_water_pipeline_ = VK_NULL_HANDLE;
     VkPipeline water_mask_pipeline_ = VK_NULL_HANDLE;
     VkPipeline shoreline_mask_pipeline_ = VK_NULL_HANDLE;
     /// One pipeline per device state among the passes of the technique table, whose program

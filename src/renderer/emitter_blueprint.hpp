@@ -96,6 +96,9 @@ struct EmitterBlueprintData {
     bool snap_to_waterline = false;
     bool only_emit_on_water = false;
     bool interpolate_emission = true;
+    /// LowFidelity, MedFidelity, HighFidelity: whether there is such an effect at graphics_Fidelity
+    /// 0, 1 and 2.
+    std::array<bool, 3> at_fidelity{true, true, true};
 
     std::string texture_path;
     std::string ramp_texture_path;

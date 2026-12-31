@@ -4,6 +4,10 @@
 
 namespace osc::renderer {
 
+/// `graphics_Fidelity`, the option Fidelity: 0 Low, 1 Medium, 2 High. We have the last two, and at
+/// Low only fewer effects than at Medium.
+u32 graphics_fidelity();
+
 /// The console's switches for the picture, read once a frame, because a script may change one
 /// in the middle.
 struct PresentationSwitches {
@@ -38,6 +42,7 @@ struct PresentationSwitches {
     bool sky = true; ///< ren_SkyDome (EXE 0xfb7d16), the option "Render Sky"
     /// `ui_FootprintMinThickness` (exe 0x00fb7a94): of a line round a building.
     f32 square_min_pixels = 2.0f;
+    u32 fidelity = 2; ///< graphics_fidelity()
     bool render_shadows = true;
     /// `shadow_Fidelity`: 1 Low, 2 Medium, 3 High. The original keeps the depth of a shadow in 8
     /// bits at 1 and in 16 at 2 and 3 (exe 0x00803fd5); at 3 alone an edge on a unit is soft (exe

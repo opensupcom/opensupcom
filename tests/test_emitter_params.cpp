@@ -35,6 +35,7 @@
 #include "sim/entity_registry.hpp"
 #include "sim/ieffect.hpp"
 #include "sim/sim_state.hpp"
+#include "ui/console_var.hpp"
 
 extern "C" {
 #include "lua.h"
@@ -178,6 +179,27 @@ TEST_CASE("ScaleEmitter multiplies every length of an effect and nothing "
         plain.advance(1);
         scaled.advance(1);
     }
+}
+
+TEST_CASE("an effect is there at the steps of Fidelity that its blueprint names",
+          "[particles][emitter]") {
+    osc::ui::console_vars_reset();
+    const auto* fidelity = osc::ui::find_console_var("graphics_Fidelity");
+    REQUIRE(fidelity);
+    const std::string body = kEndless + curve("EmitRateCurve", 1) + curve("LifetimeCurve", 50) +
+                             curve("StartSizeCurve", 1) + curve("EndSizeCurve", 1);
+    const std::array<std::string, 3> name{"LowFidelity", "MedFidelity", "HighFidelity"};
+    for (size_t step = 0; step < name.size(); ++step) {
+        INFO("at " << step);
+        osc::ui::console_var_apply(*fidelity, std::to_string(step));
+        for (size_t off = 0; off <= name.size(); ++off) { // the last leaves out none
+            EmitterFixture f(body + (off < name.size() ? name[off] + " = false,\n" : ""));
+            f.advance(1);
+            f.advance(1);
+            CHECK(f.drawn().empty() == (off == step));
+        }
+    }
+    osc::ui::console_vars_reset();
 }
 
 TEST_CASE("ScaleEmitter widens the spawn radius",

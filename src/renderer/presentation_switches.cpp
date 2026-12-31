@@ -6,6 +6,10 @@
 
 namespace osc::renderer {
 
+u32 graphics_fidelity() {
+    return static_cast<u32>(std::clamp(ui::console_var_int("graphics_Fidelity", 2), 0LL, 2LL));
+}
+
 PresentationSwitches PresentationSwitches::current() {
     // The values with which the exe begins.
     return {
@@ -34,6 +38,7 @@ PresentationSwitches PresentationSwitches::current() {
         .playable_boundary = ui::console_var_bool("ren_PlayableBoundary", true),
         .sky = ui::console_var_bool("ren_SkyDome", true),
         .square_min_pixels = ui::console_var_float("ui_FootprintMinThickness", 2.0f),
+        .fidelity = graphics_fidelity(),
         // No shadows at shadow_Fidelity 0 (exe 0x007fd8b3, 0x0080450d).
         .render_shadows = ui::console_var_bool("ren_Shadows", true) &&
                           ui::console_var_int("shadow_Fidelity", 3) > 0,

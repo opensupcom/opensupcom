@@ -109,7 +109,7 @@ struct DecalPush {
 static_assert(sizeof(DecalPush) == sizeof(f32) * 10);
 
 /// mesh_vert / mesh_frag push block: bone offsets, material family and pass, shell offset.
-constexpr u32 MESH_PUSH_SIZE = 20;
+constexpr u32 MESH_PUSH_SIZE = 24;
 
 /// The families that fill a battle: units, trees, rocks and wrecks. Each has a program of
 /// mesh_frag that can do nothing else. Most of them then never discard, and the GPU need not
@@ -1634,6 +1634,7 @@ void Renderer::create_pipelines() {
     auto uf = compile_glsl(device_, shaders::unit_frag, "unit.frag", false);
     auto wv = compile_glsl(device_, shaders::water_vert, "water.vert", true);
     auto wf = compile_glsl(device_, shaders::water_frag, "water.frag", false);
+    auto wpf = compile_glsl(device_, shaders::plain_water_frag, "plain_water.frag", false);
     auto wmf = compile_glsl(device_, shaders::water_mask_frag,
                             "water_mask.frag", false);
     auto smf = compile_glsl(device_, shaders::shoreline_mask_frag,
@@ -1662,7 +1663,7 @@ void Renderer::create_pipelines() {
                              "terrain_normal_basis.frag", false);
 
     // One of them did not compile.
-    if (!tv || !tf || !uv || !uf || !wv || !wf || !wmf || !smf || !mv || !mf ||
+    if (!tv || !tf || !uv || !uf || !wv || !wf || !wpf || !wmf || !smf || !mv || !mf ||
         !dv || !df || !dwf || !dgf || !dgmf || !tnv || !tnf || !tndv ||
         !tndf || !tnbv || !tnbf) {
         spdlog::error("One or more shaders failed to compile");
@@ -1900,6 +1901,21 @@ void Renderer::create_pipelines() {
             .set_descriptor_set_layout(scene_ubo_ds_layout_)  // set=0: scene UBO
             .add_descriptor_set_layout(water_tex_ds_layout_)  // set=1: wave normals
             .build(device_, scene_render_pass_, &water_layout_);
+
+        plain_water_pipeline_ = PipelineBuilder()
+            .set_shaders(wv, wpf)
+            .set_vertex_input(&binding, 1, attrs.data(),
+                              static_cast<u32>(attrs.size()))
+            .set_depth_test(true, false)
+            .set_blend_factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+            .set_color_write_mask(VK_COLOR_COMPONENT_R_BIT |
+                                  VK_COLOR_COMPONENT_G_BIT |
+                                  VK_COLOR_COMPONENT_B_BIT)
+            .set_cull_mode(VK_CULL_MODE_NONE, VK_FRONT_FACE_COUNTER_CLOCKWISE)
+            .set_push_constant(WaterRenderer::PUSH_CONSTANT_SIZE,
+                               VK_SHADER_STAGE_VERTEX_BIT |
+                                   VK_SHADER_STAGE_FRAGMENT_BIT)
+            .build_variant(device_, scene_render_pass_, water_layout_);
 
         water_mask_pipeline_ = PipelineBuilder()
             .set_shaders(wv, wmf)
@@ -4944,11 +4960,14 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     // -- The reflection in the water --
     // Only units, as in retail (WRenViewport::RenderReflections).
-    const bool high_fidelity_water =
-        water_enabled_ && water_renderer_.has_water() && water_pipeline_ &&
+    const bool water_drawn =
+        water_enabled_ && water_renderer_.has_water() && water_pipeline_ && plain_water_pipeline_ &&
         water_mask_pipeline_ && shoreline_mask_pipeline_ && water_tex_ds_ &&
         water_mask_tex_ds_ &&
         water_reflection_framebuffer_ && scene_resume_render_pass_;
+    // Below graphics_Fidelity 2 the water neither bends nor mirrors anything, and has no shoreline
+    // (exe 0x00816cc0, 0x007fdf90, 0x007fdf02).
+    const bool high_fidelity_water = water_drawn && presentation.fidelity >= 2;
     if (high_fidelity_water) {
         PROFILE_ZONE("Render::water_reflection");
         const u32 reflection_w = std::max(window_width_ / 2, 1u);
@@ -5007,6 +5026,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             u32 materialFamily;
             u32 materialPass;
             f32 normalOffset;
+            u32 hardShadows;
         } pc{};
         VkPipeline bound = VK_NULL_HANDLE;
         for (const auto& group : unit_renderer_.mesh_groups()) {
@@ -5071,6 +5091,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                     bound = pipe;
                 }
                 pc.materialPass = pass;
+                pc.hardShadows = presentation.fidelity < 2 && !group.mesh->soft_at_medium;
                 pc.normalOffset = blueprints::normal_offset(group.passes[pass]);
                 vkCmdPushConstants(cmd_buf_[fi], mesh_layout_,
                                    VK_SHADER_STAGE_VERTEX_BIT |
@@ -5316,6 +5337,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             u32 materialFamily;
             u32 materialPass;
             f32 normalOffset;
+            u32 hardShadows;
         } mesh_pc{};
         static_assert(sizeof(mesh_pc) == MESH_PUSH_SIZE);
 
@@ -5383,6 +5405,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                     bound_pipe = pass_pipe;
                 }
                 mesh_pc.materialPass = pass;
+                mesh_pc.hardShadows = presentation.fidelity < 2 && !group.mesh->soft_at_medium;
                 mesh_pc.normalOffset =
                     blueprints::normal_offset(group.passes[pass]);
                 vkCmdPushConstants(cmd_buf_[fi], mesh_layout_,
@@ -5451,7 +5474,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     }
 
     WaterRenderer::WaterPushConstants water_pc{};
-    if (high_fidelity_water) {
+    if (water_drawn) {
         std::memcpy(water_pc.surface_color, water_renderer_.surface_color(),
                     sizeof(f32) * 3);
         water_pc.surface_color[3] = water_renderer_.sun_shininess();
@@ -5482,7 +5505,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         water_pc.normal_movement_23[1] = movement2[1];
         water_pc.normal_movement_23[2] = movement3[0];
         water_pc.normal_movement_23[3] = movement3[1];
-
+    }
+    if (high_fidelity_water) {
         // Only the alpha: where there is water at all (TWaterLayAlphaMask).
         vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                           water_mask_pipeline_);
@@ -5619,9 +5643,9 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     }
 
     // 5. The water.
-    if (high_fidelity_water) {
+    if (water_drawn) {
         vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
-                          water_pipeline_);
+                          high_fidelity_water ? water_pipeline_ : plain_water_pipeline_);
 
         vkCmdBindDescriptorSets(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 water_layout_, 0, 1, &scene_ubo_ds_[fi],
@@ -6666,6 +6690,8 @@ void Renderer::destroy_pipelines() {
     vkDestroyPipelineLayout(device_, unit_layout_, nullptr);
     if (water_pipeline_)
         vkDestroyPipeline(device_, water_pipeline_, nullptr);
+    if (plain_water_pipeline_)
+        vkDestroyPipeline(device_, plain_water_pipeline_, nullptr);
     if (water_mask_pipeline_)
         vkDestroyPipeline(device_, water_mask_pipeline_, nullptr);
     if (shoreline_mask_pipeline_)

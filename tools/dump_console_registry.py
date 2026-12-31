@@ -228,7 +228,7 @@ NOTES = {
     "ui_KeyboardRotateAccelerateMultiplier": "Options slider. No consumer yet.",
     "ui_AlwaysRenderStrategicIcons": "Options slider. No consumer yet.",
     "cam_ZoomAmount": "Options slider / misckeyactions. No consumer yet.",
-    "graphics_Fidelity": "Options slider. No consumer yet.",
+    "graphics_Fidelity": "IMPLEMENTED. Medium and High; Low has only fewer effects than Medium.",
     "shadow_Fidelity": "IMPLEMENTED. Off, Low, Medium, High.",
     "ren_Bloom": "Options slider. Read by the renderer.",
     "ren_SkyDome": "Options slider. Read by the renderer.",

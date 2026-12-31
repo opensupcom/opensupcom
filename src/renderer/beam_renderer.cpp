@@ -2,6 +2,7 @@
 #include "renderer/draw_counter.hpp"
 #include "renderer/effect_visibility.hpp"
 #include "renderer/growing_buffer.hpp"
+#include "renderer/presentation_switches.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/shader_utils.hpp"
 #include "renderer/texture_cache.hpp"
@@ -42,6 +43,7 @@ std::vector<BeamDraw> collect_beams(const sim::SimState& sim,
     const EmitterView* view) {
     stats={};
     std::vector<BeamDraw> out;
+    const u32 fidelity=graphics_fidelity();
     const auto& registry=sim.entity_registry();
     for (const auto& ptr:sim.effect_registry().all()) {
         if (!ptr || ptr->destroyed()) continue;
@@ -94,6 +96,7 @@ std::vector<BeamDraw> collect_beams(const sim::SimState& sim,
         if (!bp || bp->bp_class!=EmitterClass::Beam || bp->beam_blend>=5) {
             ++stats.unimplemented; continue;
         }
+        if (!bp->at_fidelity[fidelity]) continue;
         if (weapon) {
             ++stats.weapon;
         } else if (target) {

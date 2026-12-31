@@ -122,7 +122,7 @@ OSC_CVAR("fog_DistanceFog", Bool, Render,
 OSC_CVAR("fog_OffsetMultiplier", Float, Render,
          "")
 OSC_CVAR("graphics_Fidelity", Int, Render,
-         "Options slider. No consumer yet.")
+         "IMPLEMENTED. Medium and High; Low has only fewer effects than Medium.")
 OSC_CVAR("graphics_FidelitySupported", Int, Render,
          "")
 OSC_CVAR("lob_IgnoreNames", String, UI,

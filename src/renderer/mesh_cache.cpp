@@ -1,4 +1,5 @@
 #include "renderer/mesh_cache.hpp"
+#include "core/game_profile.hpp"
 #include "core/profiler.hpp"
 #include "sim/scm_parser.hpp"
 #include "blueprints/blueprint_store.hpp"
@@ -107,6 +108,7 @@ void apply_technique(GPUMesh& gpu, const blueprints::TechniqueRecord& tech) {
     gpu.parameter = tech.parameter;
     gpu.render_stage = tech.render_stage;
     gpu.shadow_alpha_clip = tech.shadow_alpha_clip();
+    gpu.soft_at_medium = blueprints::soft_shadows_at_medium(tech.name, osc::faf_mesh_effect_file());
     if (!tech.casts_shadow())
         gpu.render_stage &= static_cast<u8>(~blueprints::STAGE_DEPTH);
     gpu.passes = {tech.passes.data(), tech.pass_count};

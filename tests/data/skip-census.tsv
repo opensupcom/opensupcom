@@ -49,6 +49,7 @@ picture_quality_capture_antialiasing	install-faf,render
 picture_quality_capture_shadows	install-faf,render
 picture_quality_capture_textures	install-faf,render
 picture_quality_capture_ground	install-faf,render
+picture_quality_capture_fidelity	install-faf,render
 interface_edges_faf	install-faf,render
 interface_edges_vanilla	install-vanilla,render
 units_from_afar_capture_faf	install-faf,render
@@ -434,6 +435,7 @@ naval_gate_vanilla	install-vanilla
 attack_precedence_faf	install-faf
 # These draw on a real graphics card, but show nothing (tests/gpu_probe.hpp).
 the sun highlight peaks where the sun mirrors into the eye	render
+The water below High is a tint by its depth, and the crests of the waves on it	render
 Range rings are drawn as the outline of all of a group	render
 A wreck is crumpled along all three axes by the x of its place	render
 A wreck is dark by its noise picture, not without one	render

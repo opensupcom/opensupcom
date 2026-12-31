@@ -246,6 +246,17 @@ bool faf_program(const Fields& pass) {
     return field(pass, "pixelshader", "").find(" PBR_") != std::string::npos;
 }
 
+/// Whether a pixel program is compiled with the soft edge of shadows: the one parameter that says
+/// so is the third where the first two are about the texture or the fading, and else the first.
+bool soft_shadows(const Fields& pass) {
+    const std::string call = program(field(pass, "pixelshader", ""));
+    std::vector<std::string> given;
+    std::istringstream list(call.substr(call.find('(') + 1, call.rfind(')') - call.find('(') - 1));
+    for (std::string one; std::getline(list, one, ',');) given.push_back(one);
+    const bool third = std::regex_search(call, std::regex("NormalMappedPS|FadePS"));
+    return given.size() > (third ? 2u : 0u) && given[third ? 2 : 0] == "true";
+}
+
 void compare(const TechniqueRecord& row, const FxTechnique& fx) {
     INFO("technique " << row.name);
     CHECK(row.render_stage ==
@@ -404,9 +415,22 @@ TEST_CASE("every technique row says what the game's own mesh.fx says",
         }
         INFO("game " << game.name);
         const vfs::ZipMount effects(gamedata / game.effects);
-        const auto techniques = drawn_techniques(parse_effect(
+        const auto all = parse_effect(
             text_of(effects, "/effects/mesh.fx"),
-            state_macros(text_of(effects, "/effects/d3d9states.compat"))));
+            state_macros(text_of(effects, "/effects/d3d9states.compat")));
+        const auto techniques = drawn_techniques(all);
+        int at_medium = 0;
+        for (const auto& technique : all) {
+            if (technique.fidelity != 1 || technique.passes.empty() ||
+                !technique.annotations.contains("fidelity"))
+                continue;
+            INFO("at medium " << technique.name);
+            const bool faf = game.profile == GameProfile::FafExe;
+            if (!find_technique(technique.name)) continue;
+            CHECK(soft_shadows_at_medium(technique.name, faf) == soft_shadows(technique.passes[0]));
+            ++at_medium;
+        }
+        CHECK(at_medium > 20);
         // The parser read the file, not a fragment of it.
         REQUIRE(techniques.size() > 40);
         const auto scrolling =

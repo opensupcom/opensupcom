@@ -715,6 +715,38 @@ void main() {
 }
 )glsl";
 
+// The water below High: a tint that is thicker where it is deep, and the crests of the waves over
+// it. They are two passes in the original, and one here: blended with the factors 1 and 1 - alpha.
+const char* plain_water_frag = R"glsl(
+#version 450
+)glsl" OSC_SCENE_UBO(0) R"glsl(
+layout(set = 1, binding = 0) uniform sampler2D waveNormal0;
+layout(set = 1, binding = 1) uniform sampler2D waveNormal1;
+layout(set = 1, binding = 2) uniform sampler2D waveNormal2;
+layout(set = 1, binding = 3) uniform sampler2D waveNormal3;
+layout(set = 1, binding = 4) uniform sampler2D utilityTexture;
+
+layout(location = 0) in vec2 mapUV;
+layout(location = 1) in vec4 waveUV01;
+layout(location = 2) in vec4 waveUV23;
+
+layout(location = 0) out vec4 outColor;
+
+)glsl" OSC_DISTANCE_FOG R"glsl(
+void main() {
+    float depth = texture(utilityTexture, mapUV).g;
+    // FAF has a colour of its own, and it covers more.
+    bool vanilla = scene.camBack.w > 0.5;
+    vec3 tint = vanilla ? vec3(0.7647, 0.8784, 0.9647) : vec3(0.1, 0.5, 1.0);
+    float cover = vanilla ? min(depth, 0.3) : max(depth, 0.1);
+    float crest = clamp(texture(waveNormal0, waveUV01.xy).a + texture(waveNormal1, waveUV01.zw).a
+                        + texture(waveNormal2, waveUV23.xy).a + texture(waveNormal3, waveUV23.zw).a
+                        - 1.0, 0.0, 1.0);
+    outColor = vec4(mix(cover * distanceFog(tint), distanceFog(vec3(1.0)), crest),
+                    1.0 - (1.0 - cover) * (1.0 - crest));
+}
+)glsl";
+
 // Both masks write alpha only, where the picture is to have water. This one goes
 // by a mask of the land in squares of two ogrids, and leaves out every square with
 // a corner on land; shoreline_mask_frag fills those in.
@@ -747,6 +779,7 @@ layout(push_constant) uniform PushConstants {
     uint materialFamily;
     uint materialPass;
     float normalOffset; // how far this pass stands off the mesh, in world units
+    uint hardShadows;
 } pc;
 
 // Of the vertex: both texture places, the first of four bone indices, the authored basis.
@@ -876,6 +909,7 @@ layout(push_constant) uniform PushConstants {
     uint materialFamily;
     uint materialPass;
     float normalOffset;
+    uint hardShadows; // one reading of the shadow map at most
 } pc;
 
 // A pipeline may be made for one family. The general program asks the draw, and it alone is
@@ -952,7 +986,7 @@ float sunOn(vec3 normal) {
 
 float shadowedSun(vec3 normal) {
     float sun = sunOn(normal);
-    return sun > 0.0 ? sun * sunReaching(fragWorldPos, true) : 0.0;
+    return sun > 0.0 ? sun * sunReaching(fragWorldPos, pc.hardShadows == 0u) : 0.0;
 }
 
 // A normal map keeps x in green and y in alpha. The basis is the authored one, mirrored where
@@ -1113,7 +1147,7 @@ vec4 painted() {
     // Glass takes the plain shadow of vanilla's older programs.
     // Where the sun is behind the surface nobody asks for its shadow, but for our own look.
     float open = f.toSun > 0.0 || family() == 0u
-        ? sunReaching(fragWorldPos, family() != GlassAlpha) : 0.0;
+        ? sunReaching(fragWorldPos, family() != GlassAlpha && pc.hardShadows == 0u) : 0.0;
     float sun = finish.sun * clamp(f.toSun, 0.0, 1.0) * open;
     vec3 light = returned(scene.sunAmbience.rgb + sun * scene.sunColor.rgb,
                           finish.multiplier * scene.sun.w);

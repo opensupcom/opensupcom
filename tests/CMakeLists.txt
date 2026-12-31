@@ -2344,7 +2344,7 @@ foreach(osc_oc_game faf vanilla)
 endforeach()
 
 # The options for the quality of the picture: more of it at each step, in pictures of one match.
-foreach(osc_pq_option antialiasing shadows textures ground)
+foreach(osc_pq_option antialiasing shadows textures ground fidelity)
     add_test(NAME picture_quality_capture_${osc_pq_option}
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_SOURCE_DIR}/tools/check_picture_quality_capture.py"

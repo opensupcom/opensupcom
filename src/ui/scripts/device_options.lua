@@ -7,6 +7,7 @@ local logic = import('/lua/options/optionslogic.lua')
 -- 0x00911cf6). We begin with the best, which every chip that we run on can do, and FAF's shadows
 -- may be finer than its own 2048.
 local best = {
+    fidelity = {default = 2},
     shadow_quality = {default = 3, worked = 0},
     texture_level = {default = 0},
     shadow_resolution = {default = 4096, custom = {min = 512, max = 4096, inc = 256}},
