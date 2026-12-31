@@ -243,7 +243,8 @@ public:
     /// The height of the water plane; far below everything on a map without
     /// water (STIMap::GetWaterElevation).
     f32 water_level() const;
-    /// 0 without a map. Here so that the interface needs nothing of `map`.
+    /// The ground, or the water where that is higher. 0 without a map. Here so that the interface
+    /// needs nothing of `map`.
     f32 surface_height(f32 x, f32 z) const;
     void build_pathfinding_grid();
 
@@ -679,9 +680,12 @@ public:
     /// DRAGBUILD, of which a drag places one (0x00828c91). With a skirt of nothing the
     /// original places none; ours stand a footprint apart.
     f32 build_row_step(const std::string& blueprint_id) const;
-    /// The middle of the whole ogrids that this building takes at a place, on the ground or
-    /// the water (exe 0x00511bf0).
+    /// The middle of the whole ogrids that this building takes at a place, at build_height.
     Vector3 build_place(const std::string& blueprint_id, f32 x, f32 z) const;
+    /// How high it stands there, and its preview and its order with it: on the ground, also
+    /// under water, if one of its layers is the sea floor, else on whichever is higher, the
+    /// ground or the water (exe 0x00511bf0).
+    f32 build_height(const std::string& blueprint_id, f32 x, f32 z) const;
     /// The middle of the nearest deposit within `reach` ogrids that this building goes on,
     /// taken or free, for the player's mouse at a place (exe 0x0054d230). None for what
     /// goes on no deposit, and with `mass_only` for what goes on hydrocarbon.

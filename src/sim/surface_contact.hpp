@@ -24,6 +24,8 @@ struct SurfaceContact {
 // The depth of the intersection, not the shortest way apart (Moho 0x10071330, FAF 0x00474830).
 SurfaceContact box_surface_contact(const ContactBox &a, const ContactBox &b);
 ContactBox world_collision_box(const Entity &entity);
+// Does its body, a box or a ball, touch a box that stands upright and is high enough?
+bool body_in_box(const Entity &entity, const ContactBox &upright);
 // SizeX/2, SizeY, SizeZ/2 about the origin, whatever collision shape a script has set (Moho
 // 0x102979e0).
 ContactBox movement_query_box(const Unit &unit, const Vector3 &position);

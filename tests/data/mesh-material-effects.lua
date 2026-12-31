@@ -16,9 +16,13 @@ __osc278_emp = host:CreateProjectile(
     14, 0, 0, 0, 0, 1)
 
 -- A Seraphim factory that is being built, by a real order, so that the scripts give it its
--- mesh. The engineer is beside the place and begins at once.
+-- mesh. The engineer is beside the place, where nothing lies that it would have to reclaim, and
+-- begins at once.
 local sx = x + 20
 local sz = z - 24
+for _, prop in GetReclaimablesInRect(Rect(sx - 4, sz - 4, sx + 4, sz + 4)) or {} do
+    if IsProp(prop) then prop:Destroy() end
+end
 local sy = GetSurfaceHeight(sx, sz) + 20
 local eng = CreateUnit('xsl0105', 2, sx - 4, sy, sz - 4, 0, 0, 0)
 IssueBuildMobile({eng}, {sx, sy, sz}, 'xsb1101')

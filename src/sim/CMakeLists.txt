@@ -22,6 +22,7 @@ add_library(osc_sim STATIC
     scm_parser.cpp
     unit.cpp
     unit_pod_assist.cpp
+    unit_site.cpp
     unit_transport.cpp
     weapon.cpp
     coverage_audit.cpp

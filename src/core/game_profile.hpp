@@ -119,6 +119,11 @@ bool faf_landing_on_water_by_category();
 /// What a transport carries does not slow it (FAF 0x006a8b30).
 bool faf_cargo_weighs_nothing();
 
+/// Of what lies on its site a builder reclaims first what is OBSTRUCTSBUILDING, a category of
+/// FAF's for wrecks, rocks and groups of trees, and the script does away with the rest (FAF
+/// 0x005f6ed2). In vanilla it is all that is RECLAIMABLE, each single tree (exe 0x005fd9a2).
+bool faf_reclaims_only_what_obstructs();
+
 /// How many steps of path search an army gets per tick: path_ArmyBudget is 2500 in FAF's exe
 /// (0x00bd9b83), 1000 in retail's (0x00c1d213). The other path_ variables are the same in both.
 bool faf_path_army_budget();

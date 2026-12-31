@@ -4154,10 +4154,9 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             for (const auto& b : planned) {
                 last_ghost_valid_ = b.allowed;
                 last_ghost_tint_ = build_ghost_tint(b.allowed);
-                last_ghost_at_ = {b.at.x, sim.terrain()->get_terrain_height(b.at.x, b.at.z), b.at.z};
+                last_ghost_at_ = b.at;
                 if (const GPUMesh* mesh = mesh_cache_.get(b.blueprint, L))
-                    unit_renderer_.inject_ghost(mesh, last_ghost_at_->x, last_ghost_at_->y,
-                                                last_ghost_at_->z, last_ghost_tint_.r,
+                    unit_renderer_.inject_ghost(mesh, b.at.x, b.at.y, b.at.z, last_ghost_tint_.r,
                                                 last_ghost_tint_.g, last_ghost_tint_.b,
                                                 last_ghost_tint_.a, &texture_cache_);
             }
@@ -4177,7 +4176,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             const bool dragged = drag.moved && drag.order == site.order;
             if (!dragged && !site.has_ghost(ui_dispatch_.command_graph_shown())) continue;
             const f32 px = dragged ? drag.x : site.at.x, pz = dragged ? drag.z : site.at.z;
-            const f32 py = sim.terrain()->get_terrain_height(px, pz);
+            const f32 py = dragged ? drag.y : site.at.y;
             const f32 away = lod_metric(lod_plane, px, py, pz);
             const GPUMesh* m = mesh_cache_.get_lod(site.blueprint, away, L);
             const auto cutoff = mesh_cache_.last_cutoff(site.blueprint, L);

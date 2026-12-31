@@ -340,7 +340,9 @@ void SimState::set_anim_cache(std::unique_ptr<AnimCache> cache) {
 }
 
 f32 SimState::surface_height(f32 x, f32 z) const {
-    return terrain_ ? terrain_->get_terrain_height(x, z) : 0.0f;
+    if (!terrain_) return 0.0f;
+    return terrain_->has_water() ? terrain_->get_surface_height(x, z)
+                                 : terrain_->get_terrain_height(x, z);
 }
 
 void SimState::build_pathfinding_grid() {
@@ -2865,6 +2867,12 @@ SyncDigest SimState::compute_sync_digest() const {
             if (unit.work_walk_.under_way) {
                 entities.integer(unit.work_walk_.order);
                 entities.integer(unit.work_walk_.subject);
+            }
+            if (unit.site_.clearing != 0 || unit.site_.wreck != 0 || unit.site_.share != 0) {
+                entities.integer(unit.site_.order);
+                entities.integer(unit.site_.clearing);
+                entities.integer(unit.site_.wreck);
+                entities.number(unit.site_.share);
             }
             if (unit.in_place_.order != 0) {
                 entities.integer(unit.in_place_.order);
