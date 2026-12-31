@@ -12,6 +12,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The option *Texture Detail* has its three steps. Low and Medium need less memory.
 - The option *Fidelity* has two steps. Normal has the plain water of the original and simpler shadows on units.
 - How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
+- A replay that becomes another match says in the log when that happened and in which part of the match.
 - Mac: macOS can turn on its Game Mode when you play in full screen.
 - A new player begins with the finest picture: units keep their details further away, the ground has more of them, and in FAF
   shadows are seen from higher up. If you have played before, your options stay as you have them.

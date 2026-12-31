@@ -130,11 +130,17 @@ set -a; source ./.opensupcom.env; set +a
 tests/run_asan_smoke.sh
 ```
 
-This builds `build-asan` (1.4 GB) with AddressSanitizer and UBSan, then runs
-`osc_tests`, the front end, a 200-tick FAF skirmish and a launch from the FAF
-lobby. It lists each distinct error and leaves the full reports in
-`build-asan/asan-logs`. Name one run (`unit`, `frontend`, `skirmish`, `lobby`)
-to repeat only that. Leak checking is not available with AppleClang.
+This builds `build-asan` with AddressSanitizer and UBSan, then runs
+`osc_tests`, the front end, a 200-tick FAF skirmish, a launch from the FAF
+lobby, and a match of ten minutes with each game. It lists each distinct error and
+leaves the full reports in `build-asan/asan-logs`. Name one run (`unit`,
+`frontend`, `skirmish`, `lobby`, `matches`) to repeat only that. Leak checking is
+not available with AppleClang.
+
+`matches` is for what two processors do differently: a number that is too large for a
+whole one, and memory that nobody has written. Fresh memory is filled with a pattern
+there, and the matches have to be the same as those of the ordinary program in
+`build-rel`. Run it on a Mac and on an Intel or AMD computer before a release.
 
 ## Hostile files and packets
 

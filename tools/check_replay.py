@@ -131,10 +131,12 @@ def main() -> int:
     broken = bytearray(data)
     broken[at + 4] ^= 1
     code, log = replay("broken", broken)
-    parted = re.search(r"From tick (\d+) on \([\d:]+\) this is not the match that was recorded", log)
+    parted = re.search(r"From tick (\d+) on \([\d:]+\) this is not the match that was recorded, and at tick (\d+) it "
+                       r"still was\. What differs: ([^.]+)\.( What is still the same: [^.]+)?", log)
     assert code == 1 and parted, f"a changed order was not noticed: exit code {code}"
-    assert int(parted[1]) > tick, f"it parts at {parted[1]}, before the changed order of tick {tick}"
-    print(f"replay ({args.profile}): with an order of tick {tick} changed it parts at {parted[1]}")
+    assert int(parted[2]) <= tick < int(parted[1]), f"it parts between {parted[2]} and {parted[1]}, and not at tick {tick}"
+    print(f"replay ({args.profile}): with an order of tick {tick} changed it parts at {parted[1]}: {parted[3]}.{parted[4] or ''}")
+    assert "orders" in parted[3].split(", "), "a changed order is not among what differs"
 
     # As after a crash in the middle of a record, and with another version of the program in its head.
     begin = next(at for _, tick, at, _ in records(data) if tick >= 1000)

@@ -11,6 +11,7 @@
 #include "sim/ieffect.hpp"
 #include "sim/match_recorder.hpp"
 #include "sim/sim_input.hpp"
+#include "sim/sync_parts.hpp"
 #include "sim/thread_manager.hpp"
 
 #include <array>
@@ -513,9 +514,9 @@ public:
     /// told, as in retail (exe 0x00707a60), and knows what follows.
     void abandon_army(i32 army);
 
-    /// Of every entity and army, of how often chance was asked, and of the next numbers. Two
-    /// simulations with the same inputs have the same: the peers of a network match compare it, and
-    /// a replay with its recording.
+    /// Two simulations with the same inputs have the same: a replay compares it with its recording.
+    SyncParts compute_sync_parts() const;
+    /// All of it but the scripts, for the peers of a network match.
     u32 compute_sync_checksum() const;
 
     /// For comparing two runs: with the random numbers, orders, weapons and the scripts' tables
@@ -726,8 +727,10 @@ private:
     void update_orders();
     void update_entities();
     void update_entity(Entity& entity, SimContext& ctx);
-    void update_visibility();
-    void paint_intel(Entity& entity);
+    void look_around();
+    void switch_intel(Entity& entity);
+    void put_intel(PaintedIntel& painted, size_t layer, const Vector3& at);
+    void move_intel();
     void take_away_intel(Entity& entity);
     void raster_intel(const PaintedIntel& painted, size_t layer, bool add);
     void dispatch_due_commands();

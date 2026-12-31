@@ -32,7 +32,7 @@ a window and compares:
 | Exit code | The match |
 |---|---|
 | 0 | is the same to its last tick, or to the last one in a file that breaks off |
-| 1 | becomes another one, and the message names the first tick that differs |
+| 1 | becomes another one, and the message names the first tick that differs and the parts of the match that do |
 | 2 | cannot be played: the file cannot be read, its map is missing, or it belongs to the other game |
 
 A file from another version of OpenSupcom, or one that was played with other scripts, is played as far as it agrees. The
@@ -55,9 +55,13 @@ All numbers are little-endian, and a text has its length before it. `src/app/rep
 3. Records, each with its kind, its tick and its length:
    - an input, sent after that tick and before the next: whose it is, the units, and the order, the call of a script or the
      mode of a unit;
-   - every ten ticks, and before the first, the checksum of `SimState::compute_sync_checksum`: the armies' stores, and for
-     each entity its place, health and army, how often chance was asked, and the next numbers of entities and orders;
+   - every ten ticks, and before the first, six checksums (`src/sim/sync_parts.hpp`): how often chance was asked, with the
+     next numbers of entities and orders; the armies' mass and energy; the place, health and army of each entity; the lists
+     of orders; what the weapons are after and when they fire again; the threads of the scripts and when they wake;
    - the end: the last tick, and whether the game was over or the player left. A file without it broke off.
+
+The first five decide whether it is still the same match. The threads do not, because both games' scripts start some for
+whoever watches; they are only named when the match parts and they were the same until then. The checksums are 119 kB an hour.
 
 Each record is given to the system at once, so after a crash the file is good up to that moment. A reader stops where
 something makes no sense and keeps what came before.
@@ -72,7 +76,7 @@ has it too.
 - Anything that tells who somebody is, but for the names of the players and what they wrote to each other in FAF, whose
   chat goes through the simulation.
 - What the scripts still do once the player has pressed *End Game* and reads the score.
-- What the scripts themselves hold, in the checksum: FAF keeps the time of the computer's clock there.
+- What the scripts themselves hold, in the checksums: FAF keeps the time of the computer's clock there.
 - Mods, which the engine does not support yet, and any file of the game or of the map.
 
 ## Which matches are not written

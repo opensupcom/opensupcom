@@ -107,6 +107,10 @@ bool faf_mass_deposit_draws_templates();
 /// not hear OnEnterWater / OnExitWater. The original looks at the water first (exe 0x006a3d21,
 /// the ground at 0x006a403f).
 bool faf_ground_before_water();
+/// The ground goes on beyond the edge of the map, as high as the nearest point of it, so a projectile
+/// that has left the map hits it (ProjectileMapEdgeCollision.cpp of FAF's patches). The original finds
+/// no ground out there (exe 0x004776e0), and a shell falls until its lifetime is over.
+bool faf_ground_beyond_the_map();
 
 /// An aircraft does not react to the ground it touches (FAF 0x006c018b; Moho 0x1029ae30).
 bool faf_air_skips_ground_contact();

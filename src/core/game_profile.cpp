@@ -92,6 +92,7 @@ bool faf_mass_deposit_draws_templates() {
 bool faf_ground_before_water() {
     return g_profile == GameProfile::FafExe;
 }
+bool faf_ground_beyond_the_map() { return g_profile == GameProfile::FafExe; }
 bool faf_unitview_ability_autodetect() {
     return g_profile == GameProfile::FafExe;
 }
