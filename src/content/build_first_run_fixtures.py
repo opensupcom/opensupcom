@@ -6,7 +6,6 @@ asked for. An archive without entries is one of the cases.
 
 from __future__ import annotations
 
-import os
 import sys
 import zipfile
 from pathlib import Path
@@ -126,28 +125,6 @@ def build(out_root: Path) -> None:
     # -- faf_root_without_gamedata --
     # No gamedata.
     (out_root / "faf_root_without_gamedata").mkdir(parents=True, exist_ok=True)
-
-    # -- faf_root_with_readonly_fa_path_lua --
-    # Good, but fa_path.lua cannot be written.
-    write_zip(
-        out_root / "faf_root_with_readonly_fa_path_lua" / "gamedata"
-        / "lua.nx2",
-        {name: STUB for name in SYSTEM_FILES + FAF_MARKERS},
-    )
-    write_faf_init(out_root / "faf_root_with_readonly_fa_path_lua")
-    readonly_lua = (
-        out_root / "faf_root_with_readonly_fa_path_lua" / "fa_path.lua"
-    )
-    # Removed first, because it could not be overwritten the next time. Windows does not even
-    # remove a file that nobody may write to.
-    if readonly_lua.exists():
-        os.chmod(readonly_lua, 0o644)
-        readonly_lua.unlink()
-    readonly_lua.write_text(
-        'fa_path = "/nonexistent"\nGameType = "faf"\n'
-    , encoding="utf-8")
-    # Nobody may write to it. The tests use a copy.
-    os.chmod(readonly_lua, 0o444)
 
     # -- For the search --
     # Steam's libraryfolders.vdf with two libraries.

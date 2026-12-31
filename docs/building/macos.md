@@ -154,10 +154,9 @@ keeps them in `~/Library/Application Support/OpenSupcom/config.json`. To choose 
 the original's and back, press *Change...* in the OpenSupcom box at the lower left of the main menu. Holding the Option key
 while it starts and `--setup` lead there as well.
 
-The folder of the game is only read. If FAF is chosen, `fa_path.lua` in FAF's data folder is written: its line `fa_path` is
-set to the folder of the game, because FAF's start file looks there, and its other lines stay as they are. If there is no
-such file, it is made. So the FAF folder has to be writable. Take it only from a place that you trust: its `bin/init_faf.lua`
-runs with full access to your files ([SECURITY.md](../../SECURITY.md)).
+The folder of the game and FAF's data folder are only read. FAF's start file asks `fa_path.lua` in its folder where the game
+is, and gets our answer in the place of what stands there (`src/lua/init_loader.cpp`). Take a FAF folder only from a place
+that you trust: its `bin/init_faf.lua` can read all your files ([SECURITY.md](../../SECURITY.md)).
 
 ## Start from the Terminal
 

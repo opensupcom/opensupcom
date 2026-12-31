@@ -68,17 +68,24 @@ python3 tools/include_boundary.py check
 python3 tools/audit_sim_writes.py --check
 python3 tools/audit_unordered_iteration.py --check
 python3 tools/audit_system_maths.py --check
+python3 tools/audit_file_writes.py --check
 python3 tools/binding_ledger.py --check
 ```
 
 A headless, hidden or capturing run keeps `Game.prefs`, `savegames/` and
 `replays/` in an empty temporary folder that is removed when it exits. It neither
 reads nor writes the player's own. FAF's init file gets the same folder as
-`LOCAL_APPDATA`; it deletes the original game's cache of shaders there. Pass
+`LOCAL_APPDATA`; it deletes the original game's cache of shaders there, and can
+change nothing anywhere else (`src/lua/start_script_files.hpp`). Pass
 `--config <dir>/config.json` to choose the folder, for example to start from a
 prepared profile. `config.json` itself (where the game is installed) is still the
 usual one. Its log is `opensupcom-unattended.log` in the usual folder, so the
 player's last six stay as they are.
+
+`own_folders_gate_*` goes from the setup screen to a watched replay in a made-up home
+folder and compares everything outside our folders before and after. A new place in the
+source that writes a file fails `file_writes` until `tests/data/file-writes.tsv` says
+where it goes.
 
 The engine's options are one table, `src/config/command_line.cpp`; `--help-tests`
 prints it. Exit codes: 0 passed; 1 failed; 2 did not do what the command line asks

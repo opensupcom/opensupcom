@@ -8,13 +8,6 @@
 #include <system_error>
 #include <vector>
 
-#ifdef _WIN32
-#include <io.h>
-#include <windows.h>
-#else
-#include <unistd.h>
-#endif
-
 #include "core/game_profile.hpp"
 #include "vfs/virtual_file_system.hpp"
 #include "vfs/zip_mount.hpp"
@@ -68,35 +61,6 @@ config::FieldDiagnosis make_error(std::string field,
                                     std::string message) {
     return {std::move(field), config::Severity::Error, std::move(code),
             std::move(message), config::ValueSource::Unset, ""};
-}
-
-// Asks without writing anything. If the file is not there yet its folder is asked.
-bool can_write_file(const fs::path& target) {
-    std::error_code ec;
-#ifdef _WIN32
-    auto to_wide = [](const std::string& s) {
-        std::wstring w;
-        w.resize(s.size());
-        int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(),
-                                     static_cast<int>(s.size()), w.data(),
-                                     static_cast<int>(w.size()));
-        w.resize(n > 0 ? n : 0);
-        return w;
-    };
-    if (fs::exists(target, ec)) {
-        return _waccess(to_wide(target.string()).c_str(), 2) == 0;
-    }
-    const auto parent = target.parent_path();
-    if (parent.empty()) return false;
-    return _waccess(to_wide(parent.string()).c_str(), 2) == 0;
-#else
-    if (fs::exists(target, ec)) {
-        return access(target.c_str(), W_OK) == 0;
-    }
-    const auto parent = target.parent_path();
-    if (parent.empty()) return false;
-    return access(parent.c_str(), W_OK) == 0;
-#endif
 }
 
 // Mounts every archive of <root>/gamedata. In which order does not matter for what is asked
@@ -262,7 +226,6 @@ RootValidation validate_faf_data(const fs::path& path) {
                              "FAF data path cannot be read: " + path.string())
                 : make_error(field, "faf_path_not_found",
                              "FAF data path does not exist: " + path.string()));
-        // Without a folder there is nothing to write to.
         return result;
     }
     if (!fs::is_directory(path, ec)) {
@@ -278,7 +241,6 @@ RootValidation validate_faf_data(const fs::path& path) {
         result.diagnoses.push_back(
             make_error(field, "faf_path_unreadable",
                        "FAF gamedata/ exists but cannot be read"));
-        result.can_record_fa_path = can_write_file(path / "fa_path.lua");
         return result;
     }
     if (mounted.mounted_archives.empty()) {
@@ -286,7 +248,6 @@ RootValidation validate_faf_data(const fs::path& path) {
             make_error(field, "faf_root_no_archives",
                        "FAF data root must contain a gamedata/ directory "
                        "with archives"));
-        result.can_record_fa_path = can_write_file(path / "fa_path.lua");
         return result;
     }
 
@@ -296,7 +257,6 @@ RootValidation validate_faf_data(const fs::path& path) {
             make_error(field, "faf_root_no_faf_markers",
                        "FAF data root archives do not contain any FAF sim "
                        "module (NavUtils/NavGenerator/MatchState)"));
-        result.can_record_fa_path = can_write_file(path / "fa_path.lua");
         return result;
     }
 
@@ -305,19 +265,9 @@ RootValidation validate_faf_data(const fs::path& path) {
         result.diagnoses.push_back(
             make_error(field, "faf_root_no_init",
                        "the FAF data root has no bin/init_faf.lua: " + path.string()));
-        result.can_record_fa_path = can_write_file(path / "fa_path.lua");
         return result;
     }
 
-    // The path to the game has to be written to fa_path.lua. Whether that is possible is asked
-    // now, so that the screen can say so. The folder is good in any case.
-    result.can_record_fa_path = can_write_file(path / "fa_path.lua");
-    if (!result.can_record_fa_path) {
-        result.diagnoses.push_back(
-            make_error(field, "faf_path_not_recordable",
-                       "cannot write <FAF>/fa_path.lua; the selected FA path "
-                       "cannot take effect"));
-    }
     result.usable = true;
     return result;
 }

@@ -4,7 +4,6 @@
 #include "bootstrap/bootstrap_audio.hpp"
 #include "bootstrap/bootstrap_host.hpp"
 #include "bootstrap/bootstrap_resources.hpp"
-#include "bootstrap/fa_path_record.hpp"
 #include "bootstrap/renderer_painter.hpp"
 #include "bootstrap/setup_shell.hpp"
 #include "bootstrap/shell_input.hpp"
@@ -140,11 +139,6 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args, bool asked_for
             status == osc::config::SaveStatus::Ok
                 ? std::string{}
                 : std::string("could not write ") + path.string()};
-    };
-    // It has a third argument that is not needed here.
-    services.record_fa_path = [](const osc::fs::path& faf_root,
-                                 const osc::fs::path& fa_path) {
-        return osc::bootstrap::record_fa_path_file(faf_root, fa_path);
     };
 
     osc::bootstrap::DefaultBootstrapHost host(std::move(services),

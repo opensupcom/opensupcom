@@ -213,7 +213,7 @@ std::optional<std::string> read_fa_path_assignment(std::string_view lua_text) {
                std::isspace(static_cast<unsigned char>(trimmed[i]))) {
             ++i;
         }
-        // In either kind of quotes: FAF's client uses the one and this program the other.
+        // In either kind of quotes: FAF's client uses the one, and version 0.2 of this program wrote the other.
         if (i >= trimmed.size() ||
             (trimmed[i] != '"' && trimmed[i] != '\'')) {
             continue;

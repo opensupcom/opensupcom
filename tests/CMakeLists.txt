@@ -23,6 +23,7 @@ add_executable(osc_tests
     test_lua_state.cpp
     test_binding_placement.cpp
     test_init_loader.cpp
+    test_start_script_files.cpp
     test_blueprint_loading.cpp
     test_unit_script_class.cpp  # the script class of factories
     test_map.cpp
@@ -782,6 +783,14 @@ add_test(
 add_test(
     NAME system_maths
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_system_maths.py" --check)
+
+# Every place that can write, delete or rename a file is listed with where that goes.
+add_test(
+    NAME file_writes_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_file_writes.py")
+add_test(
+    NAME file_writes
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_file_writes.py" --check)
 
 # No shader of ours is a copy of one of the game's, also not in other words.
 add_test(
@@ -1759,6 +1768,18 @@ foreach(osc_replay_profile faf vanilla)
                 --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
     set_tests_properties(replay_menu_gate_${osc_replay_profile} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
+# From the setup screen to a watched replay, nothing changes outside our own folders.
+add_test(
+    NAME own_folders_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_own_folders.py" --selftest)
+foreach(osc_own_profile faf vanilla)
+    add_test(NAME own_folders_gate_${osc_own_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_own_folders.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_own_profile})
+    set_tests_properties(own_folders_gate_${osc_own_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900)
 endforeach()
 
 # A garbage collection takes nothing that is alive out of FAF's weak tables.

@@ -2,6 +2,7 @@ add_library(osc_lua STATIC
     lua_state.cpp
     lua_shape.cpp
     init_loader.cpp
+    start_script_files.cpp
     engine_bindings.cpp
     blueprint_bindings.cpp
     contract_runner.cpp
