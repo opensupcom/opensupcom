@@ -6,7 +6,6 @@
 #include "sim/anim_cache.hpp"
 #include "sim/blueprint_bool.hpp"
 #include "sim/bone_cache.hpp"
-#include "audio/sound_manager.hpp"
 #include "core/game_profile.hpp"
 #include "core/profiler.hpp"
 #include "core/game_profile.hpp"
@@ -154,7 +153,7 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
             if (auto* b = armies_[e.army()].get())
                 b->on_unit_released(static_cast<Unit&>(e));
         }
-        quiet_ambient_sound(e);
+        if (e.ambient_sound()) sounds_.list.push_back(SoundOrders::LoopEnds{e.entity_id()});
         // It gives back the ground it stood on and the place it was going to, whichever way it
         // leaves.
         release_ground(e.entity_id());
@@ -227,8 +226,6 @@ SimState::~SimState() {
         }
         spdlog::info("[intel-probe] live_units_total={}", live_total);
     }
-    // The mixer outlives this match; the loops its units were playing do not.
-    if (sound_manager_) sound_manager_->sweep_entity_loops({});
 }
 
 f32 SimState::water_level() const {
@@ -3295,13 +3292,7 @@ f32 view_radius(const Entity& e) {
     return std::max(static_cast<const Unit&>(e).footprint_size_x() * 1.5f, 5.0f);
 }
 
-const char* named(const std::string& name) { return name.empty() ? nullptr : name.c_str(); }
-
 } // namespace
-
-bool SimState::has_listener() const {
-    return sound_manager_ && !sound_manager_->is_headless();
-}
 
 // Retail's FilterSound with snd_CheckLOS, which ships on (exe 0x008b19a0; FAF's
 // 0x008abbf0 is the same): what the player's army and its allies do not see now is
@@ -3319,47 +3310,26 @@ void SimState::play_sound(const Entity& e, const std::string& bank, const std::s
     if (!has_listener() || !hears(e)) return;
     // One of a kind in a beat, however many guns fire in it (exe 0x008b22a0).
     if (!cues_this_tick_.insert(bank + '/' + cue).second) return;
-    const Vector3 at = e.position();
-    sound_manager_->play(bank, cue, &at, false, named(cutoff));
+    sounds_.list.push_back(SoundOrders::Once{{bank, cue, cutoff}, e.position()});
 }
 
-void SimState::set_ambient_sound(Entity& e, std::unique_ptr<Entity::AmbientSound> sound) {
+void SimState::set_ambient_sound(Entity& e, std::shared_ptr<const SoundCue> sound) {
     // The one it has already goes on (exe 0x008b26cb compares the two).
     if (sound && e.ambient_sound() && *sound == *e.ambient_sound()) return;
+    if (e.ambient_sound()) sounds_.list.push_back(SoundOrders::LoopEnds{e.entity_id()});
     e.set_ambient_sound(std::move(sound));
-    quiet_ambient_sound(e);
 }
 
-void SimState::quiet_ambient_sound(Entity& e) {
-    if (e.ambient_sound_handle() == 0) return;
-    if (sound_manager_) sound_manager_->release(e.ambient_sound_handle());
-    e.set_ambient_sound_handle(0);
-}
-
-// The end of retail's UpdateSoundRequests, every beat (exe 0x008b2420..0x008b2951): a
-// loop out of sight stops with its own fade, and it begins again when the camera is
-// near and shows the unit, and the army sees it.
+// The end of retail's UpdateSoundRequests, every beat (exe 0x008b2420..0x008b2951).
 void SimState::update_sounds() {
     cues_this_tick_.clear();
     if (!has_listener()) return;
-    std::unordered_set<audio::SoundHandle> live_loops;
-    entity_registry_.for_each([&](Entity& e) {
-        const auto* sound = e.ambient_sound();
-        if (!sound || e.destroyed()) return;
-        const bool heard = hears(e);
-        const u32 playing = e.ambient_sound_handle();
-        if (playing != 0 && (!heard || !sound_manager_->is_active(playing))) {
-            quiet_ambient_sound(e);
-        } else if (playing != 0) {
-            sound_manager_->set_sound_position(playing, e.position());
-        } else if (heard && sound_manager_->may_start_loop(e.position(), view_radius(e))) {
-            const Vector3 at = e.position();
-            e.set_ambient_sound_handle(sound_manager_->play_loop(
-                sound->bank, sound->cue, &at, e.entity_id(), false, named(sound->cutoff)));
-        }
-        if (e.ambient_sound_handle() != 0) live_loops.insert(e.ambient_sound_handle());
+    SoundOrders::Loops loops;
+    entity_registry_.for_each([&](const Entity& e) {
+        if (e.ambient_sound() && !e.destroyed())
+            loops.all.push_back({e.entity_id(), e.ambient_sound(), e.position(), view_radius(e), hears(e)});
     });
-    sound_manager_->sweep_entity_loops(live_loops);
+    sounds_.list.push_back(std::move(loops));
 }
 
 } // namespace osc::sim

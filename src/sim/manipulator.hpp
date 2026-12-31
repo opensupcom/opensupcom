@@ -22,6 +22,7 @@ struct SCAData;
 /// What moves the bones of a unit. Not an entity: the unit owns it, and Lua holds its address.
 class Manipulator : public Waitable {
 public:
+    Manipulator() : Waitable(Side::Match) {}
     ~Manipulator() override = default;
 
     Unit* owner() const { return owner_; }

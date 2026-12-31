@@ -218,7 +218,7 @@ sim::Manipulator* check_manipulator(lua_State* L, int idx) {
     }
     // No owner: every live manipulator is still on the waitable list.
     auto* m = static_cast<sim::Manipulator*>(const_cast<void*>(address));
-    return sim::Waitable::is_live(m) && !m->is_destroyed() ? m : nullptr;
+    return sim::Waitable::is_live(Side::Match, m) && !m->is_destroyed() ? m : nullptr;
 }
 
 sim::ArmyBrain* check_brain(lua_State* L, int idx) {

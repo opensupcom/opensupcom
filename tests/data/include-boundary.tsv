@@ -45,6 +45,7 @@ edge	app	core	start_notice.hpp
 edge	app	core	windowed_session.cpp
 edge	app	diagnostics	main.cpp
 edge	app	diagnostics	windowed_session.cpp
+edge	app	lua	app/app_runtime.cpp
 edge	app	lua	app/app_runtime.hpp
 edge	app	lua	app/command_line_match.cpp
 edge	app	lua	app/command_line_match.hpp
@@ -100,6 +101,7 @@ edge	app	sim	windowed_session.cpp
 edge	app	ui	app/app_runtime.hpp
 edge	app	ui	app/engine_stats.cpp
 edge	app	ui	app/own_box.hpp
+edge	app	ui	app/session_runtime.cpp
 edge	app	ui	boot_context.hpp
 edge	app	ui	main.cpp
 edge	app	ui	windowed_session.cpp
@@ -446,6 +448,7 @@ edge	lua	core	lua/bindings/ui_globals_session.cpp
 edge	lua	core	lua/bindings/ui_globals_system.cpp
 edge	lua	core	lua/bindings/ui_overlay_border.cpp
 edge	lua	core	lua/category_utils.cpp
+edge	lua	core	lua/category_utils.hpp
 edge	lua	core	lua/engine_bindings.cpp
 edge	lua	core	lua/engine_stats.hpp
 edge	lua	core	lua/enum_word.hpp
@@ -700,7 +703,6 @@ edge	renderer	vfs	renderer/mesh_extent_probe.cpp
 edge	renderer	vfs	renderer/strategic_icon_renderer.cpp
 edge	renderer	vfs	renderer/texture_cache.cpp
 edge	scripts	core	scripts/embedded_script.hpp
-edge	sim	audio	sim/sim_state.cpp
 edge	sim	blueprints	sim/bone_cache.cpp
 edge	sim	core	sim/aa_stats.hpp
 edge	sim	core	sim/air_combat.cpp
@@ -745,6 +747,7 @@ edge	sim	core	sim/scm_parser.cpp
 edge	sim	core	sim/sim_input.hpp
 edge	sim	core	sim/sim_random.hpp
 edge	sim	core	sim/sim_state.cpp
+edge	sim	core	sim/sim_state.hpp
 edge	sim	core	sim/starting_layer.hpp
 edge	sim	core	sim/surface_spline.hpp
 edge	sim	core	sim/surface_steering.cpp
@@ -791,6 +794,7 @@ edge	sim	map	sim/weapon.cpp
 edge	sim	vfs	sim/anim_cache.cpp
 edge	sim	vfs	sim/bone_cache.cpp
 edge	ui	blueprints	ui/ui_dispatch.cpp
+edge	ui	core	ui/build_in_hand.hpp
 edge	ui	core	ui/command_mode.cpp
 edge	ui	core	ui/console_command.cpp
 edge	ui	core	ui/control_layout.hpp

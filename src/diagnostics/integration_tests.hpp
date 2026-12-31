@@ -2,6 +2,7 @@
 
 struct lua_State;
 
+namespace osc::audio { class SoundManager; }
 namespace osc::sim { class SimState; }
 namespace osc::lua { class LuaState; }
 namespace osc::ui { class UIControlRegistry; }
@@ -17,6 +18,7 @@ struct TestContext {
     lua_State* L;
     vfs::VirtualFileSystem& vfs;
     blueprints::BlueprintStore& store;
+    audio::SoundManager* sound = nullptr;
 };
 
 // diagnostics/suite_tools.cpp

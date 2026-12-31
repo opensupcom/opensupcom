@@ -4,11 +4,6 @@
 
 namespace osc {
 
-CategoryIndex& CategoryIndex::instance() {
-    static CategoryIndex index;
-    return index;
-}
-
 u32 CategoryIndex::name(std::string_view text) {
     if (const auto known = names_.find(text); known != names_.end()) return known->second;
     const u32 number = static_cast<u32>(expressions_.size());

@@ -460,7 +460,8 @@ TEST_CASE("transient effect families share the current-vision boundary",
     CHECK(particles.visible_light_particle_count() == 3);
 
     // A beam needs both its ends in sight.
-    sim::IEffect beam;
+    u64 changes = 0;
+    sim::IEffect beam{changes};
     beam.set_type(sim::EffectType::BEAM_ENTITY_TO_ENTITY);
     beam.set_entity_id(enemy_visible);
     beam.set_target_entity_id(enemy_visible);
@@ -538,6 +539,18 @@ TEST_CASE("An emitter attached to a dead entity is reaped without a renderer",
     REQUIRE(reg.find(attached_id) != nullptr);
     REQUIRE(reg.find(loose_id) != nullptr);
     REQUIRE(reg.count() == 2);
+}
+
+TEST_CASE("each match counts the changes of its own effects", "[particles][headless]") {
+    osc::sim::IEffectRegistry one, other;
+    auto* effect = one.create();
+    other.create();
+    const auto before = one.changes(), beside = other.changes();
+    effect->set_offset(1, 2, 3);
+    effect->set_scale(2);
+    effect->mark_destroyed();
+    CHECK(one.changes() == before + 3);
+    CHECK(other.changes() == beside);
 }
 
 TEST_CASE("A stamped blueprint lifetime expires in the sim",

@@ -27,6 +27,14 @@ extern "C" {
 
 namespace osc::test {
 
+namespace {
+/// As in the frame loop: what the match has said is played.
+void tick(TestContext& ctx) {
+    ctx.sim.tick();
+    ctx.sound->hear(ctx.sim.take_sounds());
+}
+} // namespace
+
 // == Sounds of units ==
 
 /// A fight of two other armies in the middle of the map, and how loud it is where the camera
@@ -41,7 +49,7 @@ static int measure_far_fight(TestContext& ctx, osc::audio::SoundManager& mgr) {
         return r.ok();
     };
     const auto quiet = [&](int ticks) {
-        for (int i = 0; i < ticks; ++i) ctx.sim.tick();
+        for (int i = 0; i < ticks; ++i) tick(ctx);
         mgr.stop_all();
         mgr.mix(osc::audio::SoundManager::kMixRate / 10);
     };
@@ -58,7 +66,7 @@ static int measure_far_fight(TestContext& ctx, osc::audio::SoundManager& mgr) {
         f32 peak = 0;
         size_t samples = 0;
         for (int i = 0; i < kTicks; ++i) {
-            ctx.sim.tick();
+            tick(ctx);
             for (const f32 v : mgr.mix(osc::audio::SoundManager::kMixRate / 10)) {
                 energy += f64{v} * v;
                 peak = std::max(peak, std::fabs(v));
@@ -121,13 +129,13 @@ int test_unitsound(TestContext& ctx) {
     spdlog::info("=== UNIT SOUND TEST (by the shipped scripts) ===");
     int pass = 0, fail = 0;
 
-    auto* mgr = ctx.sim.sound_manager();
+    auto* mgr = ctx.sound;
     if (!mgr) {
-        spdlog::error("[FAIL] no sound manager on the sim state");
+        spdlog::error("[FAIL] no sound manager");
         return 1;
     }
 
-    for (osc::u32 i = 0; i < 10; i++) ctx.sim.tick();
+    for (osc::u32 i = 0; i < 10; i++) tick(ctx);
 
     // The first unit whose blueprint has sounds, and those of the unit itself in the order of
     // names. Weapons have their own.
@@ -183,6 +191,7 @@ int test_unitsound(TestContext& ctx) {
         if (r.yes()) returned_true++;
         if (mgr->cue_resolves(ae.bank, ae.cue)) resolved++;
     }
+    mgr->hear(ctx.sim.take_sounds());
     const size_t accepted_oneshot = mgr->plays_accepted() - accepted_before;
     if (called > 0 && returned_true == called) {
         pass++;
@@ -228,7 +237,7 @@ int test_unitsound(TestContext& ctx) {
         const std::string& key = audio.front().key;
         const size_t accepted_amb0 = mgr->plays_accepted();
         const auto r1 = ask(L, script::suite_sound_call, "PlayUnitAmbientSound", key);
-        ctx.sim.tick(); // a loop is heard from the end of the tick on
+        tick(ctx); // a loop is heard from the end of the tick on
         const auto r2 = ask(L, script::suite_sound_call, "StopUnitAmbientSound", key);
         bool ok = !!r1 && !!r2;
         size_t ambient_accepted = mgr->plays_accepted() - accepted_amb0;

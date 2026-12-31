@@ -277,17 +277,17 @@ double FrameLoop::match_time_passed() {
 /// The ear is above the point that the camera looks at, by its zoom (exe
 /// 0x008b15a9). So everything gets quieter as the camera goes up.
 void FrameLoop::place_ear() {
-    if (sim_state && sim_state->sound_manager()) {
+    if (sim_state && ctx.sound_manager) {
         auto& cam = renderer.camera();
         osc::sim::Vector3 lp{cam.target_x(), cam.target_y() + cam.distance(),
                              cam.target_z()};
         const auto v = cam.view();
-        sim_state->sound_manager()->set_listener_position(
+        ctx.sound_manager->set_listener_position(
             lp, cam.distance(), {v[0], v[4], v[8]}, {-v[2], -v[6], -v[10]});
         const osc::renderer::Frustum shown(cam.view_proj(
             static_cast<osc::f32>(renderer.width()) /
             static_cast<osc::f32>(std::max(renderer.height(), 1u))));
-        sim_state->sound_manager()->set_view(
+        ctx.sound_manager->set_view(
             [shown](const osc::sim::Vector3& at, osc::f32 radius) {
                 return shown.is_sphere_visible(at.x, at.y, at.z, radius);
             });
@@ -596,6 +596,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
                     queue_watch_fid, queue_watch_rows);
             }
 
+            if (sim_state && ctx.sound_manager) ctx.sound_manager->hear(sim_state->take_sounds());
             loop.place_ear();
             if (ctx.sound_manager) ctx.sound_manager->frame(static_cast<osc::f32>(dt));
 
@@ -603,7 +604,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
             // The building that is about to be placed follows the mode of the interface.
             if (sim_state)
-                osc::ui::sync_build_ghost(ui_lua_state.raw(), *sim_state);
+                osc::ui::sync_build_ghost(ui_lua_state.raw());
 
             // The scripts choose the mouse cursor (OnUpdateCursor).
             {

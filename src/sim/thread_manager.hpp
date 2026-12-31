@@ -3,7 +3,9 @@
 #include "core/types.hpp"
 #include "sim/combat_tally.hpp"
 
+#include <chrono>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -24,7 +26,7 @@ struct ThreadEntry {
     /// handed to WaitFor completes. wait_until_tick is INT32_MAX meanwhile.
     bool suspended = false;
     bool parked = false;
-    const Waitable* until = nullptr; ///< a waitable that has to be looked at (Waitable::polled)
+    const Waitable* until = nullptr; ///< a waitable that has to be looked at (Waitable::polled), the watcher's
     bool dead = false;
     std::string source;     // Debug: where this thread was forked from
     CombatTally::Origin origin; ///< whose weapon's doing it is (OSC_COMBAT_TALLY)
@@ -179,6 +181,19 @@ private:
 
     /// Logs the stack and switches itself off.
     static void runaway_hook(lua_State* L, lua_Debug* ar);
+    std::chrono::steady_clock::time_point resume_started_{};
+    std::set<std::string> reported_runaways_; ///< each stack once, or a loop would be there every tick
+
+    /// Counters for the log, since the last time they were written there.
+    struct Tally {
+        u64 ticks = 0;   ///< calls of resume_all
+        u64 live = 0;    ///< the threads there were, over all ticks
+        u64 resumed = 0; ///< and those that ran
+        u64 lua_us = 0;  ///< the time inside lua_resume
+        struct Source { u64 total_us = 0; u64 calls = 0; };
+        std::map<std::string, Source> sources; ///< with OSC_THREAD_PROFILE: by where it was forked
+    } tally_;
+    bool tally_sources_ = false;
 };
 
 } // namespace osc::sim

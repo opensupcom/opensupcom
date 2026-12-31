@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/side.hpp"
+
 struct lua_State;
 
 namespace osc {
@@ -16,6 +18,10 @@ class Entity;
 } // namespace osc::sim
 
 namespace osc::lua {
+
+/// Whose scripts run in this state, for the numbers that its categories get. Before it makes the
+/// first one; without it they are the match's.
+void set_category_side(lua_State* L, Side side);
 
 /// The operators of categories, kept in the registry under `osc_category_mt`. Safe to call
 /// again.

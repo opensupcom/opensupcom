@@ -22,6 +22,7 @@
 #include "sim/unit.hpp"
 #include "sim/unit_command.hpp"
 #include "sim/weapon.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/ui_control.hpp"
 #include "ui/ui_dispatch.hpp"
@@ -1174,11 +1175,11 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                      "resolved)", cm.name);
 
         // The preview has the same blueprint.
-        osc::ui::sync_build_ghost(uL, *sim_state);
-        if (sim_state->build_ghost_bp() != want_bpid) {
+        osc::ui::sync_build_ghost(uL);
+        if (osc::ui::build_in_hand(uL).blueprint != want_bpid) {
             spdlog::error("[FAIL] build ghost not published for '{}' "
-                          "(sim build_ghost_bp='{}')",
-                          want_bpid, sim_state->build_ghost_bp());
+                          "(in hand: '{}')",
+                          want_bpid, osc::ui::build_in_hand(uL).blueprint);
             return 1;
         }
         spdlog::info("[PASS] build ghost published for '{}' (renderer "
@@ -1193,11 +1194,11 @@ int run_reload_select_test(const osc::BootContext& ctx) {
                           "EndCommandMode (mode='{}')", after.mode);
             return 1;
         }
-        osc::ui::sync_build_ghost(uL, *sim_state);
-        if (!sim_state->build_ghost_bp().empty()) {
+        osc::ui::sync_build_ghost(uL);
+        if (!osc::ui::build_in_hand(uL).blueprint.empty()) {
             spdlog::error("[FAIL] build ghost not retracted after "
                           "EndCommandMode (still '{}')",
-                          sim_state->build_ghost_bp());
+                          osc::ui::build_in_hand(uL).blueprint);
             return 1;
         }
         spdlog::info("[PASS] command-mode cleared via EndCommandMode + "

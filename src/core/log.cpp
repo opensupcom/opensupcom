@@ -117,11 +117,13 @@ bool has_a_match(const std::filesystem::path& file) {
     return false;
 }
 
+std::mutex s_last_error_mutex; // the sink's own is out of reach for last_error()
 std::string s_last_error;
 
 /// Remembers the last error, for last_error().
 class LastErrorSink final : public spdlog::sinks::base_sink<std::mutex> {
     void sink_it_(const spdlog::details::log_msg& msg) override {
+        const std::lock_guard lock(s_last_error_mutex);
         s_last_error.assign(msg.payload.data(), msg.payload.size());
     }
     void flush_() override {}
@@ -129,7 +131,10 @@ class LastErrorSink final : public spdlog::sinks::base_sink<std::mutex> {
 
 } // namespace
 
-std::string last_error() { return s_last_error; }
+std::string last_error() {
+    const std::lock_guard lock(s_last_error_mutex);
+    return s_last_error;
+}
 
 std::string without_home(std::string_view text, const std::vector<std::string>& homes) {
     const auto alike = [](char a, char b) {
@@ -247,7 +252,10 @@ void init(const std::filesystem::path& log_file,
 
     // A log that cannot be opened must not end the program, as spdlog's exception would. The
     // console says so.
-    s_last_error.clear();
+    {
+        const std::lock_guard lock(s_last_error_mutex);
+        s_last_error.clear();
+    }
     auto errors = std::make_shared<LastErrorSink>();
     errors->set_level(spdlog::level::err);
     std::vector<spdlog::sink_ptr> sinks{console_sink, std::move(errors)};
@@ -325,7 +333,7 @@ int l_LOG(lua_State* L) {
 }
 
 /// One of those that are told could call print itself.
-static int s_console_dispatch_depth = 0;
+static thread_local int s_console_dispatch_depth = 0;
 
 /// `print` is what the player reads: it goes to those registered with AddConsoleOutputReciever,
 /// and ui/game/consoleecho.lua shows it on the screen (exe 0x004d4400). LOG goes to the log

@@ -526,7 +526,7 @@ static int play_sound_impl(lua_State* L, int prepare_arg) {
     // Without a place. Music and ambience go on, clicks do not.
     osc::audio::SoundHandle handle;
     if (bank == "Music" || bank == "AmbientTest") {
-        handle = mgr->play_loop(bank, cue, nullptr, 0, prepare_only,
+        handle = mgr->play_loop(bank, cue, nullptr, prepare_only,
                                 cutoff.empty() ? nullptr : cutoff.c_str());
     } else {
         handle = mgr->play(bank, cue, nullptr, prepare_only,

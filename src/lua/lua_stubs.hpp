@@ -11,6 +11,7 @@ extern "C" {
 #include <spdlog/spdlog.h>
 
 #include <cstdint>
+#include <mutex>
 #include <set>
 #include <string>
 
@@ -27,8 +28,12 @@ inline void report(lua_State* L) {
         have_site ? (reinterpret_cast<std::uint64_t>(up.source) << 20) ^
                         static_cast<std::uint64_t>(up.currentline)
                   : 0;
+    static std::mutex both_sides;
     static std::set<std::uint64_t> seen;
-    if (!seen.insert(key).second) return;
+    {
+        const std::lock_guard lock(both_sides);
+        if (!seen.insert(key).second) return;
+    }
 
     // The name is the one the script used, and may be missing.
     std::string name = "?";

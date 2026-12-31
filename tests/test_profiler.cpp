@@ -133,6 +133,42 @@ TEST_CASE("Profiler: a counter counts one frame", "[profiler]") {
     CHECK(things->total == 4);
 }
 
+TEST_CASE("Profiler: what another thread has measured comes to the frame that takes it over", "[profiler]") {
+    Measuring m;
+    const auto work = [&](int zones) {
+        for (int i = 0; i < zones; ++i) {
+            PROFILE_ZONE("On both threads");
+            m.p.count("on both threads");
+        }
+    };
+    osc::Profiler::Track track;
+    m.frame([&] {
+        std::thread other([&] {
+            osc::Profiler::use(&track);
+            PROFILE_ZONE("The other thread");
+            work(3000);
+        });
+        PROFILE_ZONE("The main thread");
+        work(2000);
+        other.join();
+    });
+    REQUIRE((zone("On both threads") && zone("The other thread")));
+    CHECK(zone("On both threads")->call_count == 2000);
+    CHECK(zone("The other thread")->call_count == 0);
+
+    m.frame([&] { m.p.take_over(track); });
+    CHECK(zone("On both threads")->call_count == 3000);
+    CHECK(zone("The other thread")->call_count == 1);
+    CHECK(zone("The other thread")->last_us >= zone("On both threads")->last_us);
+    CHECK(zone("On both threads")->depth == zone("The other thread")->depth + 1);
+
+    m.frame([&] { m.p.take_over(track); });
+    CHECK(zone("The other thread")->call_count == 0);
+    for (osc::u32 i = 0; i < m.p.counter_count(); ++i)
+        if (std::strcmp(m.p.counter_stats()[i].name, "on both threads") == 0)
+            CHECK(m.p.counter_stats()[i].total == 5000);
+}
+
 TEST_CASE("Profiler: a zone can count its thread's instructions, waiting costs none", "[profiler]") {
     Measuring m;
     if (!m.p.set_unit(osc::ProfileUnit::Instructions)) { // then it stays with the time

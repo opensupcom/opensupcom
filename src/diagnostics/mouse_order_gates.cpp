@@ -19,6 +19,7 @@
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
 #include "sim/unit_command.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/ui_control.hpp"
 #include "ui/ui_dispatch.hpp"
@@ -818,11 +819,12 @@ int run_linebuild_gate(const osc::BootContext& ctx) {
                       arm.error().message);
         return 1;
     }
-    osc::ui::sync_build_ghost(uL, *sim_state);
-    if (sim_state->build_ghost_bp() != "ueb1101") {
+    osc::ui::sync_build_ghost(uL);
+    const auto& in_hand = osc::ui::build_in_hand(uL);
+    if (in_hand.blueprint != "ueb1101") {
         spdlog::error("[FAIL] linebuild: build ghost not published (bp='{}') — the "
                       "world click would have no pending build to consume",
-                      sim_state->build_ghost_bp());
+                      in_hand.blueprint);
         return 1;
     }
 
@@ -878,15 +880,14 @@ int run_linebuild_gate(const osc::BootContext& ctx) {
                       "build order(s) — placement is still per-click and a "
                       "drag can never become a line", build_orders());
         ++failures;
-    } else if (!sim_state->build_drag_active()) {
+    } else if (!in_hand.press) {
         spdlog::error("[FAIL] linebuild press: the press queued nothing but also "
                       "anchored no drag — the release has no line to issue");
         ++failures;
     } else {
         spdlog::info("[PASS] linebuild press: the press anchors the drag at "
                      "({:.1f},{:.1f}) and issues nothing",
-                     sim_state->build_drag_anchor().x,
-                     sim_state->build_drag_anchor().z);
+                     in_hand.press->x, in_hand.press->z);
     }
 
     dispatch.on_cursor_pos(s2x, s2y);
@@ -917,7 +918,7 @@ int run_linebuild_gate(const osc::BootContext& ctx) {
             ++failures;
         }
     }
-    if (sim_state->build_drag_active()) {
+    if (in_hand.press) {
         spdlog::error("[FAIL] linebuild release: the drag anchor survived the "
                       "release — the next press would draw a line from the "
                       "wrong place");

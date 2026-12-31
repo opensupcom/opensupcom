@@ -50,7 +50,7 @@ add_library(osc::sim ALIAS osc_sim)
 target_include_directories(osc_sim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(osc_sim
     PUBLIC osc::core osc::map lua50
-    PRIVATE spdlog::spdlog osc::audio osc::vfs osc::blueprints
+    PRIVATE spdlog::spdlog osc::vfs osc::blueprints
 )
 
 # Winsock for the TCP transport (POSIX sockets need no extra link).

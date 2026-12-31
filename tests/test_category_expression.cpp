@@ -227,6 +227,38 @@ TEST_CASE("a constant asks what the name asks, also after a category came", "[ca
     CHECK(unit.has_category(naval));
 }
 
+TEST_CASE("what the interface asks about categories leaves the match's numbers alone", "[category]") {
+    osc::lua::LuaState match, interface;
+    osc::lua::set_category_side(interface.raw(), osc::Side::Watcher);
+    // Names that no other test has, or the numbers would be there already.
+    const auto category = [](lua_State* L) {
+        osc::lua::push_category_name(L, "SIDES A");
+        osc::lua::push_category_name(L, "SIDES B");
+        osc::lua::push_category_op(L, "difference", -2, -1);
+    };
+    const auto next_number = [](osc::Side side) {
+        static int made = 0;
+        return osc::CategoryIndex::of(side).name("SIDES " + std::to_string(++made));
+    };
+    const osc::CategorySet unit{"SIDES A", "SIDES C"}, other{"SIDES A", "SIDES B"};
+
+    const osc::u32 before = next_number(osc::Side::Match);
+    category(interface.raw());
+    CHECK(categories_match(interface.raw(), -1, unit));
+    CHECK_FALSE(categories_match(interface.raw(), -1, other));
+    CHECK(next_number(osc::Side::Match) == before + 1);
+
+    const osc::u32 watched = next_number(osc::Side::Watcher);
+    category(match.raw());
+    CHECK(categories_match(match.raw(), -1, unit));
+    CHECK_FALSE(categories_match(match.raw(), -1, other));
+    CHECK(next_number(osc::Side::Watcher) == watched + 1);
+
+    // Two sets that are equal have one number on a side, whoever asked first.
+    auto& index = osc::CategoryIndex::of(osc::Side::Watcher);
+    CHECK(osc::CategorySet{"SIDES C", "SIDES A"}.number_in(index) == unit.number_in(index));
+}
+
 TEST_CASE("a category string is read once for each set of blueprints", "[category]") {
     osc::lua::LuaState state;
     lua_State* L = state.raw();

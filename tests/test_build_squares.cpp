@@ -16,6 +16,7 @@
 #include "sim/manipulator.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/ui_control.hpp"
 
 #include <algorithm>
@@ -332,9 +333,9 @@ TEST_CASE("A frame shows the squares of what is ordered while a building is plac
         return found;
     };
     CHECK(blue() == 0); // no mode, and Shift is up
-    f.sim.set_build_ghost("small", 1, 1);
+    ui::build_in_hand(f.L).blueprint = "small";
     CHECK(blue() > 500);
-    f.sim.clear_build_ghost();
+    ui::build_in_hand(f.L).blueprint.clear();
     CHECK(blue() == 0);
     renderer.clear_scene();
 }

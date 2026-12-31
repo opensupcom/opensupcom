@@ -158,7 +158,7 @@ int l_ui_WaitFor(lua_State* L) {
             lua_pop(L, 1);
         }
         // Asked first: the table may be older than the object.
-        if (sim::Waitable::is_live(waitable) && !waitable->is_cancelled() &&
+        if (sim::Waitable::is_live(Side::Watcher, waitable) && !waitable->is_cancelled() &&
             !waitable->is_done()) {
             lua_pushlightuserdata(L, waitable);
             return lua_yield(L, 1);
