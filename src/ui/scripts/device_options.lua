@@ -8,6 +8,7 @@ local logic = import('/lua/options/optionslogic.lua')
 -- may be finer than its own 2048.
 local best = {
     shadow_quality = {default = 3, worked = 0},
+    texture_level = {default = 0},
     shadow_resolution = {default = 4096, custom = {min = 512, max = 4096, inc = 256}},
 }
 

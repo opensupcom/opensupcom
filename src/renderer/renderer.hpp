@@ -375,6 +375,8 @@ private:
     /// The option Anti-Aliasing: another number of samples a pixel, which every picture and
     /// every pipeline of the scene has to be made for.
     void change_samples(VkSampleCountFlagBits samples);
+    /// The option Texture Detail.
+    void follow_texture_detail();
     void measure_content_scale();
     void create_shadow_resources();
     /// The part of them that is as large as `ren_ShadowSize` says.

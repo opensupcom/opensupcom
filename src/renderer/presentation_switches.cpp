@@ -61,6 +61,8 @@ PresentationSwitches PresentationSwitches::current() {
         .projectile_glow_period = static_cast<f32>(ui::console_var_float("UI_RenProjectileGlowPeriod", 2.0f)),
         .samples = static_cast<u32>(std::clamp(
             ui::console_var_int("SC_AntiAliasingSamples", 0) >> 5, 1LL, 64LL)),
+        .left_out_levels = static_cast<u32>(
+            std::clamp(ui::console_var_int("ren_MipSkipLevels", 0), 0LL, 31LL)),
         .camera_shake = ui::console_var_float("cam_ShakeMult", 1.0f),
         .clip_cursor = ui::console_var_bool("SC_ToggleCursorClip", false),
         .vertical_sync = ui::console_var_bool("SC_VerticalSync", true),

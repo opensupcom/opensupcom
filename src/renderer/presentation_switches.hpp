@@ -77,6 +77,9 @@ struct PresentationSwitches {
     /// (exe 0x008cf3be), and 0 is none.
     u32 samples = 1;
 
+    /// `ren_MipSkipLevels`, the option Texture Detail: 0 High, 1 Medium, 2 Low.
+    u32 left_out_levels = 0;
+
     /// `cam_ShakeMult`, FAF's option "Shake intensity" (exe 0x00fb7ec4).
     f32 camera_shake = 1.0f;
     /// `SC_ToggleCursorClip`, the option "Lock Fullscreen Cursor To Window".

@@ -8,6 +8,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 
 - The option *Anti-Aliasing* smooths the edges of units, buildings and hills.
 - The option *Shadow Fidelity* has its three steps. FAF: *Shadow Resolution* works, and goes up to 4096.
+- The option *Texture Detail* has its three steps. Low and Medium need less memory.
 
 ## 0.2.0, 31 December 2026
 

@@ -2895,6 +2895,8 @@ void Renderer::clear_scene() {
         bone_ds_pool_ = VK_NULL_HANDLE;
         for (auto& ds : bone_ds_) ds = VK_NULL_HANDLE;
     }
+    for (const VkDescriptorSet set : {terrain_tex_ds_, water_tex_ds_, water_mask_tex_ds_})
+        texture_cache_.forget(set);
     if (terrain_tex_ds_pool_) {
         vkDestroyDescriptorPool(device_, terrain_tex_ds_pool_, nullptr);
         terrain_tex_ds_pool_ = VK_NULL_HANDLE;
@@ -2952,6 +2954,8 @@ void Renderer::build_scene(const sim::SimState& sim,
         spdlog::warn("No terrain loaded — skipping scene build");
         return;
     }
+
+    follow_texture_detail(); // before the files are read
 
     terrain_mesh_.build(terrain->heightmap(), device_, allocator_, cmd_pool_,
                         graphics_queue_);
@@ -3276,6 +3280,7 @@ void Renderer::build_scene(const sim::SimState& sim,
             writes[i].pImageInfo = &img_infos[i];
         }
         vkUpdateDescriptorSets(device_, 21, writes.data(), 0, nullptr);
+        for (const auto& write : writes) texture_cache_.remember(write);
 
         // The shore, binding 23. It ends at its edge in both directions.
         {
@@ -3291,6 +3296,7 @@ void Renderer::build_scene(const sim::SimState& sim,
             write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             write.pImageInfo = &info;
             vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+            texture_cache_.remember(write);
         }
 
         // The water's table, binding 24. The real one is only made below, and on a dry map this
@@ -3373,6 +3379,8 @@ void Renderer::build_scene(const sim::SimState& sim,
             views[8] = sky ? sky->image.view
                            : texture_cache_.cube_fallback_view();
 
+            texture_cache_.forget(water_tex_ds_);
+            texture_cache_.forget(water_mask_tex_ds_);
             if (water_tex_ds_pool_)
                 vkDestroyDescriptorPool(device_, water_tex_ds_pool_, nullptr);
             water_tex_ds_pool_ = VK_NULL_HANDLE;
@@ -3427,6 +3435,7 @@ void Renderer::build_scene(const sim::SimState& sim,
             }
             vkUpdateDescriptorSets(device_, static_cast<u32>(writes.size()),
                                    writes.data(), 0, nullptr);
+            for (const auto& write : writes) texture_cache_.remember(write);
             spdlog::info(
                 "Water high fidelity: 9 inputs bound (4 normals, utility, "
                 "Fresnel, refraction RT, reflection RT, sky cube '{}')",
@@ -6493,6 +6502,8 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
         create_shadow_maps();
     }
 
+    follow_texture_detail();
+
     // No key is asked for here, not even Esc: all of them go through the interface.
 
     // Only in full screen, never in a window: there the pointer goes on past the edge, and the
@@ -6506,6 +6517,13 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
 
     camera_.set_viewport(static_cast<f32>(window_width_), static_cast<f32>(window_height_));
     camera_.frame(static_cast<f32>(dt), static_cast<f32>(match_dt));
+}
+
+void Renderer::follow_texture_detail() {
+    const u32 left_out = PresentationSwitches::current().left_out_levels;
+    if (left_out == texture_cache_.left_out()) return;
+    vkDeviceWaitIdle(device_);
+    texture_cache_.set_left_out(left_out);
 }
 
 void Renderer::recreate_swapchain() {

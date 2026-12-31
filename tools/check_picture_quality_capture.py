@@ -118,7 +118,23 @@ def shadows(args: argparse.Namespace) -> None:
     assert not high.changed(again), "set back, something is left"
 
 
-OPTIONS = {"antialiasing": antialiasing, "shadows": shadows}
+def textures(args: argparse.Namespace) -> None:
+    """Each step down takes the finest detail that is left out of the textures. They are read again
+    while the match runs, and going back brings all of it back."""
+    high, medium, low, again = Match(args, [f"set('texture_level', {n})" for n in (0, 1, 2, 0)],
+                                     ["--capture-unit", "ueb1301", "--camera-dist", "14",
+                                      "--camera-pitch", "0.9"]).pictures
+    everywhere = [(x, y) for y in range(1, high.height - 1) for x in range(1, high.width - 1)]
+    fine = [picture.steepness(everywhere) for picture in (high, medium, low)]
+    print(f"picture-quality: detail at High, Medium and Low: {fine[0]:.0f}, {fine[1]:.0f}, {fine[2]:.0f}")
+    assert fine[0] > fine[1] > fine[2], "less texture detail does not make the picture softer"
+    bright = [sum(map(sum, picture.rows)) for picture in (high, low)]
+    print(f"picture-quality: Low is {bright[1] / bright[0]:.3f} times as bright as High")
+    assert 0.75 < bright[1] / bright[0] < 1.33, "with other levels it is another picture"
+    assert not high.changed(again), "set back, something is left"
+
+
+OPTIONS = {"antialiasing": antialiasing, "shadows": shadows, "textures": textures}
 
 
 def main() -> int:
