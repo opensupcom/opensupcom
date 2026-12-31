@@ -1,7 +1,7 @@
 # Trying it on Windows
 
-**The program builds, its unit tests pass, and matches of the computer run with the original game's files. Nobody has seen a
-picture of it there yet.** It was built with Visual C++ 14.51 (Visual Studio 2026) for x64, and run on Windows for ARM, which
+**The program builds, its unit tests pass, and matches of the computer and missions of the campaign run with the original
+game's files. Nobody has seen a picture of it there yet.** It was built with Visual C++ 14.51 (Visual Studio 2026) for x64, and run on Windows for ARM, which
 emulates x64, on a computer without Vulkan.
 
 A match is not the same as on a Mac to the last bit. The small one of the test `determinism_digest_pin` is, but a real one
@@ -10,7 +10,8 @@ parts within its first ten seconds, probably because `sin`, `cos` and others are
 Not tried yet:
 
 - Visual Studio 2022, and a computer with an Intel or AMD processor
-- drawing, and so a match that somebody plays
+- drawing, and so a match that somebody plays, and replays, whose tests need a window
+- *Change...* in the menu, which starts the program again, and the button that shows a file in its folder. Both build
 - FAF, and the tests that need its files
 - a build for ARM64 itself. The presets build for x64
 
@@ -112,7 +113,8 @@ that as passed. Some of the tests are shell scripts, which run in the `bash` tha
 With the original game, set `OSC_FA_PATH` to its folder and `OSC_VANILLA_INIT` to `src\bootstrap\lua\init_retail.lua` of this
 repository. Without FAF, or to leave yours alone, set `OSC_FAF_PATH` to an empty folder, or the program looks for one itself.
 `overcharge_gate_vanilla` fails there and not on a Mac. Under emulation a few tests are too slow: `acu_path_gate_vanilla` runs
-into its limit, and `start_gate_vanilla` has to run alone.
+into its limit, and `start_gate_vanilla` has to run alone. A test of the profiler measures short times and may fail once on a
+busy computer; run it again by itself.
 
 With the game, start `build-release\Release\opensupcom.exe`. The setup screen asks for its folder. The log is in
 `%LOCALAPPDATA%\OpenSupcom\logs`. [The first match](../../README.md#the-first-match) is the same as on a Mac.
