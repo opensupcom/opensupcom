@@ -89,7 +89,7 @@ static bool emitter_is_spent(const EmitterState& es) {
            es.particles.empty() && es.trail_points.empty();
 }
 
-// ScaleEmitter, SetEmitterParam and SetEmitterCurveParam may be called at any time in the
+// ScaleEmitter, SetEmitterParam and those for curves may be called at any time in the
 // effect's life; the engine reads its parameter block every tick.
 static void copy_script_parameters(const picture::Effect& fx, EmitterState& es) {
     if (es.param_revision == fx.revision) return;
@@ -100,7 +100,8 @@ static void copy_script_parameters(const picture::Effect& fx, EmitterState& es) 
     es.replaced_curves.clear();
     for (const auto& c : fx.curves)
         es.replaced_curves.emplace_back(
-            c.curve, EmitterCurve{0.0f, {{0.0f, c.height, c.size}}});
+            c.curve, c.ticks ? es.blueprint->curve(c.curve).lasting(*c.ticks)
+                             : EmitterCurve{0.0f, {{0.0f, c.height, c.size}}});
 }
 
 void ParticleSystem::sync_effects(const picture::Picture& picture, EmitterBlueprintCache& bp_cache,

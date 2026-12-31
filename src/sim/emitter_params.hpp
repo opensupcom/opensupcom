@@ -59,6 +59,16 @@ enum class EmitterCurveId : u8 {
     Count
 };
 
+/// What a script has put in place of a curve of the blueprint.
+struct EmitterCurveChange {
+    EmitterCurveId curve{};
+    f32 height = 0; ///< one value for all time,
+    f32 size = 0;   ///< and the full random range around it
+    /// Or the blueprint's own curve, stretched so that it ends after so many ticks.
+    std::optional<f32> ticks{};
+    bool operator==(const EmitterCurveChange&) const = default;
+};
+
 inline constexpr size_t kEmitterParamCount =
     static_cast<size_t>(EmitterParam::Count);
 inline constexpr size_t kEmitterCurveCount =

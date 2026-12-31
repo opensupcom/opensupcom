@@ -46,6 +46,9 @@ struct EmitterCurve {
 
     /// With chance: y + z * random(-0.5, +0.5).
     f32 sample_random(f32 t) const;
+
+    /// The same course from 0 to this end (exe 0x0051bb90).
+    EmitterCurve lasting(f32 ticks) const;
 };
 
 /// Which of the three functions the file calls. Each kind is drawn by a shader of its own:

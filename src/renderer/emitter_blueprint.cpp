@@ -71,6 +71,14 @@ f32 EmitterCurve::sample_random(f32 t) const {
     return keys.back().y + variance * (r - 0.5f);
 }
 
+EmitterCurve EmitterCurve::lasting(f32 ticks) const {
+    if (x_range <= 0.0f) return *this;
+    EmitterCurve stretched = *this;
+    for (auto& key : stretched.keys) key.x *= ticks / x_range;
+    stretched.x_range = ticks;
+    return stretched;
+}
+
 // -- For a running emitter --
 
 const EmitterCurve& EmitterBlueprintData::curve(sim::EmitterCurveId id) const {

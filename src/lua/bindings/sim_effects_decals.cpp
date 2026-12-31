@@ -32,7 +32,7 @@ static sim::IEffect* check_ieffect(lua_State* L, int idx = 1) {
     return fx;
 }
 
-// The four below write one block of parameters in the engine's order (sim/emitter_params.hpp).
+// The five below write one block of parameters in the engine's order (sim/emitter_params.hpp).
 // Trails and beams have other things there, so they only keep their offset.
 
 // ScaleEmitter(scale) → self. SetEmitterParam('SCALE', scale).
@@ -98,6 +98,19 @@ static int ieffect_SetEmitterCurveParam(lua_State* L) {
             fx->set_emitter_curve(*curve,
                                   static_cast<f32>(luaL_optnumber(L, 3, 0)),
                                   static_cast<f32>(luaL_optnumber(L, 4, 0)));
+    }
+    lua_pushvalue(L, 1);
+    return 1;
+}
+
+// ResizeEmitterCurve(curve, ticks) → self (exe 0x006746b0).
+static int ieffect_ResizeEmitterCurve(lua_State* L) {
+    if (auto* fx = check_ieffect(L)) {
+        const char* name = luaL_checkstring(L, 2);
+        const f32 ticks = static_cast<f32>(luaL_checknumber(L, 3));
+        const auto curve = sim::emitter_curve_by_name(name);
+        if (!curve) return luaL_error(L, "an emitter has no curve '%s'", name);
+        if (fx->is_particle_emitter()) fx->resize_emitter_curve(*curve, ticks);
     }
     lua_pushvalue(L, 1);
     return 1;
@@ -221,6 +234,7 @@ const MethodEntry ieffect_methods[] = {
     {"OffsetEmitter",           ieffect_OffsetEmitter},
     {"SetEmitterParam",         ieffect_SetEmitterParam},
     {"SetEmitterCurveParam",    ieffect_SetEmitterCurveParam},
+    {"ResizeEmitterCurve",      ieffect_ResizeEmitterCurve},
     {"Destroy",                 ieffect_Destroy},
     {nullptr, nullptr},
 };
