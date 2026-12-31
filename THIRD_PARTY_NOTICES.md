@@ -19,7 +19,8 @@ Work by others that is in this repository, that the build fetches, or that ends 
 one of them), hexadecimal numbers, hints about the size in the constructor of a table, loops over a table without `pairs`,
 one table of fields for all values of a type, an order between values of different types, numbers of 32 bits. Besides: a
 script that is already compiled is refused, `lua_pushthread` as Lua 5.1 has it, and a way to return from an error that does
-not ask the system for its signals.
+not ask the system for its signals. And `math.*` calculates the same on every system, `math.random` included, as do numbers that
+do not fit into 32 bits or are none.
 
 **Changes to pl_mpeg.** A missing include; the decoder remembers whether it has had a complete picture; and two for damaged
 films: some bytes more behind the picture, where the decoder reads past its end, and a block that lies before the picture is

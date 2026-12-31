@@ -240,6 +240,42 @@ lua_State* new_state() {
 
 void scripts() {
     lua_State* L = new_state();
+    for (const Function& f : kFunctions) {
+        const std::string name = f.name;
+        if (name == "length") continue;
+        Arguments arguments;
+        Checksum sum;
+        lua_getglobal(L, "math");
+        lua_pushstring(L, f.name);
+        lua_rawget(L, -2);
+        for (int i = 0; i < kArguments; ++i) {
+            lua_pushvalue(L, -1);
+            lua_pushnumber(L, arguments.between(f.lo, f.hi));
+            lua_pushnumber(L, arguments.between(f.lo2, f.hi2));
+            check(lua_pcall(L, 2, 1, 0) == 0, "math." + name + " raises an error");
+            sum.add(lua_tonumber(L, -1));
+            lua_pop(L, 1);
+        }
+        lua_settop(L, 0);
+        sum.expect("math." + name, f.checksum);
+    }
+
+    // What Visual C++'s rand gives first, from the seed 1. What another state draws changes nothing.
+    lua_State* other = new_state();
+    const int row[] = {41, 18467, 6334, 26500, 19169, 15724, 11478, 29358};
+    for (const int drawn : row) {
+        check(number(L, "math.random()") == static_cast<f32>(drawn) * (1.0f / 32767), "math.random() draws other numbers");
+        number(other, "math.random()");
+        number(other, "math.random()");
+    }
+    number(L, "math.randomseed(1)");
+    for (const int drawn : row)
+        check(number(L, "math.random(100)") == std::floor(drawn / 32767.0 * 100) + 1, "math.random(100) draws other numbers");
+    number(L, "math.randomseed(1)");
+    for (const int drawn : row)
+        check(number(L, "math.random(-3, 6)") == std::floor(drawn / 32767.0 * 10) - 3, "math.random(-3, 6) draws other numbers");
+    lua_close(other);
+
     for (const char* right : {
              // FAF's SetBallisticAcceleration looks for the '#'.
              "tostring(1/0) == '1.#INF'", "tostring(-1/0) == '-1.#INF'", "tostring(0/0) == '-1.#IND'",
