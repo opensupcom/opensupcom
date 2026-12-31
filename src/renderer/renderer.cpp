@@ -109,7 +109,7 @@ struct DecalPush {
 static_assert(sizeof(DecalPush) == sizeof(f32) * 10);
 
 /// mesh_vert / mesh_frag push block: bone offsets, material family and pass, shell offset.
-constexpr u32 MESH_PUSH_SIZE = 20;
+constexpr u32 MESH_PUSH_SIZE = 24;
 
 /// The families that fill a battle: units, trees, rocks and wrecks. Each has a program of
 /// mesh_frag that can do nothing else. Most of them then never discard, and the GPU need not
@@ -903,55 +903,16 @@ void Renderer::create_framebuffers() {
     }
 }
 
+namespace {
+constexpr VkFormat kMaskFormat = VK_FORMAT_R8_UNORM;
+constexpr VkDeviceSize kLightUboBytes = sizeof(f32) * 20;
+} // namespace
+
 void Renderer::create_shadow_resources() {
-    constexpr VkFormat kMaskFormat = VK_FORMAT_R8_UNORM;
-    constexpr VkDeviceSize kLightUboBytes = sizeof(f32) * 20;
-
-    auto create_image = [&](AllocatedImage& image, VkFormat format,
-                            VkImageUsageFlags usage,
-                            VkImageAspectFlags aspect) {
-        VkImageCreateInfo img_ci{};
-        img_ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        img_ci.imageType = VK_IMAGE_TYPE_2D;
-        img_ci.format = format;
-        img_ci.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, 1};
-        img_ci.mipLevels = 1;
-        img_ci.arrayLayers = 1;
-        img_ci.samples = VK_SAMPLE_COUNT_1_BIT;
-        img_ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-        img_ci.usage = usage;
-
-        VmaAllocationCreateInfo alloc_ci{};
-        alloc_ci.usage = VMA_MEMORY_USAGE_GPU_ONLY;
-        alloc_ci.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-        VK_CHECK(vmaCreateImage(allocator_, &img_ci, &alloc_ci,
-                                &image.image, &image.allocation, nullptr));
-
-        VkImageViewCreateInfo view_ci{};
-        view_ci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        view_ci.image = image.image;
-        view_ci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        view_ci.format = format;
-        view_ci.subresourceRange.aspectMask = aspect;
-        view_ci.subresourceRange.levelCount = 1;
-        view_ci.subresourceRange.layerCount = 1;
-        VK_CHECK(vkCreateImageView(device_, &view_ci, nullptr, &image.view));
-    };
-
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        create_image(shadow_image_[frame], VK_FORMAT_D32_SFLOAT,
-                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-                         VK_IMAGE_USAGE_SAMPLED_BIT,
-                     VK_IMAGE_ASPECT_DEPTH_BIT);
-        for (AllocatedImage* mask : {&shadow_mask_image_[frame],
-                                     &shadow_mask_h_image_[frame],
-                                     &shadow_mask_v_image_[frame]}) {
-            create_image(*mask, kMaskFormat,
-                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-                             VK_IMAGE_USAGE_SAMPLED_BIT,
-                         VK_IMAGE_ASPECT_COLOR_BIT);
-        }
-    }
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device_, &properties);
+    most_shadow_map_size_ = properties.limits.maxImageDimension2D;
+    shadow_map_size_ = std::min(shadow_map_size_, most_shadow_map_size_);
 
     // Two things for two shaders: the depth for mesh.fx, and for terrain.fx a mask that is dark
     // where the shadow is.
@@ -1050,32 +1011,6 @@ void Renderer::create_shadow_resources() {
                                     &shadow_blur_render_pass_));
     }
 
-    auto create_framebuffer = [&](VkRenderPass pass,
-                                  const VkImageView* attachments, u32 count,
-                                  VkFramebuffer& framebuffer) {
-        VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-        ci.renderPass = pass;
-        ci.attachmentCount = count;
-        ci.pAttachments = attachments;
-        ci.width = SHADOW_MAP_SIZE;
-        ci.height = SHADOW_MAP_SIZE;
-        ci.layers = 1;
-        VK_CHECK(vkCreateFramebuffer(device_, &ci, nullptr, &framebuffer));
-    };
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        std::array<VkImageView, 2> views{shadow_mask_image_[frame].view,
-                                         shadow_image_[frame].view};
-        create_framebuffer(shadow_render_pass_, views.data(),
-                           static_cast<u32>(views.size()),
-                           shadow_framebuffer_[frame]);
-        create_framebuffer(shadow_blur_render_pass_,
-                           &shadow_mask_h_image_[frame].view, 1,
-                           shadow_blur_h_framebuffer_[frame]);
-        create_framebuffer(shadow_blur_render_pass_,
-                           &shadow_mask_v_image_[frame].view, 1,
-                           shadow_blur_v_framebuffer_[frame]);
-    }
-
     auto create_sampler = [&](VkFilter filter, VkSampler& sampler) {
         VkSamplerCreateInfo ci{};
         ci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -1159,47 +1094,6 @@ void Renderer::create_shadow_resources() {
             alloc_info.descriptorSetCount = 1;
             alloc_info.pSetLayouts = &shadow_ds_layout_;
             VK_CHECK(vkAllocateDescriptorSets(device_, &alloc_info, &shadow_ds_[i]));
-
-            VkDescriptorImageInfo img_info{};
-            img_info.sampler = shadow_sampler_;
-            img_info.imageView = shadow_image_[i].view;
-            img_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-            VkDescriptorBufferInfo buf_info{};
-            buf_info.buffer = light_ubo_[i].buffer;
-            buf_info.offset = 0;
-            buf_info.range = kLightUboBytes;
-
-            VkDescriptorImageInfo raw_mask_info{
-                shadow_mask_point_sampler_, shadow_mask_image_[i].view,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkDescriptorImageInfo blur_mask_info{
-                shadow_mask_linear_sampler_, shadow_mask_v_image_[i].view,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-
-            std::array<VkWriteDescriptorSet, 4> writes{};
-            writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[0].dstSet = shadow_ds_[i];
-            writes[0].dstBinding = 0;
-            writes[0].descriptorCount = 1;
-            writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            writes[0].pImageInfo = &img_info;
-
-            writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            writes[1].dstSet = shadow_ds_[i];
-            writes[1].dstBinding = 1;
-            writes[1].descriptorCount = 1;
-            writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            writes[1].pBufferInfo = &buf_info;
-            writes[2] = writes[0];
-            writes[2].dstBinding = 2;
-            writes[2].pImageInfo = &raw_mask_info;
-            writes[3] = writes[0];
-            writes[3].dstBinding = 3;
-            writes[3].pImageInfo = &blur_mask_info;
-
-            vkUpdateDescriptorSets(device_, static_cast<u32>(writes.size()),
-                                   writes.data(), 0, nullptr);
         }
     }
 
@@ -1234,11 +1128,138 @@ void Renderer::create_shadow_resources() {
         alloc.descriptorSetCount = static_cast<u32>(sets.size());
         alloc.pSetLayouts = layouts.data();
         VK_CHECK(vkAllocateDescriptorSets(device_, &alloc, sets.data()));
-        std::array<VkDescriptorImageInfo, FRAMES_IN_FLIGHT * 2> infos{};
-        std::array<VkWriteDescriptorSet, FRAMES_IN_FLIGHT * 2> writes{};
         for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
             shadow_blur_h_ds_[frame] = sets[frame * 2];
             shadow_blur_v_ds_[frame] = sets[frame * 2 + 1];
+        }
+    }
+
+    create_shadow_maps();
+}
+
+void Renderer::create_shadow_maps() {
+    auto create_image = [&](AllocatedImage& image, VkFormat format,
+                            VkImageUsageFlags usage,
+                            VkImageAspectFlags aspect) {
+        VkImageCreateInfo img_ci{};
+        img_ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        img_ci.imageType = VK_IMAGE_TYPE_2D;
+        img_ci.format = format;
+        img_ci.extent = {shadow_map_size_, shadow_map_size_, 1};
+        img_ci.mipLevels = 1;
+        img_ci.arrayLayers = 1;
+        img_ci.samples = VK_SAMPLE_COUNT_1_BIT;
+        img_ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        img_ci.usage = usage;
+
+        VmaAllocationCreateInfo alloc_ci{};
+        alloc_ci.usage = VMA_MEMORY_USAGE_GPU_ONLY;
+        alloc_ci.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        VK_CHECK(vmaCreateImage(allocator_, &img_ci, &alloc_ci,
+                                &image.image, &image.allocation, nullptr));
+
+        VkImageViewCreateInfo view_ci{};
+        view_ci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        view_ci.image = image.image;
+        view_ci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view_ci.format = format;
+        view_ci.subresourceRange.aspectMask = aspect;
+        view_ci.subresourceRange.levelCount = 1;
+        view_ci.subresourceRange.layerCount = 1;
+        VK_CHECK(vkCreateImageView(device_, &view_ci, nullptr, &image.view));
+    };
+
+    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+        create_image(shadow_image_[frame], VK_FORMAT_D32_SFLOAT,
+                     VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                         VK_IMAGE_USAGE_SAMPLED_BIT,
+                     VK_IMAGE_ASPECT_DEPTH_BIT);
+        for (AllocatedImage* mask : {&shadow_mask_image_[frame],
+                                     &shadow_mask_h_image_[frame],
+                                     &shadow_mask_v_image_[frame]}) {
+            create_image(*mask, kMaskFormat,
+                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                             VK_IMAGE_USAGE_SAMPLED_BIT,
+                         VK_IMAGE_ASPECT_COLOR_BIT);
+        }
+    }
+
+    auto create_framebuffer = [&](VkRenderPass pass,
+                                  const VkImageView* attachments, u32 count,
+                                  VkFramebuffer& framebuffer) {
+        VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+        ci.renderPass = pass;
+        ci.attachmentCount = count;
+        ci.pAttachments = attachments;
+        ci.width = shadow_map_size_;
+        ci.height = shadow_map_size_;
+        ci.layers = 1;
+        VK_CHECK(vkCreateFramebuffer(device_, &ci, nullptr, &framebuffer));
+    };
+    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+        std::array<VkImageView, 2> views{shadow_mask_image_[frame].view,
+                                         shadow_image_[frame].view};
+        create_framebuffer(shadow_render_pass_, views.data(),
+                           static_cast<u32>(views.size()),
+                           shadow_framebuffer_[frame]);
+        create_framebuffer(shadow_blur_render_pass_,
+                           &shadow_mask_h_image_[frame].view, 1,
+                           shadow_blur_h_framebuffer_[frame]);
+        create_framebuffer(shadow_blur_render_pass_,
+                           &shadow_mask_v_image_[frame].view, 1,
+                           shadow_blur_v_framebuffer_[frame]);
+    }
+
+    // All of it into the sets.
+    for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
+        VkDescriptorImageInfo img_info{};
+        img_info.sampler = shadow_sampler_;
+        img_info.imageView = shadow_image_[i].view;
+        img_info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+        VkDescriptorBufferInfo buf_info{};
+        buf_info.buffer = light_ubo_[i].buffer;
+        buf_info.offset = 0;
+        buf_info.range = kLightUboBytes;
+
+        VkDescriptorImageInfo raw_mask_info{
+            shadow_mask_point_sampler_, shadow_mask_image_[i].view,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo blur_mask_info{
+            shadow_mask_linear_sampler_, shadow_mask_v_image_[i].view,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+
+        std::array<VkWriteDescriptorSet, 4> writes{};
+        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[0].dstSet = shadow_ds_[i];
+        writes[0].dstBinding = 0;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[0].pImageInfo = &img_info;
+
+        writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[1].dstSet = shadow_ds_[i];
+        writes[1].dstBinding = 1;
+        writes[1].descriptorCount = 1;
+        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        writes[1].pBufferInfo = &buf_info;
+        writes[2] = writes[0];
+        writes[2].dstBinding = 2;
+        writes[2].pImageInfo = &raw_mask_info;
+        writes[3] = writes[0];
+        writes[3].dstBinding = 3;
+        writes[3].pImageInfo = &blur_mask_info;
+
+        vkUpdateDescriptorSets(device_, static_cast<u32>(writes.size()),
+                               writes.data(), 0, nullptr);
+    }
+    {
+        std::array<VkDescriptorSet, FRAMES_IN_FLIGHT * 2> sets{};
+        std::array<VkDescriptorImageInfo, FRAMES_IN_FLIGHT * 2> infos{};
+        std::array<VkWriteDescriptorSet, FRAMES_IN_FLIGHT * 2> writes{};
+        for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+            sets[frame * 2] = shadow_blur_h_ds_[frame];
+            sets[frame * 2 + 1] = shadow_blur_v_ds_[frame];
             infos[frame * 2] = {shadow_mask_point_sampler_,
                                 shadow_mask_image_[frame].view,
                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -1258,8 +1279,23 @@ void Renderer::create_shadow_resources() {
                                writes.data(), 0, nullptr);
     }
 
-    spdlog::info("Shadow resources created ({}x{} depth + retail mask blur)",
-                 SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    spdlog::info("Shadow maps: {} by {}", shadow_map_size_, shadow_map_size_);
+}
+
+void Renderer::destroy_shadow_maps() {
+    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
+        for (VkFramebuffer* target : {&shadow_framebuffer_[frame], &shadow_blur_h_framebuffer_[frame],
+                                      &shadow_blur_v_framebuffer_[frame]}) {
+            vkDestroyFramebuffer(device_, *target, nullptr);
+            *target = VK_NULL_HANDLE;
+        }
+        for (AllocatedImage* image : {&shadow_image_[frame], &shadow_mask_image_[frame],
+                                      &shadow_mask_h_image_[frame], &shadow_mask_v_image_[frame]}) {
+            if (image->view) vkDestroyImageView(device_, image->view, nullptr);
+            if (image->image) vmaDestroyImage(allocator_, image->image, image->allocation);
+            *image = {};
+        }
+    }
 }
 
 std::array<f32, 16> Renderer::compute_light_vp(
@@ -1598,6 +1634,7 @@ void Renderer::create_pipelines() {
     auto uf = compile_glsl(device_, shaders::unit_frag, "unit.frag", false);
     auto wv = compile_glsl(device_, shaders::water_vert, "water.vert", true);
     auto wf = compile_glsl(device_, shaders::water_frag, "water.frag", false);
+    auto wpf = compile_glsl(device_, shaders::plain_water_frag, "plain_water.frag", false);
     auto wmf = compile_glsl(device_, shaders::water_mask_frag,
                             "water_mask.frag", false);
     auto smf = compile_glsl(device_, shaders::shoreline_mask_frag,
@@ -1626,7 +1663,7 @@ void Renderer::create_pipelines() {
                              "terrain_normal_basis.frag", false);
 
     // One of them did not compile.
-    if (!tv || !tf || !uv || !uf || !wv || !wf || !wmf || !smf || !mv || !mf ||
+    if (!tv || !tf || !uv || !uf || !wv || !wf || !wpf || !wmf || !smf || !mv || !mf ||
         !dv || !df || !dwf || !dgf || !dgmf || !tnv || !tnf || !tndv ||
         !tndf || !tnbv || !tnbf) {
         spdlog::error("One or more shaders failed to compile");
@@ -1864,6 +1901,21 @@ void Renderer::create_pipelines() {
             .set_descriptor_set_layout(scene_ubo_ds_layout_)  // set=0: scene UBO
             .add_descriptor_set_layout(water_tex_ds_layout_)  // set=1: wave normals
             .build(device_, scene_render_pass_, &water_layout_);
+
+        plain_water_pipeline_ = PipelineBuilder()
+            .set_shaders(wv, wpf)
+            .set_vertex_input(&binding, 1, attrs.data(),
+                              static_cast<u32>(attrs.size()))
+            .set_depth_test(true, false)
+            .set_blend_factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+            .set_color_write_mask(VK_COLOR_COMPONENT_R_BIT |
+                                  VK_COLOR_COMPONENT_G_BIT |
+                                  VK_COLOR_COMPONENT_B_BIT)
+            .set_cull_mode(VK_CULL_MODE_NONE, VK_FRONT_FACE_COUNTER_CLOCKWISE)
+            .set_push_constant(WaterRenderer::PUSH_CONSTANT_SIZE,
+                               VK_SHADER_STAGE_VERTEX_BIT |
+                                   VK_SHADER_STAGE_FRAGMENT_BIT)
+            .build_variant(device_, scene_render_pass_, water_layout_);
 
         water_mask_pipeline_ = PipelineBuilder()
             .set_shaders(wv, wmf)
@@ -2348,6 +2400,33 @@ void Renderer::create_bloom_resources() {
                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
                          VK_IMAGE_USAGE_SAMPLED_BIT);
 
+    const bool sampled = samples_ != VK_SAMPLE_COUNT_1_BIT;
+    if (sampled &&
+        (!scene_sampled_.make(device_, allocator_, {w, h}, kSceneColorFormat, depth_format_,
+                              samples_, true) ||
+         !water_reflection_sampled_.make(device_, allocator_, {half_w, half_h}, kSceneColorFormat,
+                                         depth_format_, samples_, false)))
+        spdlog::error("No pictures with {} samples a pixel", static_cast<u32>(samples_));
+
+    // A pass with several samples ends by writing their mean into a third picture.
+    const VkAttachmentReference mean_ref{2, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    const auto add_samples = [&](std::vector<VkAttachmentDescription>& attachments,
+                                 VkSubpassDescription& subpass) {
+        if (!sampled) return;
+        VkAttachmentDescription mean = attachments[0];
+        mean.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        mean.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        attachments[0].samples = attachments[1].samples = samples_;
+        attachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        attachments.push_back(mean);
+        subpass.pResolveAttachments = &mean_ref;
+    };
+    // Nobody goes on with its samples.
+    const auto forget_samples = [](std::vector<VkAttachmentDescription>& attachments) {
+        attachments[0].storeOp = attachments[1].storeOp = attachments[1].stencilStoreOp =
+            VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    };
+
     // The same formats, so that the same pipelines fit. Half the size.
     {
         VkImageCreateInfo image_ci{};
@@ -2412,7 +2491,8 @@ void Renderer::create_bloom_resources() {
         subpass.pColorAttachments = &color_ref;
         subpass.pDepthStencilAttachment = &depth_ref;
 
-        std::array<VkAttachmentDescription, 2> attachments = {color_att, depth_att};
+        std::vector<VkAttachmentDescription> attachments = {color_att, depth_att};
+        add_samples(attachments, subpass);
 
         std::array<VkSubpassDependency, 2> deps{};
         // All before has to be written.
@@ -2442,6 +2522,12 @@ void Renderer::create_bloom_resources() {
         rp_ci.pDependencies = deps.data();
 
         VK_CHECK(vkCreateRenderPass(device_, &rp_ci, nullptr, &scene_render_pass_));
+        set_pass_samples(scene_render_pass_, samples_);
+        if (sampled) {
+            forget_samples(attachments);
+            VK_CHECK(vkCreateRenderPass(device_, &rp_ci, nullptr, &scene_once_render_pass_));
+            set_pass_samples(scene_once_render_pass_, samples_);
+        }
     }
 
     // The same pass once more, which goes on with what is there: for the water and all after
@@ -2472,7 +2558,9 @@ void Renderer::create_bloom_resources() {
         subpass.colorAttachmentCount = 1;
         subpass.pColorAttachments = &color_ref;
         subpass.pDepthStencilAttachment = &depth_ref;
-        std::array<VkAttachmentDescription, 2> attachments = {color_att, depth_att};
+        std::vector<VkAttachmentDescription> attachments = {color_att, depth_att};
+        add_samples(attachments, subpass);
+        if (sampled) forget_samples(attachments);
         std::array<VkSubpassDependency, 2> deps{};
         deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
         deps[0].dstSubpass = 0;
@@ -2503,7 +2591,9 @@ void Renderer::create_bloom_resources() {
     }
 
     {
-        std::array<VkImageView, 2> views = {scene_color_image_.view, depth_image_.view};
+        std::vector<VkImageView> views = {scene_color_image_.view, depth_image_.view};
+        if (sampled)
+            views = {scene_sampled_.color.view, scene_sampled_.depth.view, scene_color_image_.view};
         VkFramebufferCreateInfo fb_ci{};
         fb_ci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         fb_ci.renderPass = scene_render_pass_;
@@ -2516,11 +2606,14 @@ void Renderer::create_bloom_resources() {
     }
 
     {
-        std::array<VkImageView, 2> views = {
+        std::vector<VkImageView> views = {
             water_reflection_image_.view, water_reflection_depth_image_.view};
+        if (sampled)
+            views = {water_reflection_sampled_.color.view, water_reflection_sampled_.depth.view,
+                     water_reflection_image_.view};
         VkFramebufferCreateInfo fb_ci{};
         fb_ci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-        fb_ci.renderPass = scene_render_pass_;
+        fb_ci.renderPass = whole_scene_pass();
         fb_ci.attachmentCount = static_cast<u32>(views.size());
         fb_ci.pAttachments = views.data();
         fb_ci.width = half_w;
@@ -2694,9 +2787,15 @@ void Renderer::destroy_bloom_resources() {
         vkDestroyFramebuffer(device_, water_reflection_framebuffer_, nullptr);
 
     if (bloom_render_pass_) vkDestroyRenderPass(device_, bloom_render_pass_, nullptr);
-    if (scene_render_pass_) vkDestroyRenderPass(device_, scene_render_pass_, nullptr);
+    for (const VkRenderPass pass : {scene_render_pass_, scene_once_render_pass_}) {
+        // The next pass may get the same handle.
+        set_pass_samples(pass, VK_SAMPLE_COUNT_1_BIT);
+        if (pass) vkDestroyRenderPass(device_, pass, nullptr);
+    }
     if (scene_resume_render_pass_)
         vkDestroyRenderPass(device_, scene_resume_render_pass_, nullptr);
+    scene_sampled_.free(device_, allocator_);
+    water_reflection_sampled_.free(device_, allocator_);
 
     auto destroy_img = [&](AllocatedImage& img) {
         if (img.view) vkDestroyImageView(device_, img.view, nullptr);
@@ -2725,6 +2824,7 @@ void Renderer::destroy_bloom_resources() {
     bloom_render_pass_ = VK_NULL_HANDLE;
     scene_render_pass_ = VK_NULL_HANDLE;
     scene_resume_render_pass_ = VK_NULL_HANDLE;
+    scene_once_render_pass_ = VK_NULL_HANDLE;
     water_refraction_initialized_ = false;
 }
 
@@ -2811,6 +2911,8 @@ void Renderer::clear_scene() {
         bone_ds_pool_ = VK_NULL_HANDLE;
         for (auto& ds : bone_ds_) ds = VK_NULL_HANDLE;
     }
+    for (const VkDescriptorSet set : {terrain_tex_ds_, water_tex_ds_, water_mask_tex_ds_})
+        texture_cache_.forget(set);
     if (terrain_tex_ds_pool_) {
         vkDestroyDescriptorPool(device_, terrain_tex_ds_pool_, nullptr);
         terrain_tex_ds_pool_ = VK_NULL_HANDLE;
@@ -2868,6 +2970,8 @@ void Renderer::build_scene(const sim::SimState& sim,
         spdlog::warn("No terrain loaded — skipping scene build");
         return;
     }
+
+    follow_texture_detail(); // before the files are read
 
     terrain_mesh_.build(terrain->heightmap(), device_, allocator_, cmd_pool_,
                         graphics_queue_);
@@ -3192,6 +3296,7 @@ void Renderer::build_scene(const sim::SimState& sim,
             writes[i].pImageInfo = &img_infos[i];
         }
         vkUpdateDescriptorSets(device_, 21, writes.data(), 0, nullptr);
+        for (const auto& write : writes) texture_cache_.remember(write);
 
         // The shore, binding 23. It ends at its edge in both directions.
         {
@@ -3207,6 +3312,7 @@ void Renderer::build_scene(const sim::SimState& sim,
             write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             write.pImageInfo = &info;
             vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+            texture_cache_.remember(write);
         }
 
         // The water's table, binding 24. The real one is only made below, and on a dry map this
@@ -3289,6 +3395,8 @@ void Renderer::build_scene(const sim::SimState& sim,
             views[8] = sky ? sky->image.view
                            : texture_cache_.cube_fallback_view();
 
+            texture_cache_.forget(water_tex_ds_);
+            texture_cache_.forget(water_mask_tex_ds_);
             if (water_tex_ds_pool_)
                 vkDestroyDescriptorPool(device_, water_tex_ds_pool_, nullptr);
             water_tex_ds_pool_ = VK_NULL_HANDLE;
@@ -3343,6 +3451,7 @@ void Renderer::build_scene(const sim::SimState& sim,
             }
             vkUpdateDescriptorSets(device_, static_cast<u32>(writes.size()),
                                    writes.data(), 0, nullptr);
+            for (const auto& write : writes) texture_cache_.remember(write);
             spdlog::info(
                 "Water high fidelity: 9 inputs bound (4 normals, utility, "
                 "Fresnel, refraction RT, reflection RT, sky cube '{}')",
@@ -4678,10 +4787,10 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         const bool shadows = presentation.draws_shadows(camera_.distance());
         std::array<f32, 20> light_ubo{};
         std::memcpy(light_ubo.data(), light_vp.data(), sizeof(f32) * 16);
-        light_ubo[16] = 1.0f / static_cast<f32>(SHADOW_MAP_SIZE);
-        light_ubo[17] = 1.0f / static_cast<f32>(SHADOW_MAP_SIZE);
+        light_ubo[16] = 1.0f / static_cast<f32>(shadow_map_size_);
+        light_ubo[17] = presentation.shadow_depth_steps();
         light_ubo[18] = 0.005f; // retail ren_ShadowBias @ 0x10899068
-        light_ubo[19] = 1.0f;   // HighFidelity + ren_ShadowBlur
+        light_ubo[19] = presentation.soft_shadows() ? 1.0f : 0.0f;
         std::memcpy(light_ubo_mapped_[fi], light_ubo.data(),
                     sizeof(light_ubo));
 
@@ -4693,20 +4802,20 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         shadow_rp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         shadow_rp.renderPass = shadow_render_pass_;
         shadow_rp.framebuffer = shadow_framebuffer_[fi];
-        shadow_rp.renderArea.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE};
+        shadow_rp.renderArea.extent = {shadow_map_size_, shadow_map_size_};
         shadow_rp.clearValueCount = static_cast<u32>(shadow_clears.size());
         shadow_rp.pClearValues = shadow_clears.data();
         vkCmdBeginRenderPass(cmd_buf_[fi], &shadow_rp, VK_SUBPASS_CONTENTS_INLINE);
 
         VkViewport shadow_vp{};
-        shadow_vp.width = static_cast<f32>(SHADOW_MAP_SIZE);
-        shadow_vp.height = static_cast<f32>(SHADOW_MAP_SIZE);
+        shadow_vp.width = static_cast<f32>(shadow_map_size_);
+        shadow_vp.height = static_cast<f32>(shadow_map_size_);
         shadow_vp.minDepth = 0.0f;
         shadow_vp.maxDepth = 1.0f;
         vkCmdSetViewport(cmd_buf_[fi], 0, 1, &shadow_vp);
 
         VkRect2D shadow_sc{};
-        shadow_sc.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE};
+        shadow_sc.extent = {shadow_map_size_, shadow_map_size_};
         vkCmdSetScissor(cmd_buf_[fi], 0, 1, &shadow_sc);
 
         // Emptied also without shadows, or an old one would be seen.
@@ -4820,7 +4929,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             VkRenderPassBeginInfo blur_begin{
                 VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
             blur_begin.renderPass = shadow_blur_render_pass_;
-            blur_begin.renderArea.extent = {SHADOW_MAP_SIZE, SHADOW_MAP_SIZE};
+            blur_begin.renderArea.extent = {shadow_map_size_, shadow_map_size_};
             vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                               shadow_blur_pipeline_);
             for (u32 vertical = 0; vertical < 2; ++vertical) {
@@ -4851,11 +4960,14 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     // -- The reflection in the water --
     // Only units, as in retail (WRenViewport::RenderReflections).
-    const bool high_fidelity_water =
-        water_enabled_ && water_renderer_.has_water() && water_pipeline_ &&
+    const bool water_drawn =
+        water_enabled_ && water_renderer_.has_water() && water_pipeline_ && plain_water_pipeline_ &&
         water_mask_pipeline_ && shoreline_mask_pipeline_ && water_tex_ds_ &&
         water_mask_tex_ds_ &&
         water_reflection_framebuffer_ && scene_resume_render_pass_;
+    // Below graphics_Fidelity 2 the water neither bends nor mirrors anything, and has no shoreline
+    // (exe 0x00816cc0, 0x007fdf90, 0x007fdf02).
+    const bool high_fidelity_water = water_drawn && presentation.fidelity >= 2;
     if (high_fidelity_water) {
         PROFILE_ZONE("Render::water_reflection");
         const u32 reflection_w = std::max(window_width_ / 2, 1u);
@@ -4865,7 +4977,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         clears[1].depthStencil = {1.0f, 0};
         VkRenderPassBeginInfo reflection_begin{};
         reflection_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        reflection_begin.renderPass = scene_render_pass_;
+        reflection_begin.renderPass = whole_scene_pass();
         reflection_begin.framebuffer = water_reflection_framebuffer_;
         reflection_begin.renderArea.extent = {reflection_w, reflection_h};
         reflection_begin.clearValueCount = static_cast<u32>(clears.size());
@@ -4914,6 +5026,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             u32 materialFamily;
             u32 materialPass;
             f32 normalOffset;
+            u32 hardShadows;
         } pc{};
         VkPipeline bound = VK_NULL_HANDLE;
         for (const auto& group : unit_renderer_.mesh_groups()) {
@@ -4978,6 +5091,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                     bound = pipe;
                 }
                 pc.materialPass = pass;
+                pc.hardShadows = presentation.fidelity < 2 && !group.mesh->soft_at_medium;
                 pc.normalOffset = blueprints::normal_offset(group.passes[pass]);
                 vkCmdPushConstants(cmd_buf_[fi], mesh_layout_,
                                    VK_SHADER_STAGE_VERTEX_BIT |
@@ -5006,7 +5120,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
 
     VkRenderPassBeginInfo rp_begin{};
     rp_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    rp_begin.renderPass = scene_render_pass_;
+    // The water breaks the pass in two.
+    rp_begin.renderPass = high_fidelity_water ? scene_render_pass_ : whole_scene_pass();
     rp_begin.framebuffer = scene_framebuffer_;
     rp_begin.renderArea.extent = {window_width_, window_height_};
     rp_begin.clearValueCount = static_cast<u32>(clear_values.size());
@@ -5222,6 +5337,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             u32 materialFamily;
             u32 materialPass;
             f32 normalOffset;
+            u32 hardShadows;
         } mesh_pc{};
         static_assert(sizeof(mesh_pc) == MESH_PUSH_SIZE);
 
@@ -5289,6 +5405,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                     bound_pipe = pass_pipe;
                 }
                 mesh_pc.materialPass = pass;
+                mesh_pc.hardShadows = presentation.fidelity < 2 && !group.mesh->soft_at_medium;
                 mesh_pc.normalOffset =
                     blueprints::normal_offset(group.passes[pass]);
                 vkCmdPushConstants(cmd_buf_[fi], mesh_layout_,
@@ -5357,7 +5474,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     }
 
     WaterRenderer::WaterPushConstants water_pc{};
-    if (high_fidelity_water) {
+    if (water_drawn) {
         std::memcpy(water_pc.surface_color, water_renderer_.surface_color(),
                     sizeof(f32) * 3);
         water_pc.surface_color[3] = water_renderer_.sun_shininess();
@@ -5388,7 +5505,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
         water_pc.normal_movement_23[1] = movement2[1];
         water_pc.normal_movement_23[2] = movement3[0];
         water_pc.normal_movement_23[3] = movement3[1];
-
+    }
+    if (high_fidelity_water) {
         // Only the alpha: where there is water at all (TWaterLayAlphaMask).
         vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                           water_mask_pipeline_);
@@ -5496,6 +5614,23 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
                              copies_to_read.data());
         water_refraction_initialized_ = true;
 
+        if (samples_ != VK_SAMPLE_COUNT_1_BIT) {
+            // The samples stay where they are, and are gone on with.
+            VkMemoryBarrier samples{};
+            samples.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+            samples.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            samples.dstAccessMask = samples.srcAccessMask |
+                                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+                                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+            vkCmdPipelineBarrier(cmd_buf_[fi],
+                                 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                     VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                                 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                     VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+                                 0, 1, &samples, 0, nullptr, 0, nullptr);
+        }
+
         VkRenderPassBeginInfo resume{};
         resume.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         resume.renderPass = scene_resume_render_pass_;
@@ -5508,9 +5643,9 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     }
 
     // 5. The water.
-    if (high_fidelity_water) {
+    if (water_drawn) {
         vkCmdBindPipeline(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
-                          water_pipeline_);
+                          high_fidelity_water ? water_pipeline_ : plain_water_pipeline_);
 
         vkCmdBindDescriptorSets(cmd_buf_[fi], VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 water_layout_, 0, 1, &scene_ubo_ds_[fi],
@@ -6200,7 +6335,12 @@ std::vector<std::string> Renderer::picture_facts() const {
     if (const int rate = hidden_window() ? 0 : refresh_rate(window_))
         facts.push_back(fmt::format("{} Hz", rate));
     facts.push_back(on("vertical sync", !hidden_window() && vertical_sync_));
-    facts.push_back(on("shadows", options.render_shadows));
+    facts.push_back(options.render_shadows ? fmt::format("shadows {}", shadow_map_size_) : "shadows off");
+    if (samples_ != VK_SAMPLE_COUNT_1_BIT)
+        facts.push_back(fmt::format("{} samples a pixel", static_cast<u32>(samples_)));
+    constexpr const char* STEPS[] = {"low", "medium", "high"};
+    facts.push_back(fmt::format("fidelity {}", STEPS[options.fidelity]));
+    facts.push_back(fmt::format("textures {}", STEPS[2 - std::min(options.left_out_levels, 2u)]));
     facts.push_back(on("bloom", options.bloom));
     return facts;
 }
@@ -6379,6 +6519,20 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
             spdlog::info("Vertical sync is {} now", vertical_sync_ ? "on" : "off");
     }
 
+    if (const auto samples = sample_count(physical_device_, options.samples);
+        swapchain_ && samples != samples_)
+        change_samples(samples);
+
+    const u32 shadow_size = std::min(options.shadow_size, most_shadow_map_size_);
+    if (swapchain_ && shadow_size != shadow_map_size_) {
+        vkDeviceWaitIdle(device_);
+        destroy_shadow_maps();
+        shadow_map_size_ = shadow_size;
+        create_shadow_maps();
+    }
+
+    follow_texture_detail();
+
     // No key is asked for here, not even Esc: all of them go through the interface.
 
     // Only in full screen, never in a window: there the pointer goes on past the edge, and the
@@ -6392,6 +6546,13 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
 
     camera_.set_viewport(static_cast<f32>(window_width_), static_cast<f32>(window_height_));
     camera_.frame(static_cast<f32>(dt), static_cast<f32>(match_dt));
+}
+
+void Renderer::follow_texture_detail() {
+    const u32 left_out = PresentationSwitches::current().left_out_levels;
+    if (left_out == texture_cache_.left_out()) return;
+    vkDeviceWaitIdle(device_);
+    texture_cache_.set_left_out(left_out);
 }
 
 void Renderer::recreate_swapchain() {
@@ -6501,6 +6662,84 @@ VkPipeline Renderer::mesh_pipeline(const blueprints::TechniquePass& pass,
     return found == family_pipelines_.end() ? mesh_pipeline(pass) : found->second;
 }
 
+void Renderer::change_samples(VkSampleCountFlagBits samples) {
+    samples_ = samples;
+    recreate_swapchain();
+    destroy_pipelines();
+    create_pipelines();
+    command_renderer_.destroy(device_, allocator_);
+    command_renderer_.init(device_, allocator_, scene_render_pass_, texture_ds_layout_);
+    beam_renderer_.destroy(device_, allocator_);
+    beam_renderer_.init(device_, allocator_, scene_render_pass_,
+                        texture_ds_layout_, scene_ubo_ds_layout_);
+    selection_renderer_.destroy(device_, allocator_);
+    selection_renderer_.init(device_, allocator_, scene_render_pass_, texture_ds_layout_,
+                             scene_ubo_ds_layout_, water_clamp_sampler_);
+    particle_renderer_.destroy(device_, allocator_);
+    particle_renderer_.init(device_, allocator_, scene_render_pass_, texture_ds_layout_,
+                            scene_ubo_ds_layout_, texture_sampler_);
+    spdlog::info("Anti-aliasing: {} samples a pixel", static_cast<u32>(samples_));
+}
+
+void Renderer::destroy_pipelines() {
+    vkDestroyPipeline(device_, terrain_pipeline_, nullptr);
+    vkDestroyPipelineLayout(device_, terrain_layout_, nullptr);
+    vkDestroyPipeline(device_, terrain_normal_pipeline_, nullptr);
+    vkDestroyPipelineLayout(device_, terrain_normal_layout_, nullptr);
+    vkDestroyPipeline(device_, terrain_normal_decal_pipeline_, nullptr);
+    vkDestroyPipeline(device_, terrain_normal_decal_alpha_pipeline_, nullptr);
+    vkDestroyPipelineLayout(device_, terrain_normal_decal_layout_, nullptr);
+    vkDestroyPipeline(device_, terrain_normal_basis_pipeline_, nullptr);
+    vkDestroyPipelineLayout(device_, terrain_normal_basis_layout_, nullptr);
+    vkDestroyPipeline(device_, unit_pipeline_, nullptr);
+    vkDestroyPipelineLayout(device_, unit_layout_, nullptr);
+    if (water_pipeline_)
+        vkDestroyPipeline(device_, water_pipeline_, nullptr);
+    if (plain_water_pipeline_)
+        vkDestroyPipeline(device_, plain_water_pipeline_, nullptr);
+    if (water_mask_pipeline_)
+        vkDestroyPipeline(device_, water_mask_pipeline_, nullptr);
+    if (shoreline_mask_pipeline_)
+        vkDestroyPipeline(device_, shoreline_mask_pipeline_, nullptr);
+    if (water_layout_)
+        vkDestroyPipelineLayout(device_, water_layout_, nullptr);
+    for (const auto& [state, pipeline] : mesh_pipelines_)
+        if (pipeline) vkDestroyPipeline(device_, pipeline, nullptr);
+    mesh_pipelines_.clear();
+    for (const auto& [state, pipeline] : family_pipelines_)
+        if (pipeline) vkDestroyPipeline(device_, pipeline, nullptr);
+    family_pipelines_.clear();
+    vkDestroyPipelineLayout(device_, mesh_layout_, nullptr);
+    vkDestroyPipeline(device_, decal_pipeline_, nullptr);
+    vkDestroyPipeline(device_, decal_water_albedo_pipeline_, nullptr);
+    vkDestroyPipeline(device_, decal_glow_pipeline_, nullptr);
+    vkDestroyPipeline(device_, decal_glow_mask_pipeline_, nullptr);
+    vkDestroyPipelineLayout(device_, decal_layout_, nullptr);
+    if (ui_pipeline_) vkDestroyPipeline(device_, ui_pipeline_, nullptr);
+    if (ui_layout_) vkDestroyPipelineLayout(device_, ui_layout_, nullptr);
+    if (strategic_icon_pipeline_)
+        vkDestroyPipeline(device_, strategic_icon_pipeline_, nullptr);
+    if (strategic_icon_layout_)
+        vkDestroyPipelineLayout(device_, strategic_icon_layout_, nullptr);
+    if (resource_icon_pipeline_)
+        vkDestroyPipeline(device_, resource_icon_pipeline_, nullptr);
+    if (resource_icon_screen_pipeline_)
+        vkDestroyPipeline(device_, resource_icon_screen_pipeline_, nullptr);
+    if (projectile_icon_pipeline_)
+        vkDestroyPipeline(device_, projectile_icon_pipeline_, nullptr);
+    if (projectile_glow_pipeline_)
+        vkDestroyPipeline(device_, projectile_glow_pipeline_, nullptr);
+    if (resource_icon_glow_pipeline_)
+        vkDestroyPipeline(device_, resource_icon_glow_pipeline_, nullptr);
+    if (resource_icon_layout_)
+        vkDestroyPipelineLayout(device_, resource_icon_layout_, nullptr);
+    if (line_pipeline_) vkDestroyPipeline(device_, line_pipeline_, nullptr);
+    if (line_layout_) vkDestroyPipelineLayout(device_, line_layout_, nullptr);
+    // These two are asked for before they are made.
+    mesh_layout_ = VK_NULL_HANDLE;
+    resource_icon_layout_ = VK_NULL_HANDLE;
+}
+
 void Renderer::shutdown() {
     if (!initialized_) return;
 
@@ -6597,11 +6836,7 @@ void Renderer::shutdown() {
     vkDestroyPipelineLayout(device_, shadow_unit_layout_, nullptr);
     vkDestroyPipeline(device_, shadow_blur_pipeline_, nullptr);
     vkDestroyPipelineLayout(device_, shadow_blur_layout_, nullptr);
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        vkDestroyFramebuffer(device_, shadow_framebuffer_[frame], nullptr);
-        vkDestroyFramebuffer(device_, shadow_blur_h_framebuffer_[frame], nullptr);
-        vkDestroyFramebuffer(device_, shadow_blur_v_framebuffer_[frame], nullptr);
-    }
+    destroy_shadow_maps();
     vkDestroyRenderPass(device_, shadow_render_pass_, nullptr);
     vkDestroyRenderPass(device_, shadow_blur_render_pass_, nullptr);
     if (shadow_sampler_) vkDestroySampler(device_, shadow_sampler_, nullptr);
@@ -6609,16 +6844,6 @@ void Renderer::shutdown() {
         vkDestroySampler(device_, shadow_mask_point_sampler_, nullptr);
     if (shadow_mask_linear_sampler_)
         vkDestroySampler(device_, shadow_mask_linear_sampler_, nullptr);
-    for (u32 frame = 0; frame < FRAMES_IN_FLIGHT; ++frame) {
-        for (AllocatedImage* image : {&shadow_image_[frame],
-                                      &shadow_mask_image_[frame],
-                                      &shadow_mask_h_image_[frame],
-                                      &shadow_mask_v_image_[frame]}) {
-            if (image->view) vkDestroyImageView(device_, image->view, nullptr);
-            if (image->image)
-                vmaDestroyImage(allocator_, image->image, image->allocation);
-        }
-    }
     for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         if (light_ubo_[i].buffer)
             vmaDestroyBuffer(allocator_, light_ubo_[i].buffer, light_ubo_[i].allocation);
@@ -6626,57 +6851,7 @@ void Renderer::shutdown() {
 
     destroy_bloom_resources();
 
-    vkDestroyPipeline(device_, terrain_pipeline_, nullptr);
-    vkDestroyPipelineLayout(device_, terrain_layout_, nullptr);
-    vkDestroyPipeline(device_, terrain_normal_pipeline_, nullptr);
-    vkDestroyPipelineLayout(device_, terrain_normal_layout_, nullptr);
-    vkDestroyPipeline(device_, terrain_normal_decal_pipeline_, nullptr);
-    vkDestroyPipeline(device_, terrain_normal_decal_alpha_pipeline_, nullptr);
-    vkDestroyPipelineLayout(device_, terrain_normal_decal_layout_, nullptr);
-    vkDestroyPipeline(device_, terrain_normal_basis_pipeline_, nullptr);
-    vkDestroyPipelineLayout(device_, terrain_normal_basis_layout_, nullptr);
-    vkDestroyPipeline(device_, unit_pipeline_, nullptr);
-    vkDestroyPipelineLayout(device_, unit_layout_, nullptr);
-    if (water_pipeline_)
-        vkDestroyPipeline(device_, water_pipeline_, nullptr);
-    if (water_mask_pipeline_)
-        vkDestroyPipeline(device_, water_mask_pipeline_, nullptr);
-    if (shoreline_mask_pipeline_)
-        vkDestroyPipeline(device_, shoreline_mask_pipeline_, nullptr);
-    if (water_layout_)
-        vkDestroyPipelineLayout(device_, water_layout_, nullptr);
-    for (const auto& [state, pipeline] : mesh_pipelines_)
-        if (pipeline) vkDestroyPipeline(device_, pipeline, nullptr);
-    mesh_pipelines_.clear();
-    for (const auto& [state, pipeline] : family_pipelines_)
-        if (pipeline) vkDestroyPipeline(device_, pipeline, nullptr);
-    family_pipelines_.clear();
-    vkDestroyPipelineLayout(device_, mesh_layout_, nullptr);
-    vkDestroyPipeline(device_, decal_pipeline_, nullptr);
-    vkDestroyPipeline(device_, decal_water_albedo_pipeline_, nullptr);
-    vkDestroyPipeline(device_, decal_glow_pipeline_, nullptr);
-    vkDestroyPipeline(device_, decal_glow_mask_pipeline_, nullptr);
-    vkDestroyPipelineLayout(device_, decal_layout_, nullptr);
-    if (ui_pipeline_) vkDestroyPipeline(device_, ui_pipeline_, nullptr);
-    if (ui_layout_) vkDestroyPipelineLayout(device_, ui_layout_, nullptr);
-    if (strategic_icon_pipeline_)
-        vkDestroyPipeline(device_, strategic_icon_pipeline_, nullptr);
-    if (strategic_icon_layout_)
-        vkDestroyPipelineLayout(device_, strategic_icon_layout_, nullptr);
-    if (resource_icon_pipeline_)
-        vkDestroyPipeline(device_, resource_icon_pipeline_, nullptr);
-    if (resource_icon_screen_pipeline_)
-        vkDestroyPipeline(device_, resource_icon_screen_pipeline_, nullptr);
-    if (projectile_icon_pipeline_)
-        vkDestroyPipeline(device_, projectile_icon_pipeline_, nullptr);
-    if (projectile_glow_pipeline_)
-        vkDestroyPipeline(device_, projectile_glow_pipeline_, nullptr);
-    if (resource_icon_glow_pipeline_)
-        vkDestroyPipeline(device_, resource_icon_glow_pipeline_, nullptr);
-    if (resource_icon_layout_)
-        vkDestroyPipelineLayout(device_, resource_icon_layout_, nullptr);
-    if (line_pipeline_) vkDestroyPipeline(device_, line_pipeline_, nullptr);
-    if (line_layout_) vkDestroyPipelineLayout(device_, line_layout_, nullptr);
+    destroy_pipelines();
 
     for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
         vkDestroyFence(device_, render_fence_[i], nullptr);

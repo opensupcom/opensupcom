@@ -6,6 +6,10 @@
 
 namespace osc::renderer {
 
+u32 graphics_fidelity() {
+    return static_cast<u32>(std::clamp(ui::console_var_int("graphics_Fidelity", 2), 0LL, 2LL));
+}
+
 PresentationSwitches PresentationSwitches::current() {
     // The values with which the exe begins.
     return {
@@ -34,10 +38,14 @@ PresentationSwitches PresentationSwitches::current() {
         .playable_boundary = ui::console_var_bool("ren_PlayableBoundary", true),
         .sky = ui::console_var_bool("ren_SkyDome", true),
         .square_min_pixels = ui::console_var_float("ui_FootprintMinThickness", 2.0f),
-        // No shadows at shadow_Fidelity 0 (exe 0x007fd8b3, 0x0080450d). Of its other three
-        // steps we have the best only.
+        .fidelity = graphics_fidelity(),
+        // No shadows at shadow_Fidelity 0 (exe 0x007fd8b3, 0x0080450d).
         .render_shadows = ui::console_var_bool("ren_Shadows", true) &&
-                          ui::console_var_int("shadow_Fidelity", 2) > 0,
+                          ui::console_var_int("shadow_Fidelity", 3) > 0,
+        .shadow_fidelity = static_cast<i32>(
+            std::clamp(ui::console_var_int("shadow_Fidelity", 3), 0LL, 3LL)),
+        .shadow_size = static_cast<u32>(
+            std::clamp(ui::console_var_int("ren_ShadowSize", 4096), 64LL, 8192LL)),
         .shadow_lod = ui::console_var_float("ren_ShadowLOD", 250.0f), // EXE 0xfb7cc8
         .bloom = ui::console_var_bool("ren_bloom", true),             // EXE 0xfb7d15
         .strategic_icon_scale = std::clamp(
@@ -56,6 +64,10 @@ PresentationSwitches PresentationSwitches::current() {
         .projectile_glow_min = static_cast<f32>(ui::console_var_float("UI_RenProjectileGlowMin", 0.01f)),
         .projectile_glow_max = static_cast<f32>(ui::console_var_float("UI_RenProjectileGlowMax", 0.15f)),
         .projectile_glow_period = static_cast<f32>(ui::console_var_float("UI_RenProjectileGlowPeriod", 2.0f)),
+        .samples = static_cast<u32>(std::clamp(
+            ui::console_var_int("SC_AntiAliasingSamples", 0) >> 5, 1LL, 64LL)),
+        .left_out_levels = static_cast<u32>(
+            std::clamp(ui::console_var_int("ren_MipSkipLevels", 0), 0LL, 31LL)),
         .camera_shake = ui::console_var_float("cam_ShakeMult", 1.0f),
         .clip_cursor = ui::console_var_bool("SC_ToggleCursorClip", false),
         .vertical_sync = ui::console_var_bool("SC_VerticalSync", true),

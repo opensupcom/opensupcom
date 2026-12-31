@@ -498,6 +498,12 @@ const TechniqueRecord* find_technique(std::string_view shader_name) {
     return nullptr;
 }
 
+bool soft_shadows_at_medium(std::string_view shader_name, bool faf) {
+    constexpr const char* kSoft[] = {"Unit", "Insect", "Aeon", "UEFNavy", "CybranNavy", "AeonNavy",
+                                     "SeraphimBuild", "SeraphimPersonalShield"};
+    return faf && std::ranges::any_of(kSoft, [&](const char* name) { return name_eq(shader_name, name); });
+}
+
 std::vector<const TechniqueRecord*> technique_rows(bool faf) {
     std::vector<const TechniqueRecord*> rows;
     for (const auto& rec : kTechniques) rows.push_back(&rec);

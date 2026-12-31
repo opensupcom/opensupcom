@@ -38,6 +38,7 @@ struct MeshShot {
     f32 shadow_depth = 0.5f; ///< of the surface
     f32 shadow_bias = 0;
     bool soft_shadow = true;
+    bool hard_shadows = false; ///< for this draw, whatever soft_shadow says
     /// Drawn by the program made for its family alone, not by the general one.
     bool own_program = false;
     std::array<Rgba, 6> environment{}; ///< +X -X +Y -Y +Z -Z
@@ -97,7 +98,7 @@ inline Rgba mesh_pixel(GpuProbe& gpu, const MeshShot& shot) {
     if (shot.shadow_map.empty()) light[12] = light[13] = 5.0f;
     light[14] = shot.shadow_depth;
     light[15] = 1.0f;
-    light[16] = light[17] = 0.19f;
+    light[16] = 0.19f;
     light[18] = shot.shadow_bias;
     light[19] = shot.soft_shadow ? 1.0f : 0.0f;
     const f32 identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -170,8 +171,9 @@ inline Rgba mesh_pixel(GpuProbe& gpu, const MeshShot& shot) {
     const struct {
         u32 bone_base, bones_per_instance, material, pass;
         f32 normal_offset;
+        u32 hard_shadows;
     } push{0, 0, static_cast<u32>(shot.material), shot.pass,
-           shot.normal_offset};
+           shot.normal_offset, shot.hard_shadows};
     draw.push = bytes_of(&push, 1);
     draw.destination = shot.destination;
     return gpu.pixel(draw);

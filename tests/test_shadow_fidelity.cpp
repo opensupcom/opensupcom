@@ -116,4 +116,9 @@ TEST_CASE("A mesh is shaded by the depths the light saw round its place",
     CHECK(under(0.0055f, false) == Approx(0.0).margin(0.002));
     CHECK(under(0.0055f, true) == Approx(1.0).margin(0.002));
     CHECK(under(0.0065f, true) == Approx(0.0).margin(0.002));
+
+    // A draw can be told to read it once, as most techniques do below High.
+    shot.soft_shadow = shot.hard_shadows = true;
+    CHECK(without(1, 2) == Approx(1.0).margin(0.002));
+    CHECK(without(2, 2) == Approx(0.0).margin(0.002));
 }

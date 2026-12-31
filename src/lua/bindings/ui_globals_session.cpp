@@ -641,12 +641,22 @@ int l_GetVolume(lua_State* L) {
     return 1;
 }
 
-/// GetAntiAliasingOptions(): {0}, for "Off" is the only one there is. Not an empty list: the
+/// GetAntiAliasingOptions(): 0 for "Off" and `count << 5` for each number of samples that the
+/// graphics chip can do (exe 0x008cf2c0). Without a picture {0} and not an empty list: the
 /// presets of the options stop without a last entry.
 int l_GetAntiAliasingOptions(lua_State* L) {
     lua_newtable(L);
     lua_pushnumber(L, 0);
     lua_rawseti(L, -2, 1);
+    lua_pushstring(L, "osc_sample_counts");
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    const auto counts = static_cast<u32>(lua_tonumber(L, -1));
+    lua_pop(L, 1);
+    for (u32 count = 2, at = 2; count <= counts; count *= 2) {
+        if (!(counts & count)) continue;
+        lua_pushnumber(L, count << 5);
+        lua_rawseti(L, -2, static_cast<int>(at++));
+    }
     return 1;
 }
 

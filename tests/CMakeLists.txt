@@ -2366,6 +2366,17 @@ foreach(osc_oc_game faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
 endforeach()
 
+# The options for the quality of the picture: more of it at each step, in pictures of one match.
+foreach(osc_pq_option antialiasing shadows textures ground fidelity)
+    add_test(NAME picture_quality_capture_${osc_pq_option}
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/tools/check_picture_quality_capture.py"
+                --engine $<TARGET_FILE:opensupcom> --option ${osc_pq_option}
+                --output ${CMAKE_CURRENT_BINARY_DIR}/picture-quality-${osc_pq_option})
+    set_tests_properties(picture_quality_capture_${osc_pq_option} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 360 RUN_SERIAL TRUE)
+endforeach()
+
 # The sky: its colours are the map's, its option switches it, and nobody who looks down pays for it.
 foreach(osc_sky_game faf vanilla)
     add_test(NAME sky_capture_${osc_sky_game}

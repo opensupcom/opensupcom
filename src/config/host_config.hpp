@@ -42,6 +42,12 @@ enum class WindowMode { Windowed, Borderless, Fullscreen };
 // The other two are one and the same: the system's full screen is a window without a border.
 constexpr bool fills_screen(WindowMode mode) { return mode != WindowMode::Windowed; }
 
+// How near the ground is drawn to its heights. The game's options have no such choice.
+enum class GroundDetail { Low, Normal, High };
+
+const char* ground_detail_name(GroundDetail detail);
+bool ground_detail_from_name(std::string_view name, GroundDetail& out);
+
 // So that "auto" stays "auto" when it is saved.
 enum class TriState { Auto, On, Off };
 
@@ -59,6 +65,7 @@ struct DisplayConfig {
     Sourced<TriState> high_dpi;
     Sourced<double> render_scale;
     Sourced<bool> vsync;
+    Sourced<GroundDetail> ground_detail;
 };
 
 struct AudioConfig {

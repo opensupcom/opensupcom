@@ -121,6 +121,7 @@ local function buildModel()
     model.fafPath = cfg.fafPath.value
     model.profile = cfg.profile.value
     model.fullScreen = cfg.fullScreen
+    model.groundDetail = cfg.groundDetail
     model.detailedLog = cfg.detailedLog
     model.logFolder = Setup.logFolder
 
@@ -283,6 +284,9 @@ local function activate(id)
         Bootstrap.SetField("content.profile", "faf")
     elseif id == "choice.fullscreen" then
         Bootstrap.SetField("display.mode", Bootstrap.Config().fullScreen and "windowed" or "fullscreen")
+    elseif id == "button.ground" then
+        local next = {low = "normal", normal = "high", high = "low"}
+        Bootstrap.SetField("display.groundDetail", next[Bootstrap.Config().groundDetail])
     elseif id == "button.log" then
         local folder = Bootstrap.ShowLog()
         Setup.logFolder = folder != "" and folder or nil

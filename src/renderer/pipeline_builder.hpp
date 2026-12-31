@@ -9,6 +9,10 @@
 
 namespace osc::renderer {
 
+/// How many samples a pixel has in a pass, 1 for one that nobody has named. A pipeline gets as
+/// many as the pass that it is made for.
+void set_pass_samples(VkRenderPass pass, VkSampleCountFlagBits samples);
+
 /// Makes a VkPipeline out of a few calls.
 class PipelineBuilder {
 public:

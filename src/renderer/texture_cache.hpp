@@ -39,6 +39,10 @@ struct GPUTexture {
     VkSampler sampler_override = VK_NULL_HANDLE;
     // The same image, clamped at its edges: see TextureCache::clamped_descriptor.
     mutable VkDescriptorSet clamped_set = VK_NULL_HANDLE;
+    // Those of TextureCache::descriptor_with_sampler.
+    mutable std::vector<std::pair<VkDescriptorSet, VkSampler>> other_sets;
+    u32 levels = 1; ///< in its file
+    u32 left_out = 0; ///< of them, the largest: see TextureCache::set_left_out
 };
 
 /// How long a key made from in-memory bytes keeps naming the same image. A VFS path names its
@@ -122,6 +126,17 @@ public:
     /// Destroy one texture and forget its key. No frame that draws it may be on its way.
     void release(const std::string& key);
 
+    /// `ren_MipSkipLevels`, the option Texture Detail: so many of the largest levels of a picture
+    /// are left out when its file is read, but never the last one (exe 0x0091f4e7). What is here
+    /// already is read again, and keeps its sets. The device must be idle.
+    void set_left_out(u32 levels);
+    u32 left_out() const { return left_out_; }
+
+    /// A set of somebody else's into which the view of a picture was written, so that it gets the
+    /// new view when the picture is read again.
+    void remember(const VkWriteDescriptorSet& write);
+    void forget(VkDescriptorSet set);
+
     /// For a test: the next batch of copies is lost on its way.
     void lose_next_upload() { lose_next_ = true; }
 
@@ -173,6 +188,17 @@ public:
 
 private:
     AllocatedImage upload_dds(const DDSTexture& dds);
+    /// How many levels of this picture are left out.
+    u32 left_out_of(const std::string& path, u32 levels) const;
+    void read_again(const std::string& path, const std::vector<char>& file);
+    void copy_auxiliary(VkDescriptorSet lookup, VkDescriptorSet secondary, VkDescriptorSet to);
+    u32 left_out_ = 0;
+    struct OtherWrite {
+        VkWriteDescriptorSet write{};
+        VkSampler sampler = VK_NULL_HANDLE;
+        const GPUTexture* texture = nullptr;
+    };
+    std::vector<OtherWrite> other_writes_;
     void create_fallback();
     void create_specteam_fallback();
     void create_normal_fallback();

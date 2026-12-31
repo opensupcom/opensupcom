@@ -29,6 +29,7 @@ extern const char* unit_vert;
 extern const char* unit_frag;
 extern const char* water_vert;
 extern const char* water_frag;
+extern const char* plain_water_frag;
 extern const char* water_mask_frag;
 extern const char* shoreline_mask_frag;
 extern const char* mesh_vert;

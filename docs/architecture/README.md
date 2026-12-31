@@ -70,6 +70,12 @@ Detail makes everything count as 1.2, 1.0 or 0.9 times as far away (Low, Medium,
 number of pixels does not matter. A unit has a strategic icon from `IconFadeInZoom` on, and is
 drawn under it until its own limit. `mesh_in_reach` in `src/renderer/mesh_cache.cpp` has the rule.
 
+How good a picture is follows the options of the game's screen, through the same console variables as in the
+original; `PresentationSwitches` reads them once a frame, and what it needs is made anew when one has changed.
+The original's engine names a default for each when it starts, always the modest middle; `device_options.lua`
+names the best, because that is what we drew before the options worked. The detail of the ground is a setting of
+our own, in the setup screen.
+
 ## Evidence and change rules
 
 For behavioral work:
