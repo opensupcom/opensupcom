@@ -2888,6 +2888,8 @@ void Renderer::clear_scene() {
 
     render_transforms_.clear();
     ui_dispatch_.set_frame_context(ui_width(), ui_height(), &camera_);
+    planned_.reset();
+    squares_.clear();
     picture_ = places_taken_ = nullptr;
     pictures_ = nullptr;
     shakes_.clear();
@@ -2933,9 +2935,7 @@ void Renderer::clear_scene() {
     decal_mask_ds_ = VK_NULL_HANDLE;
     // The match's own marks. The sets of their textures stay, because they go by the path and
     // the cache stays as well.
-    runtime_decals_.clear();
-    runtime_normal_decals_.clear();
-    runtime_decal_signature_ = 0;
+    runtime_marks_.clear();
     runtime_decal_inputs_ = {};
     runtime_decal_id_watermark_ = 0;
     runtime_decal_census_ = {};
@@ -2944,7 +2944,7 @@ void Renderer::clear_scene() {
     terrain_refresh_count_ = 0;
     terrain_refresh_vertices_ = 0;
     particle_system_.clear();
-    shared_emitter_blueprints().clear();
+    emitter_blueprints_.clear();
 
     terrain_map_width_ = 0;
     terrain_map_height_ = 0;
@@ -2953,6 +2953,28 @@ void Renderer::clear_scene() {
               std::end(terrain_strata_scales_), 0.0f);
     std::fill(std::begin(terrain_strata_normal_scales_),
               std::end(terrain_strata_normal_scales_), 0.0f);
+}
+
+bool Renderer::wait_for_image() {
+    if (image_waits_) return true;
+    const u32 fi = frame_index_;
+    {
+        // Until the graphics card is done with this frame's buffers.
+        PROFILE_ZONE("Render::gpu_wait");
+        vkWaitForFences(device_, 1, &render_fence_[fi], VK_TRUE, UINT64_MAX);
+    }
+    VkResult result = VK_SUCCESS;
+    {
+        PROFILE_ZONE("Render::acquire");
+        result = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, present_semaphore_[fi],
+                                       VK_NULL_HANDLE, &image_index_);
+    }
+    FrameMeter::lap(FrameMeter::Part::Waiting);
+    if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+        recreate_swapchain();
+        return false;
+    }
+    return image_waits_ = true;
 }
 
 void Renderer::take_picture() {
@@ -2971,7 +2993,7 @@ void Renderer::take_picture() {
 }
 
 void Renderer::look() {
-    picture_ = pictures_->now(player_army_);
+    picture_ = pictures_->to_draw(player_army_);
     if (!ground_ || picture_->heights == heights_) return;
     // Buildings have levelled the ground under them.
     const auto& squares = picture_->heights->squares;
@@ -2986,7 +3008,7 @@ void Renderer::build_scene(std::unique_ptr<picture::PictureSource> pictures,
                            vfs::VirtualFileSystem* vfs, lua_State* L,
                            blueprints::BlueprintStore* store) {
     pictures_ = std::move(pictures);
-    picture_ = pictures_->now(player_army_);
+    picture_ = pictures_->to_draw(player_army_);
     ground_ = pictures_->ground() ? std::make_unique<map::Terrain>(*pictures_->ground()) : nullptr;
     heights_ = picture_->heights;
     particle_system_.set_ground(ground_.get());
@@ -3737,128 +3759,130 @@ VkDescriptorSet Renderer::runtime_decal_texture(const std::string& name,
 void Renderer::update_runtime_decals(const picture::Picture& picture) {
     if (!ground_) return;
 
-    // Only when it has changed which there are, which of them the player has found, or the
-    // ground under them. Between two ticks none of this can happen.
+    // Only when it can have changed which there are, or which of them the player has found: between
+    // two ticks neither can.
     const DecalInputs inputs{picture.match, picture.tick, picture.newest_effect, player_army_, fog_enabled_};
-    const bool looked = inputs == runtime_decal_inputs_;
-    runtime_decal_inputs_ = inputs;
-    const auto player_sees = [&](const picture::Effect& fx) {
-        return !fog_enabled_ || picture.shows_mark(fx.id);
-    };
-    const auto each_mark = [&](const auto& look) {
-        for (const auto& piece : picture.effects->pieces)
-            for (const auto& fx : piece->marks) look(*fx);
-    };
-    u64 signature = 1;
-    u32 records = 0, unseen = 0;
-    if (looked) {
-        signature = runtime_decal_signature_;
-        records = runtime_decal_census_.records;
-        unseen = runtime_decal_census_.unseen;
+    if (std::exchange(runtime_decal_inputs_, inputs) == inputs) return;
+
+    const auto started = std::chrono::steady_clock::now();
+    bool other = false;
+    std::vector<MarkPiece> next;
+    next.reserve(runtime_marks_.size() + 16);
+    auto old = runtime_marks_.begin();
+    for (const auto& piece : picture.effects->pieces) {
+        for (; old != runtime_marks_.end() && old->of->number < piece->number; ++old) other = other || old->shown != 0;
+        const bool known = old != runtime_marks_.end() && old->of->number == piece->number;
+        if (piece->marks.empty()) continue;
+        next.push_back(known ? std::move(*old++) : MarkPiece{});
+        auto& marks = next.back();
+        const u32 seen = fog_enabled_ ? picture.marks_shown(piece->number) : ~0u;
+        if (marks.of == piece && marks.seen == seen) continue;
+        u32 shown = 0;
+        for (const auto& fx : piece->marks) shown |= 1u << fx->id % picture::Effects::PIECE & seen;
+        other = other || shown != marks.shown;
+        marks.of = piece;
+        marks.seen = seen;
+        marks.shown = shown;
+        marks.decals.clear();
+        marks.normals.clear();
+        marks.census = {};
+        for (const auto& fx : piece->marks) make_mark(marks, *fx);
+    }
+    for (; old != runtime_marks_.end(); ++old) other = other || old->shown != 0;
+    runtime_marks_ = std::move(next);
+
+    const u32 rebuilds = runtime_decal_census_.rebuilds + other;
+    const u32 rebuild_us = other ? static_cast<u32>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                                        std::chrono::steady_clock::now() - started).count())
+                                 : runtime_decal_census_.rebuild_us;
+    runtime_decal_census_ = {};
+    for (const auto& marks : runtime_marks_) runtime_decal_census_.add(marks.census);
+    runtime_decal_census_.rebuilds = rebuilds;
+    runtime_decal_census_.rebuild_us = rebuild_us;
+}
+
+/// What there is to draw of one mark, if anything, and it is counted.
+void Renderer::make_mark(MarkPiece& marks, const picture::Effect& fx) {
+    auto& census = marks.census;
+    ++census.records;
+    const bool is_splat = fx.what == picture::Effect::What::Splat;
+    if ((marks.shown >> fx.id % picture::Effects::PIECE & 1u) == 0) {
+        ++census.unseen;
+        return;
+    }
+
+    // A splat is always of the first kind. A decal has its kind from the script.
+    const u32 decal_type =
+        is_splat ? static_cast<u32>(map::StaticDecalType::Albedo)
+                 : map::static_decal_type_from_name(fx.ramp.str());
+    const auto pass = map::static_decal_pass(decal_type);
+    // These go to the terrain normal target, with the map's own; they have their own
+    // three numbers in the census.
+    const bool normals =
+        pass == map::StaticDecalPass::TerrainNormals ||
+        pass == map::StaticDecalPass::TerrainNormalsAlpha;
+    if (normals) {
+        ++census.normal_only;
+    } else if (pass != map::StaticDecalPass::TerrainAlbedo &&
+               pass != map::StaticDecalPass::WaterAlbedo &&
+               pass != map::StaticDecalPass::Glow &&
+               pass != map::StaticDecalPass::GlowMask) {
+        ++census.undrawable;
+        return;
     } else {
-        each_mark([&](const picture::Effect& fx) {
-            ++records;
-            if (!player_sees(fx)) ++unseen;
-            else signature = signature * 1000003ull + fx.id;
-        });
+        ++census.drawable;
     }
 
-    const bool rebuild = signature != runtime_decal_signature_;
-    if (rebuild) {
-        const auto rebuild_started = std::chrono::steady_clock::now();
-        runtime_decal_signature_ = signature;
-        const u32 rebuilds = runtime_decal_census_.rebuilds + 1;
-        runtime_decal_census_ = {};
-        runtime_decal_census_.rebuilds = rebuilds;
-        runtime_decals_.clear();
-        runtime_normal_decals_.clear();
+    // The script gives the middle, and the corner is needed.
+    const f32 rotation = fx.turn, width = fx.width, length = fx.depth;
 
-        each_mark([&](const picture::Effect& fx) {
-            const bool is_splat = fx.what == picture::Effect::What::Splat;
-            if (!player_sees(fx)) return;
+    map::DecalInfo info = map::runtime_decal_footprint(
+        fx.offset.x, fx.offset.y, fx.offset.z, rotation, width, length);
+    info.decal_id = fx.id;
+    info.decal_type = decal_type;
+    info.cut_off_lod = fx.lod_cutoff;
+    if (!(info.cut_off_lod > 0.0f)) info.cut_off_lod = 1000.0f;
 
-            // A splat is always of the first kind. A decal has its kind from the script.
-            const u32 decal_type =
-                is_splat ? static_cast<u32>(map::StaticDecalType::Albedo)
-                         : map::static_decal_type_from_name(fx.ramp.str());
-            const auto pass = map::static_decal_pass(decal_type);
-            // These go to the terrain normal target, with the map's own; they have their own
-            // three numbers in the census.
-            const bool normals =
-                pass == map::StaticDecalPass::TerrainNormals ||
-                pass == map::StaticDecalPass::TerrainNormalsAlpha;
-            if (normals) {
-                ++runtime_decal_census_.normal_only;
-            } else if (pass != map::StaticDecalPass::TerrainAlbedo &&
-                       pass != map::StaticDecalPass::WaterAlbedo &&
-                       pass != map::StaticDecalPass::Glow &&
-                       pass != map::StaticDecalPass::GlowMask) {
-                ++runtime_decal_census_.undrawable;
-                return;
-            } else {
-                ++runtime_decal_census_.drawable;
-            }
-
-            // The script gives the middle, and the corner is needed.
-            const f32 rotation = fx.turn, width = fx.width, length = fx.depth;
-
-            map::DecalInfo info = map::runtime_decal_footprint(
-                fx.offset.x, fx.offset.y, fx.offset.z, rotation, width, length);
-            info.decal_id = fx.id;
-            info.decal_type = decal_type;
-            info.cut_off_lod = fx.lod_cutoff;
-            if (!(info.cut_off_lod > 0.0f)) info.cut_off_lod = 1000.0f;
-
-            const auto place = map::decal_place(ground_->heightmap(), info);
-            if (place.empty()) {
-                if (!normals) ++runtime_decal_census_.no_geometry;
-                return;
-            }
-
-            RuntimeDecal rd;
-            rd.effect_id = fx.id;
-            rd.decal_type = decal_type;
-            rd.texture_ds = runtime_decal_texture(fx.blueprint, is_splat);
-            if (!rd.texture_ds) {
-                if (!normals) ++runtime_decal_census_.texture_missing;
-                return;
-            }
-            rd.post_scene = fx.id > runtime_decal_id_watermark_;
-            if (normals) {
-                rd.rotation_y = rotation;
-                ++runtime_decal_census_.normal_stored;
-            } else {
-                const VkDescriptorSet spec =
-                    runtime_decal_texture(fx.texture, is_splat);
-                rd.texture2_ds =
-                    spec ? spec : texture_cache_.specteam_fallback_descriptor();
-                ++runtime_decal_census_.stored;
-                if (rd.post_scene) ++runtime_decal_census_.post_scene;
-            }
-            rd.position_x = fx.offset.x;
-            rd.position_y = fx.offset.y;
-            rd.position_z = fx.offset.z;
-            rd.cut_off_lod = info.cut_off_lod;
-            rd.place = place;
-            // Only those of the running match, because a battle leaves very many.
-            if (rd.post_scene)
-              spdlog::debug("runtime decal id={} type={} tex='{}' spec='{}' "
-                            "centre=({:.2f},{:.2f},{:.2f}) size={:.2f}x{:.2f} "
-                            "rot={:.3f} lod={:.1f}",
-                            fx.id, decal_type, fx.blueprint.str(), fx.texture.str(), fx.offset.x, fx.offset.y,
-                            fx.offset.z, width, length, rotation,
-                            info.cut_off_lod);
-            (normals ? runtime_normal_decals_ : runtime_decals_).push_back(rd);
-        });
-
-        runtime_decal_census_.rebuild_us = static_cast<u32>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - rebuild_started).count());
+    const auto place = map::decal_place(ground_->heightmap(), info);
+    if (place.empty()) {
+        if (!normals) ++census.no_geometry;
+        return;
     }
 
-    // Every frame: one more decal the player has not found is no rebuild.
-    runtime_decal_census_.records = records;
-    runtime_decal_census_.unseen = unseen;
+    RuntimeDecal rd;
+    rd.effect_id = fx.id;
+    rd.decal_type = decal_type;
+    rd.texture_ds = runtime_decal_texture(fx.blueprint, is_splat);
+    if (!rd.texture_ds) {
+        if (!normals) ++census.texture_missing;
+        return;
+    }
+    rd.post_scene = fx.id > runtime_decal_id_watermark_;
+    if (normals) {
+        rd.rotation_y = rotation;
+        ++census.normal_stored;
+    } else {
+        const VkDescriptorSet spec =
+            runtime_decal_texture(fx.texture, is_splat);
+        rd.texture2_ds =
+            spec ? spec : texture_cache_.specteam_fallback_descriptor();
+        ++census.stored;
+        if (rd.post_scene) ++census.post_scene;
+    }
+    rd.position_x = fx.offset.x;
+    rd.position_y = fx.offset.y;
+    rd.position_z = fx.offset.z;
+    rd.cut_off_lod = info.cut_off_lod;
+    rd.place = place;
+    // Only those of the running match, because a battle leaves very many.
+    if (rd.post_scene)
+      spdlog::debug("runtime decal id={} type={} tex='{}' spec='{}' "
+                    "centre=({:.2f},{:.2f},{:.2f}) size={:.2f}x{:.2f} "
+                    "rot={:.3f} lod={:.1f}",
+                    fx.id, decal_type, fx.blueprint.str(), fx.texture.str(), fx.offset.x, fx.offset.y,
+                    fx.offset.z, width, length, rotation,
+                    info.cut_off_lod);
+    (normals ? marks.normals : marks.decals).push_back(rd);
 }
 
 void Renderer::collect_custom_world_render(
@@ -3946,7 +3970,7 @@ const picture::Sight* Renderer::fog(const picture::Picture& picture) const {
 void Renderer::render(lua_State* L,
                       ui::UIControlRegistry* ui_registry,
                       const std::set<u32>* selected_ids,
-                      f32 sim_blend_fraction) {
+                      f32 sim_blend_fraction, bool scripts) {
     PROFILE_ZONE("Render::frame");
     last_ghost_at_.reset();
     PresentationSwitches presentation = PresentationSwitches::current();
@@ -3966,7 +3990,7 @@ void Renderer::render(lua_State* L,
 
     // With ren_Oblivion there is no world and no glow, but the interface is there.
     if (!presentation.draws_world()) {
-        render_ui_only_with_switch(L, ui_registry, presentation.draws_ui(), true);
+        render_ui_only_with_switch(L, ui_registry, presentation.draws_ui(), true, scripts);
         return;
     }
     if (counts_draws_ != FrameMeter::on()) follow_meter();
@@ -4002,12 +4026,10 @@ void Renderer::render(lua_State* L,
                   0.0, 1.0));
     last_presentation_seconds_ = presentation_seconds;
 
-    // The graphics card is done with this frame's buffers.
     FrameMeter::lap(FrameMeter::Part::Scene);
-    {
-        PROFILE_ZONE("Render::gpu_wait");
-        vkWaitForFences(device_, 1, &render_fence_[fi], VK_TRUE, UINT64_MAX);
-    }
+    if (!wait_for_image()) return;
+    image_waits_ = false;
+    const u32 image_index = image_index_;
 
     // First of all, so that everything below writes into the buffers of this frame.
     unit_renderer_.set_frame_index(fi);
@@ -4015,22 +4037,6 @@ void Renderer::render(lua_State* L,
     overlay_renderer_.set_frame_index(fi);
     strategic_icon_renderer_.set_frame_index(fi);
     profile_overlay_.set_frame_index(fi);
-
-    u32 image_index = 0;
-    VkResult acq_result = VK_SUCCESS;
-    {
-        PROFILE_ZONE("Render::acquire");
-        acq_result = vkAcquireNextImageKHR(
-            device_, swapchain_, UINT64_MAX, present_semaphore_[fi],
-            VK_NULL_HANDLE, &image_index);
-    }
-
-    FrameMeter::lap(FrameMeter::Part::Waiting);
-
-    if (acq_result == VK_ERROR_OUT_OF_DATE_KHR) {
-        recreate_swapchain();
-        return;  // don't reset fence — no submission this frame
-    }
 
     vkResetFences(device_, 1, &render_fence_[fi]);
 
@@ -4133,7 +4139,9 @@ void Renderer::render(lua_State* L,
             PROFILE_ZONE("Render::ui_anim");
             ui_renderer_.advance_animations(L, *ui_registry, ui_dt);
         }
-        ui_dispatch_.run_frame(L, *ui_registry, static_cast<f64>(ui_dt));
+        scripts_dt_ += ui_dt;
+        if (scripts) ui_dispatch_.run_frame(L, *ui_registry, static_cast<f64>(scripts_dt_));
+        else ui_dispatch_.move_views(L, *ui_registry, static_cast<f64>(ui_dt));
     }
     FrameMeter::lap(FrameMeter::Part::Interface);
 
@@ -4197,7 +4205,7 @@ void Renderer::render(lua_State* L,
     if (ui_registry) draw_ui_world_meshes(*ui_registry, L, water_animation_time);
 
     // Only shown. Asking the match for a formation would reserve places.
-    ui_dispatch_.update_formation_preview(L);
+    if (scripts) ui_dispatch_.update_formation_preview(L);
     if (ground_ && ui_dispatch_.formation_drag().visible()) {
         const auto& preview = ui_dispatch_.formation_drag();
         for (const auto& slot : preview.locations()) {
@@ -4214,9 +4222,11 @@ void Renderer::render(lua_State* L,
 
     // The building at the mouse: what letting go of the button here would order, all of it, and red
     // what would be left out. On the ground and not at height 0, or it would stand beside the mouse.
-    const auto planned = ui::buildings_at_mouse(
-        L, ui_registry, camera_, static_cast<f32>(ui_width()), static_cast<f32>(ui_height()),
-        static_cast<f32>(ui_dispatch_.mouse_x()), static_cast<f32>(ui_dispatch_.mouse_y()), player_army_);
+    if (scripts)
+        planned_ = ui::buildings_at_mouse(
+            L, ui_registry, camera_, static_cast<f32>(ui_width()), static_cast<f32>(ui_height()),
+            static_cast<f32>(ui_dispatch_.mouse_x()), static_cast<f32>(ui_dispatch_.mouse_y()), player_army_);
+    const auto& planned = planned_;
     if (planned) for (const auto& b : *planned) {
         last_ghost_valid_ = b.allowed;
         last_ghost_tint_ = build_ghost_tint(b.allowed);
@@ -4263,9 +4273,14 @@ void Renderer::render(lua_State* L,
         // which may change it, and before it is drawn.
         {
             PROFILE_ZONE("Render::ui_world_custom");
-            collect_custom_world_render(L, *ui_registry,
-                                        static_cast<f64>(ui_dt));
+            if (scripts) {
+                collect_custom_world_render(L, *ui_registry, static_cast<f64>(scripts_dt_));
+                scripts_paint_ = overlay_renderer_.map_paint_primitives().size();
+            } else {
+                overlay_renderer_.keep_map_paint(scripts_paint_);
+            }
         }
+        if (scripts) scripts_dt_ = 0.0f;
 
         // DrawCircle and DrawLine of the simulation are drawn in the same way. They last a
         // tick.
@@ -4357,7 +4372,7 @@ void Renderer::render(lua_State* L,
     {
         PROFILE_ZONE("Render::particle_update");
         particle_system_.set_view(effect_view);
-        particle_system_.sync_effects(picture, shared_emitter_blueprints(), L,
+        particle_system_.sync_effects(picture, emitter_blueprints_, L,
                                       render_transforms_, water_animation_time, sight);
         particle_system_.update(presentation_dt_);
     }
@@ -4380,7 +4395,7 @@ void Renderer::render(lua_State* L,
     }
     {
         PROFILE_ZONE("Render::beam_update");
-        beam_renderer_.update(picture, shared_emitter_blueprints(), L, texture_cache_, fi,
+        beam_renderer_.update(picture, emitter_blueprints_, L, texture_cache_, fi,
                               render_transforms_, sight, &effect_view);
     }
     {
@@ -4390,7 +4405,7 @@ void Renderer::render(lua_State* L,
     }
 
     update_squares(L, picture, sites, planned ? &*planned : nullptr, presentation, frustum,
-                   static_cast<f32>(ui_w));
+                   static_cast<f32>(ui_w), scripts);
 
     {
         PROFILE_ZONE("Render::icon_update");
@@ -4628,9 +4643,9 @@ void Renderer::render(lua_State* L,
 
         // The marks with normals change only the normals (RG) and not the slope of the ground
         // (BA). The map's own first, then what the running game laid.
-        const auto draw_normal_decals = [&](const auto& decals) -> u32 {
+        const auto draw_normal_decals = [&](auto&& decals) -> u32 {
             if (!decals_enabled_ || !terrain_normal_decal_pipeline_ ||
-                decals.empty() || !terrain_mesh_.ready() || !decal_mask_ds_ ||
+                decals.begin() == decals.end() || !terrain_mesh_.ready() || !decal_mask_ds_ ||
                 !scene_ubo_ds_[fi])
                 return 0;
             vkCmdBindDescriptorSets(cmd_buf_[fi],
@@ -4695,7 +4710,7 @@ void Renderer::render(lua_State* L,
         };
         draw_normal_decals(stored_normal_decals_);
         runtime_decal_census_.normal_submitted =
-            draw_normal_decals(runtime_normal_decals_);
+            draw_normal_decals(all_of(runtime_marks_, &MarkPiece::normals));
         vkCmdEndRenderPass(cmd_buf_[fi]);
 
         VkClearValue basis_clear{};
@@ -5151,8 +5166,8 @@ void Renderer::render(lua_State* L,
     // 2. The marks on the ground, the map's own first and then those of the match. They are the
     // ground's own pieces once more; type 4's vertex program lifts them to the water. No map
     // has types 3 and 5.
-    const auto draw_decals = [&](const auto& decals, const auto& count) {
-        if (!decals_enabled_ || decals.empty() || !decal_pipeline_ ||
+    const auto draw_decals = [&](auto&& decals, const auto& count) {
+        if (!decals_enabled_ || decals.begin() == decals.end() || !decal_pipeline_ ||
             !terrain_mesh_.ready() || !decal_mask_ds_ || !terrain_tex_ds_ ||
             !shadow_ds_[fi] || !scene_ubo_ds_[fi])
             return;
@@ -5211,7 +5226,7 @@ void Renderer::render(lua_State* L,
             ++submitted_decal_counts_[d.decal_type];
     });
     // Counted apart from the map's own, or nobody would see that these are missing.
-    draw_decals(runtime_decals_, [&](const RuntimeDecal& d) {
+    draw_decals(all_of(runtime_marks_, &MarkPiece::decals), [&](const RuntimeDecal& d) {
         ++runtime_decal_census_.submitted;
         if (d.post_scene) ++runtime_decal_census_.post_scene_submitted;
     });
@@ -5937,19 +5952,12 @@ void Renderer::render_ui_only(lua_State* L, ui::UIControlRegistry* ui_registry) 
 }
 
 void Renderer::render_ui_only_with_switch(
-    lua_State* L, ui::UIControlRegistry* ui_registry, bool draw_ui, bool in_match) {
+    lua_State* L, ui::UIControlRegistry* ui_registry, bool draw_ui, bool in_match, bool scripts) {
     if (counts_draws_ != FrameMeter::on()) follow_meter();
     u32 fi = frame_index_ % FRAMES_IN_FLIGHT;
-    vkWaitForFences(device_, 1, &render_fence_[fi], VK_TRUE, UINT64_MAX);
-
-    u32 image_index = 0;
-    VkResult acq_result = vkAcquireNextImageKHR(
-        device_, swapchain_, UINT64_MAX, present_semaphore_[fi],
-        VK_NULL_HANDLE, &image_index);
-    if (acq_result == VK_ERROR_OUT_OF_DATE_KHR) {
-        recreate_swapchain();
-        return;
-    }
+    if (!wait_for_image()) return;
+    image_waits_ = false;
+    const u32 image_index = image_index_;
     vkResetFences(device_, 1, &render_fence_[fi]);
 
     ui_renderer_.set_frame_index(fi);
@@ -6008,8 +6016,11 @@ void Renderer::render_ui_only_with_switch(
     vkCmdSetScissor(cmd_buf_[fi], 0, 1, &scissor);
 
     // Input, and OnFrame.
-    if (ui_registry && L) {
-        ui_dispatch_.run_frame(L, *ui_registry, frame_dt);
+    if (ui_registry && L && scripts) {
+        ui_dispatch_.run_frame(L, *ui_registry, static_cast<f64>(scripts_dt_) + frame_dt);
+        scripts_dt_ = 0.0f;
+    } else {
+        scripts_dt_ += static_cast<f32>(frame_dt);
     }
 
     // Without a Lua state nothing new is made, but what is there is drawn: the loading screen
@@ -6397,6 +6408,10 @@ bool Renderer::should_close() const {
     return window_ && glfwWindowShouldClose(window_);
 }
 
+void Renderer::ask_to_close() {
+    if (window_) glfwSetWindowShouldClose(window_, GLFW_TRUE);
+}
+
 bool Renderer::is_key_pressed(int glfw_key) const {
     return window_ && glfwGetKey(window_, glfw_key) == GLFW_PRESS;
 }
@@ -6420,7 +6435,7 @@ void Renderer::pace_frame(f32 at_least_ms) {
     last_poll_ = steady_clock::now();
 }
 
-void Renderer::poll_events(f64 dt, f64 match_dt) {
+void Renderer::poll_events(f64 dt) {
     if (!window_) return;
     pace_frame(PresentationSwitches::current().frame_time_clamp);
     ui_dispatch_.advance_input_time(dt);
@@ -6466,7 +6481,9 @@ void Renderer::poll_events(f64 dt, f64 match_dt) {
         pointer_in_full_screen(window_, options.clip_cursor, side);
         ui_dispatch_.push_screen_side(side.x, side.y);
     }
+}
 
+void Renderer::move_camera(f64 dt, f64 match_dt) {
     camera_.set_viewport(static_cast<f32>(window_width_), static_cast<f32>(window_height_));
     camera_.frame(static_cast<f32>(dt), static_cast<f32>(match_dt));
 }
@@ -6479,6 +6496,7 @@ void Renderer::follow_texture_detail() {
 }
 
 void Renderer::recreate_swapchain() {
+    image_waits_ = false;
     // Made small, there is nothing to draw to.
     int w = 0, h = 0;
     glfwGetFramebufferSize(window_, &w, &h);

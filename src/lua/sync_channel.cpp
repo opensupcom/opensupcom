@@ -21,14 +21,7 @@ namespace {
 /// and read in the menu, where there is no match.
 constexpr const char* kFocusArmyKey = "__osc_focus_army";
 
-sim::SimState* session_of(lua_State* L) {
-    if (!L) return nullptr;
-    lua_pushstring(L, REG_SIM_STATE);
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-    return sim;
-}
+sim::SimState* session_of(lua_State* L) { return L ? match_of(L) : nullptr; }
 
 void store_registry_focus(lua_State* L, int army) {
     if (!L) return;
@@ -114,22 +107,24 @@ int beats_for_frame(double& accumulator, double dt) {
     return beats;
 }
 
-void sync_beat(lua_State* sim_L, lua_State* ui_L) {
-    if (!sim_L || !ui_L) return;
-
+std::optional<LuaValue> gather_sync(lua_State* sim_L) {
+    if (!sim_L) return std::nullopt;
     lua_pushstring(sim_L, "Sync");
     lua_rawget(sim_L, LUA_GLOBALSINDEX);
-    if (!lua_istable(sim_L, -1)) {
-        lua_pop(sim_L, 1);
-        return; // sim not fully booted yet
-    }
-    int sim_sync_idx = lua_gettop(sim_L);
-
-    // By way of C++, as for SimCallback.
-    auto copy = read_lua_value(sim_L, sim_sync_idx);
+    // It is none while the simulation is not fully booted yet.
+    auto copy = lua_istable(sim_L, -1) ? read_lua_value(sim_L, lua_gettop(sim_L)) : std::nullopt;
     lua_pop(sim_L, 1);
-    if (!copy) return;
-    push_lua_value(ui_L, *copy);
+    if (copy) reset_sync(sim_L);
+    return copy;
+}
+
+void sync_beat(lua_State* sim_L, lua_State* ui_L) {
+    if (!ui_L) return;
+    if (const auto sync = gather_sync(sim_L)) deliver_sync(ui_L, *sync);
+}
+
+void deliver_sync(lua_State* ui_L, const LuaValue& sync) {
+    push_lua_value(ui_L, sync);
     int copy_idx = lua_gettop(ui_L);
     add_pause(ui_L, copy_idx);
 
@@ -159,8 +154,6 @@ void sync_beat(lua_State* sim_L, lua_State* ui_L) {
     } else {
         lua_pop(ui_L, 1); // not loaded yet
     }
-
-    reset_sync(sim_L);
 }
 
 void reset_sync(lua_State* sim_L) {

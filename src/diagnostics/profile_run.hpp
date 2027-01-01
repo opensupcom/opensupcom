@@ -33,6 +33,8 @@ public:
     /// Is the match still on its way to the stop of the next picture? The first ten
     /// seconds are always drawn: the interface sets itself up in them.
     bool on_the_way(size_t picture, long frame) const;
+    /// The same as far as what is drawn can tell, so without asking the match.
+    bool ahead(size_t picture, long frame, u32 drawn_tick) const;
 
     /// Look at the place where `army` sees the most units, once for each stop.
     void look(size_t picture, long frame, i32 army, renderer::Camera& camera);

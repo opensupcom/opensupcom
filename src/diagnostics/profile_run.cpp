@@ -83,6 +83,10 @@ bool ProfileStops::on_the_way(size_t picture, long frame) const {
            ctx_.sim_state->tick_count() < stops_[picture].tick;
 }
 
+bool ProfileStops::ahead(size_t picture, long frame, u32 drawn_tick) const {
+    return picture < stops_.size() && frame >= kFirstFrames && drawn_tick < stops_[picture].tick;
+}
+
 void ProfileStops::look(size_t picture, long frame, i32 army, renderer::Camera& camera) {
     if (picture >= stops_.size() || looked_ > picture || frame < kFirstFrames ||
         !ctx_.sim_state)

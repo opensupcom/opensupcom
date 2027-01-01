@@ -1400,6 +1400,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         const Spot before = square(here);
         camera.set_target_distance(300);
         renderer.poll_events(dt);
+        renderer.move_camera(dt);
         REQUIRE(square(here) != before);
         s.mouse(0, here);
         CHECK(ordered() == std::vector<Spot>{square(here)});
@@ -1409,6 +1410,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         drawn_at(here);
         s.send(UIEventType::BUTTON_PRESS, there);
         renderer.poll_events(dt);
+        renderer.move_camera(dt);
         drawn_at(there);
         s.send(UIEventType::BUTTON_RELEASE, last);
         const auto row = ordered();

@@ -50,6 +50,8 @@ ROOT_FILE_LAYER = {
     "setup_screen.cpp": "app",
     "setup_screen.hpp": "app",
     "start_notice.hpp": "app",
+    "match_beat.cpp": "app",
+    "match_beat.hpp": "app",
     "windowed_session.cpp": "app",
     "windowed_session.hpp": "app",
     "boot_context.hpp": "app",

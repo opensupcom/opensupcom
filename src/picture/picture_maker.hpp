@@ -7,6 +7,7 @@
 #include "picture/sight.hpp"
 
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace osc::sim {
@@ -16,6 +17,19 @@ class SimState;
 namespace osc::picture {
 
 class Names;
+
+/// Pictures that nobody has any more, for their memory: one of a large match has megabytes. Whoever lets
+/// go of one last gives it back, on whichever thread.
+class UsedPictures {
+public:
+    std::unique_ptr<Picture> take();
+    void give_back(std::unique_ptr<Picture> picture);
+
+private:
+    static constexpr size_t MOST = 4; ///< a fast replay has many at once, and then never again
+    std::mutex mutex_;
+    std::vector<std::unique_ptr<Picture>> pictures_;
+};
 
 /// Makes one picture after another of a match. What has not changed it takes from the last one, so
 /// everybody who wants pictures of their own has a maker of their own.
@@ -40,10 +54,9 @@ private:
     DecalSight decals_;
     u64 heights_seen_ = 0; ///< Heightmap::revision of last_
     Orders room_;
-    /// Pictures that nobody may have any more, for their memory.
-    std::vector<std::shared_ptr<Picture>> made_;
+    /// Shared with the pictures that are still somewhere, which may outlive this.
+    std::shared_ptr<UsedPictures> used_ = std::make_shared<UsedPictures>();
 
-    std::shared_ptr<Picture> empty_one();
     void look_at_ground(const sim::SimState& sim, Picture& p);
 };
 

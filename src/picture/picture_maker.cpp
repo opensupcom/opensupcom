@@ -84,23 +84,32 @@ std::shared_ptr<const Pose> pose_of(const sim::Unit& unit) {
 
 } // namespace
 
+std::unique_ptr<Picture> UsedPictures::take() {
+    const std::lock_guard lock(mutex_);
+    if (pictures_.empty()) return std::make_unique<Picture>();
+    auto picture = std::move(pictures_.back());
+    pictures_.pop_back();
+    return picture;
+}
+
+void UsedPictures::give_back(std::unique_ptr<Picture> picture) {
+#ifndef OSC_SANITIZERS // there whoever still reads it is to be found
+    const std::lock_guard lock(mutex_);
+    if (pictures_.size() < MOST) pictures_.push_back(std::move(picture));
+#endif
+}
+
 PictureMaker::PictureMaker() = default;
 PictureMaker::~PictureMaker() = default;
 
 void PictureMaker::forget() {
     last_ = nullptr;
     names_ = nullptr;
-    made_.clear();
+    used_ = std::make_shared<UsedPictures>();
     props_seen_ = heights_seen_ = 0;
     effects_.forget();
     sight_.forget();
     decals_.clear();
-}
-
-std::shared_ptr<Picture> PictureMaker::empty_one() {
-    for (const auto& picture : made_)
-        if (picture.use_count() == 1) return picture; // only this list has it
-    return made_.emplace_back(std::make_shared<Picture>());
 }
 
 std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 viewer) {
@@ -111,7 +120,7 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
         names_ = std::make_shared<Names>();
     }
     const auto& registry = sim.entity_registry();
-    const auto picture = empty_one();
+    std::unique_ptr<Picture> picture = used_->take();
     auto& p = *picture;
     p.match = match;
     p.tick = sim.tick_count();
@@ -316,12 +325,18 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
         PROFILE_ZONE("Picture::sight");
         p.sight = viewer >= 0 && sim.visibility_grid() ? sight_.make(*sim.visibility_grid(), static_cast<u32>(viewer))
                                                        : nullptr;
+    }
+    {
+        PROFILE_ZONE("Picture::looks");
         p.looks.clear();
         if (viewer >= 0) {
             std::vector<sim::VisionVolumeCircle> circles;
             sim.collect_vision_volume_circles(static_cast<u32>(viewer), circles);
             for (const auto& c : circles) p.looks.push_back({c.x, c.z, c.radius});
         }
+    }
+    {
+        PROFILE_ZONE("Picture::marks");
         decals_.update(sim, *p.effects);
         p.found = viewer >= 0 ? decals_.found_by(viewer) : nullptr;
     }
@@ -340,7 +355,9 @@ std::shared_ptr<const Picture> PictureMaker::make(const sim::SimState& sim, i32 
         p.drawn.push_back({d.kind == sim::SimDebugDrawPrimitive::Kind::Circle, d.from, d.to, d.radius, d.color});
 
     props_seen_ = clock;
-    last_ = picture;
+    last_ = {picture.release(), [used = used_](const Picture* old) {
+                 used->give_back(std::unique_ptr<Picture>(const_cast<Picture*>(old)));
+             }};
     return last_;
 }
 

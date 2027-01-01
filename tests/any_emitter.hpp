@@ -9,7 +9,7 @@
 namespace osc::test {
 
 inline void any_emitter_exists(lua::LuaState& lua) {
-    renderer::shared_emitter_blueprints().clear(); // it outlives a test
+    renderer::match_emitter_blueprints().clear(); // it outlives a test
     REQUIRE(lua.do_string("rawset(_G, 'dofile', function() "
                           "EmitterBlueprint {Lifetime = -1} end)").ok());
 }

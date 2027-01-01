@@ -8,6 +8,7 @@ add_library(osc_core STATIC
     game_state.cpp
     frame_lengths.cpp
     frame_meter.cpp
+    match_thread.cpp
     front_end_data.cpp
     game_profile.cpp
     color.cpp

@@ -227,6 +227,12 @@ struct Heights {
     static map::GridRect part(size_t square, u32 grid_width, u32 grid_height);
 };
 
+/// Which marks on the ground somebody has found, of the ids from number * Effects::PIECE on a bit for each.
+struct MarksFound {
+    u32 number = 0, ids = 0;
+    bool operator==(const MarksFound&) const = default;
+};
+
 struct Picture {
     /// Which match it is of. The number of a unit means another one in the next.
     struct Match {
@@ -253,7 +259,7 @@ struct Picture {
     // What the viewer sees; nothing without an army or without a map.
     std::shared_ptr<const Sight> sight;
     std::vector<Circle> looks; ///< around all that sees for it
-    std::shared_ptr<const std::vector<u32>> found; ///< which marks on the ground it has found, by id
+    std::shared_ptr<const std::vector<MarksFound>> found; ///< by rising number, and none without a mark
 
     std::optional<Circle> no_rush; ///< the ground that is left to the viewer while it lasts
     std::vector<Shake> shakes;
@@ -267,7 +273,9 @@ struct Picture {
     const Blip* find_blip(u32 id) const;
     const WeaponBeam* find_beam(u32 id) const;
     /// Has the viewer found the mark? One without an army sees them all.
-    bool shows_mark(u32 id) const;
+    bool shows_mark(u32 id) const { return marks_shown(id / Effects::PIECE) >> id % Effects::PIECE & 1u; }
+    /// The same of a piece of Effects, by the bits of MarksFound.
+    u32 marks_shown(u32 number) const;
 
     /// Does `army` take `other` for an ally? Each has its own opinion.
     bool is_ally(i32 army, i32 other) const { return regard(army, other) == Army::Regard::Ally; }

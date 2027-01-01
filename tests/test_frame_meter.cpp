@@ -95,6 +95,20 @@ TEST_CASE("performance overlay: ticks against the speed that is asked for",
     }
 }
 
+TEST_CASE("performance overlay: a tick beside the frames has its own time and takes none of theirs", "[overlay]") {
+    Meter meter;
+    osc::u64 scripts = 0;
+    for (int i = 0; i < 100; ++i) {
+        for (int n = 0; n < 6; ++n) meter.frame(0, 3, 12, 1);
+        meter.of.ticked_beside_at(meter.now, 40, scripts += 10'000);
+    }
+    const auto now = meter.of.figures_at(meter.now);
+    CHECK(now.tick_ms == Approx(40));
+    CHECK(now.scripts == Approx(0.25).epsilon(1e-3));
+    CHECK(now.frame_ms == Approx(16));
+    CHECK(now.part_ms[static_cast<size_t>(Part::Game)] == 0);
+}
+
 TEST_CASE("performance overlay: nothing is measured or kept while it is not shown",
           "[overlay]") {
     auto& meter = FrameMeter::instance();

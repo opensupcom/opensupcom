@@ -25,6 +25,11 @@ struct PictureSeries {
 
     bool wanted() const { return !capture_frames.empty(); }
     size_t next() const { return next_capture; } ///< which one of them
+    /// What take() and kill_subject() do at this frame needs a match that rests.
+    bool asks_the_match(long frame_index) const {
+        return frame_index == capture_unit_kill_frame ||
+               (next_capture < capture_frames.size() && capture_frames[next_capture] <= frame_index);
+    }
 
     void open(const cli::CommandLine& args);
     /// --audio-voice-probe: how many sounds there are, how many of them can be heard, and the

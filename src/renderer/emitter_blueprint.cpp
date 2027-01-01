@@ -14,9 +14,9 @@ extern "C" {
 
 namespace osc::renderer {
 
-EmitterBlueprintCache& shared_emitter_blueprints() {
-    static EmitterBlueprintCache c;
-    return c;
+EmitterBlueprintCache& match_emitter_blueprints() {
+    static EmitterBlueprintCache of_match;
+    return of_match;
 }
 
 // -- Curves --

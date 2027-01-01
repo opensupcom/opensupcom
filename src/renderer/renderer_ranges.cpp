@@ -52,7 +52,7 @@ void Renderer::update_squares(lua_State* L, const picture::Picture& picture,
                               const std::vector<OrderedSite>& sites,
                               const std::vector<ui::PlannedBuilding>* planned,
                               const PresentationSwitches& switches,
-                              const Frustum& frustum, f32 view_width) {
+                              const Frustum& frustum, f32 view_width, bool scripts) {
     if (!ground_) return;
     SquaresShown shown;
     if (switches.draws_ui()) {
@@ -70,7 +70,9 @@ void Renderer::update_squares(lua_State* L, const picture::Picture& picture,
         const auto& at = unit.place.position;
         return lod_metric(lod_plane, at.x, at.y, at.z) < reach && in_view(unit, frustum);
     };
-    square_renderer_.update(build_squares(L, picture, shown), *ground_, camera_,
+    // They ask a script which neighbours would help.
+    if (scripts) squares_ = build_squares(L, picture, shown);
+    square_renderer_.update(squares_, *ground_, camera_,
                             view_width, switches.square_min_pixels, frame_index_);
 }
 

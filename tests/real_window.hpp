@@ -43,6 +43,7 @@ public:
         glfwSetWindowSize(renderer_->window(), static_cast<int>(width),
                           static_cast<int>(height));
         renderer_->poll_events(0);
+        renderer_->move_camera(0);
     }
     /// The mouse moves there. The platform without a screen tells nobody of it.
     void point_at(double x, double y) { renderer_->ui_dispatch().on_cursor_pos(x, y); }

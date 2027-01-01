@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 
 /// The clock of the scripts, in seconds since the program began, as in retail (exe 0x008491c0,
@@ -10,9 +11,10 @@ namespace osc::core {
 /// There is one start for the whole program, from prime_app_clock(). A run that takes pictures
 /// drives the clock itself: after pin_app_clock() it goes on by one step with each
 /// app_clock_next_frame(), so frame N is the same on every computer.
+/// The main thread moves it on, and the scripts of a match on the other thread read it (MatchThread).
 struct PinnedAppClock {
-    double step = 0; ///< Seconds a frame; 0 when it is real time.
-    double now = 0;
+    std::atomic<double> step = 0; ///< Seconds a frame; 0 when it is real time.
+    std::atomic<double> now = 0;
 };
 inline PinnedAppClock& pinned_app_clock() {
     static PinnedAppClock pinned;
@@ -35,6 +37,6 @@ inline void pin_app_clock(double step) {
     if (pinned.step <= 0) pinned.now = app_clock_seconds();
     pinned.step = step;
 }
-inline void app_clock_next_frame() { pinned_app_clock().now += pinned_app_clock().step; }
+inline void app_clock_next_frame() { pinned_app_clock().now = pinned_app_clock().now + pinned_app_clock().step; }
 
 } // namespace osc::core

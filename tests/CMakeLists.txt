@@ -149,6 +149,8 @@ add_executable(osc_tests
     test_overlay_context.cpp
     test_frame_lengths.cpp
     test_frame_meter.cpp
+    test_match_thread.cpp
+    test_beat_clock.cpp
     test_missing_bindings.cpp
     test_map_painting.cpp  # UI_Draw* and OnRenderWorld
     test_command_graph.cpp  # the lines of orders
@@ -1772,6 +1774,15 @@ foreach(osc_replay_profile faf vanilla)
                 --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
     set_tests_properties(replay_gate_${osc_replay_profile} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
+# The match beside the drawing is the same match, no frame waits for it, and it can be left at any moment.
+foreach(osc_thread_profile faf vanilla)
+    add_test(NAME match_thread_gate_${osc_thread_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_match_thread.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_thread_profile})
+    set_tests_properties(match_thread_gate_${osc_thread_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
 endforeach()
 
 # Replays in the menu: found in the list, watched, meddled with, and what cannot be played.

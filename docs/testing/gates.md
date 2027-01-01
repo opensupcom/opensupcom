@@ -147,6 +147,22 @@ whole one, and memory that nobody has written. Fresh memory is filled with a pat
 there, and the matches have to be the same as those of the ordinary program in
 `build-rel`. Run it on a Mac and on an Intel or AMD computer before a release.
 
+## The match beside the drawing
+
+```bash
+python3 tools/check_match_thread.py --engine build-rel/opensupcom --profile faf   # or vanilla; ctest -R match_thread
+OSC_MATCH_THREAD=on ctest --test-dir build-rel -R 'replay_gate|match_end_capture'   # any test with a window
+tests/run_tsan_smoke.sh
+```
+
+The first plays the same match without a window, on one thread and on two, and compares its hashes. It stretches each
+beat to 60 ms and counts the frames that wait for one, lets matches begin, be left and be lost in the middle of a beat,
+and has something go wrong in one. Two threads that disagree do so once in a thousand runs, so a number
+(`OSC_STAGE_ODD_MOMENTS`) draws pauses for the places where one hands over to the other; `--odd 1 2 3` tries three.
+
+The last builds `build-tsan` with ThreadSanitizer, which finds memory that both use without an order between them, also
+when they do not meet. It is slow. `tests/data/tsan-suppressions.txt` may only name libraries that are not ours.
+
 ## What Vulkan's validation layer says
 
 MoltenVK forgives much that a driver on Windows or Linux need not. The layer names it, without another build; it comes with

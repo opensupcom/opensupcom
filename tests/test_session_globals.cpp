@@ -151,6 +151,31 @@ TEST_CASE("UI SessionIsReplay says whether the match is played from a recording"
     CHECK(f.bool_global("__probe"));
 }
 
+TEST_CASE("what a beat has for the interface is taken away in the match's time and heard in the interface's", "[session]") {
+    osc::lua::LuaState sim, ui;
+    REQUIRE(sim.do_string("Sync = {Beat = 1} function ResetSyncTable() Sync = {} end").ok());
+    REQUIRE(ui.do_string("heard = '' function OnSync() heard = heard .. (Sync.Beat or '-') .. (PreviousSync and PreviousSync.Beat or '-') .. ' ' end").ok());
+    // Three beats of the match one after the other, and only then the interface.
+    std::vector<osc::lua::LuaValue> beats;
+    for (int beat = 1; beat <= 3; ++beat) {
+        auto sync = osc::lua::gather_sync(sim.raw());
+        REQUIRE(sync);
+        beats.push_back(std::move(*sync));
+        REQUIRE(sim.do_string("assert(next(Sync) == nil) Sync.Beat = " + std::to_string(beat + 1)).ok());
+    }
+    for (const auto& sync : beats) osc::lua::deliver_sync(ui.raw(), sync);
+    REQUIRE(ui.do_string("assert(heard == '1- 21 32 ', heard)").ok());
+    // What OnSync itself has done to the match comes with the next beat and is not lost.
+    REQUIRE(sim.do_string("Sync = {}").ok());
+    osc::lua::deliver_sync(ui.raw(), *osc::lua::gather_sync(sim.raw()));
+    REQUIRE(sim.do_string("Sync.Beat = 9").ok());
+    osc::lua::sync_beat(sim.raw(), ui.raw());
+    REQUIRE(ui.do_string("assert(Sync.Beat == 9)").ok());
+    // Before the simulation has a table there is nothing.
+    osc::lua::LuaState young;
+    CHECK_FALSE(osc::lua::gather_sync(young.raw()));
+}
+
 TEST_CASE("A pause comes to the interface's scripts with the next beat", "[session-globals]") {
     UiSessionFixture f;
     osc::GameStateManager state;

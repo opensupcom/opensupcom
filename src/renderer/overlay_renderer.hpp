@@ -177,6 +177,8 @@ public:
     void set_frame_index(u32 fi) { fi_ = fi; }
 
     void clear_map_paint_primitives();
+    /// Only the first `count` of them, and what was made of them is worked out anew.
+    void keep_map_paint(size_t count);
     void queue_map_paint_line(const std::array<f32, 3>& from,
                               const std::array<f32, 3>& to,
                               const std::array<f32, 4>& color,

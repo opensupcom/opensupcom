@@ -1,15 +1,25 @@
 #pragma once
 
+#include "lua/lua_value.hpp"
+
+#include <optional>
+
 struct lua_State;
 
 namespace osc::lua {
 
-/// One beat, which goes on in a pause as well: the simulation's table `Sync` is copied to the
-/// interface (PreviousSync = Sync, Sync = the copy, with who has paused in it), the interface's
-/// OnSync() runs, and the simulation's ResetSyncTable() empties the table. Errors are logged.
+/// What a beat has for the interface: the simulation's table `Sync`, which its ResetSyncTable() empties
+/// then, still in the simulation's time (exe 0x0074e810). Nothing before the simulation has one.
+std::optional<LuaValue> gather_sync(lua_State* sim_L);
+
+/// Takes it in: PreviousSync = Sync, Sync = `sync`, with who has paused in it, and OnSync() runs. Errors
+/// are logged.
+void deliver_sync(lua_State* ui_L, const LuaValue& sync);
+
+/// Both, for a beat on one thread, which goes on in a pause as well.
 void sync_beat(lua_State* sim_L, lua_State* ui_L);
 
-/// The last part of it alone, for a match that nobody looks at.
+/// For a match that nobody looks at: the table is emptied alone.
 void reset_sync(lua_State* sim_L);
 
 /// How many beats a frame of `dt` seconds has while the game is paused, for the scripts count on

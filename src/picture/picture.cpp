@@ -47,8 +47,12 @@ const Thing* Picture::find(u32 id) const {
     return by_id(bearers, id);
 }
 
-bool Picture::shows_mark(u32 id) const {
-    return viewer < 0 || (found && std::binary_search(found->begin(), found->end(), id));
+u32 Picture::marks_shown(u32 number) const {
+    if (viewer < 0) return ~0u;
+    if (!found) return 0;
+    const auto at = std::lower_bound(found->begin(), found->end(), number,
+                                     [](const MarksFound& piece, u32 wanted) { return piece.number < wanted; });
+    return at != found->end() && at->number == number ? at->ids : 0;
 }
 
 map::GridRect Heights::part(size_t square, u32 grid_width, u32 grid_height) {

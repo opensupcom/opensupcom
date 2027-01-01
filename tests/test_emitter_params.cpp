@@ -897,7 +897,7 @@ TEST_CASE("a full particle budget loses particles, it does not "
 TEST_CASE("an emitter that is not there is read once and makes nothing",
           "[particles][emitter]") {
     EmitterFixture f(kEndless);
-    shared_emitter_blueprints().clear();
+    match_emitter_blueprints().clear();
     REQUIRE(f.run(R"(
         reads = 0
         local shipped = dofile

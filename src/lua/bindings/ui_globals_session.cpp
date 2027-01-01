@@ -859,10 +859,7 @@ int l_ui_IsNeutral(lua_State* L) { return push_relation(L, &sim::SimState::is_ne
 /// GetArmiesTable() -> {armiesTable, focusArmy, numArmies}. An army has ten fields, no more
 /// (exe 0x008496e4).
 int l_GetArmiesTable(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
+    auto* sim = match_of(L);
 
     lua_newtable(L); // result table
 

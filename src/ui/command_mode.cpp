@@ -13,6 +13,7 @@
 #include "sim/unit.hpp"
 #include "sim/weapon.hpp"
 #include "lua/lua_handles.hpp"
+#include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"   // push_unit_for_ui
 #include "ui/ui_control.hpp"
 #include "ui/world_view.hpp"
@@ -468,10 +469,7 @@ bool issue_command(lua_State* L, const std::string& word) {
 }
 
 bool adjacency_helps(lua_State* L, u32 unit, const std::string& blueprint) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    const auto* sim = static_cast<const sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
+    const auto* sim = lua::match_of(L);
     auto* neighbour = sim ? sim->entity_registry().find(unit) : nullptr;
     if (!neighbour) return false;
     constexpr const char* NAME = "OnDetectAdjacencyBonus";

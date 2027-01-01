@@ -74,13 +74,7 @@ extern "C" {
 
 namespace osc::lua {
 
-sim::SimState* get_sim(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
-    return sim;
-}
+sim::SimState* get_sim(lua_State* L) { return match_of(L); }
 
 // -- From a table to the object behind it, see lua_handles.hpp --
 namespace {

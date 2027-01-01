@@ -30,7 +30,7 @@ TABLE = "tests/data/sim-writes.tsv"
 # Who looks at the match and moves it on.
 OUTSIDE = ("src/ui/*.?pp", "src/renderer/*.?pp", "src/lua/bindings/ui_*.cpp", "src/lua/factory_queue.cpp",
            "src/lua/session_chat.cpp", "src/lua/sim_callbacks.cpp", "src/lua/sync_channel.cpp",
-           "src/lua/mp_net_state.cpp", "src/app/*.cpp", "src/windowed_session.cpp")
+           "src/lua/mp_net_state.cpp", "src/app/*.cpp", "src/match_beat.cpp", "src/windowed_session.cpp")
 GATE = {"send_input", "take_input"}
 # What a match consists of, as far as somebody outside can get hold of it.
 STATE = {"SimState", "EntityRegistry", "Entity", "Unit", "Prop", "Projectile", "Shield", "CollisionBeam", "Weapon",
