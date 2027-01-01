@@ -151,6 +151,7 @@ add_executable(osc_tests
     test_frame_meter.cpp
     test_match_thread.cpp
     test_beat_clock.cpp
+    test_input_beside_match.cpp
     test_missing_bindings.cpp
     test_map_painting.cpp  # UI_Draw* and OnRenderWorld
     test_command_graph.cpp  # the lines of orders

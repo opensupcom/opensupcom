@@ -51,6 +51,8 @@ enum class UIEventType : u8 {
 };
 // These are all that retail has (MET_*).
 
+struct SeenView; ///< what the player saw when an event came (ui_dispatch.cpp)
+
 struct UIEvent {
     UIEventType type;
     i32 key_code = 0;     // GLFW key code or mouse button
@@ -62,6 +64,7 @@ struct UIEvent {
     bool is_repeat = false; // GLFW_REPEAT (held key) vs fresh press
     i32 mouse_buttons = 0;  // held-button bitmask (1<<0 L, 1<<1 R, 1<<2 M) —
                             // for motion and wheel; a button's event has key_code
+    std::shared_ptr<SeenView> seen; ///< of the mouse's
 };
 
 /// The table that scripts get for an event.
@@ -145,6 +148,7 @@ public:
         logical_w_ = w;
         logical_h_ = h;
         world_camera_ = cam;
+        seen_ = nullptr; // another picture
         drawn_ = drawn;
         pictures_ = pictures;
     }
@@ -288,6 +292,10 @@ private:
     void track_hover(lua_State* L, UIControl* root, const UIEvent& ev);
 
     std::vector<UIEvent> pending_events_;
+    std::shared_ptr<SeenView> seen_; ///< for the events that come before the next picture
+    std::shared_ptr<SeenView> what_is_seen();
+    /// So that a waiting event is looked up in the picture it was meant for.
+    void keep_what_was_seen(const UIControlRegistry& registry);
     u32 logical_w_ = 0;
     u32 logical_h_ = 0;
     renderer::Camera* world_camera_ = nullptr;

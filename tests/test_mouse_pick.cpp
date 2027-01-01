@@ -1508,6 +1508,23 @@ TEST_CASE("the building in hand is drawn where it is planned, also over deep wat
     }
 }
 
+TEST_CASE("a building goes where the mouse was in the picture that is looked through", "[pick]") {
+    Placing s;
+    s.place("house");
+    const auto p = s.at(230, 0, 240);
+    f32 x = 0, y = 0, z = 0;
+    REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, p.x, p.y, x, y, z));
+    const auto seen = *s.view.camera();
+    s.view.camera()->target_location(300, 300);
+    f32 x1 = 0, y1 = 0, z1 = 0;
+    REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, p.x, p.y, x1, y1, z1));
+    CHECK(std::hypot(x1 - x, z1 - z) > 10);
+    s.view.look_through(&seen, nullptr);
+    REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, p.x, p.y, x1, y1, z1));
+    CHECK((x1 == x && z1 == z));
+    s.view.look_through(nullptr, nullptr);
+}
+
 TEST_CASE("nothing in a frame asks the match any more when it has let go of it", "[pick][gpu]") {
     if (!osc::test::GpuProbe::instance()) SKIP(osc::test::GpuProbe::reason());
     osc::test::RealWindow window(800, 600);

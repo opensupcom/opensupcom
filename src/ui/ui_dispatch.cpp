@@ -16,6 +16,7 @@
 #include "picture/picture_source.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/command_graph.hpp"
+#include "renderer/render_transform.hpp"
 #include "ui/input_handler.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/entity_registry.hpp"
@@ -46,6 +47,14 @@ extern "C" {
 }
 
 namespace osc::ui {
+
+/// What the player saw when the mouse did something: the cameras, and for a click where everything was
+/// drawn. The match may be calculated just then, and then the event waits while the view goes on.
+struct SeenView {
+    std::vector<std::pair<const renderer::Camera*, renderer::Camera>> cameras;
+    std::shared_ptr<const renderer::RenderTransformInterpolator> places;
+    bool waited = false;
+};
 
 // From the blueprint, in the interface's own state.
 static int area_selection_priority(lua_State* L, const std::string& bp_id,
@@ -353,6 +362,8 @@ void UIDispatch::reset() {
     command_graph_shown_ = false;
     order_graph_.reset();
     pictures_ = nullptr;
+    seen_ = nullptr;
+    for (auto& ev : pending_events_) ev.seen = nullptr;
 }
 
 void UIDispatch::install_callbacks(GLFWwindow* window) {
@@ -680,7 +691,7 @@ u64 UIDispatch::order_under(const UIControlRegistry& registry, f64 x, f64 y) con
         view->is_minimap() || view->is_cartographic() || !view->highlight_enabled())
         return 0;
     const u64 order = renderer::order_at(
-        *order_graph_, *view->camera(), view->view_proj_matrix(), static_cast<f32>(view->viewport_width()),
+        *order_graph_, view->seen_camera(), view->view_proj_matrix(), static_cast<f32>(view->viewport_width()),
         static_cast<f32>(view->viewport_height()), static_cast<f32>(x) - view->left(),
         static_cast<f32>(y) - view->top());
     return order >> 63 ? 0 : order; // it has no number, see OrderReader::read
@@ -952,6 +963,57 @@ bool UIDispatch::handle_formation_drag(lua_State* L, const UIEvent& ev) {
     return true;
 }
 
+namespace {
+
+/// While it lives the world views are looked through as they were `seen`.
+class LookingBack {
+public:
+    LookingBack(const UIControlRegistry& registry, const SeenView* seen) : registry_(seen ? &registry : nullptr) {
+        if (!seen) return;
+        for (auto* c : registry.world_views()) {
+            auto* view = static_cast<WorldView*>(c);
+            const auto at = std::find_if(seen->cameras.begin(), seen->cameras.end(),
+                                         [&](const auto& one) { return one.first == view->camera(); });
+            view->look_through(at == seen->cameras.end() ? nullptr : &at->second, seen->places.get());
+        }
+    }
+    ~LookingBack() {
+        if (registry_)
+            for (auto* c : registry_->world_views()) static_cast<WorldView*>(c)->look_through(nullptr, nullptr);
+    }
+    LookingBack(const LookingBack&) = delete;
+    LookingBack& operator=(const LookingBack&) = delete;
+
+private:
+    const UIControlRegistry* registry_;
+};
+
+} // namespace
+
+std::shared_ptr<SeenView> UIDispatch::what_is_seen() {
+    if (!seen_) {
+        seen_ = std::make_shared<SeenView>();
+        if (world_camera_) seen_->cameras.emplace_back(world_camera_, *world_camera_);
+    }
+    return seen_;
+}
+
+void UIDispatch::keep_what_was_seen(const UIControlRegistry& registry) {
+    for (const auto& ev : pending_events_) {
+        if (!ev.seen || ev.seen->waited) continue;
+        auto& seen = *ev.seen;
+        // Those that only drive_views() and the scripts move are still where they were.
+        for (const auto* c : registry.world_views()) {
+            const auto* camera = static_cast<const WorldView*>(c)->camera();
+            if (camera && std::none_of(seen.cameras.begin(), seen.cameras.end(),
+                                       [&](const auto& one) { return one.first == camera; }))
+                seen.cameras.emplace_back(camera, *camera);
+        }
+    }
+    for (const auto& ev : pending_events_)
+        if (ev.seen) ev.seen->waited = true;
+}
+
 void UIDispatch::on_key(i32 key, i32 action, i32 mods) {
     UIEvent e;
     e.type = (action == GLFW_RELEASE) ? UIEventType::KEY_UP
@@ -997,6 +1059,8 @@ void UIDispatch::on_mouse_button(i32 button, i32 action, i32 mods) {
         last_release_x_ = mouse_x_;
         last_release_y_ = mouse_y_;
     }
+    e.seen = what_is_seen();
+    if (drawn_ && !e.seen->places) e.seen->places = drawn_->keep_places();
     pending_events_.push_back(e);
 }
 
@@ -1010,6 +1074,7 @@ void UIDispatch::on_cursor_pos(f64 x, f64 y) {
     e.mouse_x = x;
     e.mouse_y = y;
     e.mouse_buttons = mouse_buttons_held_;
+    e.seen = what_is_seen();
     pending_events_.push_back(e);
 }
 
@@ -1019,6 +1084,7 @@ void UIDispatch::on_scroll(f64 y_offset) {
     e.mouse_x = mouse_x_;
     e.mouse_y = mouse_y_;
     e.wheel_delta = y_offset;
+    e.seen = what_is_seen();
     pending_events_.push_back(e);
 }
 
@@ -2112,7 +2178,7 @@ void UIDispatch::dispatch_events(lua_State* L, UIControlRegistry& registry) {
     events.swap(pending_events_);
 
     for (const auto& ev : events) {
-        // A formation that is being drawn has the mouse, also over a panel.
+        const LookingBack back(registry, ev.seen && ev.seen->waited ? ev.seen.get() : nullptr);
         if (ev.type == UIEventType::KEY_DOWN && !ev.is_repeat) held_keys_.insert(ev.key_code);
         else if (ev.type == UIEventType::KEY_UP) held_keys_.erase(ev.key_code);
         // With Cmd held a key is none of the game's (KeyMapRegistry::key_name), and what
@@ -2136,6 +2202,7 @@ void UIDispatch::dispatch_events(lua_State* L, UIControlRegistry& registry) {
         UIControl* const capturer = registry.input_capture_top();
         if (is_mouse_event(ev)) track_hover(L, capturer ? capturer : root, ev);
         if (withdraw_order(L, registry, ev)) continue;
+        // A formation that is being drawn has the mouse, also over a panel.
         if (handle_formation_drag(L, ev)) continue;
         if (handle_world_drag(L, ev)) continue;
 
@@ -2365,6 +2432,7 @@ void UIDispatch::run_frame(lua_State* L, UIControlRegistry& registry, f64 dt) {
 }
 
 void UIDispatch::move_views(lua_State* L, const UIControlRegistry& registry, f64 dt) {
+    keep_what_was_seen(registry);
     drive_views(L, registry, dt);
     moved_ += dt;
 }
