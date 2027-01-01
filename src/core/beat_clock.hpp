@@ -41,16 +41,21 @@ public:
     /// catches up.
     int begin(int waiting, int& dropped) {
         dropped = 0;
-        if (waiting == 0 && too_slow_ && owed_ > beat_ / 5) {
+        const bool late = waiting == 0 && too_slow_;
+        if (late) hurry_ = 10;
+        if (late && owed_ > beat_ / 5) {
             lost_ += (owed_ - beat_ / 5) / beat_;
             owed_ = beat_ / 5;
             dropped = static_cast<int>(std::min(lost_, 1e6));
             lost_ -= dropped;
         }
-        // As much time as at the ordinary speed is left for one, however fast the game goes.
-        const bool next = waiting == 0 && beat_ - owed_ <= (beat_ - later_) * std::max(speed_, 1e-9);
+        // As much time as at the ordinary speed is left for one, however fast the game goes. After a late
+        // one the next ten wait for no orders.
+        const double time = beat_ - (hurry_ > 0 ? 0 : later_);
+        const bool next = waiting == 0 && beat_ - owed_ <= time * std::max(speed_, 1e-9);
         begun_ = std::max(by_next_frame() - waiting, next ? 1 : 0);
         if (begun_ > 0) too_slow_ = false;
+        if (begun_ > 0 && hurry_ > 0) --hurry_;
         return begun_;
     }
     /// A frame while they are calculated, and how many there should be by now. In a fast game more become
@@ -67,6 +72,7 @@ public:
     /// Another match, or another army's view of it.
     void reset() {
         owed_ = lost_ = 0;
+        hurry_ = 0;
         too_slow_ = false;
     }
 
@@ -81,6 +87,7 @@ private:
     double frame_ = 0; ///< the last pass()
     double lost_ = 0;  ///< beats, and not a whole one yet
     int begun_ = 0;
+    int hurry_ = 0;    ///< so many more that wait for no orders
     bool too_slow_ = false;
 };
 
