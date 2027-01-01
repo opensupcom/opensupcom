@@ -1095,6 +1095,7 @@ int main(int argc, char* argv[]) {
         return finish(run_ai_skirmish(boot_ctx, {.armies = ai_army_count,
                                                  .print_baseline = baseline_mode,
                                                  .print_digest = sync_digest_mode,
+                                                 .pictures = args.has("--pictures"),
                                                  .upgrade_commander = args.has("--acu-path-test")}));
     }
 

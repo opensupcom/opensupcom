@@ -45,7 +45,8 @@ def write(path, text):
 
 
 def info(app, **values):
-    said = {"LSMinimumSystemVersion": "26.0", "CFBundleShortVersionString": "1.2.3", **values}
+    said = {"LSMinimumSystemVersion": "26.0", "CFBundleShortVersionString": "1.2.3",
+            "LSApplicationCategoryType": "public.app-category.strategy-games", "LSSupportsGameMode": True, **values}
     (app / "Contents/Info.plist").write_bytes(plistlib.dumps(said))
 
 
@@ -76,6 +77,9 @@ check("a library for an older system", lambda app: library(app / LIBRARY, system
 check("a library for Intel", lambda app: library(app / LIBRARY, arch="x86_64"), "is for x86_64")
 check("no minimum system", lambda app: info(app, LSMinimumSystemVersion=""),
       "does not say for which macOS")
+check("no game to macOS", lambda app: info(app, LSApplicationCategoryType="public.app-category.utilities"),
+      "does not say that it is a game")
+check("no Game Mode", lambda app: info(app, LSSupportsGameMode=False), "does not say that it is a game")
 check("another version", lambda app: info(app, CFBundleShortVersionString="1.2.2"), "version 1.2.2, not 1.2.3")
 check("a library left out", lambda app: (app / LIBRARY).unlink(),
       "needs @rpath/libMoltenVK.dylib", "names ../../../Frameworks/libMoltenVK.dylib")

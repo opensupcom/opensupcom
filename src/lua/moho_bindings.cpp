@@ -45,7 +45,7 @@
 #include "ui/keymap.hpp"
 #include "ui/wld_ui_provider.hpp"
 #include "renderer/renderer.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_callback_queue.hpp"
 #include "map/terrain.hpp"
 #include "vfs/virtual_file_system.hpp"

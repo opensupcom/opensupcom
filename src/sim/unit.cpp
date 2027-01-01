@@ -11,6 +11,7 @@
 #include "sim/mat4.hpp"
 #include "sim/order_rules.hpp"
 #include "sim/sim_state.hpp"
+#include "sim/starting_layer.hpp"
 #include "sim/surface_contact.hpp"
 #include "sim/terrain_types.hpp"
 #include "sim/thread_manager.hpp"
@@ -1865,6 +1866,30 @@ void Unit::put_by_script(const map::Terrain& terrain, lua_State* L) {
     }
     set_position(p);
     take_terrain_type_of_place(terrain, L);
+}
+
+void Unit::stand_on_new_ground(const map::Terrain& terrain, lua_State* L) {
+    // Unit::Warp to its own place (Moho 0x10289940), with the layer of 0x10214aa0 when none is
+    // asked for. What hangs on something is where that has it.
+    if (parent_entity_id() != 0) return;
+    const map::Footprint body = footprint();
+    LayerFootprint needs;
+    needs.size_x = body.size_x;
+    needs.size_z = body.size_z;
+    needs.max_slope = body.max_slope;
+    needs.min_water_depth = body.min_water_depth;
+    needs.max_water_depth = body.max_water_depth;
+    needs.occupancy_caps = body.caps;
+    needs.experimental = has_category("EXPERIMENTAL");
+    needs.ferry_beacon = has_category("FERRYBEACON");
+    auto p = position();
+    if (const auto there = starting_layer(needs, 0, p.x, p.z, terrain); there != layer_)
+        set_layer_with_callback(there, L);
+    p.y = layer_ == "Land" || layer_ == "Seabed" ? terrain.get_terrain_height(p.x, p.z)
+                                                 : terrain.water_elevation();
+    if (p.y == position().y || !set_position(p)) return;
+    snap_sim_position(); // it has not moved there, for the picture nor for what aims at it
+    snap_presentation_transform();
 }
 
 void Unit::start_on_layer(const std::string& layer) {

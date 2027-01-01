@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/types.hpp"
+#include "picture/picture.hpp"
 #include "renderer/emitter_blueprint.hpp"
 #include "renderer/emitter_view.hpp"
 #include "renderer/frustum.hpp"
@@ -9,21 +10,15 @@
 #include <compare>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace osc::sim {
-class IEffect;
-class IEffectRegistry;
-class SimState;
-} // namespace osc::sim
-
 namespace osc::map {
 class Terrain;
-class VisibilityGrid;
 } // namespace osc::map
 
 namespace osc::renderer {
@@ -79,7 +74,7 @@ struct EmitterState {
     // SetEmitterCurveParam replaced in it.
     sim::EmitterParams params{};
     std::vector<std::pair<sim::EmitterCurveId, EmitterCurve>> replaced_curves;
-    u32 param_revision = 0; // IEffect::emitter_revision() already copied
+    u32 param_revision = 0; // Effect::revision already copied
 
     f32 param(sim::EmitterParam p) const {
         return params[static_cast<size_t>(p)];
@@ -90,10 +85,11 @@ struct EmitterState {
             if (replaced == id) return value;
         return blueprint->curve(id);
     }
-    u32 effect_id = 0;          // IEffect::id()
+    u32 effect_id = 0;
+    std::shared_ptr<const picture::Effect> effect; ///< as it is now; null when it is over
     u32 entity_id = 0;
     u32 target_entity_id = 0;
-    i32 lua_army = 0;
+    i32 army = -1;
 
     // The emitter runs once per tick, as the engine's OnTick does: it decides how many
     // particles that tick throws, and InterpolateEmission says whether they are born together
@@ -137,7 +133,7 @@ struct LightParticleState {
     u32 effect_id = 0;
     u32 entity_id = 0;
     u32 target_entity_id = 0;
-    i32 lua_army = 0;
+    i32 army = -1;
     f32 origin_x = 0, origin_y = 0, origin_z = 0;
     f32 size = 1.0f;
     f32 age = 0.0f;
@@ -224,13 +220,13 @@ struct TrailGroup {
 class ParticleSystem {
 public:
     /// What the scripts have made, ended and moved.
-    void sync_effects(const sim::SimState& sim,
-                      EmitterBlueprintCache& bp_cache,
-                      struct lua_State* L,
-                      const RenderTransformInterpolator* render_transforms = nullptr,
-                      f32 presentation_tick = 0.0f,
-                      const map::VisibilityGrid* vis = nullptr,
-                      i32 player_army = -1);
+    /// `sight` is null where no fog hides anything.
+    void sync_effects(const picture::Picture& picture, EmitterBlueprintCache& bp_cache, struct lua_State* L,
+                      const RenderTransformInterpolator& transforms, f32 presentation_tick = 0.0f,
+                      const picture::Sight* sight = nullptr);
+
+    /// For particles that go by the water or the ground. Null without a map.
+    void set_ground(const map::Terrain* ground) { terrain_ = ground; }
 
     /// The camera this frame, before sync_effects(). Without one every emitter counts as seen.
     void set_view(const std::optional<EmitterView>& view) { view_ = view; }
@@ -336,11 +332,11 @@ private:
     /// What sync_effects() looked at last: while it is the same, an emitter on no entity, and
     /// one that is over, is as it was.
     struct Seen {
-        u32 generation = 0;
+        picture::Picture::Match match;
         u32 tick = 0;
-        const map::VisibilityGrid* vis = nullptr;
-        i32 player_army = -1;
-        u64 changes = 0;
+        i32 viewer = -1;
+        bool fog = false;
+        std::shared_ptr<const picture::Effects> effects;
         bool operator==(const Seen&) const = default;
     };
     std::optional<Seen> seen_;
@@ -358,7 +354,7 @@ private:
     EffectSubmissionCensus effect_submission_census_{};
     f32 presentation_tick_ = 0.0f;
     std::optional<EmitterView> view_;
-    const map::Terrain* terrain_ = nullptr; // this frame's, for the water line
+    const map::Terrain* terrain_ = nullptr; // for the water line
     u64 dropped_particles_ = 0;
     bool said_cap_ = false; // the log has it once
 };

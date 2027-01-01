@@ -4,7 +4,7 @@
 #include "app/match_start.hpp"
 #include "app/menu_corner.hpp"
 #include "diagnostics/gate_tools.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 
 #include <functional>
 #include <initializer_list>
@@ -16,7 +16,7 @@ namespace osc::diagnostics {
 struct MenuPlayer {
     UiGate& g;
     const osc::BootContext& ctx;
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     bool setup_asked = false; // by a click on Change... in our own box
 
     std::string lua(const std::string& chunk) { return eval(g, ctx.ui_lua_state, chunk); }

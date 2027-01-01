@@ -12,6 +12,7 @@
 #include "lua/sim_bindings.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/presentation_switches.hpp"
+#include "picture/picture_maker.hpp"
 #include "renderer/range_overlays.hpp"
 #include "renderer/range_renderer.hpp"
 #include "sim/army_brain.hpp"
@@ -40,6 +41,7 @@ struct World {
     sim::SimState sim{lua.raw(), nullptr};
     ui::UIControlRegistry registry;
     renderer::RangeOverlays overlays;
+    picture::PictureMaker pictures;
     std::set<u32> selected;
     renderer::RangeOverlays::Request request;
 
@@ -85,8 +87,8 @@ struct World {
         )");
         request.army = 0;
         request.selected = &selected;
-        request.position = [](const sim::Entity& e) { return e.position(); };
-        request.in_view = [](const sim::Entity& e) { return e.position().x < 500; };
+        request.position = [](const picture::Unit& unit) { return unit.place.position; };
+        request.in_view = [](const picture::Unit& unit) { return unit.place.position.x < 500; };
     }
 
     void run(const std::string& code) {
@@ -105,7 +107,7 @@ struct World {
     }
 
     const std::vector<renderer::RangeRingGroup>& collect() {
-        return overlays.collect(lua.raw(), sim, request);
+        return overlays.collect(lua.raw(), *pictures.make(sim, request.army), request);
     }
 };
 

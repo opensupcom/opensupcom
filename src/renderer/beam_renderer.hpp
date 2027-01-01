@@ -2,6 +2,7 @@
 
 #include "core/types.hpp"
 #include "core/math_types.hpp"
+#include "picture/picture.hpp"
 #include "renderer/emitter_blueprint.hpp"
 #include "renderer/emitter_view.hpp"
 #include "renderer/pipeline_builder.hpp"
@@ -9,8 +10,6 @@
 #include <array>
 #include <vector>
 
-namespace osc::sim { class SimState; }
-namespace osc::map { class VisibilityGrid; }
 namespace osc::renderer {
 class RenderTransformInterpolator;
 class TextureCache;
@@ -39,20 +38,20 @@ struct BeamStats {
     u32 weapon=0; // drawn between the ends of a CollisionBeam
 };
 // What there is to draw. Public for the tests.
-std::vector<BeamDraw> collect_beams(const sim::SimState& sim,
+std::vector<BeamDraw> collect_beams(const picture::Picture& picture,
     EmitterBlueprintCache& cache, lua_State* L,
-    const RenderTransformInterpolator* transforms,
-    const map::VisibilityGrid* vis, i32 army, BeamStats& stats,
+    const RenderTransformInterpolator& transforms,
+    const picture::Sight* sight, BeamStats& stats,
     const EmitterView* view=nullptr);
 
 class BeamRenderer {
 public:
     void init(VkDevice device, VmaAllocator allocator, VkRenderPass pass,
               VkDescriptorSetLayout texture, VkDescriptorSetLayout scene);
-    void update(const sim::SimState& sim, EmitterBlueprintCache& cache,
+    void update(const picture::Picture& picture, EmitterBlueprintCache& cache,
                 lua_State* L, TextureCache& textures, u32 fi,
-                const RenderTransformInterpolator* transforms,
-                const map::VisibilityGrid* vis, i32 army,
+                const RenderTransformInterpolator& transforms,
+                const picture::Sight* sight,
                 const EmitterView* view=nullptr);
     void render(VkCommandBuffer cmd, VkDescriptorSet scene, u32 fi);
     void destroy(VkDevice device, VmaAllocator allocator);

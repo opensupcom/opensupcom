@@ -65,15 +65,38 @@ public:
     /// Does anything cover this place? Nothing is covered off the map
     /// (exe 0x005c4c90).
     bool is_visible(f32 x, f32 z) const;
+    /// Or any cell from the one with (x0, z0) up to the one that ends at (x1, z1) or behind it?
+    bool is_any_visible(i32 x0, i32 z0, i32 x1, i32 z1) const;
+
+    // For whoever keeps a copy: the grid in squares of so many cells a side, row by row, and a
+    // clock that says when something was last painted in each.
+    static constexpr u32 SQUARE = 64;
+    u32 cell_size() const { return cell_size_; }
+    u32 width() const { return width_; }
+    u32 height() const { return height_; }
+    u32 squares_across() const { return (width_ + SQUARE - 1) / SQUARE; }
+    u32 squares() const { return squares_across() * ((height_ + SQUARE - 1) / SQUARE); }
+    u64 clock() const { return clock_; }
+    u64 painted(u32 square) const { return painted_.empty() ? 0 : painted_[square]; }
+    /// The first cell of that square, and the next row width() further on. Null before the first
+    /// circle.
+    const u8* cells_of(u32 square) const {
+        return cells_.empty() ? nullptr
+                              : cells_.data() + static_cast<size_t>(square / squares_across()) * SQUARE * width_ +
+                                    square % squares_across() * SQUARE;
+    }
 
 private:
     template <typename Cell>
     void each_cell(f32 x, f32 z, u32 radius, Cell&& cell);
+    void note_painted(f32 x, f32 z, u32 radius);
 
     u32 cell_size_ = 1;
     u32 width_ = 0;
     u32 height_ = 0;
     std::vector<u8> cells_; // made when the first circle comes
+    u64 clock_ = 0;
+    std::vector<u64> painted_;
 };
 
 /// Every army's intel grids, and what each army sees with its allies.
@@ -114,6 +137,9 @@ public:
     /// Queries as one army and its allies see it.
     bool has_vision(f32 wx, f32 wz, u32 army) const;
     bool has_layer_vision(f32 wx, f32 wz, u32 army, bool underwater) const;
+    /// Of any cell of a rectangle, from floor(min / size) up to and without ceil(max / size)
+    /// (exe 0x005c4b50): one without a width still lies in a cell.
+    bool has_layer_vision_in(i32 x0, i32 z0, i32 x1, i32 z1, u32 army, bool underwater) const;
     bool has_radar(f32 wx, f32 wz, u32 army) const;
     bool has_sonar(f32 wx, f32 wz, u32 army) const;
     bool has_omni(f32 wx, f32 wz, u32 army) const;
@@ -122,6 +148,13 @@ public:
     /// Is this place in another army's stealth or cloak field? Retail paints a
     /// field into every grid but its owner's (exe 0x00776baf), allies included.
     bool in_foreign_field(f32 wx, f32 wz, u32 army, IntelLayer field) const;
+
+    /// The grids that make up what an army sees: those of the armies in shared_with(). Which places
+    /// it has ever seen is a grid of the same kind, unless the map counts as explored.
+    const IntelGrid& layer(u32 army, IntelLayer layer) const { return grid(army, layer); }
+    const IntelGrid& seen(u32 army) const { return seen_[army]; }
+    u32 shared_with(u32 viewer) const { return viewer < MAX_ARMIES ? sharing_[viewer] : 0; }
+    bool explored() const { return explored_; }
 
     /// Everything known about one CELL_SIZE cell, taken at its centre.
     VisFlag get(u32 gx, u32 gz, u32 army) const;

@@ -58,6 +58,12 @@
     <key>NSRemovableVolumesUsageDescription</key>
     <string>The folder of the game or of FAF that you chose is there.</string>
 
+    <!-- macOS turns its Game Mode on for a game in full screen, and these two say that it is one. -->
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.strategy-games</string>
+    <key>LSSupportsGameMode</key>
+    <true/>
+
     <!-- No kinds of files or addresses: there is nothing to open without a game. -->
     <key>NSHumanReadableCopyright</key>
     <string>${MACOSX_BUNDLE_COPYRIGHT}</string>

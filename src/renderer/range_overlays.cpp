@@ -2,10 +2,6 @@
 
 #include "core/game_profile.hpp"
 #include "lua/category_utils.hpp"
-#include "sim/army_brain.hpp"
-#include "sim/sim_state.hpp"
-#include "sim/unit.hpp"
-#include "sim/weapon.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -253,7 +249,7 @@ bool RangeOverlays::of_blueprint(const std::string& overlay,
 }
 
 bool RangeOverlays::of_unit(const std::string& overlay, const Ranges& r,
-                            const sim::Unit& unit, RangeRing& out) {
+                            const picture::Ranges& now, RangeRing& out) {
     out.inner = 0;
     // UserUnit::GetWeaponRange (exe 0x008c5a00): the ranges as they are now.
     const auto weapons = [&](int category) {
@@ -261,11 +257,9 @@ bool RangeOverlays::of_unit(const std::string& overlay, const Ranges& r,
         bool any = false;
         for (const auto& w : r.weapons) {
             if (category != ANY_CATEGORY && w.category != category) continue;
-            const auto& live = unit.weapons();
             const bool has =
-                w.index >= 0 && static_cast<size_t>(w.index) < live.size();
-            const f32 lo = has ? live[static_cast<size_t>(w.index)]->min_range : w.min;
-            const f32 hi = has ? live[static_cast<size_t>(w.index)]->max_range : w.max;
+                w.index >= 0 && static_cast<size_t>(w.index) < now.weapons.size();
+            const auto [lo, hi] = has ? now.weapons[static_cast<size_t>(w.index)] : std::array{w.min, w.max};
             min = any ? std::min(min, lo) : lo;
             max = std::max(max, hi);
             any = true;
@@ -278,14 +272,6 @@ bool RangeOverlays::of_unit(const std::string& overlay, const Ranges& r,
         out.outer = v;
         return v > 0;
     };
-    const auto intel = [&](const char* type) {
-        const auto& states = unit.intel_states();
-        const auto at = states.find(type);
-        return at == states.end() ? 0.0f : at->second.radius;
-    };
-    const auto off = [&](const char* cap, i32 bit) {
-        return unit.has_toggle_cap(cap) && unit.get_script_bit(bit);
-    };
 
     if (const int category = weapons_of(overlay); category >= 0)
         return weapons(category);
@@ -296,36 +282,31 @@ bool RangeOverlays::of_unit(const std::string& overlay, const Ranges& r,
         return (r.categories.contains("OVERLAYMISC") && radius(r.misc)) ||
                weapons(ANY_CATEGORY);
     if (overlay == "CounterIntel") {                       // 0x8c5c00
-        if (off("RULEUTC_JammingToggle", 2) || off("RULEUTC_StealthToggle", 5))
-            return false;
-        return radius(std::max({r.jammer, intel("RadarStealthField"),
-                                intel("SonarStealthField"), intel("CloakField")}));
+        if (now.jamming_off || now.stealth_off) return false;
+        return radius(std::max(r.jammer, now.stealth));
     }
-    if (off("RULEUTC_IntelToggle", 3)) return false;       // 0x8c5b20
-    if (overlay == "Radar") return radius(intel("Radar"));
-    if (overlay == "Sonar") return radius(intel("Sonar"));
-    if (overlay == "Omni") return radius(intel("Omni"));
+    if (now.intel_off) return false;                       // 0x8c5b20
+    if (overlay == "Radar") return radius(now.radar);
+    if (overlay == "Sonar") return radius(now.sonar);
+    if (overlay == "Omni") return radius(now.omni);
     if (overlay == ALL_INTEL)                              // 0x7f27a0
-        return radius(std::max({intel("Radar"), intel("Sonar"), intel("Omni")}));
+        return radius(std::max({now.radar, now.sonar, now.omni}));
     return false;
 }
 
 const std::vector<RangeRingGroup>& RangeOverlays::collect(
-    lua_State* L, const sim::SimState& sim, const Request& request) {
+    lua_State* L, const picture::Picture& picture, const Request& request) {
     groups_.clear();
-    if (L) collect_overlays(L, sim, request);
+    if (L) collect_overlays(L, picture, request);
     // Last, and whatever overlays there are, the ground that No Rush leaves one's own army
     // while it lasts (exe 0x007f4773, 0x007f4d60).
-    const auto* army = request.army < 0 ? nullptr : sim.army_at(static_cast<size_t>(request.army));
-    if (army && sim.no_rush_active()) {
-        const Vector3 at = army->no_rush_centre();
+    if (const auto& left = picture.no_rush)
         groups_.push_back({{0.2f, 0.2f, 0.2f, 0.2f}, {0.1f, 1.0f}, {1.0f, 2.0f},
-                           {{at.x, at.z, 0, sim.no_rush_radius()}}, 1});
-    }
+                           {{left->x, left->z, 0, left->radius}}, 1});
     return groups_;
 }
 
-void RangeOverlays::collect_overlays(lua_State* L, const sim::SimState& sim,
+void RangeOverlays::collect_overlays(lua_State* L, const picture::Picture& picture,
                                      const Request& request) {
 
     lua_pushstring(L, "__blueprints");
@@ -361,18 +342,16 @@ void RangeOverlays::collect_overlays(lua_State* L, const sim::SimState& sim,
 
     // One's own units that are selected, and the one under the mouse (exe 0x007f4e20,
     // 0x007f4fc0).
-    const auto own = [&](u32 id) -> const sim::Unit* {
-        const auto* e = sim.entity_registry().find(id);
-        if (!e || !e->is_unit() || e->destroyed() || e->army() != request.army)
-            return nullptr;
-        return static_cast<const sim::Unit*>(e);
+    const auto own = [&](u32 id) -> const picture::Unit* {
+        const auto* unit = picture.find_unit(id);
+        return unit && !unit->destroyed && unit->army == request.army && unit->ranges ? unit : nullptr;
     };
-    const auto ring_of = [&](Overlay& o, const sim::Unit& unit,
+    const auto ring_of = [&](Overlay& o, const picture::Unit& unit,
                              std::vector<RangeRing>& out) {
         const Vector3 at = request.position(unit);
         RangeRing ring{at.x, at.z, 0, 0};
-        if (!matches(L, o, unit.blueprint_id()) ||
-            !of_unit(o.name, ranges_of(L, unit.blueprint_id()), unit, ring))
+        if (!matches(L, o, unit.blueprint) ||
+            !of_unit(o.name, ranges_of(L, unit.blueprint), *unit.ranges, ring))
             return false;
         out.push_back(ring);
         return true;
@@ -405,21 +384,20 @@ void RangeOverlays::collect_overlays(lua_State* L, const sim::SimState& sim,
     lua_pop(L, 1);
     if (!active.empty()) {
         std::vector<std::array<std::vector<RangeRing>, 2>> rings(active.size());
-        sim.entity_registry().for_each_unit([&](const sim::Entity& e) {
-            if (e.army() != request.army || e.destroyed() || e.is_killed()) return;
-            const auto& unit = static_cast<const sim::Unit&>(e);
-            if (unit.is_being_built()) return;
-            if (faf_selected_ranges_once() && shown.contains(unit.entity_id())) return;
-            const Ranges& ranges = ranges_of(L, unit.blueprint_id());
+        for (const auto& unit : picture.units) {
+            if (unit.army != request.army || unit.destroyed || unit.killed || !unit.ranges) continue;
+            if (unit.being_built) continue;
+            if (faf_selected_ranges_once() && shown.contains(unit.id)) continue;
+            const Ranges& ranges = ranges_of(L, unit.blueprint);
             const Vector3 at = request.position(unit);
             const bool in_view = request.in_view(unit);
             for (size_t i = 0; i < active.size(); ++i) {
                 RangeRing ring{at.x, at.z, 0, 0};
-                if (matches(L, *active[i], unit.blueprint_id()) &&
-                    of_unit(active[i]->name, ranges, unit, ring))
+                if (matches(L, *active[i], unit.blueprint) &&
+                    of_unit(active[i]->name, ranges, *unit.ranges, ring))
                     rings[i][in_view ? 0 : 1].push_back(ring);
             }
-        });
+        }
         for (size_t i = 0; i < active.size(); ++i) {
             const size_t in_view = rings[i][0].size();
             auto all = std::move(rings[i][0]);

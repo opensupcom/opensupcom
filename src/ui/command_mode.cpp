@@ -467,12 +467,18 @@ bool issue_command(lua_State* L, const std::string& word) {
     return osc::lua::console_issue_command(L, word);
 }
 
-bool adjacency_helps(lua_State* L, const sim::Unit& unit, const std::string& blueprint) {
+bool adjacency_helps(lua_State* L, u32 unit, const std::string& blueprint) {
+    lua_pushstring(L, "osc_sim_state");
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    const auto* sim = static_cast<const sim::SimState*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    auto* neighbour = sim ? sim->entity_registry().find(unit) : nullptr;
+    if (!neighbour) return false;
     constexpr const char* NAME = "OnDetectAdjacencyBonus";
     const int top = lua_gettop(L);
     bool yes = false;
     if (core::push_module_fn(L, core::kGameMainModule, NAME)) {
-        lua::push_unit_for_ui(L, const_cast<sim::Unit*>(&unit));
+        lua::push_unit_for_ui(L, neighbour);
         lua_pushstring(L, "__blueprints");
         lua_rawget(L, LUA_GLOBALSINDEX);
         if (lua_istable(L, -1)) {

@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "drawn_match.hpp"
 #include "blueprints/blueprint_store.hpp"
 #include "core/color.hpp"
 #include "lua/lua_state.hpp"
@@ -345,9 +346,8 @@ struct IconWorld {
         osc::f32 mouse_y = std::numeric_limits<osc::f32>::quiet_NaN()) {
         cam.set_distance(distance);
         const bool active =
-            icons.update(sim, cam, cam.view_proj(ASPECT), selected, tex_cache,
-                         VIEWPORT_W, VIEWPORT_H, nullptr, 0, nullptr,
-                         mouse_x, mouse_y);
+            icons.update(*osc::picture::picture_of(sim, 0), sim.terrain(), cam, cam.view_proj(ASPECT), selected,
+                         tex_cache, VIEWPORT_W, VIEWPORT_H, nullptr, {}, mouse_x, mouse_y);
         return {icons.quad_count(), active};
     }
 };
@@ -583,9 +583,10 @@ TEST_CASE("who only looks on sees every icon: army -1 has no fog", "[renderer][s
     world.sim.tick();
     const auto icons = [&](int army) {
         world.cam.set_distance(400);
-        world.icons.update(world.sim, world.cam, world.cam.view_proj(IconWorld::ASPECT), nullptr,
+        world.icons.update(*osc::picture::picture_of(world.sim, army), world.sim.terrain(), world.cam,
+                           world.cam.view_proj(IconWorld::ASPECT), nullptr,
                            world.tex_cache, IconWorld::VIEWPORT_W, IconWorld::VIEWPORT_H,
-                           world.sim.visibility_grid(), army);
+                           osc::test::sight_in(world.sim.visibility_grid(), army).get(), {});
         return world.icons.icon_rects().size();
     };
     CHECK(icons(0) == 1);
@@ -659,11 +660,12 @@ struct ContactWorld : IconWorld {
                                                                         osc::f32 zoom = 400) {
         cam.set_distance(zoom);
         const auto vp = cam.view_proj(ASPECT);
-        icons.update(sim, cam, vp, nullptr, tex_cache, VIEWPORT_W, VIEWPORT_H,
-                     sim.visibility_grid(), 0);
+        const auto picture = osc::picture::picture_of(sim, 0);
+        icons.update(*picture, sim.terrain(), cam, vp, nullptr, tex_cache, VIEWPORT_W, VIEWPORT_H,
+                     osc::test::sight_in(sim.visibility_grid(), 0).get(), {});
         // A minimap goes by the same rules, but for the zoom (one function, exe 0x00874a49).
-        const osc::u32 other = icons.add_view(sim, cam, vp, nullptr, VIEWPORT_W, VIEWPORT_H,
-                                              sim.visibility_grid(), 0, nullptr, NAN, NAN, 1);
+        const osc::u32 other = icons.add_view(*picture, sim.terrain(), cam, vp, nullptr, VIEWPORT_W, VIEWPORT_H,
+                                              osc::test::sight_in(sim.visibility_grid(), 0).get(), {}, NAN, NAN, 1);
         std::array<std::optional<osc::renderer::StrategicIconRenderer::DrawnIcon>, 2> found;
         for (const auto& drawn : icons.drawn_icons()) {
             REQUIRE(drawn.view <= other);
@@ -821,8 +823,9 @@ TEST_CASE("by friend and foe an icon has the colour of what its army is to the v
     CHECK(red(theirs) == 6);
 
     // Who only looks on has no friends.
-    world.icons.update(world.sim, world.cam, world.cam.view_proj(IconWorld::ASPECT), nullptr, world.tex_cache,
-                       IconWorld::VIEWPORT_W, IconWorld::VIEWPORT_H, world.sim.visibility_grid(), -1);
+    world.icons.update(*osc::picture::picture_of(world.sim, -1), world.sim.terrain(), world.cam,
+                       world.cam.view_proj(IconWorld::ASPECT), nullptr, world.tex_cache,
+                       IconWorld::VIEWPORT_W, IconWorld::VIEWPORT_H, nullptr, {});
     for (const auto& drawn : world.icons.drawn_icons())
         if (drawn.entity_id == mine) CHECK(drawn.color == own);
 
@@ -1083,8 +1086,8 @@ TEST_CASE("resource markers use retail textures cutoff and two-pass shader",
     camera.set_distance(50.0f);
     REQUIRE(osc::renderer::lod_metric(camera.lod_plane(), 128.0f, 0.0f, 128.0f) <
             Renderer::RESOURCE_LOD_CUTOFF);
-    icons.update(sim, camera, camera.view_proj(ASPECT), nullptr,
-                 texture_cache, W, H);
+    icons.update(*osc::picture::picture_of(sim, 0), sim.terrain(), camera, camera.view_proj(ASPECT), nullptr,
+                 texture_cache, W, H, nullptr, {});
     CHECK(icons.icon_quad_count() == 0);
     CHECK(icons.resource_quad_count() == 0);
     CHECK(icons.quad_count() == 0);
@@ -1092,8 +1095,8 @@ TEST_CASE("resource markers use retail textures cutoff and two-pass shader",
     camera.set_distance(100.0f);
     REQUIRE(osc::renderer::lod_metric(camera.lod_plane(), 128.0f, 0.0f, 128.0f) >
             Renderer::RESOURCE_LOD_CUTOFF);
-    icons.update(sim, camera, camera.view_proj(ASPECT), nullptr,
-                 texture_cache, W, H);
+    icons.update(*osc::picture::picture_of(sim, 0), sim.terrain(), camera, camera.view_proj(ASPECT), nullptr,
+                 texture_cache, W, H, nullptr, {});
     // Two deposits, one of each kind, where the camera looks.
     REQUIRE(sim.resource_deposits().size() == 2);
     CHECK(icons.icon_quad_count() == 0);
@@ -1104,8 +1107,8 @@ TEST_CASE("resource markers use retail textures cutoff and two-pass shader",
     // two wide and the hydrocarbon three.
     const auto shown_when_in_play_from = [&](osc::f32 x0) {
         REQUIRE(camera.set_playable_rect(x0, 0, 512, 512));
-        icons.update(sim, camera, camera.view_proj(ASPECT), nullptr,
-                     texture_cache, W, H);
+        icons.update(*osc::picture::picture_of(sim, 0), sim.terrain(), camera, camera.view_proj(ASPECT), nullptr,
+                     texture_cache, W, H, nullptr, {});
         return icons.resource_quad_count();
     };
     CHECK(shown_when_in_play_from(126) == 2);

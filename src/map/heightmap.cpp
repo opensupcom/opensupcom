@@ -112,6 +112,24 @@ bool Heightmap::flatten_rect(i32 x0, i32 z0, i32 x1, i32 z1, f32 elevation) {
     return true;
 }
 
+void Heightmap::follow(const GridRect& where, const std::vector<u16>& heights) {
+    const size_t columns = where.x1 - where.x0 + 1;
+    GridRect other{~0u, ~0u, 0, 0};
+    for (u32 z = where.z0; z <= where.z1; ++z) {
+        const u16* from = heights.data() + (z - where.z0) * columns;
+        u16* to = data_.data() + size_t{z} * grid_width_ + where.x0;
+        for (u32 x = 0; x < columns; ++x) {
+            if (to[x] == from[x]) continue;
+            to[x] = from[x];
+            other = {std::min(other.x0, where.x0 + x), std::min(other.z0, z), std::max(other.x1, where.x0 + x), z};
+        }
+    }
+    if (other.x0 > other.x1) return;
+    ++revision_;
+    writes_.push_back(other);
+    if (writes_.size() > MAX_WRITES) writes_.pop_front();
+}
+
 f32 Heightmap::get_height(f32 x, f32 z) const {
     f32 max_x = static_cast<f32>(grid_width_ - 1);
     f32 max_z = static_cast<f32>(grid_height_ - 1);

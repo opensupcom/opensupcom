@@ -97,6 +97,7 @@ add_executable(osc_tests
     test_thread_kill.cpp
     test_thread_wait.cpp
     test_two_sides.cpp             # the match and the interface on two threads
+    test_picture.cpp               # what the match hands over to be drawn
     test_starting_layer.cpp
     test_footprint_ground.cpp  # may this body stand here
     test_route.cpp  # units that follow a route
@@ -108,6 +109,7 @@ add_executable(osc_tests
     test_repair_task_lifetime.cpp  # a repair that is broken off
     test_beam_trace.cpp  # the log of beams
     test_mesh_extent_probe.cpp  # by corners, not by origins
+    ${CMAKE_SOURCE_DIR}/src/diagnostics/mesh_extent_probe.cpp
     test_ui_session_lifetime.cpp
     test_motion_coupling.cpp
     test_surface_collision.cpp  # how units push each other
@@ -143,6 +145,7 @@ add_executable(osc_tests
     test_binding_contract_personality.cpp
     test_binding_contract_global.cpp
     test_overlay_context.cpp
+    test_frame_lengths.cpp
     test_frame_meter.cpp
     test_missing_bindings.cpp
     test_map_painting.cpp  # UI_Draw* and OnRenderWorld
@@ -956,6 +959,18 @@ set_tests_properties(naval_ai_census_gate_faf PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 900)
 
+# What a picture of the match says is what the match says, however long it has gone on.
+foreach(osc_picture_profile faf vanilla)
+    add_test(NAME match_pictures_${osc_picture_profile}
+        COMMAND "${CMAKE_COMMAND}"
+                -DENGINE=$<TARGET_FILE:opensupcom>
+                -DPROFILE=${osc_picture_profile}
+                -P ${CMAKE_SOURCE_DIR}/tests/check_match_pictures.cmake)
+    set_tests_properties(match_pictures_${osc_picture_profile} PROPERTIES
+        SKIP_RETURN_CODE 77
+        TIMEOUT 300)
+endforeach()
+
 # What happens again and again in a match is not in a player's log.
 add_test(NAME quiet_log_faf
     COMMAND "${Python3_EXECUTABLE}"
@@ -1459,6 +1474,7 @@ foreach(osc_script
     suspend_thread
     order_callbacks
     reclaim_ends
+    factory_at_work
     reclaim_own_income
     pause
     resting_bodies
@@ -1501,6 +1517,7 @@ foreach(osc_script
     first_rally
     clear_site
     new_ground
+    stands_on_ground
     formation_travel
     guards
     stop_and_go

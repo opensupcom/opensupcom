@@ -4,6 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "drawn_match.hpp"
 #include "real_window.hpp"
 
 #include "blueprints/blueprint_store.hpp"
@@ -11,7 +12,7 @@
 #include "lua/lua_state.hpp"
 #include "map/terrain.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/render_transform.hpp"
 #include "renderer/selection_renderer.hpp"
 #include "sim/bone_cache.hpp"
@@ -125,7 +126,7 @@ struct Scene {
     osc::lua::LuaState lua;
     lua_State* L = lua.raw();
     osc::sim::SimState sim{L, nullptr};
-    osc::renderer::InputHandler input;
+    osc::ui::InputHandler input;
     osc::renderer::Camera camera;
     osc::ui::WorldView view;
     osc::ui::UIDispatch dispatch;
@@ -857,7 +858,7 @@ TEST_CASE("the brackets do not tell what became of a building, nor how large a c
           "[pick][fog]") {
     Scene s;
     s.sim.set_fog_presentation_enabled(true);
-    const osc::renderer::RenderTransformInterpolator still;
+    osc::test::DrawnMatch still{0};
     const BoneData box = mesh(4, 1, 4);
     auto& building = s.unit(&box, 256, 256, 1, "hall");
     building.set_scale(2, 1, 2);
@@ -865,7 +866,10 @@ TEST_CASE("the brackets do not tell what became of a building, nor how large a c
     auto& scout = s.unit(nullptr, 262, 256);
     scout.init_intel("Vision", 24);
     scout.init_intel("Radar", 24);
-    const auto round = [&](u32 of) { return osc::renderer::marked(s.sim, 0, of, still); };
+    const auto round = [&](u32 of) {
+        still.capture_sim_tick(s.sim);
+        return osc::renderer::marked(*still.picture, of, still);
+    };
     const auto same = [](const osc::renderer::Marked& a, const osc::renderer::Marked& b) {
         return a.blueprint == b.blueprint && a.mesh == b.mesh && a.scale == b.scale &&
                a.army == b.army && a.at.position.x == b.at.position.x &&
@@ -883,7 +887,7 @@ TEST_CASE("the brackets do not tell what became of a building, nor how large a c
     s.look_round();
     const auto seen = round(id);
     REQUIRE(seen);
-    CHECK((seen->blueprint == "hall" && seen->scale[0] == 2 && seen->army == 1));
+    CHECK((seen->blueprint.str() == "hall" && seen->scale[0] == 2 && seen->army == 1));
 
     scout.set_position({100, 0, 100});
     s.look_round();
@@ -1110,7 +1114,7 @@ TEST_CASE("an order at a blip is one on the wire too", "[pick][net]") {
 TEST_CASE("a contact on the radar is hit where its icon is", "[pick][fog]") {
     Scene s;
     s.sim.set_fog_presentation_enabled(true);
-    osc::renderer::RenderTransformInterpolator shown;
+    osc::test::DrawnMatch shown;
     s.view.set_transforms(&shown);
     auto& contact = s.unit(nullptr, 256, 256, 1);
     contact.set_motion_type("RULEUMT_Land");
@@ -1354,7 +1358,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         s.view.register_camera("WorldCamera", &camera);
         s.view.set_viewport(renderer.ui_width(), renderer.ui_height());
         renderer.set_player_army(0);
-        renderer.build_scene(s.sim, nullptr, s.L, nullptr);
+        renderer.build_scene(std::make_unique<osc::picture::PictureSource>(s.sim), nullptr, s.L, nullptr);
         s.place("house");
         auto& builder = s.engineer();
         const Scene::Pixel here{300, 300, true}, there{500, 200, true}, last{200, 400, true};
@@ -1370,7 +1374,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         const auto drawn_at = [&](Scene::Pixel p) {
             window.point_at(p.x, p.y);
             for (int frame = 0; frame < 20; ++frame) {
-                renderer.render(s.sim, s.L);
+                renderer.render(s.L);
                 if (renderer.last_ghost_at()) break;
             }
             REQUIRE(renderer.last_ghost_at());
@@ -1479,13 +1483,13 @@ TEST_CASE("the building in hand is drawn where it is planned, also over deep wat
         s.view.register_camera("WorldCamera", &camera);
         s.view.set_viewport(renderer.ui_width(), renderer.ui_height());
         renderer.set_player_army(0);
-        renderer.build_scene(s.sim, nullptr, s.L, nullptr);
+        renderer.build_scene(std::make_unique<osc::picture::PictureSource>(s.sim), nullptr, s.L, nullptr);
         s.place(building);
         f32 mx = 0, my = 0, x = 0, y = 0, z = 0;
         REQUIRE(s.view.project(60.5f, 20, 256.5f, mx, my));
         window.point_at(mx, my);
-        renderer.render(s.sim, s.L);
-        for (int frame = 0; frame < 20 && !renderer.last_ghost_at(); ++frame) renderer.render(s.sim, s.L);
+        renderer.render(s.L);
+        for (int frame = 0; frame < 20 && !renderer.last_ghost_at(); ++frame) renderer.render(s.L);
         REQUIRE(renderer.last_ghost_at());
         REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, mx, my, x, y, z));
         const auto planned = osc::ui::planned_buildings(s.L, s.sim, x, z, x, z, 0);

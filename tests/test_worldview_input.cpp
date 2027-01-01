@@ -15,7 +15,7 @@
 #include "map/visibility_grid.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/presentation_switches.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/bone_data.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
@@ -39,7 +39,7 @@ namespace {
 struct Fixture {
     lua_State* L = lua_open();
     osc::sim::SimState sim;
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     osc::ui::WorldView wv;
     osc::renderer::Camera cam;
 
@@ -515,7 +515,7 @@ TEST_CASE("dispatch: world press, retail bubbling with hit-disabled overlay",
     osc::lua::register_ui_bindings(state, registry);
     lua_State* L = state.raw();
 
-    osc::renderer::InputHandler ih;
+    osc::ui::InputHandler ih;
     osc::renderer::Camera cam;
     cam.set_target(128.0f, 128.0f);
     cam.set_distance(300.0f);

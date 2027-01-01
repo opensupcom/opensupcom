@@ -15,9 +15,11 @@ namespace osc {
 
 struct BootContext;
 namespace renderer {
-class InputHandler;
 class Renderer;
 } // namespace renderer
+namespace ui {
+class InputHandler;
+} // namespace ui
 
 // ---- one match, from start to end ------------------------------------------
 //
@@ -48,21 +50,21 @@ void publish_uimain(lua::LuaState& ui);
 void release_match(std::unique_ptr<lua::LuaState>& sim_lua_state,
                    std::unique_ptr<sim::SimState>& sim_state,
                    blueprints::BlueprintStore& store, lua_State* ui_L,
-                   renderer::Renderer* renderer, renderer::InputHandler* input);
+                   renderer::Renderer* renderer, ui::InputHandler* input);
 
 /// WLD_Teardown: the match and its interface are gone, the network transport
 /// and the lobby's data are not.
 void teardown_match(const BootContext& ctx, renderer::Renderer* renderer,
-                    renderer::InputHandler* input);
+                    ui::InputHandler* input);
 
 /// WLD_Teardown and UI_StartFrontEnd: back to the main menu.
 void end_session(const BootContext& ctx, renderer::Renderer* renderer,
-                 renderer::InputHandler* input);
+                 ui::InputHandler* input);
 
 /// The frame loop's half of ExitGame(). True when a script had asked and the
 /// session has been ended.
 bool serve_exit_request(const BootContext& ctx, renderer::Renderer* renderer,
-                        renderer::InputHandler* input);
+                        ui::InputHandler* input);
 
 class SessionRuntime {
 public:

@@ -41,17 +41,16 @@ std::array<BracketVertex, 24> selection_brackets(const SelectionShape& shape,
                                                  const RenderTransform& at,
                                                  f32 ogrids_per_pixel);
 
-/// What the brackets of a unit go round, as `army` is shown it. A building out of sight is
+/// What the brackets of a unit go round, as the viewer is shown it. A building out of sight is
 /// where and as it was last seen, whatever has become of it since. A contact that nobody has
 /// looked at has none: their size would tell what it is.
 struct Marked {
-    std::string blueprint, mesh; ///< the mesh a script gave it, or nothing
+    picture::Name blueprint, mesh; ///< the mesh a script gave it, or nothing
     std::array<f32, 3> scale;
     RenderTransform at;
     i32 army;
 };
-std::optional<Marked> marked(const sim::SimState& sim, i32 army, u32 id,
-                             const RenderTransformInterpolator& at);
+std::optional<Marked> marked(const picture::Picture& picture, u32 id, const RenderTransformInterpolator& at);
 
 /// The brackets around the selected units and the one under the mouse, drawn in the world after
 /// the water (exe 0x00803030).
@@ -60,8 +59,8 @@ public:
     void init(VkDevice device, VmaAllocator allocator, VkRenderPass pass,
               VkDescriptorSetLayout texture, VkDescriptorSetLayout scene,
               VkSampler clamp);
-    void update(const sim::SimState& sim, const std::set<u32>* selected,
-                u32 hovered, i32 army, const RenderTransformInterpolator& at,
+    void update(const picture::Picture& picture, const std::set<u32>* selected,
+                u32 hovered, const RenderTransformInterpolator& at,
                 MeshCache& meshes, TextureCache& textures, const Camera& camera,
                 f32 aspect, f32 screen_width, lua_State* L, u32 frame);
     void render(VkCommandBuffer cmd, VkDescriptorSet scene, u32 frame) const;

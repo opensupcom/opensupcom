@@ -10,7 +10,7 @@
 #include "lua/category_utils.hpp"
 #include "lua/moho_bindings.hpp"
 #include "lua/sync_channel.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/command_names.hpp"
 #include "sim/entity_registry.hpp"
 #include "sim/order_rules.hpp"

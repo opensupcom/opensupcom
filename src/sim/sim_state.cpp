@@ -413,9 +413,9 @@ void SimState::flatten_map_rect(f32 x, f32 z, f32 sizex, f32 sizez,
         return;
     }
 
-    // Whatever can move and stands on land or on the sea bed is put on the new ground, in a box
-    // of twice the rectangle's sides and one ogrid more (exe 0x0075271a). Buildings keep their
-    // height.
+    // Whatever stands on land or on the sea bed is put on the new ground, in a box of twice the
+    // rectangle's sides and one ogrid more. What cannot move is put there at once (exe 0x00752723):
+    // FAF's OnCreate levels the ground and then takes the building's height for its slope.
     {
         const auto kept = [](i32 v, i32 most) { return static_cast<f32>(std::clamp(v, 0, most)); };
         const i32 w = static_cast<i32>(terrain_->map_width()), h = static_cast<i32>(terrain_->map_height());
@@ -427,12 +427,15 @@ void SimState::flatten_map_rect(f32 x, f32 z, f32 sizex, f32 sizez,
             if (!e || !e->is_unit() || e->destroyed() || e->is_killed()) continue;
             auto& unit = static_cast<Unit&>(*e);
             const Vector3 p = unit.position();
-            if ((unit.layer() != "Land" && unit.layer() != "Seabed") || unit.max_speed() <= 0 || unit.transport_id() != 0 ||
-                unit.has_unit_state("Attached") || unit.is_being_built() ||
-                std::abs(p.x - mid_x) > bx - ax || std::abs(p.z - mid_z) > bz - az)
+            if ((unit.layer() != "Land" && unit.layer() != "Seabed") || unit.transport_id() != 0 ||
+                unit.has_unit_state("Attached") || std::abs(p.x - mid_x) > bx - ax || std::abs(p.z - mid_z) > bz - az)
                 continue;
-            unit.lie_on_ground(*terrain_);
-            unit.navigator().note_placed();
+            if (unit.max_speed() <= 0) {
+                unit.stand_on_new_ground(*terrain_, L_);
+            } else if (!unit.is_being_built()) {
+                unit.lie_on_ground(*terrain_);
+                unit.navigator().note_placed();
+            }
         }
     }
 
@@ -1098,6 +1101,7 @@ void SimState::tick() {
     // These shapes last one tick: they stay for every picture until then, and the scripts of
     // the next tick start a new list.
     debug_draw_primitives_.clear();
+    camera_shake_events_.clear();
     ticking_ = true;
     tick_count_++;
     if (auto& profiler = Profiler::instance(); profiler.enabled()) {

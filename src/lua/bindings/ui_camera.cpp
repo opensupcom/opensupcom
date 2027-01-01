@@ -2,10 +2,11 @@
 /// the scripts keep it longer than a view keeps its camera. NoseCam is missing: no mission
 /// calls it.
 #include "lua/bindings/moho_internal.hpp"
+#include "sim/sim_state.hpp"
 
 #include "core/same_word.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "ui/world_view.hpp"
 

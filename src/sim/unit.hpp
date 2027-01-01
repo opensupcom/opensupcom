@@ -10,6 +10,7 @@
 #include "sim/resource_request.hpp"
 #include "sim/surface_contact.hpp"
 #include "sim/transport_order.hpp"
+#include "sim/skirt.hpp"
 #include "sim/unit_command.hpp"
 #include "sim/weapon.hpp"
 
@@ -75,17 +76,6 @@ struct AiBuildSiteCensus {
     std::map<std::string, u64> refused_by_rule;
 };
 AiBuildSiteCensus& ai_build_site_census();
-
-struct GroundRect { f32 x0, z0, x1, z1; };
-
-/// The ground something of a blueprint claims: its skirt, or its footprint where
-/// it has none, counted from the cell its footprint begins in (exe 0x00525750).
-struct Skirt {
-    struct Side { f32 cells = 0, width = 0, shift = 0; } x, z;
-    GroundRect at(f32 px, f32 pz) const;
-};
-/// `foot_only` asks for the footprint.
-Skirt read_skirt(lua_State* L, const std::string& bp_id, bool foot_only = false);
 
 class Unit;
 /// How far a builder may stand to begin.
@@ -417,6 +407,9 @@ public:
     /// A script has put it somewhere else (Warp): it takes the layer and the
     /// height of that place.
     void put_by_script(const map::Terrain& terrain, lua_State* L);
+    /// The ground under a building is another one now (FlattenMapRect): it takes the layer and
+    /// the height of its place as it did when it was made, and keeps its angle.
+    void stand_on_new_ground(const map::Terrain& terrain, lua_State* L);
 
     /// The Dive order (SetNewTargetLayer): begin to dive on the surface, to
     /// come up when submerged. The order is over at once; the way there takes
@@ -1312,8 +1305,10 @@ public:
     void restore_layer_after_transport(lua_State* L);
 
     bool is_bone_hidden(i32 idx) const { return hidden_bones_.count(idx) > 0; }
-    void show_bone(i32 idx) { hidden_bones_.erase(idx); pose_dirty_ = recompose_ = true; }
-    void hide_bone(i32 idx) { hidden_bones_.insert(idx); pose_dirty_ = recompose_ = true; }
+    /// A bit for each of the first 64, which is as many as are drawn.
+    u64 hidden_bone_bits() const { return hidden_bone_bits_; }
+    void show_bone(i32 idx) { note_hidden(idx, false); }
+    void hide_bone(i32 idx) { note_hidden(idx, true); }
 
     // The matrices for drawing. Made from the pose when somebody asks, since the simulation
     // does not need them.
@@ -1767,7 +1762,15 @@ private:
     bool on_course_ = false;
     std::unordered_set<std::string> unit_states_; // generic string-based states
     f32 shield_ratio_ = 0.0f;    // of its shield's health; 0 without one (unitview.lua:51)
+    void note_hidden(i32 idx, bool hidden) {
+        if (hidden) hidden_bones_.insert(idx);
+        else hidden_bones_.erase(idx);
+        const u64 bit = idx >= 0 && idx < 64 ? u64{1} << idx : 0;
+        hidden_bone_bits_ = hidden ? hidden_bone_bits_ | bit : hidden_bone_bits_ & ~bit;
+        pose_dirty_ = recompose_ = true;
+    }
     std::unordered_set<i32> hidden_bones_;
+    u64 hidden_bone_bits_ = 0;
     mutable std::vector<std::array<f32, 16>> animated_bone_matrices_;
     mutable bool palette_stale_ = false;
     void make_palette() const;

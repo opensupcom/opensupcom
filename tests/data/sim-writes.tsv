@@ -5,8 +5,8 @@ src/app/match_start.cpp	add_army	the start of a match, by its SessionConfig
 src/app/match_start.cpp	collect_garbage	the start: what loading has left
 src/app/match_start.cpp	set_anim_cache	the start; files that have been read
 src/app/match_start.cpp	set_bone_cache	the start; files that have been read
-src/app/match_start.cpp	set_fog_presentation_enabled	what the player can see and select, not what an army knows
 src/app/match_start.cpp	set_focus_army	the start of a replay: which army is on the screen
+src/app/match_start.cpp	set_fog_presentation_enabled	what the player can see and select, not what an army knows
 src/app/match_start.cpp	set_listener	whether anybody hears it
 src/app/match_start.cpp	set_local_source	whose machine this is; nothing in the match asks for it
 src/app/match_start.cpp	set_replay	the start of a match that is played from a recording
@@ -24,8 +24,7 @@ src/lua/bindings/ui_globals_system.cpp	kill_thread_by_coroutine	the interface's 
 src/lua/mp_net_state.cpp	set_network_sink	where orders go before the gate in a network match
 src/lua/sync_channel.cpp	lua_state	after each beat the scripts' Sync is read and emptied, by the original's own script, and NoteFocusArmyChanged is called; the watcher's, see SimInput
 src/lua/sync_channel.cpp	set_focus_army	which army is on the screen; the watcher's, see SimInput
-src/renderer/input_handler.cpp	take_ui_refresh	tells the panels to look at a unit again
-src/renderer/renderer.cpp	clear_camera_shake_events	the camera has shaken; nothing in the match asks for them
+src/ui/input_handler.cpp	take_ui_refresh	tells the panels to look at a unit again
 src/windowed_session.cpp	leave	the match is over; a recording ends before it
 src/windowed_session.cpp	resume_all	the interface's own threads
 src/windowed_session.cpp	take_sounds	what the match wants to be heard; it does not know whether it is

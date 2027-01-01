@@ -207,7 +207,8 @@ def check_c2b(report):
     for pattern in (r"add_executable\s*\(([^)]*)\)",
                     r"target_sources\s*\(([^)]*)\)"):
         for m in re.finditer(pattern, text, re.S):
-            listed |= set(re.findall(r"([A-Za-z0-9_\-]+\.cpp)", m.group(1)))
+            # One of src/ is there with its folder, and is no test.
+            listed |= set(re.findall(r"(?<![A-Za-z0-9_\-/])([A-Za-z0-9_\-]+\.cpp)", m.group(1)))
     on_disk = {f for f in os.listdir(TESTS) if f.endswith(".cpp")}
     offenders = sorted(on_disk - listed)
     stale = sorted(listed - on_disk)

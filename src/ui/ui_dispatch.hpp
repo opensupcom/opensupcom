@@ -7,6 +7,7 @@
 
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -18,8 +19,10 @@ namespace osc::sim {
 class SimState;
 enum class CommandType : u8;
 }
+namespace osc::picture {
+class PictureSource;
+}
 namespace osc::renderer {
-class InputHandler;
 class Camera;
 class RenderTransformInterpolator;
 struct CommandGraph;
@@ -27,6 +30,7 @@ struct CommandGraph;
 
 namespace osc::ui {
 
+class InputHandler;
 class UIControl;
 class UIControlRegistry;
 class WorldView;
@@ -87,6 +91,11 @@ struct PlannedBuilding {
 /// row. The preview draws this (exe 0x00858950) and the release orders it (0x00828dc0).
 std::vector<PlannedBuilding> planned_buildings(lua_State* L, const sim::SimState& sim,
                                                f32 ax, f32 az, f32 bx, f32 bz, i32 army);
+/// The same for the mouse where it is, on the ground or, over the minimap, where that says it is; in
+/// points of a window of that size. Nothing without a building in hand, or away from the ground.
+std::optional<std::vector<PlannedBuilding>> buildings_at_mouse(lua_State* L, const UIControlRegistry* registry,
+                                                               const renderer::Camera& camera, f32 width,
+                                                               f32 height, f32 mouse_x, f32 mouse_y, i32 army);
 
 /// From GLFW's input to the scripts' HandleEvent.
 class UIDispatch {
@@ -125,13 +134,15 @@ public:
 
     /// The window's size in points and the camera of the world, every frame, also for views
     /// that were made before there was a renderer. `drawn` says where units are drawn between
-    /// two ticks.
+    /// two ticks, `pictures` what there is.
     void set_frame_context(u32 w, u32 h, renderer::Camera* cam,
-                           const renderer::RenderTransformInterpolator* drawn = nullptr) {
+                           const renderer::RenderTransformInterpolator* drawn = nullptr,
+                           picture::PictureSource* pictures = nullptr) {
         logical_w_ = w;
         logical_h_ = h;
         world_camera_ = cam;
         drawn_ = drawn;
+        pictures_ = pictures;
     }
 
     /// The sides of the screen the pointer is pushed against this frame, each -1, 0 or
@@ -153,7 +164,7 @@ public:
                                  const UIEvent& ev);
 
     /// Give the selected units the orders for planned_buildings().
-    void issue_build_line(lua_State* L, sim::SimState* sim, renderer::InputHandler* ih,
+    void issue_build_line(lua_State* L, sim::SimState* sim, ui::InputHandler* ih,
                           f32 ax, f32 az, f32 bx, f32 bz, bool shift);
 
     /// Is the wheel the interface's and not the camera's? By the controls of the last dispatch.
@@ -276,6 +287,7 @@ private:
     u32 logical_h_ = 0;
     renderer::Camera* world_camera_ = nullptr;
     const renderer::RenderTransformInterpolator* drawn_ = nullptr;
+    picture::PictureSource* pictures_ = nullptr;
     f64 mouse_x_ = 0;
     f64 mouse_y_ = 0;
     i32 mouse_buttons_held_ = 0; // bitmask of currently-held mouse buttons

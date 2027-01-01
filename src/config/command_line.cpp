@@ -160,6 +160,8 @@ const std::vector<Option>& options() {
          "which AI (default: adaptive; one ending in cheat gets double income)"},
         {"--baseline", Flag, Report, Needs::Skirmish, false, "", "print the state every 50 ticks"},
         {"--sync-digest", Flag, Report, Needs::Skirmish, false, "", "print the sync hash every 50 ticks"},
+        {"--pictures", Flag, Report, Needs::Skirmish, false, "",
+         "take a picture of every tick, as for drawing it, and compare it every 50 with one made anew"},
         {"--profile", Flag, Report, Needs::Nothing, false, "", "measure, and print a summary at the end"},
         {"--instrument", Flag, Report, Needs::Nothing, false, "",
          "note every missing global and method (smoke_report.txt)"},

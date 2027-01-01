@@ -99,6 +99,7 @@ add_subdirectory(src/scripts)
 add_subdirectory(src/vfs)
 add_subdirectory(src/map)
 add_subdirectory(src/sim)
+add_subdirectory(src/picture)
 add_subdirectory(src/audio)
 add_subdirectory(src/video)
 add_subdirectory(src/ui)
@@ -142,6 +143,7 @@ add_executable(opensupcom
     src/diagnostics/lobby_gates.cpp
     src/diagnostics/match_gates.cpp
     src/diagnostics/maui_gate.cpp
+    src/diagnostics/mesh_extent_probe.cpp
     src/diagnostics/mesh_suite.cpp
     src/diagnostics/minimap_gate.cpp
     src/diagnostics/missile_gates.cpp

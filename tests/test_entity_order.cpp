@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -294,24 +295,85 @@ TEST_CASE("every prop is in the box that is asked about") {
         e->set_position(i % 2 ? Vector3{p.x, p.y - 60, p.z} : Vector3{any(0, 100), 90, any(0, 200)});
     }
     std::vector<u32> seen;
-    EntityRegistry::PropBox box{};
-    std::size_t promised = 0;
-    reg.for_each_prop(
-        [&](const EntityRegistry::PropBox& b) { box = b; promised += b.count; return true; },
-        [&](const Entity& e) {
+    for (std::size_t cell = 0; cell < reg.prop_cells(); ++cell) {
+        const auto box = reg.prop_box(cell);
+        reg.for_each_prop(cell, [&](const Entity& e) {
             seen.push_back(e.entity_id());
             const auto& p = e.position();
             INFO(e.entity_id() << " at " << p.x << " " << p.y << " " << p.z);
             CHECK((p.x >= box.lo[0] && p.x <= box.hi[0] && p.y >= box.lo[1] &&
                    p.y <= box.hi[1] && p.z >= box.lo[2] && p.z <= box.hi[2]));
         });
+    }
     std::sort(seen.begin(), seen.end());
     CHECK(seen == props);
-    CHECK(promised == props.size());
-    seen.clear();
-    reg.for_each_prop([](const auto&) { return false; },
-                      [&](const Entity& e) { seen.push_back(e.entity_id()); });
-    CHECK(seen.empty());
+}
+
+/// There are tens of thousands of them, so whoever draws them looks only where something has changed.
+TEST_CASE("a prop tells its cell of all that is seen of it") {
+    using namespace osc::sim;
+    for (const bool grid : {true, false}) {
+        INFO((grid ? "with" : "without") << " a grid");
+        EntityRegistry reg;
+        if (grid) reg.init_spatial_grid(96, 96);
+        const auto put = [&](osc::f32 x) -> Entity& {
+            auto e = std::make_unique<Prop>();
+            e->set_position({x, 0, 10});
+            return *reg.find(reg.register_entity(std::move(e)));
+        };
+        Entity& tree = put(10);
+        Entity& other = put(70);
+        const auto cell_of = [&](const Entity& of) {
+            for (std::size_t cell = 0; cell < reg.prop_cells(); ++cell) {
+                bool here = false;
+                reg.for_each_prop(cell, [&](const Entity& e) { here |= &e == &of; });
+                if (here) return cell;
+            }
+            return reg.prop_cells();
+        };
+        const std::vector<std::pair<const char*, std::function<void()>>> changes{
+            {"place", [&] { tree.set_position({11, 1, 11}); }},
+            {"turn", [&] { tree.set_orientation({0, 1, 0, 0}); }},
+            {"size", [&] { tree.set_scale(2, 2, 2); }},
+            {"mesh", [&] { tree.set_mesh_override("/burnt_mesh"); }},
+            {"blueprint", [&] { tree.set_blueprint_id("/other_prop.bp"); }},
+            {"health", [&] { tree.set_health(3); }},
+            {"most health", [&] { tree.set_max_health(5); }},
+            {"how much is left", [&] { tree.set_fraction_complete(0.5f); }},
+            {"army", [&] { tree.set_army(1); }},
+            {"who sees it", [&] { tree.set_viz_enemies(VizMode::NEVER); }},
+            {"what it hangs on", [&] { tree.set_parent(other.entity_id(), 0); }},
+            {"how far from there", [&] { tree.set_parent_offset({0, 1, 0}); }},
+            {"on its own again", [&] { tree.clear_parent(); }},
+            {"bones", [&] { tree.set_bone_data(nullptr); }},
+            {"the pose of a wreck", [&] { static_cast<Prop&>(tree).set_copied_pose(std::make_shared<CopiedPose>()); }},
+            {"a jump", [&] { tree.snap_presentation_transform(); }},
+            {"killed", [&] { tree.mark_killed(); }},
+            {"destroyed", [&] { tree.mark_destroyed(); }},
+        };
+        for (const auto& [what, change] : changes) {
+            INFO(what);
+            const auto before = reg.prop_clock();
+            change();
+            CHECK(tree.look() > before);
+            CHECK(reg.props_changed(cell_of(tree)) >= tree.look());
+            CHECK(other.look() <= before);
+            if (grid) CHECK(reg.props_changed(cell_of(other)) <= before);
+        }
+        // From one cell into another both have changed, and the one that it leaves by going.
+        const auto before = reg.prop_clock();
+        const auto left = cell_of(other);
+        other.set_position({30, 0, 40});
+        CHECK((reg.props_changed(left) > before && reg.props_changed(cell_of(other)) > before));
+        const auto then = reg.prop_clock();
+        const auto last = cell_of(other);
+        reg.unregister_entity(other.entity_id());
+        CHECK(reg.props_changed(last) > then);
+        // A unit has nothing to do with it: it is looked at in every beat.
+        const auto now = reg.prop_clock();
+        reg.find(reg.register_entity(std::make_unique<Unit>()))->set_health(5);
+        CHECK(reg.prop_clock() == now);
+    }
 }
 
 /// The two queries that know how far each unit reaches find what a look at every unit finds:

@@ -45,14 +45,35 @@ void IntelGrid::each_cell(f32 x, f32 z, u32 radius, Cell&& cell) {
     }
 }
 
+void IntelGrid::note_painted(f32 x, f32 z, u32 radius) {
+    const i32 r = static_cast<i32>(radius / cell_size_);
+    if (r == 0 || cells_.empty() || !std::isfinite(x) || !std::isfinite(z)) return;
+    if (painted_.empty()) painted_.resize(squares(), 0);
+    constexpr i32 kSide = SQUARE;
+    const i32 cx = cell_of(x, cell_size_), cz = cell_of(z, cell_size_);
+    const i32 x0 = std::max(cx - r, 0), x1 = std::min(cx + r, static_cast<i32>(width_));
+    const i32 z0 = std::max(cz - r, 0), z1 = std::min(cz + r, static_cast<i32>(height_));
+    if (x0 >= x1 || z0 >= z1) return;
+    ++clock_;
+    for (i32 down = z0 / kSide; down <= (z1 - 1) / kSide; ++down)
+        for (i32 across = x0 / kSide; across <= (x1 - 1) / kSide; ++across)
+            painted_[static_cast<size_t>(down) * squares_across() + static_cast<size_t>(across)] = clock_;
+}
+
 void IntelGrid::raster(f32 x, f32 z, u32 radius, bool add) {
     const u8 delta = add ? 1 : 0xff;
     each_cell(x, z, radius,
               [delta](u8& cell) { cell = static_cast<u8>(cell + delta); });
+    note_painted(x, z, radius);
 }
 
 void IntelGrid::mark(f32 x, f32 z, u32 radius) {
-    each_cell(x, z, radius, [](u8& cell) { cell = 1; });
+    u8 all = 1;
+    each_cell(x, z, radius, [&all](u8& cell) {
+        all &= cell;
+        cell = 1;
+    });
+    if (!all) note_painted(x, z, radius); // mostly it has all been seen before
 }
 
 bool IntelGrid::is_visible(f32 x, f32 z) const {
@@ -61,6 +82,19 @@ bool IntelGrid::is_visible(f32 x, f32 z) const {
     const u32 cz = static_cast<u32>(cell_of(z, cell_size_));
     return cx < width_ && cz < height_ &&
            cells_[static_cast<size_t>(cz) * width_ + cx] != 0;
+}
+
+bool IntelGrid::is_any_visible(i32 x0, i32 z0, i32 x1, i32 z1) const {
+    if (cells_.empty()) return false;
+    const i32 size = static_cast<i32>(cell_size_);
+    const auto last = [size](i32 end, u32 cells) { return std::min((end + size - 1) / size, static_cast<i32>(cells)); };
+    const i32 from = std::max(x0, 0) / size, to = last(x1, width_);
+    for (i32 row = std::max(z0, 0) / size; row < last(z1, height_); ++row) {
+        const u8* cells = cells_.data() + static_cast<size_t>(row) * width_;
+        for (i32 column = from; column < to; ++column)
+            if (cells[column]) return true;
+    }
+    return false;
 }
 
 VisibilityGrid::VisibilityGrid(u32 map_width, u32 map_height)
@@ -138,6 +172,15 @@ bool VisibilityGrid::has_layer_vision(f32 wx, f32 wz, u32 army,
     if (!fog_) return true;
     return seen_by(wx, wz, army,
                    underwater ? IntelLayer::WaterVision : IntelLayer::Vision);
+}
+
+bool VisibilityGrid::has_layer_vision_in(i32 x0, i32 z0, i32 x1, i32 z1, u32 army, bool underwater) const {
+    if (!fog_) return true;
+    if (army >= MAX_ARMIES) return false;
+    const auto layer = underwater ? IntelLayer::WaterVision : IntelLayer::Vision;
+    for (u32 left = sharing_[army] & painters_[static_cast<u32>(layer)]; left; left &= left - 1)
+        if (grid(static_cast<u32>(std::countr_zero(left)), layer).is_any_visible(x0, z0, x1, z1)) return true;
+    return false;
 }
 
 bool VisibilityGrid::has_radar(f32 wx, f32 wz, u32 army) const {

@@ -1,8 +1,6 @@
 #pragma once
 
 #include "core/types.hpp"
-#include "sim/entity.hpp" // Vector3
-
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -12,10 +10,7 @@ namespace osc::sim {
 class SimState;
 }
 
-namespace osc::renderer {
-
-class Camera;
-class Renderer;
+namespace osc::ui {
 
 /// What the player has selected, and in which of the numbered sets each unit is. The keys for
 /// these sets come through the game's key map and selection.lua, and clicks into the world
@@ -26,9 +21,6 @@ public:
     /// observer: the sim's focus army, which prune_hidden_selection keeps up with.
     void set_player_army(i32 army) { player_army_ = army; }
     i32 player_army() const { return player_army_; }
-
-    /// Once a frame, after poll_events.
-    void update(Renderer& renderer, sim::SimState& sim, f64 dt);
 
     /// Follows the focus army, which a script changes after a defeat and in a replay, and drops
     /// what this player can no longer see. Buildings that were seen once stay selected.
@@ -76,10 +68,7 @@ private:
     std::set<u32> selected_;
     std::set<u32> watched_; ///< selected when a refresh was last asked for
 
-    // The right button, for one order a click.
-    bool rmb_was_pressed_ = false;
-
     std::unordered_map<u32, std::set<std::string>> selection_set_membership_;
 };
 
-} // namespace osc::renderer
+} // namespace osc::ui

@@ -358,9 +358,10 @@ static int brain_FindUnit(lua_State* L) {
     return 1;
 }
 
-/// Its first order builds something, or is one of a script (exe 0x005a5f50). One that only helps
-/// another factory is free.
+/// It is on its way (exe 0x006ae7a0), or its first order builds something or is one of a script
+/// (0x005a5f50). One that only helps another factory is free.
 static bool factory_at_work(const sim::Unit& factory) {
+    if (factory.is_mobile() && factory.navigator().is_under_way()) return true;
     if (factory.command_queue().empty()) return false;
     switch (factory.command_queue().front().type) {
     case sim::CommandType::BuildFactory:
@@ -1683,7 +1684,12 @@ static int brain_CanBuildPlatoon(lua_State* L) {
 
             auto* e = check_entity(L, -1);
 
-            if (!e || !e->is_unit() || e->dead_or_going()) { // Moho 0x1016b344
+            const auto* factory = e && e->is_unit() ? static_cast<const sim::Unit*>(e) : nullptr;
+            // Nor one that is not finished, or that has something to do (exe 0x00581700). The AI
+            // asks from inside OnStopBuild, where the order is still there, gets a no, and asks
+            // again two seconds later.
+            if (!factory || factory->dead_or_going() || factory->is_being_built() ||
+                factory_at_work(*factory)) {
                 lua_pop(L, 1); // factory table
                 continue;
             }

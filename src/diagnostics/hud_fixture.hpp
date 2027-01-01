@@ -13,7 +13,7 @@
 #include "lua/session_chat.hpp"
 #include "map/terrain.hpp"
 #include "renderer/camera.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "scripts/diagnostics.hpp"
 #include "ui/ui_dispatch.hpp"
 #include "ui/world_view.hpp"
@@ -300,7 +300,7 @@ struct HudFixture {
     const HudCheck& check_;
     lua_State* L_;
     ui::UIDispatch dispatch_;
-    renderer::InputHandler input_;
+    ui::InputHandler input_;
     renderer::Camera camera_;
     lua::FactoryQueueDisplay factory_queue_;
     ui::WorldView* view_ = nullptr;

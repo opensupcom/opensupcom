@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "core/quaternion.hpp"
 #include "core/types.hpp"
 
 struct lua_State;
@@ -17,7 +18,6 @@ namespace osc::sim {
 class SimState;
 class Entity;
 class Unit;
-struct Quaternion;
 }
 
 namespace osc::ui {
@@ -100,7 +100,7 @@ void call_class_initialisers(lua_State* L, int tbl);
 /// Makes a prop with its table and calls OnCreate, where Prop.lua works out what it is worth.
 /// Pushes the table, or nil, and returns the entity id, or 0.
 u32 create_prop(lua_State* L, sim::SimState& sim, const char* blueprint_path,
-                f32 x, f32 y, f32 z, const sim::Quaternion& orientation,
+                f32 x, f32 y, f32 z, const Quaternion& orientation,
                 f32 scale_x = 1.0f, f32 scale_y = 1.0f, f32 scale_z = 1.0f);
 
 void set_instance_metatable(lua_State* L, int tbl, const char* moho_methods,

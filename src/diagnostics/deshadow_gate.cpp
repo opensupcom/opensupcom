@@ -7,7 +7,7 @@
 #include "diagnostics/deshadow_gate.hpp"
 
 #include "boot_context.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "scripts/diagnostics.hpp"
 #include "sim/entity.hpp"
 #include "sim/entity_registry.hpp"
@@ -119,7 +119,7 @@ int run_deshadow_gate(const BootContext& ctx) {
     Gate g;
 
     // The selection, which the window's own loop has otherwise.
-    renderer::InputHandler ih;
+    ui::InputHandler ih;
     ih.set_player_army(0);
     lua_pushstring(L, "__osc_input_handler");
     lua_pushlightuserdata(L, &ih);

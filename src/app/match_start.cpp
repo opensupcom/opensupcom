@@ -15,7 +15,7 @@
 #include "lua/sim_bindings.hpp"
 #include "lua/sim_loader.hpp"
 #include "lua/sync_channel.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "renderer/renderer.hpp"
 #include "sim/anim_cache.hpp"
 #include "sim/bone_cache.hpp"
@@ -372,7 +372,7 @@ void show_match(const BootContext& ctx, const lua::SessionConfig& config,
     if (view.input) view.input->set_player_army(army);
     if (view.renderer) {
         view.renderer->set_player_army(army);
-        view.renderer->build_scene(*ctx.sim_state, &ctx.vfs, L, &ctx.ui_store);
+        view.renderer->build_scene(std::make_unique<picture::PictureSource>(*ctx.sim_state), &ctx.vfs, L, &ctx.ui_store);
     }
     spdlog::info("Focus army: {} (0-based)", army);
 

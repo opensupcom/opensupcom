@@ -6,7 +6,6 @@ add_library(osc_renderer STATIC
     shadow_projection.cpp
     presentation_switches.cpp
     bloom.cpp
-    decal_sight.cpp
     world_border.cpp
     buffer_patch.cpp
     ground_detail.cpp
@@ -16,7 +15,6 @@ add_library(osc_renderer STATIC
     unit_renderer.cpp
     water_renderer.cpp
     mesh_cache.cpp
-    mesh_extent_probe.cpp
     multisample.cpp
     texture_cache.cpp
     dds_parser.cpp
@@ -32,7 +30,6 @@ add_library(osc_renderer STATIC
     growing_buffer.cpp
     ui_renderer.cpp
     font_cache.cpp
-    input_handler.cpp
     overlay_renderer.cpp
     command_graph.cpp
     command_renderer.cpp
@@ -68,7 +65,7 @@ target_include_directories(osc_renderer SYSTEM
 )
 
 target_link_libraries(osc_renderer
-    PUBLIC osc::core osc::map osc::sim osc::ui
+    PUBLIC osc::core osc::map osc::sim osc::picture osc::ui
            Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator
     PRIVATE glfw vk-bootstrap::vk-bootstrap unofficial::shaderc::shaderc
             spdlog::spdlog osc::vfs osc::blueprints ZLIB::ZLIB

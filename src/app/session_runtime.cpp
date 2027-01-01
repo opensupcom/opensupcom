@@ -183,7 +183,7 @@ void publish_uimain(lua::LuaState& ui) {
 void release_match(std::unique_ptr<lua::LuaState>& sim_lua_state,
                    std::unique_ptr<sim::SimState>& sim_state,
                    blueprints::BlueprintStore& store, lua_State* ui_L,
-                   renderer::Renderer* renderer, renderer::InputHandler* input) {
+                   renderer::Renderer* renderer, ui::InputHandler* input) {
     if (renderer) renderer->clear_scene(); // waits for the GPU
     lua::mp_end_match();
     // Everything that could still name the sim lets go before it goes.
@@ -202,7 +202,7 @@ void release_match(std::unique_ptr<lua::LuaState>& sim_lua_state,
 }
 
 void teardown_match(const BootContext& ctx, renderer::Renderer* renderer,
-                    renderer::InputHandler* input) {
+                    ui::InputHandler* input) {
     lua_State* L = ctx.ui_lua_state.raw();
     const bool played = ctx.sim_state != nullptr;
     if (played) log_memory(ctx, renderer, "at the end of a match");
@@ -236,7 +236,7 @@ void teardown_match(const BootContext& ctx, renderer::Renderer* renderer,
 }
 
 void end_session(const BootContext& ctx, renderer::Renderer* renderer,
-                 renderer::InputHandler* input) {
+                 ui::InputHandler* input) {
     spdlog::info("Ending the session...");
     lua_State* L = ctx.ui_lua_state.raw();
     teardown_match(ctx, renderer, input);
@@ -251,7 +251,7 @@ void end_session(const BootContext& ctx, renderer::Renderer* renderer,
 }
 
 bool serve_exit_request(const BootContext& ctx, renderer::Renderer* renderer,
-                        renderer::InputHandler* input) {
+                        ui::InputHandler* input) {
     lua_State* L = ctx.ui_lua_state.raw();
     lua_pushstring(L, "__osc_exit_game_requested");
     lua_rawget(L, LUA_REGISTRYINDEX);

@@ -6,7 +6,7 @@
 #include <optional>
 
 namespace osc::sim { class Unit; }
-namespace osc::renderer {
+namespace osc::diagnostics {
 struct MeshExtentSample {
     u32 vertices = 0, hidden = 0, invalid_bones = 0, below = 0;
     f32 min_clearance = 0, root_clearance = 0;
@@ -29,8 +29,8 @@ public:
 private:
     vfs::VirtualFileSystem& vfs_;
     lua_State* L_;
-    MeshCache resolver_;
-    std::map<std::string, MeshCache::ProbeSource> sources_;
+    renderer::MeshCache resolver_;
+    std::map<std::string, renderer::MeshCache::ProbeSource> sources_;
     std::map<std::string, std::optional<sim::SCMMesh>> meshes_;
 };
-} // namespace osc::renderer
+} // namespace osc::diagnostics

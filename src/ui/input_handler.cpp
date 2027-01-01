@@ -1,23 +1,8 @@
-#include "renderer/input_handler.hpp"
-#include "renderer/renderer.hpp"
+#include "ui/input_handler.hpp"
 
 #include "sim/sim_state.hpp"
 
-#include <GLFW/glfw3.h>
-
-namespace osc::renderer {
-
-void InputHandler::update(Renderer& renderer, sim::SimState& sim,
-                          f64 /*dt*/) {
-    // The number keys are not here: the game's key map and selection.lua have them.
-
-    bool rmb = renderer.is_mouse_pressed(GLFW_MOUSE_BUTTON_RIGHT);
-
-    prune_hidden_selection(sim);
-    renderer.set_player_army(player_army_);
-
-    rmb_was_pressed_ = rmb;
-}
+namespace osc::ui {
 
 std::vector<u32> InputHandler::commanded(const sim::SimState& sim) const {
     std::vector<u32> out;
@@ -53,4 +38,4 @@ bool InputHandler::take_selection_refresh(sim::SimState& sim, std::set<u32>& ann
     return asked;
 }
 
-} // namespace osc::renderer
+} // namespace osc::ui

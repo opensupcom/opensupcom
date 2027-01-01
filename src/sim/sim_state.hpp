@@ -430,6 +430,8 @@ public:
     /// may not command are left out of an order and of a mode (exe 0x00750650, 0x00750110); a
     /// callback gets all of them, and its script asks OkayToMessWithArmy.
     void take_input(const SimInput& input);
+    /// How many so far. While it and the tick stand still, nothing in the match has changed.
+    u64 inputs_taken() const { return inputs_taken_; }
     /// The way there from the interface of this machine, which need not know whose it is.
     void send_input(SimInput input);
 
@@ -572,8 +574,8 @@ public:
     void snap_to_deposit(const std::string& blueprint_id, f32& x, f32& z) const;
 
     void add_camera_shake(const CameraShakeEvent& e) { camera_shake_events_.push_back(e); }
+    /// Those of the last tick.
     const std::vector<CameraShakeEvent>& camera_shake_events() const { return camera_shake_events_; }
-    void clear_camera_shake_events() { camera_shake_events_.clear(); }
 
     void queue_debug_line(const Vector3& from, const Vector3& to,
                           const std::array<f32, 4>& color) {
@@ -811,6 +813,7 @@ private:
     u32 current_source_ = 0;
     u32 players_ = 1; // bit n: the player with the number n is there
     bool relaying_ = false; // see send_input
+    u64 inputs_taken_ = 0;
     bool ticking_ = false;
     bool fog_presentation_ = false;  // see selectable_by
     std::unique_ptr<MatchRecorder> recorder_;

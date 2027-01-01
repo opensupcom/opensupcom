@@ -9,6 +9,8 @@
 #include "diagnostics/skirmish_parts.hpp"
 #include "diagnostics/integration_tests.hpp"
 #include "lua/lua_profiler.hpp"
+#include "picture/picture_difference.hpp"
+#include "picture/picture_maker.hpp"
 #include "scripts/diagnostics.hpp"
 #include "sim/army_brain.hpp"
 #include "sim/combat_tally.hpp"
@@ -24,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <set>
 #include <spdlog/fmt/ranges.h>
@@ -266,9 +269,43 @@ void print_alliances(const sim::SimState& sim, u32 tick) {
                 allied_civilian, allied - allied_civilian, one_sided);
 }
 
+/// --pictures. What takes a picture remembers the one before, and looks at a tree only when that says that
+/// it has changed: so whoever changes something without saying so is found here.
+class PictureCheck {
+public:
+    void after_tick(const sim::SimState& sim, u32 ticks) {
+        // The watched army changes now and then, and is nobody's for a while.
+        const i32 viewer = static_cast<i32>(ticks / 500 % (sim.army_count() + 1)) - 1;
+        before_ = std::exchange(now_, maker_.make(sim, viewer)); // two are kept, as for drawing between them
+        if (ticks % kPrintEvery != 0) return;
+        ++compared_;
+        const auto found = picture::first_difference(*now_, *picture::picture_of(sim, viewer));
+        if (!found.empty() && ++wrong_ <= 20) spdlog::error("[pictures] tick {} of army {}: {}", ticks, viewer, found);
+    }
+    /// How many were wrong.
+    u32 report() const {
+        size_t props = 0;
+        for (const auto& cell : now_->props->cells) props += cell ? cell->props.size() : 0;
+        spdlog::info("[pictures] {} compared, {} wrong; the last has {} units, {} others, {} props, {} blips", compared_,
+                     wrong_, now_->units.size(), now_->others.size(), props, now_->blips.size());
+        size_t effects = 0, orders = 0;
+        for (const auto& piece : now_->effects->pieces)
+            effects += piece->emitters.size() + piece->beams.size() + piece->marks.size();
+        for (const auto& unit : now_->units) orders += unit.orders ? unit.orders->queue.size() : 0;
+        const auto squares = now_->heights ? now_->heights->squares.size() - std::ranges::count(now_->heights->squares, nullptr) : 0;
+        spdlog::info("[pictures] and {} effects, {} orders, {} squares of ground with other heights", effects, orders, squares);
+        return wrong_;
+    }
+
+private:
+    picture::PictureMaker maker_;
+    std::shared_ptr<const picture::Picture> now_, before_;
+    u32 compared_ = 0, wrong_ = 0;
+};
+
 /// Plays until one has won or the ticks are over; with `upgrade` always the full length. Returns the ticks.
 u32 play(const BootContext& ctx, const SkirmishOptions& options, u32 max_ticks, bool ask,
-         CommanderUpgrade* upgrade) {
+         CommanderUpgrade* upgrade, PictureCheck* pictures) {
     auto& sim = *ctx.sim_state;
     lua_State* L = ctx.sim_lua_state->raw();
     ScriptProfile script_profile;
@@ -283,6 +320,7 @@ u32 play(const BootContext& ctx, const SkirmishOptions& options, u32 max_ticks, 
         times.add(ticks, std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - begin).count());
         if (sim::CombatTally::on() && sim.tick_count() % sim::CombatTally::kLookTicks == 0)
             sim::CombatTally::instance().look(sim);
+        if (pictures) pictures->after_tick(sim, ticks + 1);
         Profiler::instance().end_frame();
         log_memory_while_playing(ctx, nullptr);
         ticks++;
@@ -455,13 +493,17 @@ int run_ai_skirmish(const BootContext& ctx, const SkirmishOptions& options) {
     std::optional<CommanderUpgrade> upgrade;
     if (options.upgrade_commander) upgrade.emplace(ctx, max_ticks);
 
-    const u32 ticks = play(ctx, options, max_ticks, ask, upgrade ? &*upgrade : nullptr);
+    std::optional<PictureCheck> pictures;
+    if (options.pictures) pictures.emplace();
+
+    const u32 ticks = play(ctx, options, max_ticks, ask, upgrade ? &*upgrade : nullptr, pictures ? &*pictures : nullptr);
     log_summary(ctx, ticks, ask);
     if (upgrade) return upgrade->passed(ticks) ? 0 : 1;
 
     log_script_classes();
     spdlog::info("=== End AI Skirmish ===");
     if (!all_have_produced(sim, ticks)) return 1;
+    if (pictures && pictures->report() > 0) return 1;
     log_pools(sim);
     if (move_census_enabled()) {
         move_census_sweep_structures(sim, L);

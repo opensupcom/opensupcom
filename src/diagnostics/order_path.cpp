@@ -12,7 +12,7 @@
 #include "map/footprint.hpp"
 #include "map/pathfinder.hpp"
 #include "map/pathfinding_grid.hpp"
-#include "renderer/input_handler.hpp"
+#include "ui/input_handler.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
 #include "sim/unit_command.hpp"
@@ -35,7 +35,7 @@ namespace osc::diagnostics {
 /// The start of these tests, by launch_match for this scenario or this whole description. False
 /// if it has failed, and the log says why.
 template <typename Match>
-static bool boot(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+static bool boot(const osc::BootContext& ctx, osc::ui::InputHandler& input_handler,
                  const char* gate, const Match& match) {
     auto& ui_lua_state = ctx.ui_lua_state;
     auto& wld_provider = ctx.wld_provider;
@@ -62,12 +62,12 @@ static bool boot(const osc::BootContext& ctx, osc::renderer::InputHandler& input
     return order_path_reveal(ctx, input_handler, gate);
 }
 
-bool order_path_boot(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+bool order_path_boot(const osc::BootContext& ctx, osc::ui::InputHandler& input_handler,
                      const char* gate, const std::string& scenario) {
     return boot(ctx, input_handler, gate, scenario);
 }
 
-bool order_path_boot_endless(const osc::BootContext& ctx, osc::renderer::InputHandler& input_handler,
+bool order_path_boot_endless(const osc::BootContext& ctx, osc::ui::InputHandler& input_handler,
                              const char* gate) {
     osc::lua::SessionConfig config;
     config.scenario = "/maps/SCMP_039/SCMP_039_scenario.lua";
@@ -78,7 +78,7 @@ bool order_path_boot_endless(const osc::BootContext& ctx, osc::renderer::InputHa
 }
 
 bool order_path_reveal(const osc::BootContext& ctx,
-                       osc::renderer::InputHandler& input_handler,
+                       osc::ui::InputHandler& input_handler,
                        const char* gate) {
     auto& ui_lua_state = ctx.ui_lua_state;
     auto& ui_registry = ctx.ui_registry;
