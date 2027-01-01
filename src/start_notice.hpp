@@ -8,9 +8,11 @@
 
 namespace osc {
 
-/// The graphics did not start, and with them the window.
-inline constexpr const char* kNoWindow =
-    "No window could be opened: this computer's graphics did not start (Vulkan).";
+/// The graphics did not start, and with them the window. With what the renderer said last, such as a chip that is too old.
+inline std::string no_window() {
+    const auto why = osc::log::last_error();
+    return "No window could be opened: this computer's graphics did not start (Vulkan)." + (why.empty() ? "" : "\n\n" + why);
+}
 
 /// Started from the Finder there is no terminal: a program that could not start
 /// came, went and said nothing. This tells the player the last error, if the run ends

@@ -1060,7 +1060,7 @@ int main(int argc, char* argv[]) {
             return 2;
         }
         if (watched) { // 100 ticks that nobody sees help no player
-            spdlog::error(osc::kNoWindow);
+            spdlog::error("{}", osc::no_window());
             return 1;
         }
         spdlog::warn("Vulkan init failed — falling back to headless "

@@ -333,16 +333,13 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
         // Without VK_KHR_surface there is no driver. The loader has some extensions of its own,
         // so their number says nothing.
         if (!has_surface) {
-            spdlog::error("  NO VK_KHR_surface -> the loader located no ICD. "
-                          "MoltenVK is not being found; this is an environment "
-                          "difference, not a code fault, and the engine cannot "
-                          "fix it from in here.");
+            spdlog::error("Vulkan finds no driver for the graphics of this computer.");
 #ifdef __APPLE__
-            spdlog::error("  Point the loader at MoltenVK and run again:");
-            spdlog::error("    export VK_ICD_FILENAMES=<vulkan-sdk>/MoltenVK/"
-                          "MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json");
-            spdlog::error("  (needed when the SDK is hand-installed outside "
-                          "/usr/local/share/vulkan/icd.d)");
+            spdlog::info("  Point the loader at MoltenVK and run again:");
+            spdlog::info("    export VK_ICD_FILENAMES=<vulkan-sdk>/MoltenVK/"
+                         "MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json");
+            spdlog::info("  (needed when the SDK is hand-installed outside "
+                         "/usr/local/share/vulkan/icd.d)");
 #endif
         }
 
@@ -395,6 +392,13 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     spdlog::info("Vulkan GPU: {}", vkb_phys.name);
     VkPhysicalDeviceProperties device_properties{};
     vkGetPhysicalDeviceProperties(physical_device_, &device_properties);
+    // The shaders of units read sets 0 to 7. Vulkan itself promises only four.
+    constexpr u32 kDescriptorSets = 8;
+    if (const u32 has = device_properties.limits.maxBoundDescriptorSets; has < kDescriptorSets) {
+        spdlog::error("The graphics chip or its driver is too old for OpenSupcom: {} binds {} sets of descriptors, and {} "
+                      "are needed. A newer driver may help.", vkb_phys.name, has, kDescriptorSets);
+        return false;
+    }
 
     vkb::DeviceBuilder dev_builder(vkb_phys);
     auto dev_ret = dev_builder.build();
