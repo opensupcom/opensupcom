@@ -21,8 +21,6 @@
 #include <mach/mach.h>
 #include <malloc/malloc.h>
 #include <sys/sysctl.h>
-#elif defined(__linux__)
-#include <malloc.h>
 #endif
 
 namespace osc::platform {
@@ -180,9 +178,12 @@ std::optional<HeapUse> heap_use() {
     PROCESS_MEMORY_COUNTERS_EX all{};
     if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&all), sizeof all)) return {};
     return HeapUse{std::min(all.WorkingSetSize, all.PrivateUsage), all.PrivateUsage};
-#elif defined(__GLIBC__)
-    const auto all = mallinfo2(); // hblkhd: the large pieces, which are outside of the arenas
-    return HeapUse{all.uordblks + all.hblkhd, all.arena + all.hblkhd};
+#elif defined(__linux__)
+    // Of the whole program here as well: mallinfo2 walks through the heap, 10 ms of it with 1.4 GB. Without what it shares.
+    std::uint64_t total = 0, resident = 0, shared = 0, code = 0, lib = 0, data = 0;
+    if (!(std::ifstream("/proc/self/statm") >> total >> resident >> shared >> code >> lib >> data)) return {};
+    const auto page = static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
+    return HeapUse{std::min(resident - shared, data) * page, data * page};
 #else
     return {};
 #endif
