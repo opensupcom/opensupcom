@@ -41,6 +41,8 @@ already is in the [changelog](CHANGELOG.md), under 0.3.0.
    faster than it was, with a camera that goes to where the battles are: three minutes, and the figures at the end.
    The same camera makes a film of a replay of your own.
 8. **HDR,** a trial first: explosions, shields and lasers brighter than white, on a screen that can show it.
+9. **How often the scripts' memory is cleared,** measured once more: seldom costs less in all, often makes each pause
+   shorter, as in the original. With the match beside the drawing nobody sees either today.
 
 ## When it fits in between
 
