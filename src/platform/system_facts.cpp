@@ -20,6 +20,8 @@
 #include <mach/mach.h>
 #include <malloc/malloc.h>
 #include <sys/sysctl.h>
+#elif defined(__linux__)
+#include <malloc.h>
 #endif
 
 namespace osc::platform {
@@ -172,6 +174,14 @@ std::optional<HeapUse> heap_use() {
     malloc_statistics_t all{};
     malloc_zone_statistics(nullptr, &all); // of every zone
     return HeapUse{all.size_in_use, all.size_allocated};
+#elif defined(_WIN32)
+    HEAP_SUMMARY all{};
+    all.cb = sizeof all;
+    if (!HeapSummary(GetProcessHeap(), 0, &all)) return {}; // malloc's too
+    return HeapUse{all.cbAllocated, all.cbCommitted};
+#elif defined(__GLIBC__)
+    const auto all = mallinfo2(); // hblkhd: the large pieces, which are outside of the arenas
+    return HeapUse{all.uordblks + all.hblkhd, all.arena + all.hblkhd};
 #else
     return {};
 #endif
