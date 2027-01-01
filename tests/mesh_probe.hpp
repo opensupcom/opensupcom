@@ -60,7 +60,7 @@ struct MeshShot {
 template <typename T>
 std::vector<u8> bytes_of(const T* data, size_t count) {
     std::vector<u8> out(sizeof(T) * count);
-    std::memcpy(out.data(), data, out.size());
+    if (!out.empty()) std::memcpy(out.data(), data, out.size());
     return out;
 }
 
