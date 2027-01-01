@@ -48,6 +48,8 @@ public:
                                      uint32_t reference,
                                      uint32_t compare_mask = 0xFF,
                                      uint32_t write_mask = 0xFF);
+    /// What a triangle that faces away does instead where it lies behind.
+    PipelineBuilder& set_back_depth_fail(VkStencilOp op);
     PipelineBuilder& set_depth_bias(float constant_factor, float slope_factor);
     PipelineBuilder& set_push_constant(uint32_t size,
                                        VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT);
@@ -105,6 +107,7 @@ private:
     VkStencilOp stencil_fail_op_ = VK_STENCIL_OP_KEEP;
     VkStencilOp stencil_depth_fail_op_ = VK_STENCIL_OP_KEEP;
     VkStencilOp stencil_pass_op_ = VK_STENCIL_OP_REPLACE;
+    std::optional<VkStencilOp> stencil_back_depth_fail_op_;
     uint32_t stencil_reference_ = 0;
     uint32_t stencil_compare_mask_ = 0xFF;
     uint32_t stencil_write_mask_ = 0xFF;

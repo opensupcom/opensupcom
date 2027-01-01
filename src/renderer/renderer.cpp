@@ -5238,8 +5238,12 @@ void Renderer::render(lua_State* L,
     });
 
     // 2c. The range rings lie on the ground, under everything that follows (exe 0x007fefed).
-    range_renderer_.render(cmd_buf_[fi],
-                           RangeRenderer::View::of(camera_, scene_ubo_ds_[fi]));
+    auto ring_view = RangeRenderer::View::of(camera_, scene_ubo_ds_[fi]);
+    ring_view.ground_at = [this](const std::array<f32, 4>& box, f32& low, f32& high) {
+        return ground_ && terrain_mesh_.detail().heights(ground_->heightmap(), box, low, high);
+    };
+    ring_view.picture = {camera_.view_constants(aspect).view_proj, window_width_, window_height_};
+    range_renderer_.render(cmd_buf_[fi], ring_view);
 
     // 3. Meshes. Which of them come before the water and which after it is for the technique to
     // say (renderStage), and how each pass is blended is another question: PhaseShield is a
@@ -5724,6 +5728,12 @@ void Renderer::render(lua_State* L,
                     auto rings = RangeRenderer::View::of(
                         *v.view->camera(), cartographic_renderer_.scene_ubo(target));
                     rings.whole_map = true;
+                    const auto seen_from = v.view->camera()->view_constants(v.ui.push_w() / v.ui.push_h());
+                    rings.picture = {seen_from.view_proj, v.pixels.extent.width, v.pixels.extent.height};
+                    rings.ground_at = [this](const std::array<f32, 4>&, f32& low, f32& high) {
+                        low = high = cartographic_renderer_.height();
+                        return true;
+                    };
                     range_renderer_.render(cmd_buf_[fi], rings);
                     // Retail paints this after the fog (exe 0x007d7603, 0x007d7621). Black is
                     // no darker for fog, and the fog leaves its count in the stencil.

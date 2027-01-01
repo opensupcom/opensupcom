@@ -71,6 +71,10 @@ public:
     /// Append what covers a block of ground, of the pieces chosen.
     void under(const map::DecalBounds& block, std::vector<Quarter>& out) const;
 
+    /// Between which heights the surface chosen lies from box[0] to box[2] along x and from
+    /// box[1] to box[3] along z. False if none of it is drawn.
+    bool heights(const map::Heightmap& heightmap, const std::array<f32, 4>& box, f32& low, f32& high) const;
+
     /// How far the surface drawn from every 1 << level can lie from the heights, somewhere in
     /// the piece that begins at (x, z).
     f32 error(u32 level, u32 x, u32 z) const;

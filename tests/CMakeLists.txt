@@ -88,7 +88,9 @@ add_executable(osc_tests
     test_camera_zoom_anchor.cpp
     test_camera_clamp.cpp  # how far the point looked at may go
     test_cartographic.cpp      # the minimap's camera and map
+    test_range_outline.cpp
     test_range_overlays.cpp
+    test_range_places.cpp
     test_range_renderer.cpp    # and how they are drawn, on a device
     test_boundary_renderer.cpp  # black beyond the ground in play, needs a device
     test_build_squares.cpp

@@ -2227,26 +2227,42 @@ void main() {
 // A ring round a unit is the space between two upright tubes. How far apart they are is worked
 // out here from the ring and the widths of its lines (exe 0x007f3820), because the widths
 // depend on the zoom of each view.
+#define OSC_RANGE_RING \
+"layout(location = 1) in vec4 inRing; // x, z, inner radius, outer radius\n" \
+"layout(push_constant) uniform Push {\n" \
+"    vec4 color;\n" \
+"    float innerWidth;\n" \
+"    float outerWidth;\n" \
+"    uint part; // 0 what the ring encloses, 1 its inner line, 2 its outer line\n" \
+"    uint pad;\n" \
+"} pc;\n" \
+"vec2 ringRadii() {\n" \
+"    return pc.part == 0u   ? vec2(inRing.z, inRing.w - pc.outerWidth)\n" \
+"           : pc.part == 1u ? vec2(inRing.z, inRing.z + pc.innerWidth)\n" \
+"                           : vec2(inRing.w - pc.outerWidth, inRing.w);\n" \
+"}\n"
+
 const char* range_tube_vert = R"glsl(
 #version 450
-)glsl" OSC_SCENE_UBO(0) R"glsl(
+)glsl" OSC_SCENE_UBO(0) OSC_RANGE_RING R"glsl(
 layout(location = 0) in vec4 inVertex; // w: 0 on the inner circle, 1 on the outer
-layout(location = 1) in vec4 inRing;   // x, z, inner radius, outer radius
-layout(push_constant) uniform Push {
-    vec4 color;
-    float innerWidth;
-    float outerWidth;
-    uint part; // 0 what the ring encloses, 1 its inner line, 2 its outer line
-    uint pad;
-} pc;
-
 void main() {
-    vec2 radii = pc.part == 0u
-        ? vec2(inRing.z > 0.0 ? inRing.z + pc.innerWidth : 0.0,
-               inRing.w - pc.outerWidth)
-        : pc.part == 1u ? vec2(inRing.z, inRing.z + pc.innerWidth)
-                        : vec2(inRing.w - pc.outerWidth, inRing.w);
+    vec2 radii = ringRadii();
     vec2 at = inVertex.xz * mix(radii.x, radii.y, inVertex.w) + inRing.xy;
+    gl_Position = scene.viewProj * vec4(at.x, inVertex.y, at.y, 1.0);
+}
+)glsl";
+
+// A piece of a tube, which has to meet the ground at the same pixels as the whole one.
+const char* range_piece_vert = R"glsl(
+#version 450
+)glsl" OSC_SCENE_UBO(0) OSC_RANGE_RING R"glsl(
+layout(location = 0) in vec3 inVertex; // at the second end, y, on the outer circle
+layout(location = 2) in vec4 inEnds;   // the directions of the two ends
+void main() {
+    vec2 radii = ringRadii();
+    vec2 end = inVertex.x < 0.5 ? inEnds.xy : inEnds.zw;
+    vec2 at = end * mix(radii.x, radii.y, inVertex.z) + inRing.xy;
     gl_Position = scene.viewProj * vec4(at.x, inVertex.y, at.y, 1.0);
 }
 )glsl";

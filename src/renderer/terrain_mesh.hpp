@@ -47,6 +47,7 @@ public:
     void choose(const GroundDetail::Look& look, const Frustum& camera,
                 const Frustum* light);
     Pieces under(const map::DecalBounds& block);
+    const GroundDetail& detail() const { return detail_; }
     void write(u32 frame);
     const Pieces& seen() const { return seen_; }
     const Pieces& lit() const { return lit_; }
