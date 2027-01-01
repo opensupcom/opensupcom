@@ -32,6 +32,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.
 - FAF: holding `Alt` or `Ctrl` counts, in *Hold alt to force attack move*, in the hotbuild keys and when you paint on the map.
 - Large battles slow the game down less, most of all with FAF.
+- Buttons and hotkeys are as quick as the mouse in a large battle, and a Stop just before a click no longer takes the
+  click's order away.
 - The air shimmers over fires, explosions and behind strategic missiles, where there were whirls of red and green. Only with
   *Fidelity* at High, as in the original.
 - With *Shadow Fidelity* Off the picture costs less.
