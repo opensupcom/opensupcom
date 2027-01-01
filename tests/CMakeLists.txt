@@ -309,9 +309,10 @@ target_compile_definitions(osc_tests PRIVATE
     OSC_TEST_RESOURCE_DIR="${CMAKE_BINARY_DIR}/resources")
 
 if(MSVC)
-    # As the program itself: names of files are UTF-8.
+    # As the program itself: names of files are UTF-8, and the main thread has 8 MB.
     foreach(tests osc_tests osc_first_run_tests osc_parser_sweep)
         target_sources(${tests} PRIVATE "${CMAKE_SOURCE_DIR}/cmake/utf8.manifest")
+        target_link_options(${tests} PRIVATE /STACK:8388608)
     endforeach()
 endif()
 
