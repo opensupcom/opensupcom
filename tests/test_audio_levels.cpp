@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <random>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -195,14 +196,15 @@ void write_banks(const fs::path& dir, const std::vector<Cue>& cues) {
     f.save(dir / "Tone.xsb");
 }
 
-/// A sounds folder with these cues, and a manager that plays them into memory.
+/// A sounds folder with these cues, and a manager that plays them into memory. Two tests that run at the same
+/// time each have their own.
 struct Bank {
     fs::path dir;
     std::vector<u32> code; ///< of kCurves
     std::unique_ptr<SoundManager> mgr;
 
     explicit Bank(const std::string& name)
-        : dir(fs::temp_directory_path() / ("osc_975_" + name)) {
+        : dir(fs::temp_directory_path() / ("osc_975_" + name + "-" + std::to_string(std::random_device{}()))) {
         fs::remove_all(dir);
         fs::create_directories(dir);
         code = write_settings(dir);
