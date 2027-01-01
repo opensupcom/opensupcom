@@ -8,4 +8,5 @@
 #   unreached-engine-gate  a test of the program that no test of ctest can start
 #   unresolvable-command   a test whose command does not exist
 unregistered-script	tests/run_asan_smoke.sh	Opt-in ASan/UBSan build+run, deliberately outside the default suite — its own header says "NOT part of the default suite: it is slow, so run it deliberately", and tests/CMakeLists.txt:974 documents the one-liner. It configures a SECOND build tree, so registering it would make every ctest run rebuild the engine with sanitizers.
+unregistered-script	tests/run_tsan_smoke.sh	A build of its own with ThreadSanitizer, and slow: for whoever changes what the thread of a match and the drawing share.
 unreached-engine-gate	run_mission_play_gate	A machine plays one mission to its end, for minutes, and which one and how hard is for whoever starts it (docs/testing/gates.md). The tests of the campaign that belong to every run are --mission-test and --campaign-flow-test.
