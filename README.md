@@ -94,8 +94,9 @@ Later you can start `build-rel/OpenSupcom.app` from Finder.
 
 ## Performance
 
-On a Mac with an M5 Pro, matches of seven and eight computer players with up to 3,100 units still ran at full game speed after
-45 minutes, with a short stutter once or twice a minute. Your mileage may vary with your Mac, the map and the number of units.
+On a Mac with an M5 Pro, a battle of eight armies with 9,000 units and shots runs at 96 % (FAF) and more than 99 %
+(original) of full game speed, with 53 and 45 pictures a second at 3200 x 1800, and no picture took longer than 31 ms. With
+12,000 the game runs at 70 to 80 %. That is a test made for it; your mileage may vary with your Mac, the map and the match.
 Press `Cmd+P` in a match to see the figures for yours.
 
 ## Reporting a bug
