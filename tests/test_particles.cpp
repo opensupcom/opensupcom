@@ -715,6 +715,16 @@ TEST_CASE("curve variation is a full range centered on its key",
     }
 }
 
+TEST_CASE("a curve keeps its first value before its first point, and its last after the last", "[particles][curve]") {
+    // The smoke round a nuclear explosion of the UEF has the first point of its rate at tick 147. With the
+    // line drawn on to the left it would throw less than nothing for five seconds.
+    using namespace osc::renderer;
+    const EmitterCurve curve{180.0f, {{147.0f, 3.0f, 0.0f}, {163.0f, 5.0f, 0.0f}}};
+    for (const osc::f32 early : {0.0f, 20.0f, 146.0f, 147.0f}) CHECK(curve.sample_random(early) == 3.0f);
+    CHECK(curve.sample_random(155.0f) == 4.0f);
+    for (const osc::f32 late : {163.0f, 180.0f}) CHECK(curve.sample_random(late) == 5.0f);
+}
+
 TEST_CASE("billboard instance carries retail TRamp inputs",
           "[particles][ramp][shader]") {
     using namespace osc::renderer;

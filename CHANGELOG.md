@@ -34,7 +34,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The air shimmers over fires, explosions and behind strategic missiles, where there were whirls of red and green. Only with
   *Fidelity* at High, as in the original.
 - With *Shadow Fidelity* Off the picture costs less.
-- The clouds of nuclear explosions rise and spread as in the original. They kept the size they began with.
+- Nuclear explosions look as in the original: the ball of fire and the clouds grow, and the smoke runs over the ground from the
+  first second. It came five seconds late. Many smaller effects begin at the right moment now, too.
 - Windows: folders may have names in any letters, and FAF can be updated while OpenSupcom is open.
 
 ## 0.2.0, 31 December 2026
