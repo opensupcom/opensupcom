@@ -4693,7 +4693,7 @@ bool Unit::repair(u32 target_id, f64 dt, f32 efficiency, SimContext& ctx) {
     if (helps(command_queue_.front().type) && !under_way &&
         target->has_unit_state("Upgrading") && target->is_building())
         return repair(target->build_target_id(), dt, efficiency, ctx);
-    if (!needs_work(*target, registry)) return false;
+    if (!needs_work(*target, registry, L)) return false;
 
     if (!under_way || task_.engaged)
         if (const auto there = walk_up(*target, ctx)) return *there;
@@ -5383,9 +5383,18 @@ bool Unit::has_closed_in_on(const WeaponTarget& target) const {
 }
 
 /// Is there anything a repairer could do for this unit?
-bool Unit::needs_work(const Unit& unit, const EntityRegistry& registry) const {
+bool Unit::needs_work(const Unit& unit, const EntityRegistry& registry, lua_State* L) const {
     return unit.is_being_built() || unit.health() < unit.max_health() || unit.is_enhancing() ||
-           unit.has_unit_state("SiloBuildingAmmo") || unit.hurt_shield(registry);
+           unit.has_unit_state("SiloBuildingAmmo") || unit.hurt_shield(registry) || unit.takes_fuel(L);
+}
+
+std::optional<f32> Unit::takes_fuel(lua_State* L) const {
+    f32 lasts = 0, rate = 0;
+    if (fuel_ratio_ >= 1 || !is_air_unit() ||
+        !read_blueprint_number(L, blueprint_id(), "Physics", "FuelUseTime", lasts) || lasts <= 0)
+        return std::nullopt;
+    read_blueprint_number(L, blueprint_id(), "Physics", "FuelRechargeRate", rate);
+    return rate / lasts * 0.1f;
 }
 
 Entity* Unit::hurt_shield(const EntityRegistry& registry) const {
@@ -5429,11 +5438,12 @@ bool Unit::start_repair(const UnitCommand& cmd, EntityRegistry& registry,
 
     // A unit that is not finished stays a target at full health: the work raises both together
     // (FAF 0x005f9419).
-    if (!needs_work(*target_unit, registry)) return false;
+    if (!needs_work(*target_unit, registry, L)) return false;
     // A guard helps with a missile when there is nothing else to do for the silo
     // (exe 0x0061a6b8).
     const bool silo = target->health() >= target->max_health() && !target_unit->is_being_built() &&
-                      !target_unit->is_enhancing() && !target_unit->hurt_shield(registry);
+                      !target_unit->is_enhancing() && !target_unit->hurt_shield(registry) &&
+                      !target_unit->takes_fuel(L);
     if (silo && (command_queue_.empty() || !helps(command_queue_.front().type)))
         return false;
 
@@ -5529,7 +5539,15 @@ bool Unit::progress_repair(f64 dt, EntityRegistry& registry, lua_State* L,
     }
 
     f32 work = build_rate_ / static_cast<f32>(repair_build_time_) * static_cast<f32>(dt) * efficiency;
-    if (!mend_shield(*helped, efficiency, work, registry, L) || !helped->take_work(work, L)) {
+    const bool hurt = helped->health() < helped->max_health();
+    const bool works_on = mend_shield(*helped, efficiency, work, registry, L);
+    // An aircraft on the ground gets fuel as well, the same from everyone and whatever the army pays (exe
+    // 0x005fcba8 to 0x005fcc41).
+    if (const auto fuel = works_on ? helped->takes_fuel(L) : std::nullopt) {
+        if (hurt) work *= 0.5f;
+        helped->fuel_ratio_ = std::min(1.0f, helped->fuel_ratio_ + (hurt ? *fuel * 0.5f : *fuel));
+    }
+    if (!works_on || !helped->take_work(work, L)) {
         end_task(L, registry, grid);
         return false;
     }
@@ -5546,7 +5564,7 @@ bool Unit::progress_repair(f64 dt, EntityRegistry& registry, lua_State* L,
     target = registry.find(target_id);
     if (!target || target->destroyed() ||
         (target->health() >= target->max_health() && static_cast<Unit*>(target)->fraction_complete() >= 1.0f &&
-         !static_cast<Unit*>(target)->hurt_shield(registry))) { // (0x005fcd4b)
+         !static_cast<Unit*>(target)->hurt_shield(registry) && !static_cast<Unit*>(target)->takes_fuel(L))) { // (0x005fcd0f)
         spdlog::debug("repair complete: entity #{} finished repairing #{}",
                      entity_id(), target_id);
         end_task(L, registry, grid);

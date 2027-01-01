@@ -720,7 +720,10 @@ public:
     /// Not before its arm points there (exe 0x0060069c).
     bool is_repairing() const { return task_.work == Work::Repair && task_.engaged; }
     /// Is there anything a repairer could do for this unit?
-    bool needs_work(const Unit& unit, const EntityRegistry& registry) const;
+    bool needs_work(const Unit& unit, const EntityRegistry& registry, lua_State* L) const;
+    /// What a tank takes in a tick of somebody's repair (FuelRechargeRate / FuelUseTime of the blueprint,
+    /// exe 0x005fcbf6), nothing if it is full or there is none.
+    std::optional<f32> takes_fuel(lua_State* L) const;
     /// The shield of what has the category SHIELD, on or off, if it is not whole; else null. The original
     /// takes the unit's focus for it (exe 0x005ffe06), which the scripts point at the shield they make.
     Entity* hurt_shield(const EntityRegistry& registry) const;

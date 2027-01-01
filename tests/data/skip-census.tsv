@@ -602,6 +602,8 @@ trees_gate_faf	install-faf
 trees_gate_vanilla	install-vanilla
 unit_flags_gate_faf	install-faf
 unit_flags_gate_vanilla	install-vanilla
+repair_refuels_gate_faf	install-faf
+repair_refuels_gate_vanilla	install-vanilla
 shield_help_gate_faf	install-faf
 shield_help_gate_vanilla	install-vanilla
 shield_switch_gate_faf	install-faf
