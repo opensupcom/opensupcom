@@ -9,6 +9,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <psapi.h>
 #else
 #include <pwd.h>
 #include <sys/utsname.h>
@@ -175,10 +176,10 @@ std::optional<HeapUse> heap_use() {
     malloc_zone_statistics(nullptr, &all); // of every zone
     return HeapUse{all.size_in_use, all.size_allocated};
 #elif defined(_WIN32)
-    HEAP_SUMMARY all{};
-    all.cb = sizeof all;
-    if (!HeapSummary(GetProcessHeap(), 0, &all)) return {}; // malloc's too
-    return HeapUse{all.cbAllocated, all.cbCommitted};
+    // Of the whole program. HeapSummary knows the heap alone, but walks through all of it: 0.1 s and more in a match.
+    PROCESS_MEMORY_COUNTERS_EX all{};
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&all), sizeof all)) return {};
+    return HeapUse{std::min(all.WorkingSetSize, all.PrivateUsage), all.PrivateUsage};
 #elif defined(__GLIBC__)
     const auto all = mallinfo2(); // hblkhd: the large pieces, which are outside of the arenas
     return HeapUse{all.uordblks + all.hblkhd, all.arena + all.hblkhd};
