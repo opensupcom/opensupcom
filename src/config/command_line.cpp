@@ -55,7 +55,7 @@ const std::vector<Option>& options() {
         {"--log-level", Text, Game, Needs::Nothing, false, "level",
          "trace, debug, info (default), warn or error"},
         {"--match-thread", Text, Game, Needs::Nothing, false, "on|off",
-         "calculate the match beside the drawing (default: off)"},
+         "calculate the match beside the drawing (default: on)"},
         {"--match-begin-later", Text, Game, Needs::Nothing, false, "ms",
          "with that: how long a beat waits for orders before it begins (0 to 90)"},
         {"--map", Text, Game, Needs::Nothing, false, "path",

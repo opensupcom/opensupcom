@@ -31,6 +31,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - FAF: a Loyalist under heavy fire of tactical missiles goes on turning them away. It could stop for the rest of the match.
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.
 - FAF: holding `Alt` or `Ctrl` counts, in *Hold alt to force attack move*, in the hotbuild keys and when you paint on the map.
+- Large battles stay smooth: the match is calculated on a processor core of its own, so that no picture waits for it. The price
+  is that units begin to move a tenth of a second later after your click.
 - Large battles slow the game down less, most of all with FAF.
 - Buttons and hotkeys are as quick as the mouse in a large battle, and a Stop just before a click no longer takes the
   click's order away.

@@ -47,9 +47,9 @@ some of a match's state lives as long as the program.
 
 ## The match beside the drawing
 
-With `"match": {"ownThread": true}` in `config.json`, or `--match-thread on`, the match is calculated on a thread of
-its own, as in the original. Without it a beat and the frames take turns on one thread. That is what the tests without a
-window, their pictures and a network match do in any case, and it is off for players until it has been played enough.
+The match is calculated on a thread of its own, as in the original. With `--match-thread off`, or `"match": {"ownThread":
+false}` in `config.json`, a beat and the frames take turns on one thread. That is what the tests without a window, their
+pictures and a network match do in any case.
 
 Two things are never at the same time: a beat, and anything that asks the match. A frame goes like this:
 

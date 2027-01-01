@@ -92,8 +92,7 @@ HostConfig compiled_defaults() {
     // `debug` would write millions of lines.
     set(cfg.log.level, LogLevel::Info);
 
-    // Off until it has been played enough.
-    set(cfg.match.own_thread, false);
+    set(cfg.match.own_thread, true);
     set(cfg.match.begin_later, 0);
 
     return cfg;
