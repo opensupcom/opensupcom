@@ -28,7 +28,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <random>
+#include <set>
 #include <string>
+#include <vector>
 
 extern "C" {
 #include <lua.h>
@@ -584,6 +587,76 @@ TEST_CASE("A stamped blueprint lifetime expires in the sim",
     reg.gc();
     REQUIRE(reg.find(flash_id) == nullptr);
     REQUIRE(reg.find(persistent_id) != nullptr);
+}
+
+/// Nobody looks at every effect on every tick. Those that go, and the order in which their handles
+/// are let go of, are the ones that looking at all of them finds.
+TEST_CASE("effects end when looking at each of them would end them", "[particles][lifetime][headless]") {
+    using osc::sim::EmitterParam;
+    std::mt19937 random(91);
+    const auto below = [&](osc::u32 n) { return static_cast<osc::u32>(random() % n); };
+    osc::sim::IEffectRegistry reg;
+    std::vector<osc::u32> let_go;
+    reg.set_on_remove([&](osc::sim::IEffect& fx) { let_go.push_back(fx.id()); });
+    std::set<osc::u32> living;
+    osc::u32 next_entity = 1;
+    for (; next_entity <= 40; ++next_entity) living.insert(next_entity);
+    const auto alive = [&](osc::u32 id) { return living.contains(id); };
+
+    size_t ended = 0, most = 0;
+    for (int tick = 1; tick <= 1500; ++tick) {
+        const osc::f64 now = tick * 0.1;
+        for (osc::u32 n = below(12); n > 0; --n) {
+            auto* fx = reg.create();
+            if (below(3) != 0) fx->set_entity_id(1 + below(next_entity)); // also one that has gone, or is yet to come
+            if (below(2) == 0) fx->set_param("LIFETIME", below(40) * 0.1);
+            if (below(3) == 0) fx->set_emitter_param(EmitterParam::Lifetime, static_cast<osc::f32>(below(50)) - 2);
+            if (below(4) != 0) fx->set_birth_time(now);
+        }
+        for (osc::u32 n = below(4); n > 0 && reg.count() > 0; --n) { // a script changes its mind
+            auto& fx = *reg.all()[below(static_cast<osc::u32>(reg.count()))];
+            switch (below(5)) {
+            case 0: fx.mark_destroyed(); break;
+            case 1: fx.set_entity_id(below(next_entity)); break;
+            case 2: fx.set_emitter_param(EmitterParam::Lifetime, static_cast<osc::f32>(below(90)) - 5); break;
+            case 3: fx.set_param("LIFETIME", below(90) * 0.1); break;
+            default: fx.set_birth_time(now); break;
+            }
+        }
+        std::vector<osc::u32> gone;
+        for (osc::u32 n = below(3); n > 0; --n) {
+            living.insert(next_entity++);
+            const auto id = *std::next(living.begin(), below(static_cast<osc::u32>(living.size())));
+            living.erase(id);
+            gone.push_back(id);
+        }
+
+        std::vector<osc::u32> over, stay;
+        for (const auto& fx : reg.all()) {
+            const osc::f64 age = now - fx->birth_time();
+            const auto ticks = fx->emitter_param(EmitterParam::Lifetime);
+            const bool timed = fx->birth_time() >= 0 &&
+                               (ticks ? *ticks >= 0.0f && age >= (*ticks - 0.5) * 0.1
+                                      : fx->lifetime() > 0 && age >= fx->lifetime());
+            const bool orphan = fx->entity_id() != 0 && !alive(fx->entity_id());
+            (fx->destroyed() || timed || orphan ? over : stay).push_back(fx->id());
+        }
+        let_go.clear();
+        reg.expire_timed(now);
+        reg.expire_orphaned(alive, gone);
+        reg.gc();
+        REQUIRE(let_go == over);
+        std::vector<osc::u32> left;
+        for (const auto& fx : reg.all()) {
+            left.push_back(fx->id());
+            REQUIRE(reg.find(fx->id()) == fx.get());
+        }
+        REQUIRE(left == stay);
+        ended += over.size();
+        most = std::max(most, left.size());
+    }
+    CHECK(ended > 1000);
+    CHECK(most > 100);
 }
 
 TEST_CASE("Emitter lifetime reads the same on both sides",

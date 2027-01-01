@@ -609,6 +609,12 @@ int main(int argc, char* argv[]) {
     auto& vfs = app.vfs();
     auto& loader = app.loader();
 
+    // For the settings, and for what the init file takes for the system's folder. Nobody plays
+    // without a window. A folder that --config names is taken in any case.
+    const bool nobody_plays = !args.has("--config") &&
+                              (headless || osc::renderer::hidden_window() || args.has("--capture-frames"));
+    config.user_dir = osc::preferences_dir(host_paths->user_config_dir(), nobody_plays);
+
     // The init file has a state of its own, as in retail (exe 0x00459de0), because it is the
     // only script that needs `io` and `os`. All that is kept of it is what it mounts.
     {
@@ -738,13 +744,7 @@ int main(int argc, char* argv[]) {
     auto& prefs = app.preferences();
     std::string prefs_path;
     {
-        // Nobody plays without a window. A folder that --config names is taken in any case.
-        const bool nobody_plays =
-            !args.has("--config") &&
-            (headless || osc::renderer::hidden_window() ||
-             args.has("--capture-frames"));
-        const std::filesystem::path dir =
-            osc::preferences_dir(host_paths->user_config_dir(), nobody_plays);
+        const std::filesystem::path& dir = config.user_dir;
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         if (ec) {

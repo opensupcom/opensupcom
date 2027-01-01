@@ -10,9 +10,11 @@ What is new for players, the newest version first. The [known issues](docs/known
 - The option *Anti-Aliasing* smooths the edges of units, buildings and hills.
 - The option *Shadow Fidelity* has its three steps. FAF: *Shadow Resolution* works, and goes up to 4096.
 - The option *Texture Detail* has its three steps. Low and Medium need less memory.
-- The option *Fidelity*: Medium has the plain water of the original and simpler shadows on units.
+- The option *Fidelity* has two steps. Normal has the plain water of the original and simpler shadows on units.
 - How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
 - Mac: macOS can turn on its Game Mode when you play in full screen.
+- A new player begins with the finest picture: units keep their details further away, the ground has more of them, and in FAF
+  shadows are seen from higher up. If you have played before, your options stay as you have them.
 
 **Fixed**
 
@@ -21,6 +23,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - Artillery no longer shoots flat over the ground at what no shell of it can reach. It holds its fire.
 - FAF: a Loyalist under heavy fire of tactical missiles goes on turning them away. It could stop for the rest of the match.
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.
+- Large battles slow the game down less, most of all with FAF.
+- Windows: folders may have names in any letters, and FAF can be updated while OpenSupcom is open.
 
 ## 0.2.0, 31 December 2026
 

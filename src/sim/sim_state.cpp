@@ -153,7 +153,7 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
             if (auto* b = armies_[e.army()].get())
                 b->on_unit_released(static_cast<Unit&>(e));
         }
-        if (e.ambient_sound()) sounds_.list.push_back(SoundOrders::LoopEnds{e.entity_id()});
+        if (e.ambient_sound()) set_ambient_sound(e, nullptr);
         // It gives back the ground it stood on and the place it was going to, whichever way it
         // leaves.
         release_ground(e.entity_id());
@@ -1111,6 +1111,7 @@ void SimState::tick() {
         for (const auto& army : armies_)
             units += entity_registry_.ordered_unit_ids(army->index()).size();
         profiler.count("units", units);
+        profiler.count("effects", effect_registry_.count());
     }
     game_time_ = tick_count_ * SECONDS_PER_TICK;
     entity_registry_.set_current_tick(tick_count_);
@@ -1165,7 +1166,8 @@ void SimState::tick() {
             [this](u32 eid) {
                 const auto* e = entity_registry_.find(eid);
                 return e && !e->destroyed();
-            });
+            },
+            entity_registry_.take_gone());
         beam_trace_.poll(effect_registry_, entity_registry_, tick_count_);
         effect_registry_.gc();
         // A leak here would not show otherwise.
@@ -3377,6 +3379,8 @@ void SimState::set_ambient_sound(Entity& e, std::shared_ptr<const SoundCue> soun
     // The one it has already goes on (exe 0x008b26cb compares the two).
     if (sound && e.ambient_sound() && *sound == *e.ambient_sound()) return;
     if (e.ambient_sound()) sounds_.list.push_back(SoundOrders::LoopEnds{e.entity_id()});
+    if (sound) with_a_loop_.insert(e.entity_id());
+    else with_a_loop_.erase(e.entity_id());
     e.set_ambient_sound(std::move(sound));
 }
 
@@ -3385,10 +3389,11 @@ void SimState::update_sounds() {
     cues_this_tick_.clear();
     if (!has_listener()) return;
     SoundOrders::Loops loops;
-    entity_registry_.for_each([&](const Entity& e) {
-        if (e.ambient_sound() && !e.destroyed())
-            loops.all.push_back({e.entity_id(), e.ambient_sound(), e.position(), view_radius(e), hears(e)});
-    });
+    for (const u32 id : with_a_loop_) {
+        const auto* e = entity_registry_.find(id);
+        if (e && !e->destroyed())
+            loops.all.push_back({id, e->ambient_sound(), e->position(), view_radius(*e), hears(*e)});
+    }
     sounds_.list.push_back(std::move(loops));
 }
 

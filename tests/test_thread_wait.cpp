@@ -17,6 +17,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -204,6 +205,51 @@ TEST_CASE("ResumeThread leaves a WaitFor wait alone, its event ends it",
     CHECK(f.log() == "a");
     f.run(1);
     CHECK(f.log() == "aA");
+}
+
+TEST_CASE("among many threads that come, sleep and go the right one is ended and woken",
+          "[thread][suspend][kill]") {
+    WaitFixture f;
+    std::mt19937 random(5);
+    const auto lua = [&](const std::string& text) { REQUIRE(lua_dostring(f.L, text.c_str()) == 0); };
+    // Orders from outside, and orders from a thread in the middle of a pass.
+    lua("count, asked, thread, todo = {}, {}, {}, {}\n"
+        "function sleep_and_count(i) while true do SuspendCurrentThread() coroutine.yield(1) "
+        "count[i] = count[i] + 1 end end");
+    f.fork_as("driver", "while true do for i, what in todo do what() todo[i] = nil end coroutine.yield(1) end");
+    std::vector<int> expected, alive;
+    for (int round = 0; round < 400; ++round) {
+        if (round % 2 == 0) {
+            const int i = static_cast<int>(expected.size()) + 1;
+            lua("count[" + std::to_string(i) + "] = 0");
+            f.fork_as("last", "return sleep_and_count(" + std::to_string(i) + ")");
+            lua("thread[" + std::to_string(i) + "] = last");
+            expected.push_back(0);
+            f.run(1); // now it sleeps
+            alive.push_back(i);
+        }
+        const int i = 1 + static_cast<int>(random() % expected.size());
+        const auto living = std::find(alive.begin(), alive.end(), i);
+        const bool ends = random() % 4 == 0; // also one that is over already
+        const std::string order = (ends ? "thread[" : "ResumeThread(thread[") + std::to_string(i) +
+                                  (ends ? "]:Destroy()" : "])");
+        if (random() % 2) lua(order);
+        else lua("todo[1] = function() " + order + " end");
+        if (living != alive.end()) {
+            if (ends) alive.erase(living);
+            else ++expected[static_cast<size_t>(i) - 1];
+        }
+        f.run(3);
+        for (size_t k = 0; k < expected.size(); ++k) {
+            lua("found = count[" + std::to_string(k + 1) + "]");
+            lua_getglobal(f.L, "found");
+            REQUIRE(static_cast<int>(lua_tonumber(f.L, -1)) == expected[k]);
+            lua_settop(f.L, 0);
+        }
+        REQUIRE(f.mgr.active_count() == alive.size() + 1);
+    }
+    CHECK(f.mgr.error_count() == 0);
+    CHECK(alive.size() > 20);
 }
 
 TEST_CASE("each side knows of its own waitables", "[thread][suspend]") {

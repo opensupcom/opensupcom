@@ -1,6 +1,7 @@
 #include "sim/surface_contact.hpp"
 #include "sim/unit.hpp"
 #include "sim/entity_registry.hpp"
+#include "core/maths.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,75 +15,94 @@ bool surface_prediction_pair_eligible(const Unit& unit, const Unit& other) {
     if (&unit == &other || other.destroyed() || other.is_killed() ||
         other.max_speed() <= 0 ||
         other.motion_type() == "RULEUMT_None" ||
-        other.has_unit_state("Attached") || other.layer() != unit.layer())
+        other.attached() || other.layer() != unit.layer())
         return false;
     if (unit.has_category(kNaval) && !other.has_category(kNaval)) return false;
     if (other.has_category(kAir) &&
         (other.layer() == "Air" || other.has_transport_controller())) return false;
     // The whole byte is tested, not a second bit.
     if ((unit.footprint_flags() & 1) && other.footprint_flags() == 0) return false;
-    if (unit.has_unit_state("WaitingForTransport") &&
-        other.has_unit_state("WaitingForTransport") &&
+    if (unit.waits_for_transport() && other.waits_for_transport() &&
         unit.focus_entity_id() == other.focus_entity_id()) return false;
-    if (unit.has_unit_state("Upgrading") && other.creator_id() == unit.entity_id())
+    if (unit.upgrading() && other.creator_id() == unit.entity_id())
         return false;
     return true;
 }
 
-std::vector<Obstacle> obstacles_near(const Unit& unit, const EntityRegistry& registry,
-                                     f32 x, f32 z, f32 reach, bool passing) {
-    std::vector<Obstacle> found;
-    const bool waits = unit.has_unit_state("WaitingForTransport");
-    std::optional<SurfacePriorityBody> own;
-    for (const Entity* e : registry.units_touching(x, z, reach)) {
-        if (e == &unit || e->is_killed()) continue;
-        const auto& other = static_cast<const Unit&>(*e);
-        // Moho 0x102f4c88, before the filter for pairs, which judges land units otherwise.
-        if (other.layer() == "Air" || other.layer() == "Sub" ||
-            (other.layer() == "Land" && (unit.footprint_flags() & 1) &&
-             !(other.footprint_flags() & 1)) ||
-            !surface_prediction_pair_eligible(unit, other))
-            continue;
+namespace {
+
+/// Which units the way of one leads round. It keeps what it has found out about that one.
+class Heeded {
+public:
+    Heeded(const Unit& unit, const EntityRegistry& registry, bool passing)
+        : unit_(unit), registry_(registry), passing_(passing) {}
+
+    /// The cheap questions come first; most units near by are on the move.
+    bool operator()(const Entity& e) {
+        if (&e == &unit_ || e.is_killed()) return false;
         // Mode 1 leaves out whoever moved: its two last positions differ
         // (10218b34..4d).
-        if (!passing) {
-            const auto& now = other.published_position();
-            const auto& before = other.previous_published_position();
-            if (now.x != before.x || now.y != before.y || now.z != before.z) continue;
-        }
-        const auto& a = unit.command_queue();
+        if (!passing_ && e.has_moved()) return false;
+        const auto& other = static_cast<const Unit&>(e);
+        // Moho 0x102f4c88, before the filter for pairs, which judges land units otherwise.
+        if (other.layer() == "Air" || other.layer() == "Sub" ||
+            (other.layer() == "Land" && (unit_.footprint_flags() & 1) &&
+             !(other.footprint_flags() & 1)) ||
+            !surface_prediction_pair_eligible(unit_, other))
+            return false;
+        const auto& a = unit_.command_queue();
         const auto& b = other.command_queue();
         if (!a.empty() && !b.empty() && a.front().type != CommandType::Attack &&
             b.front().type != CommandType::Attack && a.front().formation &&
             a.front().formation == b.front().formation &&
-            unit.is_air_unit() == other.is_air_unit())
-            continue;
+            unit_.is_air_unit() == other.is_air_unit())
+            return false;
         // Nor does mode 1 heed who has to give way to this one: it is walked up to and pushed
         // (exe 0x00635aa9). Who waits for a transport is gone round by everybody else
         // (0x00635ad4). Ours: so is who is not finished, since it cannot be pushed until it is.
-        if (!passing && !other.is_being_built()) {
-            if (other.has_category(kAir) && other.army() == unit.army()) continue;
-            if (waits || !other.has_unit_state("WaitingForTransport")) {
-                if (!own) own = priority_body(unit, registry);
-                if (surface_has_priority(*own, priority_body(other, registry))) continue;
+        if (!passing_ && !other.is_being_built()) {
+            if (other.has_category(kAir) && other.army() == unit_.army()) return false;
+            if (unit_.waits_for_transport() || !other.waits_for_transport()) {
+                if (!own_) own_ = priority_body(unit_, registry_);
+                if (surface_has_priority(*own_, priority_body(other, registry_))) return false;
             }
         }
-        const auto& shape = other.collision_shape();
-        Obstacle o;
-        o.box = world_collision_box(other);
-        o.round = shape.type != CollisionShapeType::BOX;
-        if (o.round) {
-            o.half = {shape.sx, shape.sx, shape.sx};
-        } else {
-            for (int axis = 0; axis < 3; ++axis) {
-                o.half.x += std::abs(o.box.axis[axis].x) * o.box.extent[axis];
-                o.half.y += std::abs(o.box.axis[axis].y) * o.box.extent[axis];
-                o.half.z += std::abs(o.box.axis[axis].z) * o.box.extent[axis];
-            }
-        }
-        o.single = std::max(other.footprint_size_x(), other.footprint_size_z()) <= 1;
-        found.push_back(o);
+        return true;
     }
+
+private:
+    const Unit& unit_;
+    const EntityRegistry& registry_;
+    const bool passing_;
+    std::optional<SurfacePriorityBody> own_;
+};
+
+Obstacle obstacle_of(const Unit& other) {
+    const auto& shape = other.collision_shape();
+    Obstacle o;
+    o.box = world_collision_box(other);
+    o.round = shape.type != CollisionShapeType::BOX;
+    if (o.round) {
+        o.half = {shape.sx, shape.sx, shape.sx};
+    } else {
+        for (int axis = 0; axis < 3; ++axis) {
+            o.half.x += std::abs(o.box.axis[axis].x) * o.box.extent[axis];
+            o.half.y += std::abs(o.box.axis[axis].y) * o.box.extent[axis];
+            o.half.z += std::abs(o.box.axis[axis].z) * o.box.extent[axis];
+        }
+    }
+    o.single = std::max(other.footprint_size_x(), other.footprint_size_z()) <= 1;
+    return o;
+}
+
+} // namespace
+
+std::vector<Obstacle> obstacles_near(const Unit& unit, const EntityRegistry& registry,
+                                     f32 x, f32 z, f32 reach, bool passing) {
+    std::vector<Obstacle> found;
+    Heeded heeded(unit, registry, passing);
+    for (const Entity* e : registry.units_touching(x, z, reach))
+        if (heeded(*e)) found.push_back(obstacle_of(static_cast<const Unit&>(*e)));
     return found;
 }
 
@@ -113,10 +133,13 @@ bool surface_footprint_occupied(const Unit& unit, const EntityRegistry& registry
     const map::Footprint body = unit.footprint();
     const map::Ogrid at = body.origin(point.x, point.z);
     const f32 half = std::max(body.size_x, body.size_z) * .5f;
-    for (const Obstacle& o : obstacles_near(unit, registry, at.x + half, at.z + half,
-                                            half * 1.41421356f, passing))
-        if (obstacle_on(body, at, o)) return true;
-    return false;
+    Heeded heeded(unit, registry, passing);
+    const f32 x = at.x + half, z = at.z + half;
+    return registry.any_unit_touching(x, z, half * 1.41421356f, [&](const Entity& e) {
+        const f32 near = half + e.collision_reach() + .5f; // more than all rounding here
+        return std::abs(e.position().x - x) <= near && std::abs(e.position().z - z) <= near &&
+               heeded(e) && obstacle_on(body, at, obstacle_of(static_cast<const Unit&>(e)));
+    });
 }
 
 static bool ball_touches(const Vector3& center, f32 radius, const ContactBox& upright) {
@@ -138,13 +161,10 @@ bool surface_way_occupied(const Unit& unit, const EntityRegistry& registry,
     const ContactBox way{{(from.x + to.x) * .5f, 0, (from.z + to.z) * .5f},
                          {{{along.z, 0, -along.x}, {0, 1, 0}, along}},
                          {unit.blueprint_size().x * 0.555555582f, 1000.f, length * .5f}};
-    for (const Obstacle& o : obstacles_near(unit, registry, way.center.x, way.center.z,
-                                            length * .5f + way.extent[0], passing)) {
-        if (o.round ? ball_touches(o.box.center, o.half.x, way)
-                    : box_surface_contact(o.box, way).intersects)
-            return true;
-    }
-    return false;
+    Heeded heeded(unit, registry, passing);
+    return registry.any_unit_on_way(from, to, way.extent[0], [&](const Entity& e) {
+        return heeded(e) && body_in_box(e, way);
+    });
 }
 
 bool body_in_box(const Entity& entity, const ContactBox& upright) {
@@ -153,6 +173,22 @@ bool body_in_box(const Entity& entity, const ContactBox& upright) {
     const ContactBox body = world_collision_box(entity);
     return shape.type == CollisionShapeType::BOX ? box_surface_contact(body, upright).intersects
                                                  : ball_touches(body.center, shape.sx, upright);
+}
+
+bool collision_box_in(const Entity& entity, const ContactBox& upright) {
+    // Who is well inside or well outside need not be measured on all fifteen axes: his box is
+    // within `reach` of where he is, with an ogrid to spare for the rounding.
+    const auto& s = entity.collision_shape();
+    const f32 reach = maths::length(s.cx, s.cy, s.cz) + maths::length(s.sx, s.sy, s.sz) + 1.f;
+    const Vector3 at{entity.position().x - upright.center.x, entity.position().y - upright.center.y,
+                     entity.position().z - upright.center.z};
+    const f32 across = std::abs(at.x * upright.axis[0].x + at.z * upright.axis[0].z),
+              along = std::abs(at.x * upright.axis[2].x + at.z * upright.axis[2].z);
+    if (across > upright.extent[0] + reach || along > upright.extent[2] + reach) return false;
+    if (across < upright.extent[0] - reach && along < upright.extent[2] - reach &&
+        std::abs(at.y) < upright.extent[1] - reach)
+        return true;
+    return box_surface_contact(world_collision_box(entity), upright).intersects;
 }
 
 bool same_footprint_cell(const Vector3 &a, const Vector3 &b,

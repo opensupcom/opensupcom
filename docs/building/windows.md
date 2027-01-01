@@ -92,6 +92,9 @@ With 8 GB of memory, leave it at one: `--parallel 1`.
 - **A fault of Visual C++ 14.51.** With `/O2` it leaves the test out of `n == -1 ? 0 : 1 << n` and calculates `1 << -1`. Lua
   had one such line. Write `n < 0`.
 - `long` has 32 bits. A number that may be larger is an `i64`, rounded by `std::llround`.
+- **A `std::string` is UTF-8,** also as the name of a file and from `getenv()` and the command line. `cmake/utf8.manifest`
+  tells Windows so, from Windows 10 version 1903 on. Before that, names work only as far as the computer's code page has
+  their letters. A function that takes `wchar_t` gets `path.c_str()`.
 - `windows.h` makes `near` and `far` macros. Include it last, and only in a `.cpp` file.
 - A text in the source has no more than 16,380 characters in one piece
   ([C2026](https://learn.microsoft.com/cpp/error-messages/compiler-errors-1/compiler-error-c2026)). Pieces that follow each

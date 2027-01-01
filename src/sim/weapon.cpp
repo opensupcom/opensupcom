@@ -48,6 +48,7 @@ bool Weapon::Names::match(const std::unordered_set<std::string>& unit_categories
 
 namespace {
 
+const CategoryName kBenign{"BENIGN"};
 constexpr f32 kBallisticGravity = 4.9f;
 
 /// Straight at the target, as a unit vector.
@@ -1283,9 +1284,11 @@ const Entity* Weapon::live_target(const EntityRegistry& registry) const {
 
 i32 Weapon::priority_place(const Entity& target, lua_State* L) const {
     if (!L || targeting_priorities_ref < 0) return -1;
-    // A category is a set of blueprints, so one answer does for all of them.
-    const auto known = priority_places_.find(target.blueprint_id());
-    if (known != priority_places_.end()) return known->second;
+    // A category is a set of blueprints, so one answer does for all that have the same ones.
+    CategoryIndex& index = CategoryIndex::of(Side::Match);
+    const u32 set = target.categories().number_in(index, Side::Match);
+    if (set < priority_places_.size() && priority_places_[set] != kNotAsked)
+        return priority_places_[set];
     i32 place = -1;
     lua_rawgeti(L, LUA_REGISTRYINDEX, targeting_priorities_ref);
     const int list = lua_gettop(L);
@@ -1296,7 +1299,8 @@ i32 Weapon::priority_place(const Entity& target, lua_State* L) const {
         lua_pop(L, 1);
     }
     lua_settop(L, list - 1);
-    priority_places_.emplace(target.blueprint_id(), place);
+    if (set >= priority_places_.size()) priority_places_.resize(set + 1, kNotAsked);
+    priority_places_[set] = place;
     return place;
 }
 
@@ -1497,61 +1501,32 @@ u32 Weapon::pick_unit(const Unit& owner, const EntityRegistry& registry,
     auto best_status = RangeStatus::TooFar;
     i32 best_place = kNoPlace;
     f32 best_score = std::numeric_limits<f32>::infinity();
+    // OSC_TARGETSCAN logs each candidate and why it was refused.
+    static const bool target_scan = std::getenv("OSC_TARGETSCAN") != nullptr;
 
     // Not among the units alone: a decoy is none.
-    for (u32 id : registry.collect_in_radius(at.x, at.z, scan ? scan->radius : sweep_radius(),
-                                             EntityRegistry::Among::AllButProps)) {
-        const auto* e = registry.find(id);
-        const Unit* const of = e && !e->destroyed() ? taken_for(*e) : nullptr;
-        if (!of || of->is_killed()) continue;
-        if (!is_automatic_target(owner, *e, sim)) continue;
-        if (std::any_of(given_up.begin(), given_up.end(), // (0x005de774)
-                        [&](const GivenUp& g) { return g.target == id; }))
-            continue;
-        if (scan && scan->within &&
-            !box_surface_contact(world_collision_box(*e), *scan->within).intersects)
-            continue;
-        // The cheapest question first: most of what is near is not on the list.
-        const auto& unit = *of;
+    i32 asked_about = -1; // the army, and whether it is an enemy
+    bool enemy = false;
+    const auto near = registry.find_in_radius(
+        at.x, at.z, scan ? scan->radius : sweep_radius(), EntityRegistry::Among::UnitsAndDecoys,
+        [&](const Entity& e) {
+            if (e.army() != asked_about) {
+                asked_about = e.army();
+                enemy = is_automatic_target(owner, e, sim);
+            }
+            if (!enemy) return false;
+            const Unit* const of = taken_for(e);
+            return of && !of->is_killed() && priority_place(*of, L) >= 0;
+        });
+    for (const auto& [id, e] : near) {
+        const auto& unit = *taken_for(*e);
         const i32 place = priority_place(unit, L);
-        if (place < 0 || place > best_place) continue;
-        // Decoys are found with their unit (Moho 0x1028c471).
-        if (e->is_decoy() && !is_within(owner, unit.position(), owner.lookout(L))) continue;
-        const bool airborne = unit.layer() == "Air";
-        const Vector3& there = e->position();
+        if (place > best_place) continue;
+        if (std::any_of(given_up.begin(), given_up.end(), // (0x005de774)
+                        [&, id = id](const GivenUp& g) { return g.target == id; }))
+            continue;
 
-        // OSC_TARGETSCAN logs each candidate and why it was refused.
-        static const bool target_scan = std::getenv("OSC_TARGETSCAN") != nullptr;
-        const char* refused = nullptr;
-        RangeStatus status = RangeStatus::TooFar;
-        // Of the enemy's units it finds only those its army knows of: detected
-        // in any way, or a building it has seen (exe 0x005de657). An order is
-        // not held to this, nor to the next three (0x005de711, 0x005de71e,
-        // 0x005de7be), nor is a shot that is already being fired.
-        if (sim && (owner.army() < 0 ||
-                    !sim->knows_of(*e, static_cast<u32>(owner.army()))))
-            refused = "not known";
-        else if (unit.has_category("BENIGN")) refused = "benign";
-        else if (airborne && (unit.is_loaded() || unit.parent_entity_id() != 0))
-            refused = "cargo";
-        else if (unit.do_not_target()) refused = "do not target";
-        else if (!airborne && sim && sim->has_playable_rect() &&
-                 (there.x < sim->playable_x0() || there.x > sim->playable_x1() ||
-                  there.z < sim->playable_z0() || there.z > sim->playable_z1()))
-            refused = "outside the map";
-        else if (!is_valid_target(*e, L)) refused = "not valid";
-        else if (is_wanted_alive(owner, *e, registry)) refused = "wanted alive";
-        else {
-            status = range_status(owner, there);
-            if ((status == RangeStatus::TooClose ||
-                 status == RangeStatus::OutOfArc) && !can_turn)
-                refused = "too close or beside";
-            else if (owner.need_unpack() && status != RangeStatus::InRange)
-                refused = "would have to unpack";
-            else if (best != 0 && status > best_status)
-                refused = "out of range";
-        }
-        if (refused && !target_scan) continue;
+        const Vector3& there = e->position();
         const Vector3 back{at.x - there.x, at.y - there.y, at.z - there.z};
         f32 score = back.x * back.x + back.z * back.z;
         if (by_bearing) {
@@ -1561,23 +1536,61 @@ u32 Weapon::pick_unit(const Unit& owner, const EntityRegistry& registry,
             score = (back.x * forward.x + back.y * forward.y +
                      back.z * forward.z) * inverse;
         }
+        const bool present = id == target_entity_id;
+        const auto better = [&](i32 counts, f32 counted) {
+            return counts < best_place ||
+                   (target_entity_id == 0
+                        ? counted < best_score
+                        : best != target_entity_id && (counted < best_score || present));
+        };
+        // What follows only makes a candidate worse, and costs more the further down it stands.
+        // Most of those that are near are no better even so.
+        if (!target_scan && !better(place, score)) continue;
+        const RangeStatus status = range_status(owner, there);
         const f32 counted = status == RangeStatus::InRange || auto_initiate_attack ? score
                             : by_bearing                                           ? score + 4.0f
                                                                                    : score * 4.0f;
+        if (!target_scan && !better(place, counted)) continue;
+        if (scan && scan->within && !collision_box_in(*e, *scan->within)) continue;
+        // Decoys are found with their unit (Moho 0x1028c471).
+        if (e->is_decoy() && !is_within(owner, unit.position(), owner.lookout(L))) continue;
+
+        const char* refused = nullptr;
+        const bool airborne = unit.layer() == "Air";
+        if ((status == RangeStatus::TooClose || status == RangeStatus::OutOfArc) && !can_turn)
+            refused = "too close or beside";
+        else if (owner.need_unpack() && status != RangeStatus::InRange)
+            refused = "would have to unpack";
+        else if (best != 0 && status > best_status)
+            refused = "out of range";
+        // Of the enemy's units it finds only those its army knows of: detected
+        // in any way, or a building it has seen (exe 0x005de657). An order is
+        // not held to this, nor to the next three (0x005de711, 0x005de71e,
+        // 0x005de7be), nor is a shot that is already being fired.
+        else if (sim && (owner.army() < 0 ||
+                         !sim->knows_of(*e, static_cast<u32>(owner.army()))))
+            refused = "not known";
+        else if (unit.has_category(kBenign)) refused = "benign";
+        else if (airborne && (unit.is_loaded() || unit.parent_entity_id() != 0))
+            refused = "cargo";
+        else if (unit.do_not_target()) refused = "do not target";
+        else if (!airborne && sim && sim->has_playable_rect() &&
+                 (there.x < sim->playable_x0() || there.x > sim->playable_x1() ||
+                  there.z < sim->playable_z0() || there.z > sim->playable_z1()))
+            refused = "outside the map";
+        else if (!is_valid_target(*e, L)) refused = "not valid";
+        else if (is_wanted_alive(owner, *e, registry)) refused = "wanted alive";
+        if (refused && !target_scan) continue;
+
         const i32 counts = seen_ever(sim, owner.army(), *e) ? place : kNoPlace;
-        const bool present = id == target_entity_id;
-        const bool better =
-            counts < best_place ||
-            (target_entity_id == 0
-                 ? counted < best_score
-                 : best != target_entity_id && (counted < best_score || present));
+        const bool takes = better(counts, counted);
         // Is the ground in the way? Retail asks before it compares (0x101c5058); a
         // walk over the ground costs more than all the rest here together, and for
         // one that is no better than the best so far the answer changes nothing.
-        if (!refused && (better || target_scan) && terrain &&
+        if (!refused && (takes || target_scan) && terrain &&
             ai_test_for_terrain_blockage(owner, there, ballistic_arc, *terrain)) {
             refused = "terrain";
-            if (better) ++terrain_blocked_candidates;
+            if (takes) ++terrain_blocked_candidates;
         }
         if (target_scan)
             spdlog::info("[targetscan] {}/{} -> #{} {} army={} at "
@@ -1586,7 +1599,7 @@ u32 Weapon::pick_unit(const Unit& owner, const EntityRegistry& registry,
                          e->army(), there.x, there.y, there.z, place,
                          static_cast<int>(status), score,
                          refused ? refused : "eligible");
-        if (refused || !better) continue;
+        if (refused || !takes) continue;
         best = id;
         best_status = status;
         best_place = counts;
@@ -1622,17 +1635,18 @@ u32 Weapon::pick_projectile(const Unit& owner, EntityRegistry& registry,
     const Vector3& at = owner.position();
     u32 best = 0;
     f32 nearest = std::numeric_limits<f32>::infinity();
-    for (u32 id : registry.collect_in_radius(at.x, at.z, sweep_radius(),
-                                             EntityRegistry::Among::Others)) {
-        const auto* e = registry.find(id);
-        if (!e || !e->is_projectile() || e->destroyed()) continue;
-        if (!is_automatic_target(owner, *e, sim) || e->do_not_target()) continue;
-        if (!is_valid_target(*e, L)) continue;
+    const auto near = registry.find_in_radius(
+        at.x, at.z, sweep_radius(), EntityRegistry::Among::Others, [&](const Entity& e) {
+            return e.is_projectile() && !e.do_not_target() && is_automatic_target(owner, e, sim);
+        });
+    for (const auto& [id, e] : near) {
         const Vector3& there = e->position();
-        if (range_status(owner, there) != RangeStatus::InRange) continue;
         const f32 dx = there.x - at.x, dz = there.z - at.z;
         const f32 distance = dx * dx + dz * dz;
-        if (distance >= nearest) continue;
+        // The kinds that it may shoot at cost the most to ask.
+        if (distance >= nearest || range_status(owner, there) != RangeStatus::InRange ||
+            !is_valid_target(*e, L))
+            continue;
         const auto& missile = static_cast<const Projectile&>(*e);
         if (shooters_of(missile, registry) >= missile.desired_shooter_cap)
             continue; // 0x005ded23

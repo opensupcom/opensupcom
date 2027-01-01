@@ -9,6 +9,7 @@
 #include "sim/unit.hpp"
 #include "lua/lua_handles.hpp"
 #include "lua/lua_state.hpp"
+#include "lua/moho_bindings.hpp"
 #include "lua/string_bindings.hpp"
 #include "core/color.hpp"
 #include "core/log.hpp"
@@ -94,22 +95,19 @@ static int l_io_dir(lua_State* L) {
     return 1;
 }
 
-/// The Windows folders by name.
+/// The Windows folders by name. PERSONAL is the player's Documents, where their maps and mods
+/// are. LOCAL_APPDATA is our own folder and not the system's: FAF's init file deletes every file
+/// in <LOCAL_APPDATA>/Gas Powered Games/Supreme Commander Forged Alliance/cache, and in the
+/// system's those are the original game's.
 static int l_SHGetFolderPath(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     std::string result;
 
-#ifdef _WIN32
-    wchar_t path[MAX_PATH];
     if (std::strcmp(name, "LOCAL_APPDATA") == 0) {
-        if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr,
-                                        0, path))) {
-            int len = WideCharToMultiByte(CP_UTF8, 0, path, -1, nullptr, 0, nullptr, nullptr);
-            result.resize(len - 1);
-            WideCharToMultiByte(CP_UTF8, 0, path, -1, result.data(), len, nullptr, nullptr);
-            result += "/";
-        }
+        result = user_data_root(L).generic_string() + "/";
     } else if (std::strcmp(name, "PERSONAL") == 0) {
+#ifdef _WIN32
+        wchar_t path[MAX_PATH];
         if (SUCCEEDED(
                 SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, path))) {
             int len = WideCharToMultiByte(CP_UTF8, 0, path, -1, nullptr, 0, nullptr, nullptr);
@@ -117,16 +115,12 @@ static int l_SHGetFolderPath(lua_State* L) {
             WideCharToMultiByte(CP_UTF8, 0, path, -1, result.data(), len, nullptr, nullptr);
             result += "/";
         }
-    }
 #else
-    const char* home = std::getenv("HOME");
-    if (!home) home = "/tmp";
-    if (std::strcmp(name, "LOCAL_APPDATA") == 0) {
-        result = std::string(home) + "/.local/share/";
-    } else if (std::strcmp(name, "PERSONAL") == 0) {
+        const char* home = std::getenv("HOME");
+        if (!home) home = "/tmp";
         result = std::string(home) + "/Documents/";
-    }
 #endif
+    }
 
     std::replace(result.begin(), result.end(), '\\', '/');
     lua_pushstring(L, result.c_str());

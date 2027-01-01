@@ -112,21 +112,31 @@ private:
         constexpr i32 kBlock = 8;
         const u32 key = static_cast<u32>(at.z / kBlock) << 16 | static_cast<u32>(at.x / kBlock);
         auto [entry, first] = near_.try_emplace(key);
-        const f32 size = std::max(body.size_x, body.size_z);
+        Block& block = entry->second;
         if (first) {
-            const f32 side = kBlock + size;
-            entry->second = obstacles_near(route_.unit_, sim_.entity_registry(),
-                                           static_cast<f32>(at.x / kBlock * kBlock) + side * .5f,
-                                           static_cast<f32>(at.z / kBlock * kBlock) + side * .5f,
-                                           side * .70710678f, heed == Heed::All);
+            const f32 side = kBlock + std::max(body.size_x, body.size_z);
+            block.units = obstacles_near(route_.unit_, sim_.entity_registry(),
+                                         static_cast<f32>(at.x / kBlock * kBlock) + side * .5f,
+                                         static_cast<f32>(at.z / kBlock * kBlock) + side * .5f,
+                                         side * .70710678f, heed == Heed::All);
         }
-        return std::any_of(entry->second.begin(), entry->second.end(),
-                           [&](const Obstacle& o) { return obstacle_on(body, at, o); });
+        const u64 bit = u64{1} << (at.z % kBlock * kBlock + at.x % kBlock);
+        if (!(block.asked & bit)) { // a search comes to most ogrids from several sides
+            block.asked |= bit;
+            if (std::any_of(block.units.begin(), block.units.end(),
+                            [&](const Obstacle& o) { return obstacle_on(body, at, o); }))
+                block.taken |= bit;
+        }
+        return block.taken & bit;
     }
+    struct Block {
+        std::vector<Obstacle> units;
+        u64 asked = 0, taken = 0; ///< by the ogrid
+    };
 
     Route& route_;
     SimState& sim_;
-    std::unordered_map<u32, std::vector<Obstacle>> near_; // looked up only
+    std::unordered_map<u32, Block> near_; // looked up only
 };
 
 Route::Route(const Unit& unit) : unit_(unit) {}
@@ -412,8 +422,10 @@ bool Route::skip_ahead(SimState& sim) {
     for (int i = last; i >= first; --i) {
         const Ogrid entry = ogrid(path_[static_cast<size_t>(i)]);
         if (reach <= distance(entry, at_) && i != first) continue;
-        const bool clear = can_walk(sim, at_, entry) &&
-            (steps(entry, at_) > 1 ? clear_way_to(sim, entry) : clear_between(sim, entry, entry));
+        // Whether somebody stands there first: the ground is asked ogrid by ogrid.
+        const bool clear =
+            (steps(entry, at_) > 1 ? clear_way_to(sim, entry) : clear_between(sim, entry, entry)) &&
+            can_walk(sim, at_, entry);
         if (clear) start_clear_ = true;
         else if (start_clear_ || interrupted_) continue;
         if (i == 0 && last > first &&

@@ -68,6 +68,8 @@ how, the answer was looked up in the original program:
 
 The C++ added here was then written anew. The shaders were written after reading the game's shaders. They calculate the same thing
 with the same constants, because the picture has to match, so some lines come out alike: there are not many ways to write them.
+A check (`tools/audit_shader_copies.py`) brings both to the same words and looks for equal pieces: the longest is a loop over
+seven samples.
 Where a comment or a test has to show what a script of the game asks of the engine, it quotes a line or a few of that script and
 says where it is. The engine was not written by people who had never seen the original either.
 

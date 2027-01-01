@@ -21,9 +21,11 @@ already is in the [changelog](CHANGELOG.md), under 0.3.0.
 5. **Closer to the original:** shimmering air over fire, explosions and behind strategic missiles, and radar and sight
    at the right moment of a step.
 6. **A replay that goes wrong says where,** so that a report helps to find the reason.
-7. **Measure at the end** what we measured at the start: large, late matches with both games, and how many units can
+7. **Nothing outside our own folders is ever changed,** also not by FAF's start script, so that nobody who plays the
+   original game or FAF beside it has to worry.
+8. **Measure at the end** what we measured at the start: large, late matches with both games, and how many units can
    fight before the game slows down.
-8. **Play the same matches and replays** on a Mac, on Windows and on Linux once more, to their last moment.
+9. **Play the same matches and replays** on a Mac, on Windows and on Linux once more, to their last moment.
 
 ## After that
 

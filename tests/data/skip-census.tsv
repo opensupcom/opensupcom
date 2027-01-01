@@ -143,6 +143,7 @@ kennel_gate	install-faf
 keymap_gate_faf	install-faf
 keymap_gate_vanilla	install-vanilla
 parser_real_files	archives
+shader_copies	archives
 keymap_shadow_audit	archives
 keymap_vocabulary_audit	archives
 linebuild_gate_faf	install-faf

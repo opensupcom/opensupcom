@@ -18,10 +18,33 @@ EntityRegistry::EntityRegistry() = default;
 EntityRegistry::~EntityRegistry() = default;
 
 EntityRegistry::Kind EntityRegistry::kind_of(const Entity& e) {
-    return e.is_unit() ? kUnit : e.is_prop() ? kProp : kOther;
+    return e.is_unit()     ? kUnit
+           : e.is_prop()   ? kProp
+           : e.is_shield() ? kShield
+           : e.is_decoy()  ? kDecoy
+                           : kOther;
+}
+
+bool EntityRegistry::in(Among among, Kind kind) {
+    switch (among) {
+    case Among::All: return true;
+    case Among::Units: return kind == kUnit;
+    case Among::UnitsAndDecoys: return kind == kUnit || kind == kDecoy;
+    case Among::Shields: return kind == kShield;
+    case Among::Others: return kind != kUnit && kind != kProp;
+    case Among::AllButProps: return kind != kProp;
+    }
+    return true;
 }
 
 namespace {
+/// Entity::collision_reach, or below 0 for what has no body.
+f32 body_reach(const Entity& e) {
+    return e.collision_shape().type == CollisionShapeType::NONE ? -1.0f : e.collision_reach();
+}
+
+bool is_ball(const Entity& e) { return e.collision_shape().type == CollisionShapeType::SPHERE; }
+
 /// Where `id` is or belongs in a list by ascending id.
 auto place_in(std::vector<Entity*>& list, u32 id) {
     return std::lower_bound(list.begin(), list.end(), id,
@@ -34,13 +57,20 @@ bool EntityRegistry::is_dome(const Entity& e) const {
 }
 
 void EntityRegistry::notify_collision_shape_changed(const Entity& entity) {
+    if (grid_initialized_ && entity.grid_cell_x() >= 0) {
+        auto& entry = entry_in_grid(entity);
+        entry.reach = body_reach(entity);
+        entry.ball = is_ball(entity);
+    }
     const auto& s = entity.collision_shape();
     if (s.type == CollisionShapeType::NONE) return;
     // A dome is many times larger than anything else and would widen every query for
     // the rest of the game. There are few: bodies_in_rect asks each. The
     // shield of a single unit is no larger than some unit is, and there can be hundreds:
     // those are found in the grid like the units.
-    if (!entity.is_shield()) {
+    if (entity.is_prop()) {
+        max_prop_bound_ = std::max(max_prop_bound_, entity.collision_reach());
+    } else if (!entity.is_shield()) {
         max_collision_bound_ = std::max(max_collision_bound_, entity.collision_reach());
     } else if (is_dome(entity)) {
         const u32 id = entity.entity_id();
@@ -63,25 +93,26 @@ std::vector<u32> EntityRegistry::bodies_in_rect(
     // rectangle grows by the largest body there is, and the hits are then checked one by one. A
     // body that has shrunk only costs time.
     std::vector<u32> ids;
+    const auto near = [&](const GridEntry& at) { // most are out of reach already
+        return at.reach >= 0 && at.x + at.reach >= x0 && at.x - at.reach <= x1 &&
+               at.z + at.reach >= z0 && at.z - at.reach <= z1;
+    };
     const auto consider = [&](u32 id, const Entity& e) {
-        if (!entity_has_collision_volume(e)) return;
-        const Vector3& p = e.position();
-        const f32 reach = e.collision_reach(); // most are out of reach already
-        if (p.x + reach < x0 || p.x - reach > x1 || p.z + reach < z0 || p.z - reach > z1)
-            return;
         const auto b = entity_collision_bounds(e);
         if (b.centre.x+b.half.x < x0 || b.centre.x-b.half.x > x1 ||
             b.centre.z+b.half.z < z0 || b.centre.z-b.half.z > z1)
             return;
         ids.push_back(id);
     };
-    visit_near(x0-max_collision_bound_, z0-max_collision_bound_,
-               x1+max_collision_bound_, z1+max_collision_bound_, among,
-               [&](u32 id, const Entity& e) {
-                   if (!is_dome(e)) consider(id, e);
+    const f32 most = among == Among::All ? std::max(max_collision_bound_, max_prop_bound_)
+                                         : max_collision_bound_;
+    visit_near(x0-most, z0-most, x1+most, z1+most, among,
+               near, [&](const GridEntry& at) {
+                   if (!is_dome(*at.e)) consider(at.id, *at.e);
                }, with_going);
     for (u32 id : dome_ids_) // or was one: it shrank, or something larger came
-        if (const Entity* e = find(id); e && is_dome(*e) && (with_going || !e->destroyed()))
+        if (Entity* e = find(id); e && is_dome(*e) && (with_going || !e->destroyed()) &&
+                                  near(entry_of(*e)))
             consider(id, *e);
     std::sort(ids.begin(), ids.end());
     return ids;
@@ -228,13 +259,7 @@ u32 EntityRegistry::register_entity(std::unique_ptr<Entity> entity) {
                 std::lower_bound(army_ids.begin(), army_ids.end(), id), id);
     }
 
-    if (grid_initialized_) {
-        auto* e = entities_[id].get();
-        i32 cx, cz;
-        world_to_cell(e->position().x, e->position().z, cx, cz);
-        grid_insert(*e, cx, cz);
-        e->set_grid_cell(cx, cz);
-    }
+    if (grid_initialized_) grid_insert(*registered);
 
     return id;
 }
@@ -253,11 +278,7 @@ void EntityRegistry::unregister_entity(u32 id) {
         if (CombatTally::on()) CombatTally::instance().gone(id);
         // On every way out, so that sound loops and the like never stay behind.
         if (on_unregister_) on_unregister_(*it->second);
-        if (grid_initialized_) {
-            i32 cx = it->second->grid_cell_x();
-            i32 cz = it->second->grid_cell_z();
-            if (cx >= 0) grid_remove(*it->second, cx, cz);
-        }
+        if (grid_initialized_ && it->second->grid_cell_x() >= 0) grid_remove(*it->second);
         if (it->second->awake()) {
             const auto at = place_in(awake_list_, id);
             if (at != awake_list_.end() && *at == it->second.get()) awake_list_.erase(at);
@@ -269,6 +290,7 @@ void EntityRegistry::unregister_entity(u32 id) {
         } else {
             ++prop_clock_;
         }
+        if (!it->second->destroyed()) note_gone(id);
         it->second->set_registry(nullptr);
         // The object is freed in flush_destroyed(): the caller may be its own update().
         it->second->mark_destroyed();
@@ -351,84 +373,96 @@ void EntityRegistry::flush_destroyed() {
 void EntityRegistry::init_spatial_grid(u32 map_width, u32 map_height) {
     for (const auto& [id, e] : entities_)
         e->set_grid_cell(-1, -1);
+    props_in_.cover(map_width, map_height);
+    bodies_in_.cover(map_width, map_height);
     grid_cells_.clear();
-
-    grid_width_ = (map_width + CELL_SIZE - 1) / CELL_SIZE;
-    grid_height_ = (map_height + CELL_SIZE - 1) / CELL_SIZE;
-    if (grid_width_ == 0) grid_width_ = 1;
-    if (grid_height_ == 0) grid_height_ = 1;
-    grid_cells_.resize(static_cast<size_t>(grid_width_) * grid_height_);
+    grid_cells_.resize(props_in_.cells());
+    body_cells_.clear();
+    body_cells_.resize(bodies_in_.cells());
+    bodies_in_cell_.assign(bodies_in_.cells(), 0);
     cell_changed_.assign(grid_cells_.size(), ++prop_clock_);
     grid_initialized_ = true;
 
     // Those that were made before the grid.
-    for (const auto& [id, e] : entities_) {
-        i32 cx, cz;
-        world_to_cell(e->position().x, e->position().z, cx, cz);
-        grid_insert(*e, cx, cz);
-        e->set_grid_cell(cx, cz);
-    }
+    for (const auto& [id, e] : entities_) grid_insert(*e);
 
     spdlog::info("Spatial hash grid: {}x{} cells (cell_size={}u, {} entities indexed)",
-                 grid_width_, grid_height_, CELL_SIZE, entities_.size());
+                 props_in_.width, props_in_.height, CELL_SIZE, entities_.size());
 }
 
-void EntityRegistry::world_to_cell(f32 wx, f32 wz, i32& cx, i32& cz) const {
-    cx = static_cast<i32>(std::floor(wx / static_cast<f32>(CELL_SIZE)));
-    cz = static_cast<i32>(std::floor(wz / static_cast<f32>(CELL_SIZE)));
-    cx = std::clamp(cx, 0, static_cast<i32>(grid_width_) - 1);
-    cz = std::clamp(cz, 0, static_cast<i32>(grid_height_) - 1);
+void EntityRegistry::Raster::cover(u32 map_width, u32 map_height) {
+    width = std::max(1u, (map_width + size - 1) / size);
+    height = std::max(1u, (map_height + size - 1) / size);
 }
 
-size_t EntityRegistry::cell_index(i32 cx, i32 cz) const {
-    return static_cast<size_t>(cz) * grid_width_ + static_cast<size_t>(cx);
+void EntityRegistry::Raster::cell_at(f32 wx, f32 wz, i32& cx, i32& cz) const {
+    const auto cell = [this](f32 at, u32 count) {
+        return static_cast<i32>(std::clamp(std::floor(at / static_cast<f32>(size)), 0.0f,
+                                           static_cast<f32>(count - 1)));
+    };
+    cx = cell(wx, width);
+    cz = cell(wz, height);
 }
 
-void EntityRegistry::grid_insert(Entity& e, i32 cx, i32 cz) {
+EntityRegistry::GridEntry EntityRegistry::entry_of(Entity& e) {
+    return {&e, e.entity_id(), is_ball(e), e.position().x, e.position().z, body_reach(e)};
+}
+
+EntityRegistry::GridEntry& EntityRegistry::entry_in_grid(const Entity& e) {
+    return entries_in(kind_of(e), e.grid_cell_x(), e.grid_cell_z())[e.grid_slot()];
+}
+
+void EntityRegistry::grid_insert(Entity& e) {
     const Kind kind = kind_of(e);
-    const size_t at = cell_index(cx, cz);
-    grid_cells_[at].of[kind].push_back({e.entity_id(), &e});
-    if (kind != kProp) return;
+    i32 cx, cz;
+    raster_of(kind).cell_at(e.position().x, e.position().z, cx, cz);
+    auto& entries = entries_in(kind, cx, cz);
+    e.set_grid_cell(cx, cz);
+    e.set_grid_slot(static_cast<u32>(entries.size()));
+    entries.push_back(entry_of(e));
+    if (kind != kProp) {
+        ++bodies_in_cell_[bodies_in_.index(cx, cz)];
+        return;
+    }
     note_prop_height(e, cx, cz);
-    cell_changed_[at] = ++prop_clock_;
+    cell_changed_[props_in_.index(cx, cz)] = ++prop_clock_;
 }
 
 void EntityRegistry::note_look(Entity& prop) {
     prop.set_look(++prop_clock_);
     if (grid_initialized_ && prop.grid_cell_x() >= 0)
-        cell_changed_[cell_index(prop.grid_cell_x(), prop.grid_cell_z())] = prop_clock_;
+        cell_changed_[props_in_.index(prop.grid_cell_x(), prop.grid_cell_z())] = prop_clock_;
 }
 
 void EntityRegistry::note_prop_height(const Entity& prop, i32 cx, i32 cz) {
-    GridCell& cell = grid_cells_[cell_index(cx, cz)];
+    GridCell& cell = grid_cells_[props_in_.index(cx, cz)];
     cell.prop_lo = std::min(cell.prop_lo, prop.position().y);
     cell.prop_hi = std::max(cell.prop_hi, prop.position().y);
 }
 
 EntityRegistry::PropBox EntityRegistry::prop_box(size_t index) const {
     const GridCell& cell = grid_cells_[index];
-    const u32 cx = static_cast<u32>(index % grid_width_), cz = static_cast<u32>(index / grid_width_);
+    const u32 cx = static_cast<u32>(index % props_in_.width),
+              cz = static_cast<u32>(index / props_in_.width);
     // What is beyond the map is in the cells at its edge.
     constexpr f32 kSize = static_cast<f32>(CELL_SIZE), kBeyond = 1000.0f;
     return {{cx == 0 ? -kBeyond : static_cast<f32>(cx) * kSize, cell.prop_lo,
              cz == 0 ? -kBeyond : static_cast<f32>(cz) * kSize},
-            {static_cast<f32>(cx + 1) * kSize + (cx + 1 == grid_width_ ? kBeyond : 0.0f),
+            {static_cast<f32>(cx + 1) * kSize + (cx + 1 == props_in_.width ? kBeyond : 0.0f),
              cell.prop_hi,
-             static_cast<f32>(cz + 1) * kSize + (cz + 1 == grid_height_ ? kBeyond : 0.0f)}};
+             static_cast<f32>(cz + 1) * kSize + (cz + 1 == props_in_.height ? kBeyond : 0.0f)}};
 }
 
-void EntityRegistry::grid_remove(const Entity& e, i32 cx, i32 cz) {
+void EntityRegistry::grid_remove(const Entity& e) {
     const Kind kind = kind_of(e);
-    const size_t at = cell_index(cx, cz);
-    if (kind == kProp) cell_changed_[at] = ++prop_clock_;
-    auto& cell = grid_cells_[at].of[kind];
-    auto it = std::find_if(cell.begin(), cell.end(), [&e](const GridEntry& ge) {
-        return ge.e == &e;
-    });
-    if (it != cell.end()) {
-        *it = cell.back(); // swap-and-pop for O(1) removal
-        cell.pop_back();
-    }
+    const i32 cx = e.grid_cell_x(), cz = e.grid_cell_z();
+    if (kind == kProp) cell_changed_[props_in_.index(cx, cz)] = ++prop_clock_;
+    else --bodies_in_cell_[bodies_in_.index(cx, cz)];
+    auto& cell = entries_in(kind, cx, cz);
+    // The last one takes its place.
+    cell[e.grid_slot()] = cell.back();
+    cell.back().e->set_grid_slot(e.grid_slot());
+    cell.pop_back();
 }
 
 bool EntityRegistry::note_bad_position(const Entity& entity) {
@@ -439,20 +473,18 @@ bool EntityRegistry::note_bad_position(const Entity& entity) {
 void EntityRegistry::notify_position_changed(Entity& entity) {
     if (!grid_initialized_) return;
 
-    i32 new_cx, new_cz;
-    world_to_cell(entity.position().x, entity.position().z, new_cx, new_cz);
-
-    i32 old_cx = entity.grid_cell_x();
-    i32 old_cz = entity.grid_cell_z();
-
-    if (old_cx == new_cx && old_cz == new_cz) { // same cell, no update
-        if (entity.is_prop()) note_prop_height(entity, new_cx, new_cz);
+    const Kind kind = kind_of(entity);
+    i32 cx, cz;
+    raster_of(kind).cell_at(entity.position().x, entity.position().z, cx, cz);
+    if (entity.grid_cell_x() == cx && entity.grid_cell_z() == cz) {
+        auto& entry = entries_in(kind, cx, cz)[entity.grid_slot()];
+        entry.x = entity.position().x;
+        entry.z = entity.position().z;
+        if (kind == kProp) note_prop_height(entity, cx, cz);
         return;
     }
-
-    if (old_cx >= 0) grid_remove(entity, old_cx, old_cz);
-    grid_insert(entity, new_cx, new_cz);
-    entity.set_grid_cell(new_cx, new_cz);
+    if (entity.grid_cell_x() >= 0) grid_remove(entity);
+    grid_insert(entity);
 }
 
 namespace {
@@ -465,35 +497,32 @@ void sort_canonical(std::vector<u32>& ids) {
 
 } // namespace
 
-template <typename F>
-void EntityRegistry::visit_near(f32 x0, f32 z0, f32 x1, f32 z1, Among among, F&& fn,
+template <typename Ask, typename F>
+void EntityRegistry::visit_near(f32 x0, f32 z0, f32 x1, f32 z1, Among among, Ask&& ask, F&& fn,
                                 bool with_going) const {
-    const auto wanted = [among](Kind kind) {
-        switch (among) {
-        case Among::All: return true;
-        case Among::Units: return kind == kUnit;
-        case Among::Others: return kind == kOther;
-        case Among::AllButProps: return kind != kProp;
-        }
-        return true;
-    };
     if (!grid_initialized_) {
         for (const auto& [id, e] : entities_)
-            if ((with_going || !e->destroyed()) && wanted(kind_of(*e))) fn(id, *e);
+            if ((with_going || !e->destroyed()) && in(among, kind_of(*e)))
+                if (const GridEntry entry = entry_of(*e); ask(entry)) fn(entry);
         return;
     }
-    i32 cx_min, cz_min, cx_max, cz_max;
-    world_to_cell(x0, z0, cx_min, cz_min);
-    world_to_cell(x1, z1, cx_max, cz_max);
-    for (i32 cz = cz_min; cz <= cz_max; ++cz)
-        for (i32 cx = cx_min; cx <= cx_max; ++cx) {
-            const GridCell& cell = grid_cells_[cell_index(cx, cz)];
-            for (const Kind kind : {kUnit, kProp, kOther}) {
-                if (!wanted(kind)) continue;
-                for (const auto& entry : cell.of[kind])
-                    if (with_going || !entry.e->destroyed()) fn(entry.id, *entry.e);
-            }
-        }
+    const auto visit = [&](const std::vector<GridEntry>& entries) {
+        for (const auto& entry : entries)
+            if (ask(entry) && (with_going || !entry.e->destroyed())) fn(entry);
+    };
+    const auto each_cell = [&](const Raster& raster, auto&& at) {
+        i32 x_first, z_first, x_last, z_last;
+        raster.cell_at(x0, z0, x_first, z_first);
+        raster.cell_at(x1, z1, x_last, z_last);
+        for (i32 cz = z_first; cz <= z_last; ++cz)
+            for (i32 cx = x_first; cx <= x_last; ++cx) at(raster.index(cx, cz));
+    };
+    each_cell(bodies_in_, [&](size_t cell) {
+        if (bodies_in_cell_[cell] == 0) return;
+        for (const Kind kind : {kUnit, kDecoy, kShield, kOther})
+            if (in(among, kind)) visit(body_cells_[cell][kind]);
+    });
+    if (in(among, kProp)) each_cell(props_in_, [&](size_t cell) { visit(grid_cells_[cell].props); });
 }
 
 std::vector<u32> EntityRegistry::collect_in_radius(f32 x, f32 z, f32 radius,
@@ -501,12 +530,29 @@ std::vector<u32> EntityRegistry::collect_in_radius(f32 x, f32 z, f32 radius,
     std::vector<u32> result;
     const f32 r2 = radius * radius;
     visit_near(x - radius, z - radius, x + radius, z + radius, among,
-               [&](u32 id, const Entity& e) {
-                   const f32 dx = e.position().x - x;
-                   const f32 dz = e.position().z - z;
-                   if (dx * dx + dz * dz <= r2) result.push_back(id);
-               });
+               [&](const GridEntry& at) {
+                   const f32 dx = at.x - x, dz = at.z - z;
+                   return dx * dx + dz * dz <= r2;
+               },
+               [&](const GridEntry& at) { result.push_back(at.id); });
     sort_canonical(result);
+    return result;
+}
+
+std::vector<EntityRegistry::Found> EntityRegistry::find_in_radius(
+        f32 x, f32 z, f32 radius, Among among,
+        const std::function<bool(const Entity&)>& wanted) const {
+    std::vector<Found> result;
+    const f32 r2 = radius * radius;
+    visit_near(x - radius, z - radius, x + radius, z + radius, among,
+               [&](const GridEntry& at) {
+                   const f32 dx = at.x - x, dz = at.z - z;
+                   return dx * dx + dz * dz <= r2;
+               },
+               [&](const GridEntry& at) {
+                   if (wanted(*at.e)) result.push_back({at.id, at.e});
+               });
+    std::sort(result.begin(), result.end(), [](const Found& a, const Found& b) { return a.id < b.id; });
     return result;
 }
 
@@ -515,10 +561,11 @@ std::vector<u32> EntityRegistry::rect_query(f32 x0, f32 z0, f32 x1, f32 z1,
     std::vector<u32> result;
     if (x0 > x1) std::swap(x0, x1);
     if (z0 > z1) std::swap(z0, z1);
-    visit_near(x0, z0, x1, z1, among, [&](u32 id, const Entity& e) {
-        const f32 ex = e.position().x, ez = e.position().z;
-        if (ex >= x0 && ex <= x1 && ez >= z0 && ez <= z1) result.push_back(id);
-    }, with_going);
+    visit_near(x0, z0, x1, z1, among,
+               [&](const GridEntry& at) {
+                   return at.x >= x0 && at.x <= x1 && at.z >= z0 && at.z <= z1;
+               },
+               [&](const GridEntry& at) { result.push_back(at.id); }, with_going);
     sort_canonical(result);
     return result;
 }
@@ -536,30 +583,84 @@ bool EntityRegistry::any_site_near(f32 x0, f32 z0, f32 x1, f32 z1,
                                    const std::function<bool(const Entity&)>& is_it) const {
     bool found = false;
     visit_near(x0 - max_site_reach_, z0 - max_site_reach_, x1 + max_site_reach_,
-               z1 + max_site_reach_, Among::Units, [&](u32, const Entity& e) {
-                   if (found) return;
-                   const f32 reach = e.site_reach();
-                   const auto& p = e.position();
-                   found = p.x + reach >= x0 && p.x - reach <= x1 && p.z + reach >= z0 &&
-                           p.z - reach <= z1 && is_it(e);
+               z1 + max_site_reach_, Among::Units, [&](const GridEntry&) { return !found; },
+               [&](const GridEntry& at) {
+                   const f32 reach = at.e->site_reach();
+                   found = at.x + reach >= x0 && at.x - reach <= x1 && at.z + reach >= z0 &&
+                           at.z - reach <= z1 && is_it(*at.e);
                });
     return found;
 }
 
-std::vector<Entity*> EntityRegistry::units_touching(f32 x, f32 z, f32 reach) const {
+std::vector<Entity*> EntityRegistry::units_touching(f32 x, f32 z, f32 reach,
+                                                    f32 reach_of_balls) const {
     std::vector<Entity*> result;
-    constexpr f32 kCorner = 1.4143f;
-    const f32 most = reach + max_unit_collision_bound_;
-    visit_near(x - most, z - most, x + most, z + most, Among::Units, [&](u32, Entity& e) {
-        if (e.collision_shape().type == CollisionShapeType::NONE) return;
-        const f32 dx = e.position().x - x, dz = e.position().z - z;
-        const f32 near = std::min(reach + kCorner * e.collision_reach(), most);
-        if (dx * dx + dz * dz <= near * near) result.push_back(&e);
-    });
+    const f32 most = std::max(reach, reach_of_balls) + max_unit_collision_bound_;
+    visit_near(x - most, z - most, x + most, z + most, Among::Units,
+               [&](const GridEntry& at) {
+                   return can_touch(at, x, z, at.ball ? reach_of_balls : reach);
+               },
+               [&](const GridEntry& at) { result.push_back(at.e); });
     std::sort(result.begin(), result.end(), [](const Entity* a, const Entity* b) {
         return a->entity_id() < b->entity_id();
     });
     return result;
+}
+
+bool EntityRegistry::any_unit_touching(f32 x, f32 z, f32 reach,
+                                       const std::function<bool(const Entity&)>& is_it) const {
+    bool found = false;
+    const f32 most = reach + max_unit_collision_bound_;
+    visit_near(x - most, z - most, x + most, z + most, Among::Units,
+               [&](const GridEntry& at) { return !found && can_touch(at, x, z, reach); },
+               [&](const GridEntry& at) { found = is_it(*at.e); });
+    return found;
+}
+
+bool EntityRegistry::any_unit_on_way(const Vector3& from, const Vector3& to, f32 width,
+                                     const std::function<bool(const Entity&)>& is_it) const {
+    const f32 dx = to.x - from.x, dz = to.z - from.z;
+    const f32 length = std::sqrt(dx * dx + dz * dz);
+    if (length <= 0) return false;
+    const f32 ax = dx / length, az = dz / length, half = length * .5f;
+    const f32 mx = (from.x + to.x) * .5f, mz = (from.z + to.z) * .5f;
+    constexpr f32 kSpare = 1.0f; // far more than all rounding here
+    const auto on_way = [&](const GridEntry& at) {
+        const f32 x = at.x - mx, z = at.z - mz, far = at.reach + kSpare;
+        return std::abs(x * az - z * ax) <= width + far && std::abs(x * ax + z * az) <= half + far &&
+               can_touch(at, mx, mz, half + width) && !at.e->destroyed() && is_it(*at.e);
+    };
+    if (!grid_initialized_) {
+        return std::any_of(unit_list_.begin(), unit_list_.end(),
+                           [&](Entity* e) { return on_way(entry_of(*e)); });
+    }
+    // Row after row, the cells that the way passes within `aside`.
+    const f32 aside = width + max_unit_collision_bound_ + 2 * kSpare;
+    const auto side = static_cast<f32>(bodies_in_.size);
+    i32 x_first, z_first, x_last, z_last;
+    bodies_in_.cell_at(0, std::min(from.z, to.z) - aside, x_first, z_first);
+    bodies_in_.cell_at(0, std::max(from.z, to.z) + aside, x_last, z_last);
+    for (i32 cz = z_first; cz <= z_last; ++cz) {
+        // The part of it that is no further than that from this row; the rows at the edge of the
+        // map go on for ever.
+        f32 t0 = 0, t1 = 1;
+        if (dz != 0) {
+            const f32 low = (static_cast<f32>(cz) * side - aside - from.z) / dz,
+                      high = (static_cast<f32>(cz + 1) * side + aside - from.z) / dz;
+            if (cz > 0) (dz > 0 ? t0 : t1) = std::clamp(low, 0.0f, 1.0f);
+            if (cz + 1 < static_cast<i32>(bodies_in_.height))
+                (dz > 0 ? t1 : t0) = std::clamp(high, 0.0f, 1.0f);
+        }
+        const f32 x0 = from.x + dx * t0, x1 = from.x + dx * t1;
+        i32 row;
+        bodies_in_.cell_at(std::min(x0, x1) - aside, 0, x_first, row);
+        bodies_in_.cell_at(std::max(x0, x1) + aside, 0, x_last, row);
+        for (i32 cx = x_first; cx <= x_last; ++cx) {
+            const auto& units = body_cells_[bodies_in_.index(cx, cz)][kUnit];
+            if (std::any_of(units.begin(), units.end(), on_way)) return true;
+        }
+    }
+    return false;
 }
 
 std::vector<u32> EntityRegistry::units_in_rect(f32 x0, f32 z0, f32 x1, f32 z1) const {

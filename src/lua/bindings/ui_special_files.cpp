@@ -54,8 +54,8 @@ const SpecialFileType* lookup_type(const char* type) {
     return nullptr;
 }
 
-/// Where savegames and replays are: what a test has set, else beside the settings, else the
-/// usual place of the system.
+} // namespace
+
 fs::path user_data_root(lua_State* L) {
     lua_pushstring(L, "__osc_user_dir");
     lua_rawget(L, LUA_REGISTRYINDEX);
@@ -101,6 +101,8 @@ fs::path user_data_root(lua_State* L) {
     std::error_code ec;
     return fs::temp_directory_path(ec) / "OpenSupcom";
 }
+
+namespace {
 
 /// The Lua-visible `directory` for a type: forward slashes, trailing slash.
 ///

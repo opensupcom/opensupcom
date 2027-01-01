@@ -7,7 +7,7 @@
 namespace osc::renderer {
 
 u32 graphics_fidelity() {
-    return static_cast<u32>(std::clamp(ui::console_var_int("graphics_Fidelity", 2), 0LL, 2LL));
+    return static_cast<u32>(std::clamp(ui::console_var_int("graphics_Fidelity", 2), 1LL, 2LL));
 }
 
 PresentationSwitches PresentationSwitches::current() {

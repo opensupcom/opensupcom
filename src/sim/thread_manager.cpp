@@ -191,8 +191,10 @@ static int l_thread_destroy(lua_State* L) {
 
 void ThreadManager::kill_thread_by_coroutine(lua_State* co) {
     if (!co) return;
-    for (auto& t : threads_)
-        if (t.coroutine == co) { t.dead = true; return; }
+    if (const size_t i = index_of(co); i < threads_.size()) {
+        threads_[i].dead = true;
+        return;
+    }
     for (auto& t : pending_threads_)
         if (t.coroutine == co) { t.dead = true; return; }
 }
@@ -316,6 +318,7 @@ int ThreadManager::fork_thread(lua_State* L) {
         pending_threads_.push_back(entry);
     } else {
         threads_.push_back(entry);
+        coroutines_.push_back(co);
     }
 
     // The coroutine itself, as in retail: the scripts call coroutine.resume on it.
@@ -502,6 +505,7 @@ void ThreadManager::resume_all(u32 current_tick) {
             take_turn(t, current_tick, lua_us_this_tick);
         if (i + 1 == threads_.size()) {
             threads_.insert(threads_.end(), pending_threads_.begin(), pending_threads_.end());
+            for (const auto& forked : pending_threads_) coroutines_.push_back(forked.coroutine);
             pending_threads_.clear();
         }
     }
@@ -630,10 +634,14 @@ bool ThreadManager::suspend_current(lua_State* co) {
     return true;
 }
 
+size_t ThreadManager::index_of(const lua_State* co) const {
+    return static_cast<size_t>(std::find(coroutines_.begin(), coroutines_.end(), co) -
+                               coroutines_.begin());
+}
+
 bool ThreadManager::resume_thread(lua_State* co) {
-    for (size_t i = 0; i < threads_.size(); ++i) {
+    if (const size_t i = index_of(co); i < threads_.size() && !threads_[i].dead) {
         ThreadEntry& t = threads_[i];
-        if (t.coroutine != co || t.dead) continue;
         if (t.parked) return true;
         t.wait_until_tick = 0;
         if (t.suspended) rouse(i);
@@ -660,12 +668,15 @@ void ThreadManager::rouse(size_t index) {
     t.wait_until_tick = 0;
     if (!resuming_) {
         threads_.erase(threads_.begin() + static_cast<std::ptrdiff_t>(index));
+        coroutines_.erase(coroutines_.begin() + static_cast<std::ptrdiff_t>(index));
+        coroutines_.push_back(t.coroutine);
         threads_.push_back(std::move(t));
         return;
     }
     // An empty slot stays, because resume_all walks by index.
     threads_[index] = ThreadEntry{};
     threads_[index].dead = true;
+    coroutines_[index] = nullptr;
     pending_threads_.push_back(std::move(t));
 }
 
@@ -679,6 +690,7 @@ void ThreadManager::cleanup_dead_threads() {
     for (size_t i = 0; i < threads_.size(); ++i) {
         ThreadEntry& t = threads_[i];
         if (!t.dead) {
+            coroutines_[kept] = coroutines_[i];
             if (kept != i) threads_[kept] = std::move(t);
             ++kept;
             continue;
@@ -689,6 +701,7 @@ void ThreadManager::cleanup_dead_threads() {
         release(t.captured_unit_ref);
     }
     threads_.erase(threads_.begin() + static_cast<std::ptrdiff_t>(kept), threads_.end());
+    coroutines_.resize(kept);
 }
 
 } // namespace osc::sim

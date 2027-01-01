@@ -179,6 +179,10 @@ add_executable(opensupcom
     src/diagnostics/vision_gate.cpp
     src/diagnostics/weapon_gates.cpp
 )
+if(MSVC)
+    # Without it a player called Jörg has no maps, and one called Łukasz cannot start the program.
+    target_sources(opensupcom PRIVATE cmake/utf8.manifest)
+endif()
 target_link_libraries(opensupcom PRIVATE
     osc::scripts  # our own Lua
     osc::core

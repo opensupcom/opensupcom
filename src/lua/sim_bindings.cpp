@@ -2919,9 +2919,11 @@ static void shield_prepass(lua_State* L, sim::SimState* sim, int instigator_idx,
                           f32 px, f32 py, f32 pz, f32 radius, f32 amount,
                           int dtype_idx, bool damage_friendly, i32 instigator_army,
                           std::vector<DomeCover>& covered) {
-    // All shields, wherever their origin is.
-    const auto ids = sim->entity_registry().ordered_shield_ids();
-    for (u32 eid : ids) {
+    // All shields that it can touch, wherever their origin is. A little more than that, for the
+    // rounding: each is looked at below.
+    const f32 reach = radius + 1.0f;
+    for (u32 eid : sim->entity_registry().collect_shields_in_rect(px - reach, pz - reach,
+                                                                  px + reach, pz + reach)) {
         auto* e = sim->entity_registry().find(eid);
         if (!e || !e->is_shield()) continue;
         auto* s = static_cast<sim::Shield*>(e);

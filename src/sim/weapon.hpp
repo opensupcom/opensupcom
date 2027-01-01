@@ -466,7 +466,8 @@ private:
     u32 pick_projectile(const Unit& owner, EntityRegistry& registry,
                         lua_State* L, const SimState* sim) const;
 
-    mutable std::unordered_map<std::string, i32> priority_places_;
+    static constexpr i32 kNotAsked = -2;
+    mutable std::vector<i32> priority_places_; ///< by the number of a set of categories
 };
 
 /// "Land|Water|Air"
