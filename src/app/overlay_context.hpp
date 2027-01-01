@@ -25,10 +25,9 @@ std::vector<std::string> machine_facts(const platform::Machine& machine,
 /// Empty when nothing holds the computer back.
 std::vector<std::string> strain_facts(const platform::MachineState& state);
 
-/// All of it, for the performance overlay. `about`: the versions of the program and of the
-/// game, for the last line.
-renderer::PerformanceOverlay::Context overlay_context(const BootContext& ctx,
-                                                      const renderer::Renderer& renderer,
-                                                      const std::string& about);
+/// For the performance overlay: what is said of the match, while it rests, and all the rest. `about`: the
+/// versions of the program and of the game, for the last line.
+std::vector<std::vector<std::string>> match_lines(const BootContext& ctx);
+renderer::PerformanceOverlay::Context overlay_context(const renderer::Renderer& renderer, const std::string& about);
 
 } // namespace osc

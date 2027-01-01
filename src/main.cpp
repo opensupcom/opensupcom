@@ -1016,7 +1016,7 @@ int main(int argc, char* argv[]) {
             fmt::format("OpenSupcom {} ({}), {}", osc::log::version(),
                         build.substr(0, 8) + (build.ends_with("-dirty") ? "-dirty" : ""), game);
         boot_renderer->performance_overlay().set_context(
-            [&] { return osc::overlay_context(boot_ctx, *boot_renderer, about); });
+            [&] { return osc::overlay_context(*boot_renderer, about); }, [&] { return osc::match_lines(boot_ctx); });
         osc::lua::set_engine_stats(osc::engine_stats(boot_ctx, *boot_renderer));
         const auto& match = host_config.match;
         const osc::MatchWay way{

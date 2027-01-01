@@ -4178,6 +4178,7 @@ void Renderer::render(lua_State* L,
             scripts_dt_ = 0.0f;
         }
         choose_squares(L, picture, sites, presentation, frustum);
+        if (FrameMeter::on()) performance_overlay_.look_at_match();
         if (let_go) let_go();
     } else if (ui_registry) {
         overlay_renderer_.keep_map_paint(scripts_paint_);
