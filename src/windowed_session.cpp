@@ -69,9 +69,8 @@ namespace {
 
 /// Seconds of a frame, of the 16 ms that it has at 60 a second.
 constexpr double kTimeForTicks = 0.012;
-/// In a fast game one beat follows the other. The thread gets so much time for them before the interface
-/// has its turn again, and the frame waits so long for the end of the last one.
-constexpr std::chrono::milliseconds kTimeForBeats{20}, kTimeForItsEnd{8};
+/// See BeatClock::at_work().
+constexpr std::chrono::microseconds kTimeForItsEnd{static_cast<int>(BeatClock::TIME_FOR_ITS_END * 1e6)};
 
 /// What goes on from frame to frame, and the longer steps of a frame.
 struct FrameLoop {
@@ -339,10 +338,9 @@ bool FrameLoop::take_in_beats() {
     static OddMoments odd(2);
     odd.pause();
     if (!MatchThread::match_rests()) {
-        const bool several = begun > 1;
-        if (several && std::chrono::steady_clock::now() - begun_at < kTimeForBeats) return false;
-        enough = true;
-        if (!several || !thread->wait_for(kTimeForItsEnd)) return false;
+        const auto found = clock.at_work(std::chrono::duration<double>(std::chrono::steady_clock::now() - begun_at).count());
+        if (found.enough) enough = true;
+        if (!found.wait || !thread->wait_for(kTimeForItsEnd)) return false;
     }
     thread->finish();
     Profiler::instance().take_over(measured);
