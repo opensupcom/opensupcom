@@ -266,7 +266,7 @@ public:
         return static_cast<u32>(light_particles_.size());
     }
     u32 particle_count() const;
-    /// Particles never thrown because MAX_PARTICLES were alive already.
+    /// Particles never thrown because most_particles() were alive already.
     u64 dropped_particles() const { return dropped_particles_; }
     const EffectSubmissionCensus& effect_submission_census() const {
         return effect_submission_census_;
@@ -303,10 +303,9 @@ public:
     void sample_trail_for_test(u32 effect_id, f32 x, f32 y, f32 z,
                                f32 presentation_tick);
 
-    /// The engine's 400 buffers (exe 0x0049940d) of 200 particles (0x00499455). Beyond them
-    /// what is thrown last is lost. It gives each batch of one picture its own buffers and so
-    /// runs out a little sooner than we do.
-    static constexpr u32 MAX_PARTICLES = 400 * 200;
+    /// The engine's buffers, of 200 particles each (exe 0x00499455). Beyond them what is thrown last is
+    /// lost. It gives each batch of one picture its own buffers and so runs out a little sooner than we do.
+    static u32 most_particles();
 
 private:
     void run_emitter(EmitterState& es, f32 ticks, u32& running_total);
