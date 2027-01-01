@@ -575,10 +575,10 @@ void UIRenderer::collect_control(lua_State* L, ui::UIControl* ctrl,
 
     // What is seen of it. Children are not cut off at their parent, so this is for its own
     // pictures and text only.
-    ClipRect self_clip = ClipRect::intersect(
-        parent_clip,
-        {static_cast<i32>(left), static_cast<i32>(top),
-         static_cast<i32>(width), static_cast<i32>(height)});
+    // A control whose layout is not complete yet can have a width that is no number.
+    const auto whole = [](f32 value) { return std::abs(value) < 1e9f ? static_cast<i32>(value) : 0; };
+    ClipRect self_clip =
+        ClipRect::intersect(parent_clip, {whole(left), whole(top), whole(width), whole(height)});
 
     // Not seen itself, but its children may be.
     bool offscreen = (self_clip.w <= 0 || self_clip.h <= 0);
