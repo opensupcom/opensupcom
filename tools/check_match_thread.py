@@ -30,6 +30,7 @@ TICKS = 3000
 SHORT = 600    # ticks for a build with a sanitizer, which takes ten times as long
 EVERY = 50     # ticks from hash to hash
 SLOW_MS = 60
+LONG_MS = 3000 # longer than a frame that the processor draws
 SECONDS = 8
 TIMEOUT = 2400 # seconds; the tests' own limit is shorter
 
@@ -102,6 +103,14 @@ def check_same(runs: Runs, odd: list[int], ticks: int) -> str:
         if ways:
             busy += ways[0][1]
             told.append(f"{name} {ways[0][1]}")
+    if busy <= 50:
+        # Where the processor draws, a frame takes longer than the beat that began in it. So the beats are made longer.
+        name = f"beats of {LONG_MS} ms"
+        log = runs.window("long-beats", "on", "320", match, OSC_STAGE_BEAT_SYNC=EVERY, OSC_STAGE_BEAT_MS=LONG_MS)
+        for tick, there in hashes(log).items():
+            assert there == alone.get(tick, there), f"{name}: at tick {tick} it is another match"
+        busy = beside(log)[0][1]
+        told.append(f"{name} {busy}")
     assert busy > 50, f"hardly any frame was drawn while a beat was calculated: {told}"
     return f"{len(common)} hashes to tick {common[-1]} are the same; frames during beats: {', '.join(told)}"
 
