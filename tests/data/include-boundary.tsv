@@ -644,8 +644,11 @@ edge	renderer	core	renderer/performance_overlay.hpp
 edge	renderer	core	renderer/presentation_switches.hpp
 edge	renderer	core	renderer/profile_overlay.cpp
 edge	renderer	core	renderer/profile_overlay.hpp
+edge	renderer	core	renderer/range_outline.hpp
 edge	renderer	core	renderer/range_overlays.cpp
 edge	renderer	core	renderer/range_overlays.hpp
+edge	renderer	core	renderer/range_places.hpp
+edge	renderer	core	renderer/range_renderer.cpp
 edge	renderer	core	renderer/range_renderer.hpp
 edge	renderer	core	renderer/render_transform.hpp
 edge	renderer	core	renderer/renderer.cpp
