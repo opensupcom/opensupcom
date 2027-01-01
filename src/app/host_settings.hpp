@@ -3,12 +3,15 @@
 #include "config/config_file.hpp"
 #include "config/host_config.hpp"
 #include "config/validation.hpp"
+#include "content/discovery.hpp"
 #include "lua/init_loader.hpp"
 #include "platform/platform_paths.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace osc::cli { class CommandLine; }
 
@@ -31,6 +34,16 @@ std::unique_ptr<platform::PlatformPaths> with_config_file(std::unique_ptr<platfo
                                                           std::filesystem::path file);
 
 lua::InitConfig parse_args(const cli::CommandLine& args);
+
+/// Whether nobody has settled yet what is to be played: there is no config.json, and neither the command line nor the
+/// environment names a folder. Then the setup screen comes, also when the game was found. Not in a run that nobody
+/// watches, unless it is a test of that screen.
+bool is_first_start(const cli::CommandLine& args, const HostConfigResolution& settings);
+
+/// What `discover` finds first and can be used is filled in for that screen, and is saved with Continue. FAF is chosen if
+/// its folder is there, as when a player chooses that folder.
+void fill_in_what_is_found(config::ContentConfig& content,
+                           const std::function<std::vector<content::DiscoveryCandidate>(content::RootKind)>& discover);
 
 /// Whether the game begins in full screen: display.mode, but never for pictures or a test.
 bool starts_in_full_screen(const cli::CommandLine& args, const config::HostConfig& cfg);

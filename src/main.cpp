@@ -526,6 +526,11 @@ int main(int argc, char* argv[]) {
         host_config.content.profile.value == osc::config::ContentProfile::Faf &&
         !host_config.content.faf_path.value.empty())
         needs_first_run_setup = !usable(osc::content::RootKind::FafData, config.faf_data_path);
+    // Somebody new chooses what to play, also when the game was found.
+    if (osc::is_first_start(args, host_resolution)) {
+        needs_first_run_setup = true;
+        osc::fill_in_what_is_found(host_resolution.config.content, osc::content::discover);
+    }
     // Or the player wants to choose anew.
     const bool setup_asked_for = !needs_first_run_setup && osc::setup_asked_for(args);
     needs_first_run_setup |= setup_asked_for;

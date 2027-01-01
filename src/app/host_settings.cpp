@@ -3,7 +3,6 @@
 #include "bootstrap/bootstrap_resources.hpp"
 #include "config/command_line.hpp"
 #include "config/resolver.hpp"
-#include "content/discovery.hpp"
 
 #include <fstream>
 #include <optional>
@@ -159,6 +158,39 @@ osc::lua::InitConfig parse_args(const osc::cli::CommandLine& args) {
     const auto faf = osc::content::usual_faf_folder();
     config.init_file = args.text("--init", faf.empty() ? std::string{} : (faf / "bin" / "init_faf.lua").string());
     return config;
+}
+
+bool is_first_start(const cli::CommandLine& args, const HostConfigResolution& settings) {
+    const bool tests_the_screen = args.has("--first-run-frames") || args.has("--first-run-autoapply") ||
+                                  args.has("--first-run-back");
+    if (!tests_the_screen && (args.screen() != cli::Screen::Shown || args.has("--capture-frames"))) return false;
+    const auto named = [](const config::Sourced<std::string>& folder) {
+        return folder.source == config::ValueSource::CommandLine || folder.source == config::ValueSource::Environment;
+    };
+    const auto& content = settings.config.content;
+    return settings.load_status == config::LoadStatus::Absent && !args.has("--init") && !named(content.fa_path) &&
+           !named(content.faf_path);
+}
+
+void fill_in_what_is_found(config::ContentConfig& content,
+                           const std::function<std::vector<content::DiscoveryCandidate>(content::RootKind)>& discover) {
+    // As from config.json, or Continue would not save it.
+    const auto set = [](auto& field, auto value, const char* key) {
+        field = {std::move(value), config::ValueSource::ConfigFile, key};
+    };
+    const auto fill = [&](content::RootKind kind, config::Sourced<std::string>& field, const char* key) {
+        for (const auto& found : discover(kind)) {
+            if (!found.validation.usable) continue;
+            spdlog::info("first run: {} found in {} ({})", content::root_kind_name(kind), found.path.string(),
+                         found.how_found);
+            set(field, found.path.string(), key);
+            return true;
+        }
+        return false;
+    };
+    fill(content::RootKind::ForgedAlliance, content.fa_path, "content.faPath");
+    if (fill(content::RootKind::FafData, content.faf_path, "content.fafPath") && !content.profile.is_explicit())
+        set(content.profile, config::ContentProfile::Faf, "content.profile");
 }
 
 bool starts_in_full_screen(const cli::CommandLine& args, const config::HostConfig& cfg) {

@@ -4,6 +4,7 @@
 // and the files. No GPU.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <cstring>
 #include <filesystem>
@@ -1279,6 +1280,96 @@ TEST_CASE("the game begins in full screen for a player, and never for a picture 
         CHECK_FALSE(starts(mode, {"--start-test"}));
         CHECK_FALSE(starts(mode, {"--first-run-back"}));
     }
+}
+
+TEST_CASE("the setup screen comes at the first start, also when the game was found", "[first-run][bootstrap]") {
+    osc::HostConfigResolution settings;
+    settings.config = cfg::compiled_defaults();
+    const auto first = [&](std::vector<const char*> args) {
+        args.insert(args.begin(), "opensupcom");
+        return osc::is_first_start(osc::cli::CommandLine(static_cast<int>(args.size()), args.data()), settings);
+    };
+    auto& content = settings.config.content;
+    for (const auto* found : {"", "/games/FA"}) {
+        content.fa_path = {found, cfg::ValueSource::Discovery, "fa_path.lua"};
+        CHECK(first({}));
+        CHECK(first({"--setup"}));
+        CHECK(first({"--width", "800"}));
+        CHECK(first({"--first-run-frames", "6"}));
+        CHECK(first({"--first-run-autoapply", "/games/FA", "--capture-frames", "300"}));
+        // Nobody could click there.
+        CHECK_FALSE(first({"--hidden-window"}));
+        CHECK_FALSE(first({"--capture-frames", "1"}));
+        CHECK_FALSE(first({"--capture-frames", "1", "--show-window"}));
+        CHECK_FALSE(first({"--ticks", "10", "--map", "/maps/a/a_scenario.lua"}));
+        CHECK_FALSE(first({"--start-test"}));
+        // Somebody knows what they want.
+        CHECK_FALSE(first({"--init", "/games/FAF/bin/init_faf.lua"}));
+    }
+    for (const auto source : {cfg::ValueSource::CommandLine, cfg::ValueSource::Environment}) {
+        content.fa_path = {"/games/FA", source, ""};
+        CHECK_FALSE(first({}));
+        content.fa_path = {};
+        content.faf_path = {"/games/FAF", source, ""};
+        CHECK_FALSE(first({}));
+        content.faf_path = {};
+    }
+    CHECK(first({}));
+    for (const auto status : {cfg::LoadStatus::Loaded, cfg::LoadStatus::Migrated, cfg::LoadStatus::Malformed}) {
+        settings.load_status = status;
+        CHECK_FALSE(first({}));
+    }
+}
+
+TEST_CASE("at the first start what was found is filled in, and saved with Continue",
+          "[first-run][bootstrap][discovery]") {
+    const bool with_faf = GENERATE(true, false);
+    INFO("with FAF: " << with_faf);
+    const auto discover = [&](content::RootKind kind) -> std::vector<content::DiscoveryCandidate> {
+        if (kind == content::RootKind::ForgedAlliance)
+            return {candidate(kind, "/half/a/game", "FAF client configuration", false),
+                    candidate(kind, "/steam/FA", "Steam library"), candidate(kind, "/other/FA", "Steam library")};
+        return {candidate(kind, "/data/FAForever", "common install location", with_faf)};
+    };
+    auto config = cfg::compiled_defaults();
+    config.content.fa_path = {"/half/a/game", cfg::ValueSource::Discovery, "fa_path.lua"};
+    osc::fill_in_what_is_found(config.content, discover);
+
+    const fs::path dir = fresh_dir("found");
+    const auto paths = osc::platform::make_fixed_paths(dir, bs::developer_resource_dir());
+    ScriptedPicker picker;
+    HostServices services;
+    services.paths = paths.get();
+    services.picker = &picker;
+    services.persist_config = [](const fs::path& path, const cfg::HostConfig& chosen) {
+        return PersistOutcome{cfg::save(path, chosen, {}) == cfg::SaveStatus::Ok, "", ""};
+    };
+    services.validate_root = usable_root;
+    services.validate_pair = no_pair_problems;
+    services.discover = discover;
+    DefaultBootstrapHost host(std::move(services), config, cfg::ValidationReport{});
+    std::string error;
+    const auto shell = SetupShell::create(host, bs::load_bootstrap_resources(paths->resource_dir()), {}, error);
+    INFO(error);
+    REQUIRE(shell != nullptr);
+    REQUIRE(shell->render_frame(0.016));
+    CHECK(require_widget(shell->frame(), "field.fa")->value == "/steam/FA");
+    CHECK(require_widget(shell->frame(), "field.faf")->value == (with_faf ? "/data/FAForever" : ""));
+    // Playing without FAF has to be chosen.
+    CHECK(require_widget(shell->frame(), "button.apply")->enabled == with_faf);
+    if (!with_faf) {
+        click_widget(*shell, require_widget(shell->frame(), "choice.retail"));
+        REQUIRE(shell->render_frame(0.016));
+    }
+    click_widget(*shell, require_widget(shell->frame(), "button.apply"));
+    REQUIRE(shell->state() == BootState::Validated);
+
+    const auto saved = cfg::load(paths->user_config_file());
+    REQUIRE(saved.status == cfg::LoadStatus::Loaded);
+    CHECK(saved.config.content.fa_path.value == "/steam/FA");
+    CHECK(saved.config.content.faf_path.value == (with_faf ? "/data/FAForever" : ""));
+    CHECK(saved.config.content.profile.value ==
+          (with_faf ? cfg::ContentProfile::Faf : cfg::ContentProfile::RetailOnly));
 }
 
 TEST_CASE("the next start comes when this run is over, and only if it was asked for", "[first-run]") {
