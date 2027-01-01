@@ -124,6 +124,12 @@ public:
     /// the picture for every 1024 it is high. The ground stays where it is.
     void lean(f32 x) { static_cast<f32*>(ubo.mapped)[4] = x / 1024; }
 
+    std::array<f32, 16> view_proj() const {
+        std::array<f32, 16> out{};
+        std::memcpy(out.data(), ubo.mapped, sizeof(out));
+        return out;
+    }
+
     /// What `inside` draws over ground of this colour, with the scene's constants.
     void draw(const std::function<void(VkCommandBuffer, VkDescriptorSet)>& inside,
               std::array<f32, 4> ground = {0, 0, 0, 1}) {

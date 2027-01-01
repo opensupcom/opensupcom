@@ -39,6 +39,9 @@ What is new for players, the newest version first. The [known issues](docs/known
 - FAF: large battles have all of their fire and smoke. Beyond 80,000 particles the rest was left out.
 - The air shimmers over fires, explosions and behind strategic missiles, where there were whirls of red and green. Only with
   *Fidelity* at High, as in the original.
+- Circles round selected units cost the graphics chip next to nothing, however many units you select. With 200 units they
+  took most of each picture's time.
+- With more than 127 units of the same range selected, a second circle showed inside their outline where there is none.
 - With *Shadow Fidelity* Off the picture costs less.
 - Nuclear explosions look as in the original: the ball of fire and the clouds grow, and the smoke runs over the ground from the
   first second. It came five seconds late. Many smaller effects begin at the right moment now, too.

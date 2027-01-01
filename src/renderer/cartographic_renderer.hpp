@@ -50,6 +50,8 @@ public:
     u32 add_view(const VkRect2D& pixels, const std::array<f32, 16>& view_proj,
                  const void* ubo, size_t ubo_size);
     VkDescriptorSet scene_ubo(u32 view) const;
+    /// Where the flat ground of these views lies.
+    f32 height() const { return map_[2]; }
 
     /// Outside a render pass: the picture of every view. `ranges` draws a view's range rings
     /// over the map; `vision` may be null.
