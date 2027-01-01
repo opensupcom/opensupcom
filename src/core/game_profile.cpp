@@ -14,6 +14,7 @@ bool faf_reclaims_only_what_obstructs() { return game_profile() == GameProfile::
 bool faf_mends_shields_as_paid() { return game_profile() == GameProfile::FafExe; }
 bool faf_mends_no_shield_that_is_off() { return game_profile() == GameProfile::FafExe; }
 bool faf_path_army_budget() { return game_profile() == GameProfile::FafExe; }
+bool faf_has_room_for_more_particles() { return game_profile() == GameProfile::FafExe; }
 namespace {
 
 /// One for the whole program, because there is one game at a time. Asked again for each match.

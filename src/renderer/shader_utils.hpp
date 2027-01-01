@@ -65,6 +65,7 @@ extern const char* beam_vert;
 extern const char* beam_frag;
 extern const char* particle_trail_frag; // RepeatTexture * RampTexture
 extern const char* range_tube_vert;         // range.fx Cast: a ring, or one of its lines
+extern const char* range_piece_vert;        // the same for a piece of one
 extern const char* range_screen_vert;       // frame.fx Range*: the whole screen
 extern const char* range_color_frag;        // frame.fx RangePS
 extern const char* boundary_box_vert;       // vision.fx CastBoundary*: a box through the ground

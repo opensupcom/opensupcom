@@ -156,12 +156,16 @@ tests/run_tsan_smoke.sh
 ```
 
 The first plays the same match without a window, on one thread and on two, and compares its hashes. It stretches each
-beat to 60 ms and counts the frames that wait for one, lets matches begin, be left and be lost in the middle of a beat,
-and has something go wrong in one. Two threads that disagree do so once in a thousand runs, so a number
-(`OSC_STAGE_ODD_MOMENTS`) draws pauses for the places where one hands over to the other; `--odd 1 2 3` tries three.
+beat to 60 ms and counts, by the clock on the wall, the frames that wait for one and the beats that are lost, lets
+matches begin, be left and be lost in the middle of a beat, and has something go wrong in one. Two threads that disagree
+do so once in a thousand runs, so a number (`OSC_STAGE_ODD_MOMENTS`) draws pauses for the places where one hands over to
+the other; `--odd 1 2 3` tries three.
 
 The last builds `build-tsan` with ThreadSanitizer, which finds memory that both use without an order between them, also
-when they do not meet. It is slow. `tests/data/tsan-suppressions.txt` may only name libraries that are not ours.
+when they do not meet. It is slow. `tests/data/tsan-suppressions.txt` may only name libraries that are not ours. On
+macOS 27 ThreadSanitizer itself ends the matches that come and go with a signal after some minutes, with one thread as
+well as with two. What counts is then that it has reported nothing until there. A build with `-DOSC_ENABLE_ASAN=ON` gets
+through them: `python3 tools/check_match_thread.py --engine <that build>/opensupcom --profile faf --part goes --short`.
 
 ## What Vulkan's validation layer says
 

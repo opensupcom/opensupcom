@@ -1813,7 +1813,7 @@ static int change_queue_row(lua_State* L, int sign) {
         change.target_id = builds[end - 1].order;
         change.command_id = builds[end - 1].serial;
         change.target_pos.x = static_cast<f32>(sign * now);
-        sim->send_input({.unit_ids = {e->entity_id()}, .what = sim::SimInput::Order{change, false}});
+        send_in_turn(L, *sim, {.unit_ids = {e->entity_id()}, .what = sim::SimInput::Order{change, false}});
         left -= now;
         end = first;
     }

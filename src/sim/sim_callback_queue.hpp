@@ -8,7 +8,7 @@
 namespace osc::sim {
 
 /// What the scripts of the interface have sent and the simulation has not taken yet. The mouse
-/// sends at once.
+/// sends at once, after what waits here (lua::send_in_turn).
 class SimCallbackQueue {
 public:
     void push(SimInput input) {

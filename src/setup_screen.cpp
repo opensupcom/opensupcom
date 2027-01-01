@@ -95,7 +95,7 @@ std::optional<int> run_setup_screen(const cli::CommandLine& args, bool asked_for
                                     AppRuntime& app, lua::InitConfig& config,
                                     content::GameVersions& game_versions) {
     if (boot_renderer == nullptr) {
-        spdlog::error(kNoWindow);
+        spdlog::error("{}", no_window());
         return 1;
     }
 

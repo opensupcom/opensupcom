@@ -135,7 +135,7 @@ std::vector<fs::path> common_fa_install_dirs() {
 std::vector<fs::path> common_faf_data_dirs() {
     std::vector<fs::path> out;
 #if defined(_WIN32)
-    out.emplace_back("C:/ProgramData/FAForever");
+    out.push_back(usual_faf_folder());
     if (auto p = env_path("LOCALAPPDATA")) {
         out.emplace_back(*p + "/FAForever");
     }
@@ -271,6 +271,14 @@ std::vector<CandidateSource> faf_candidate_sources() {
 }
 
 }  // namespace internal
+
+fs::path usual_faf_folder() {
+#if defined(_WIN32)
+    return fs::path(env_path("ProgramData").value_or("C:/ProgramData")) / "FAForever";
+#else
+    return {};
+#endif
+}
 
 std::vector<DiscoveryCandidate> discover(RootKind kind) {
     std::vector<DiscoveryCandidate> out;

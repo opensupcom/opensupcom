@@ -19,7 +19,8 @@ and of every small file what is in it. What a click cannot do in a hidden window
 for choosing a folder, full screen, the trash, the browser. And no run that nobody watches writes opensupcom.log, but
 opensupcom-unattended.log beside it.
 
-A computer without a graphics chip draws a frame in seconds: --size 640x400 --patience 3000 there.
+A computer without a graphics chip draws a frame in seconds: --size 640x400 --patience 3000 there. On Windows its driver,
+Mesa's, makes and deletes files MEM*.tmp in the folder for temporary files. Those alone are let go.
 """
 from __future__ import annotations
 
@@ -30,9 +31,11 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import capture_dirs
@@ -78,6 +81,57 @@ def differences(before: dict, after: dict) -> list[str]:
     out += [f"changed: {name}: {before[name]} is now {after[name]}"
             for name in sorted(before.keys() & after.keys()) if before[name] != after[name]]
     return out
+
+
+class CameAndWent:
+    """The names of all that is made, renamed or deleted in one folder, as Windows tells them. The time of the folder only
+    says that there was something."""
+
+    def __init__(self, folder: Path) -> None:
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateFileW.restype = ctypes.c_void_p
+        handle = ctypes.c_void_p(kernel.CreateFileW(str(folder), 1, 7, None, 3, 0x02000000, None))  # to list, a folder
+        assert handle.value != ctypes.c_void_p(-1).value, f"{folder} cannot be watched"
+        self.folder, self.names, self.asked = folder, set(), 0
+
+        def watch() -> None:
+            buffer, size = ctypes.create_string_buffer(65536), ctypes.c_ulong()
+            while kernel.ReadDirectoryChangesW(handle, buffer, len(buffer), False, 1 | 2, ctypes.byref(size), None, None):
+                at = 0
+                while size.value:
+                    step, _, length = struct.unpack_from("<III", buffer.raw, at)
+                    self.names.add(buffer.raw[at + 12:at + 12 + length].decode("utf-16-le"))
+                    at += step
+                    if not step:
+                        break
+                else:
+                    self.names.add("more than Windows could tell")
+            self.names.add("nobody knows, the watching has ended")
+
+        threading.Thread(target=watch, daemon=True).start()
+        self.taken()
+
+    def taken(self) -> set[str]:
+        """Since the last time. A file of our own shows that the news have come as far as now."""
+        self.asked += 1
+        mark = self.folder / f"asked-{self.asked}"
+        end = time.monotonic() + 20
+        while mark.name not in self.names:
+            assert time.monotonic() < end, f"nothing is told about {self.folder}"
+            mark.write_bytes(b"")
+            mark.unlink()
+            time.sleep(0.05)
+        names, self.names = self.names, set()
+        return {name for name in names if not name.startswith("asked-")}
+
+
+def without_the_drivers(changed: list[str], temp: Path, names: set[str]) -> list[str]:
+    """Without the time of the folder for temporary files, if nothing but Mesa's files came and went there."""
+    others = sorted(name for name in names if not re.fullmatch(r"MEM[0-9A-F]+\.tmp", name, re.IGNORECASE))
+    if names and not others:
+        return [line for line in changed if not line.startswith(f"changed: {temp}: ")]
+    return changed + [f"came and went: {temp / name}" for name in others]
 
 
 def second_copy(source: Path, target: Path) -> None:
@@ -143,7 +197,24 @@ def selftest() -> int:
             noticed = bool(differences(before, all_of([root], [root / "Ours"])))
             if noticed != (name != "nothing"):
                 missed.append(name)
-    print(f"own folders, selftest: {'FAIL, wrong about ' + ', '.join(missed) if missed else f'PASS, {len(changes)} changes'}")
+        count = len(changes)
+        if os.name == "nt":
+            folder = Path(temp) / "temp"
+            folder.mkdir()
+            watch = CameAndWent(folder)
+            for name, files, told in (("a file of Mesa's", ["MEM1A2B.tmp"], False), ("another file beside Mesa's",
+                                      ["MEM1A2B.tmp", "other.tmp"], True), ("a name like Mesa's", ["MEMO.tmp"], True)):
+                watch.taken()
+                before = all_of([folder], [])
+                time.sleep(0.05)
+                for file in files:
+                    write(folder / file, "x")
+                    (folder / file).unlink()
+                changed = differences(before, all_of([folder], []))
+                if not changed or bool(without_the_drivers(changed, folder, watch.taken())) != told:
+                    missed.append(name)
+                count += 1
+    print(f"own folders, selftest: {'FAIL, wrong about ' + ', '.join(missed) if missed else f'PASS, {count} changes'}")
     return 1 if missed else 0
 
 
@@ -155,7 +226,8 @@ def main(args: argparse.Namespace) -> int:
         return SKIP
     work = capture_dirs.new_dir("osc-own-folders-")
     home, here, temp = work / "home", work / "here", work / "temp"
-    game, client = home / "Games/Forged Alliance", home / ".faforever"
+    # Where FAF's client has its folder on this system, so that it can be found there.
+    game, client = home / "Games/Forged Alliance", home / ("ProgramData/FAForever" if os.name == "nt" else ".faforever")
 
     # -- What a player has --
     if sys.platform == "darwin":
@@ -192,6 +264,11 @@ def main(args: argparse.Namespace) -> int:
     env |= {"HOME": str(home), "CFFIXED_USER_HOME": str(home), "TMPDIR": str(temp), "TEMP": str(temp), "TMP": str(temp),
             "XDG_CONFIG_HOME": str(home / ".config"), "XDG_STATE_HOME": str(home / ".local/state"),
             "XDG_CACHE_HOME": str(home / ".cache"), "OSC_MUTE_AUDIO": "1", "OSC_NO_WINDOW": "1"}
+    watch = None
+    if os.name == "nt":  # or the player's own FAF would be found
+        (home / "ProgramData").mkdir(exist_ok=True)
+        env["PROGRAMDATA"] = str(home / "ProgramData")
+        watch = CameAndWent(temp)
     config = ours[0] / "config.json"
     width, _, height = args.size.partition("x")
     size = ["--width", width, "--height", height] if height else []
@@ -199,6 +276,8 @@ def main(args: argparse.Namespace) -> int:
 
     def run(part: str, options: list[str], more: dict[str, str]) -> str:
         nonlocal count
+        if watch:
+            watch.taken()
         before = all_of(watched, ours + systems)
         count = len(before)
         begin = time.monotonic()
@@ -213,10 +292,14 @@ def main(args: argparse.Namespace) -> int:
             print("own folders: no window to draw in on this computer: SKIPPED, not passed")
             raise SystemExit(SKIP)
         assert code >= 0, f"'{part}' has crashed: {code}"
-        changed = [line.replace(str(work), "") for line in differences(before, all_of(watched, ours + systems))]
+        changed = differences(before, all_of(watched, ours + systems))
+        if watch:
+            changed = without_the_drivers(changed, temp, watch.taken() - {"OpenSupcom"})
+        changed = [line.replace(str(work), "") for line in changed]
         assert not changed, f"'{part}' has changed what is not ours:\n  " + "\n  ".join(changed[:40])
-        assert f"[profile] {'faf' if faf else 'vanilla'}-exe" in log and "Front-end menu CreateUI() succeeded" in log, \
-            f"'{part}' did not get to the menu of this game"
+        played = re.findall(r"\[profile\] (\w+)-exe", log)
+        assert set(played) == {args.profile}, f"'{part}' was to play {args.profile}, and played {played or 'nothing'}"
+        assert "Front-end menu CreateUI() succeeded" in log, f"'{part}' did not get to the menu"
         print(f"own folders ({args.profile}): '{part}' took {time.monotonic() - begin:.0f} s", flush=True)
         return log
 
@@ -225,6 +308,7 @@ def main(args: argparse.Namespace) -> int:
     log = run("first", [*fill, "--first-run-click", "button.log,choice.log", "--capture-frames", str(FRAMES)],
               {"OSC_STAGE_UI_LUA": (DATA / "own-folders.lua").read_text(encoding="utf-8"),
                "OSC_STAGE_UI_FRAME": ",".join(map(str, range(300, FRAMES, EVERY)))})
+    assert "autoapply Continue enabled=1" in log, "the setup screen was not there, or could not be filled in"
     steps = re.findall(r"\[own folders\] (.*)", log)
     assert "done" in steps, f"the evening ended after: {steps[-2:]}"
     assert "OSC_STAGE_UI_LUA raised" not in log, "the player's script has raised an error"

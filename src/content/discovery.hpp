@@ -22,6 +22,10 @@ struct DiscoveryCandidate {
     RootValidation validation;
 };
 
+// Where FAF's client keeps its files on Windows: FAForever in the folder that the variable ProgramData names. Empty on
+// the other systems, where no one folder counts unless the player has chosen it.
+std::filesystem::path usual_faf_folder();
+
 // The best first. Never throws; what cannot be read is passed over.
 std::vector<DiscoveryCandidate> discover(RootKind kind);
 

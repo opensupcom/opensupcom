@@ -8,26 +8,7 @@ yet in the [known issues](docs/known-issues.md).
 **Do you want to take something?** Open an issue first, so that nobody does it twice.
 [CONTRIBUTING.md](CONTRIBUTING.md) says the rest.
 
-## 0.3: Performance and Fidelity
-
-A match in the rhythm of the original, even frames, and replays that play on every system. What is ready for it
-already is in the [changelog](CHANGELOG.md), under 0.3.0.
-
-1. **The match is calculated beside the drawing,** so that a frame no longer waits for it.
-2. **No more short stops late in a match,** when Lua clears its memory in one go.
-3. **Large battles go faster:** the search for targets, movement in a crowd, shots.
-4. **Today's FAF:** the fixes of the engine that FAF has published since the summer, and all tests with its current
-   files.
-5. **Closer to the original:** shimmering air over fire, explosions and behind strategic missiles, and radar and sight
-   at the right moment of a step.
-6. **A replay that goes wrong says where,** so that a report helps to find the reason.
-7. **Nothing outside our own folders is ever changed,** also not by FAF's start script, so that nobody who plays the
-   original game or FAF beside it has to worry.
-8. **Measure at the end** what we measured at the start: large, late matches with both games, and how many units can
-   fight before the game slows down.
-9. **Play the same matches and replays** on a Mac, on Windows and on Linux once more, to their last moment.
-
-## After that
+## Next
 
 1. **FAF's own look** of units and ground, which it draws differently from the original game.
 2. **Saving and loading,** also within a mission. The hard part is to save scripts that are running.
@@ -41,6 +22,10 @@ already is in the [changelog](CHANGELOG.md), under 0.3.0.
    faster than it was, with a camera that goes to where the battles are: three minutes, and the figures at the end.
    The same camera makes a film of a replay of your own.
 8. **HDR,** a trial first: explosions, shields and lasers brighter than white, on a screen that can show it.
+9. **How often the scripts' memory is cleared,** measured once more: seldom costs less in all, often makes each pause
+   shorter, as in the original. With the match beside the drawing nobody sees either today.
+10. **The fog of war over a crowd** costs the graphics chip more than it has to, for the same reason as the circles
+    round selected units did before 0.3.
 
 ## When it fits in between
 

@@ -74,10 +74,12 @@ struct Places {
     }
 };
 
-/// Links need a right on Windows that few have.
-bool link(const fs::path& to, const fs::path& at) {
+/// Links need a right on Windows that few have. One to a folder is of another kind there, and one of the wrong
+/// kind leads nowhere.
+bool link(const fs::path& to, const fs::path& at, bool folder) {
     std::error_code ec;
-    fs::create_symlink(to, at, ec);
+    if (folder) fs::create_directory_symlink(to, at, ec);
+    else fs::create_symlink(to, at, ec);
     return !ec;
 }
 
@@ -130,7 +132,7 @@ TEST_CASE("names that Windows takes for something else are refused on every syst
     for (const char* path : {"\\\\server\\share\\new.txt", "//server/share/Ours/new.txt", "\\\\.\\NUL", "\\\\.\\C:\\new.txt",
                              "\\\\?\\C:\\new.txt", "C:new.txt", "C:\\new.txt", "\\new.txt"})
         CHECK_FALSE(p.ours(path));
-    CHECK(p.ours(fs::path(p.own).make_preferred()));
+    CHECK(p.ours(fs::path(p.own / "sub/new.txt").make_preferred()));
 #else
     CHECK_FALSE(p.ours(p.own / "new.txt."));
     CHECK_FALSE(p.ours(p.own / "new.txt "));
@@ -139,12 +141,12 @@ TEST_CASE("names that Windows takes for something else are refused on every syst
 
 TEST_CASE("a link counts for the place that it leads to", "[own-folder]") {
     const Places p("links");
-    if (!link(p.theirs, p.own / "out")) SKIP("no right to make a link here");
-    REQUIRE(link(p.theirs / "file.txt", p.own / "file.txt"));
-    REQUIRE(link(p.theirs / "new.txt", p.own / "to nothing.txt"));
-    REQUIRE(link(p.theirs / "new folder", p.own / "to no folder"));
-    REQUIRE(link(p.own / "sub", p.own / "in"));
-    REQUIRE(link(p.own, p.root / "way in"));
+    if (!link(p.theirs, p.own / "out", true)) SKIP("no right to make a link here");
+    REQUIRE(link(p.theirs / "file.txt", p.own / "file.txt", false));
+    REQUIRE(link(p.theirs / "new.txt", p.own / "to nothing.txt", false));
+    REQUIRE(link(p.theirs / "new folder", p.own / "to no folder", true));
+    REQUIRE(link(p.own / "sub", p.own / "in", true));
+    REQUIRE(link(p.own, p.root / "way in", true));
 
     for (const fs::path& path : {p.own / "out/file.txt", p.own / "out/new.txt", p.own / "sub/../out/new.txt",
                                  p.own / "not there/../out/new.txt", p.own / "to no folder/new.txt"})
@@ -164,7 +166,7 @@ TEST_CASE("a link counts for the place that it leads to", "[own-folder]") {
     }
 
     // The player may have moved our folder to another disk.
-    REQUIRE(link(p.own, p.root / "moved"));
+    REQUIRE(link(p.own, p.root / "moved", true));
     CHECK(place_within(p.root / "moved", p.root / "moved/new.txt", Change::Contents) == p.own / "new.txt");
 }
 
@@ -268,7 +270,7 @@ TEST_CASE("the start file reads everywhere and writes in one folder", "[own-fold
 TEST_CASE("the start file cannot change the player's files", "[own-folder][sandbox]") {
     Player p("refused");
     write(p.mine / "mine.txt", "mine");
-    const bool links = link(p.root / "game", p.mine / "game");
+    const bool links = link(p.root / "game", p.mine / "game", true);
 
     // What one may try, with V for a file that is not ours and N for one that is not there.
     std::vector<std::string> tries = {

@@ -42,8 +42,8 @@ bool option_key_down();
 /// know how to ask.
 std::uint64_t process_megabytes();
 
-/// What its malloc has: handed out, and taken from the system for that. Nothing where
-/// we do not know how to ask.
+/// What its malloc has: handed out, and taken from the system for that. On Windows and Linux, where nobody counts that
+/// quickly, the program's own memory: what is in the computer's memory of it, and all. Nothing where we cannot ask.
 struct HeapUse {
     std::uint64_t in_use = 0, committed = 0; ///< bytes
 };

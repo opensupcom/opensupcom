@@ -43,7 +43,8 @@ TEST_CASE("Profiler: percentiles tell a steady cost from a stall", "[profiler]")
     Measuring m;
     // A busy computer sleeps longer than it is asked to, so it is held against what it slept.
     std::vector<osc::f64> slept;
-    for (int i = 0; i < 60; ++i)
+    // As many as it looks back on, or frames of an earlier test count.
+    for (osc::u32 i = 0; i < osc::Profiler::HISTORY_SIZE; ++i)
         m.frame([&] {
             const auto from = std::chrono::steady_clock::now();
             wait(i % 20 == 19 ? 40 : 2);

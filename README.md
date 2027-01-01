@@ -62,8 +62,8 @@ It plays like the original, but not every detail is the same. See the [known iss
   [read your files](SECURITY.md).
 
 **Windows and Linux are the goal too.** The engine builds on both and passes the tests that need no files of the game, but
-nobody has played it there yet. Want to be the first? Build it on [Linux](docs/building/linux.md) or on
-[Windows](docs/building/windows.md), and tell us how far you get.
+nobody has played it there yet. What we need most is somebody who plays for half an hour on an ordinary PC with a graphics
+card. Build it on [Linux](docs/building/linux.md) or on [Windows](docs/building/windows.md), and tell us how far you get.
 
 ## Download
 
@@ -94,8 +94,9 @@ Later you can start `build-rel/OpenSupcom.app` from Finder.
 
 ## Performance
 
-On a Mac with an M5 Pro, matches of seven and eight computer players with up to 3,100 units still ran at full game speed after
-45 minutes, with a short stutter once or twice a minute. Your mileage may vary with your Mac, the map and the number of units.
+On a Mac with an M5 Pro, a battle of eight armies with 9,000 units and shots runs at 96 % (FAF) and more than 99 %
+(original) of full game speed, with 53 and 45 pictures a second at 3200 x 1800, and no picture took longer than 31 ms. With
+12,000 the game runs at 70 to 80 %. That is a test made for it; your mileage may vary with your Mac, the map and the match.
 Press `Cmd+P` in a match to see the figures for yours.
 
 ## Reporting a bug

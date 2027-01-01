@@ -380,7 +380,7 @@ std::array<f32, 16> WorldView::view_proj_matrix() const {
     if (!camera_ || viewport_w_ == 0 || viewport_h_ == 0) return {};
     const f32 aspect =
         static_cast<f32>(viewport_w_) / static_cast<f32>(viewport_h_);
-    return camera_->view_proj(aspect);
+    return seen_camera().view_proj(aspect);
 }
 
 bool WorldView::project(f32 wx, f32 wy, f32 wz, f32& sx, f32& sy) const {
@@ -473,7 +473,7 @@ std::vector<BuildLineSite> build_line_sites(f32 ax, f32 az, f32 bx, f32 bz,
 bool WorldView::get_mouse_world_pos(f32 sx, f32 sy,
                                      f32& wx, f32& wy, f32& wz) const {
     if (!camera_ || viewport_w_ == 0 || viewport_h_ == 0) return false;
-    return pick_terrain_point(*camera_, terrain_, sx - left_, sy - top_,
+    return pick_terrain_point(seen_camera(), terrain_, sx - left_, sy - top_,
                               static_cast<f32>(viewport_w_),
                               static_cast<f32>(viewport_h_), wx, wy, wz);
 }
@@ -610,11 +610,11 @@ u32 entity_under_mouse(const WorldView& view, const sim::SimState& sim, i32 army
     const auto& transforms = transforms_of(view);
     auto& blueprints = view.blueprints();
     const auto& registry = sim.entity_registry();
-    const f32 zoom = view.camera()->distance();
+    const auto& camera = view.seen_camera();
+    const f32 zoom = camera.distance();
     std::array<f32, 3> from{}, dir{};
-    view.camera()->screen_ray(mx - view.left(), my - view.top(),
-                              static_cast<f32>(view.viewport_width()),
-                              static_cast<f32>(view.viewport_height()), from, dir);
+    camera.screen_ray(mx - view.left(), my - view.top(), static_cast<f32>(view.viewport_width()),
+                      static_cast<f32>(view.viewport_height()), from, dir);
 
     u32 best = 0;
     bool best_is_unit = false;
@@ -677,10 +677,8 @@ u32 entity_under_mouse(const WorldView& view, const sim::SimState& sim, i32 army
     for (int corner = 0; corner < 4; ++corner) {
         std::array<f32, 3> eye{}, line{};
         const f32 off = std::max(tolerance_px, 0.0f);
-        view.camera()->screen_ray(mx - view.left() + ((corner & 1) ? off : -off),
-                                  my - view.top() + ((corner & 2) ? off : -off),
-                                  static_cast<f32>(view.viewport_width()),
-                                  static_cast<f32>(view.viewport_height()), eye, line);
+        camera.screen_ray(mx - view.left() + ((corner & 1) ? off : -off), my - view.top() + ((corner & 2) ? off : -off),
+                          static_cast<f32>(view.viewport_width()), static_cast<f32>(view.viewport_height()), eye, line);
         const f32 length = (eye[1] + reach) / std::max(-line[1], 0.001f);
         for (const f32 along : {0.0f, length}) {
             x0 = std::min(x0, eye[0] + line[0] * along);

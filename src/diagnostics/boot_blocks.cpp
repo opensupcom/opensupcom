@@ -37,7 +37,7 @@ int run_first_run_missing_content_block(osc::lua::InitConfig& config) {
         spdlog::error("FA installation path not found. Set --fa-path or "
                       "OSC_FA_PATH, or ensure fa_path.lua exists under the "
                       "FAF data directory ({}).",
-                      config.faf_data_path.string());
+                      config.faf_data_path.empty() ? "set by --faf-data" : config.faf_data_path.string());
     } else {
         spdlog::error("The configured Forged Alliance folder is no longer "
                       "usable: {}, or FAF's is not: {}. A visible launch would "

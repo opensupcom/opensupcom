@@ -41,6 +41,7 @@
 
 #include <array>
 #include <chrono>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
@@ -140,11 +141,13 @@ public:
 
     /// One frame of the match of build_scene(). There is no way from here into the simulation. Without
     /// `scripts` none of the interface's runs, and clicks and keys wait for the next frame: they may
-    /// ask the match, and somebody is calculating it.
+    /// ask the match, and somebody is calculating it. With them `let_go` is called as soon as nothing
+    /// more of the frame asks the match, so that it can go on while the rest is drawn; not without a
+    /// world to draw (ren_Oblivion).
     void render(lua_State* ui_L,
                 ui::UIControlRegistry* ui_registry = nullptr,
                 const std::set<u32>* selected_ids = nullptr,
-                f32 sim_blend_fraction = 0.0f, bool scripts = true);
+                f32 sim_blend_fraction = 0.0f, bool scripts = true, const std::function<void()>& let_go = {});
 
     /// Only the interface, as in the menu.
     void render_ui_only(lua_State* L, ui::UIControlRegistry* ui_registry);
@@ -839,12 +842,9 @@ private:
                             const std::set<u32>* selected, u32 hovered,
                             const PresentationSwitches& switches,
                             const Frustum& frustum);
-    /// The squares round buildings. `planned` is what is being placed, or null.
-    void update_squares(lua_State* L, const picture::Picture& picture,
-                        const std::vector<OrderedSite>& sites,
-                        const std::vector<ui::PlannedBuilding>* planned,
-                        const PresentationSwitches& switches,
-                        const Frustum& frustum, f32 view_width, bool scripts);
+    /// The squares round buildings, among them what is being placed (planned_).
+    void choose_squares(lua_State* L, const picture::Picture& picture, const std::vector<OrderedSite>& sites,
+                        const PresentationSwitches& switches, const Frustum& frustum);
     bool in_view(const picture::Unit& unit, const Frustum& frustum) const;
     std::array<SelectionRenderer, MAX_CARTOGRAPHIC_VIEWS>
         cartographic_selection_;

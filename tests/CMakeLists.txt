@@ -88,7 +88,9 @@ add_executable(osc_tests
     test_camera_zoom_anchor.cpp
     test_camera_clamp.cpp  # how far the point looked at may go
     test_cartographic.cpp      # the minimap's camera and map
+    test_range_outline.cpp
     test_range_overlays.cpp
+    test_range_places.cpp
     test_range_renderer.cpp    # and how they are drawn, on a device
     test_boundary_renderer.cpp  # black beyond the ground in play, needs a device
     test_build_squares.cpp
@@ -151,6 +153,7 @@ add_executable(osc_tests
     test_frame_meter.cpp
     test_match_thread.cpp
     test_beat_clock.cpp
+    test_input_beside_match.cpp
     test_missing_bindings.cpp
     test_map_painting.cpp  # UI_Draw* and OnRenderWorld
     test_command_graph.cpp  # the lines of orders
@@ -309,9 +312,10 @@ target_compile_definitions(osc_tests PRIVATE
     OSC_TEST_RESOURCE_DIR="${CMAKE_BINARY_DIR}/resources")
 
 if(MSVC)
-    # As the program itself: names of files are UTF-8.
+    # As the program itself: names of files are UTF-8, and the main thread has 8 MB.
     foreach(tests osc_tests osc_first_run_tests osc_parser_sweep)
         target_sources(${tests} PRIVATE "${CMAKE_SOURCE_DIR}/cmake/utf8.manifest")
+        target_link_options(${tests} PRIVATE /STACK:8388608)
     endforeach()
 endif()
 

@@ -583,12 +583,12 @@ TEST_CASE("what a stranger does is not told, and nothing changes it",
     // And what the panels do.
     const char* const acts = R"(
         local units = {unit}
+        IncreaseBuildCountInQueue(1, 1) DecreaseBuildCountInQueue(1, 1) -- these two send what waits
         SetPaused(units, false) SetFireState(units, 'HoldFire') ToggleFireState(units, 1)
         ToggleScriptBit(units, 0, false) SetAutoMode(units, true)
         unit:ProcessInfo('SetPaused', 'false') unit:SetCustomName('x')
         IssueCommand('Stop') IssueUnitCommand(units, 'Stop') IssueDockCommand(true)
         IssueBlueprintCommand('UNITCOMMAND_BuildFactory', 'uel0201', 1)
-        IncreaseBuildCountInQueue(1, 1) DecreaseBuildCountInQueue(1, 1)
     )";
     const auto count = [&](osc::sim::Unit* u) {
         told(u);

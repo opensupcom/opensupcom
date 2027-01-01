@@ -41,7 +41,9 @@ add_library(osc_renderer STATIC
     sky_renderer.cpp
     build_squares.cpp
     square_renderer.cpp
+    range_outline.cpp
     range_overlays.cpp
+    range_places.cpp
     team_colors.cpp
     range_renderer.cpp
     emitter_blueprint.cpp

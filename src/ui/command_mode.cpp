@@ -228,7 +228,7 @@ void draw_to_deposit(lua_State* L, const sim::SimState& sim, const renderer::Cam
 bool place_under_mouse(lua_State* L, const sim::SimState& sim, const WorldView& view, f32 sx,
                        f32 sy, f32& wx, f32& wy, f32& wz) {
     if (!view.get_mouse_world_pos(sx, sy, wx, wy, wz)) return false;
-    draw_to_deposit(L, sim, *view.camera(), static_cast<f32>(view.viewport_width()),
+    draw_to_deposit(L, sim, view.seen_camera(), static_cast<f32>(view.viewport_width()),
                     static_cast<f32>(view.viewport_height()), wx, wy, wz);
     return true;
 }

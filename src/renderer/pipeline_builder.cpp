@@ -116,6 +116,11 @@ PipelineBuilder& PipelineBuilder::set_stencil_ops(
     return *this;
 }
 
+PipelineBuilder& PipelineBuilder::set_back_depth_fail(VkStencilOp op) {
+    stencil_back_depth_fail_op_ = op;
+    return *this;
+}
+
 PipelineBuilder& PipelineBuilder::set_blend(bool enable) {
     blend_ = enable;
     explicit_blend_factors_ = false;
@@ -411,6 +416,7 @@ VkPipeline PipelineBuilder::build_variant(VkDevice device,
         s.reference = stencil_reference_;
         depth.front = s;
         depth.back = s;
+        if (stencil_back_depth_fail_op_) depth.back.depthFailOp = *stencil_back_depth_fail_op_;
     }
 
     const auto blend_att = color_blend_attachment();

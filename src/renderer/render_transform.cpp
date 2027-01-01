@@ -278,6 +278,19 @@ const std::vector<Matrix>& RenderTransformInterpolator::skin_pose(
     return out.bones;
 }
 
+std::shared_ptr<const RenderTransformInterpolator> RenderTransformInterpolator::keep_places() const {
+    auto kept = std::make_shared<RenderTransformInterpolator>();
+    kept->by_id_.resize(by_id_.size());
+    for (const auto& [id, history] : histories_) {
+        const auto at = kept->histories_.emplace_hint(kept->histories_.end(), id, History{});
+        at->second.previous = history.previous;
+        at->second.current = history.current;
+        at->second.rendered = history.rendered;
+        kept->by_id_[id] = &at->second;
+    }
+    return kept;
+}
+
 void RenderTransformInterpolator::begin_frame(f32 blend_fraction) {
     blend_fraction_ = std::clamp(blend_fraction, 0.0f, 1.0f);
     const u32 tick = tick_;

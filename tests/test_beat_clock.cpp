@@ -23,33 +23,51 @@ struct Played {
     double latest_begin = 0;    ///< after the beat before was shown
 };
 
-/// In a fast game the thread has 20 ms before a frame asks for the end, and the frame waits up to 8 for
-/// that of the present beat, as in the frame loop.
-Played play(double seconds, double speed, double later, double frame, double takes, unsigned seed = 1) {
+/// The thread and the frames as they work on each other in FrameLoop: one beat after the other until there are as
+/// many as were asked for, by then, or somebody has said that it is enough.
+struct Thread {
+    double takes, ready_at = 0;
+    int asked = 0, done = 0;
+    bool works = false, enough = false;
+
+    void begin(double now, int beats) { *this = {takes, now + takes, beats, 0, true, false}; }
+    void until(double now) {
+        while (works && ready_at <= now) {
+            ++done;
+            works = done < asked && !enough;
+            if (works) ready_at += takes;
+        }
+    }
+};
+
+/// `own` is what a frame does by itself before a beat begins.
+Played play(double seconds, double speed, double later, double frame, double takes, unsigned seed = 1, double own = 0) {
     BeatClock clock(BEAT, later);
+    Thread thread{takes};
     std::mt19937 dice(seed);
     Played p;
-    int waiting = 0, begun = 0;
-    double began = 0, since_shown = 0, waited = 0;
+    int waiting = 0;
+    double began = 0, since_shown = 0, late = 0;
     for (double now = 0; now < seconds; ++p.frames) {
         double dt = frame * (0.8 + 0.4 * (dice() % 1000) / 1000);
         now += dt;
-        dt += std::exchange(waited, 0);
+        dt += std::exchange(late, 0);
         since_shown += dt;
-        int ready = begun == 0 ? 0 : static_cast<int>((now - began) / takes);
-        bool rests = ready >= begun;
-        if (!rests && begun > 1 && now - began >= 0.020) {
-            waited = std::min((ready + 1) * takes - (now - began), 0.008);
-            now += waited;
-            ready = static_cast<int>((now - began) / takes + 1e-6);
-            rests = waited < 0.008;
+        thread.until(now);
+        if (thread.works) {
+            const auto found = clock.at_work(now - began);
+            thread.enough |= found.enough;
+            if (found.wait) {
+                late = std::min(thread.ready_at - now, BeatClock::TIME_FOR_ITS_END);
+                now += late;
+                thread.until(now + 1e-9);
+            }
         }
+        const bool rests = !thread.works;
         if (rests) {
-            const int calculated = std::min(ready, begun);
-            if (calculated < begun) clock.cut_short();
-            waiting += calculated;
-            p.calculated += calculated;
-            begun = 0;
+            if (thread.enough && thread.done > 0 && thread.done < thread.asked) clock.cut_short();
+            waiting += thread.done;
+            p.calculated += std::exchange(thread.done, 0);
         } else {
             ++p.busy;
         }
@@ -62,16 +80,18 @@ Played play(double seconds, double speed, double later, double frame, double tak
             since_shown = 0;
         }
         if (!rests) {
-            begun = clock.go_on(waiting);
+            thread.asked = clock.go_on(waiting);
             continue;
         }
         int dropped = 0;
-        begun = clock.begin(waiting, dropped);
+        const int begun = clock.begin(waiting, dropped);
         p.dropped += dropped;
         if (begun == 0) continue;
         if (waiting == 0) p.latest_begin = std::max(p.latest_begin, since_shown);
         if (begun == 1) p.least_room = std::min(p.least_room, (BEAT - clock.owed()) / speed);
-        began = now;
+        now += own;
+        late += own;
+        thread.begin(began = now, begun);
     }
     return p;
 }
@@ -123,6 +143,20 @@ TEST_CASE("a beat that takes nearly all of its time is not late, and one that ta
     CHECK(slow.busy > slow.frames / 2);
 }
 
+TEST_CASE("a match that was too slow goes on, however long a beat waits for orders", "[beat-clock]") {
+    for (const double later : {0.0, 0.02, 0.04, 0.09}) {
+        INFO("waits " << later);
+        // Always too slow: as many as can be calculated one after the other, less a frame for each.
+        const auto slow = play(60, 1, later, 1 / 240.0, 0.13);
+        CHECK(slow.shown > 60 / 0.13 * 0.9);
+        CHECK(slow.shown + slow.dropped == Approx(60 / BEAT).epsilon(0.01));
+        // Too slow only because it waits. After one that was late the next ten do not.
+        const auto waits = play(60, 1, later, 1 / 240.0, 0.08);
+        CHECK(waits.shown > 60 / BEAT * 0.9);
+        CHECK(waits.still < 60 * 0.1);
+    }
+}
+
 TEST_CASE("a fast game has the beats that there is time for, and glides or drops what is too much", "[beat-clock]") {
     // Ten times the speed is a hundred beats a second. Of 8 ms each they just fit.
     const auto fits = play(60, 10, 0, 1 / 60.0, 0.008);
@@ -134,6 +168,22 @@ TEST_CASE("a fast game has the beats that there is time for, and glides or drops
     const auto many = play(60, 10, 0, 1 / 60.0, 0.02);
     CHECK(many.shown > 60 / 0.02 * 0.6);
     CHECK(many.shown + many.dropped == Approx(60 / BEAT * 10).epsilon(0.01));
+}
+
+TEST_CASE("a fast game keeps its speed on every screen, when one thread could", "[beat-clock]") {
+    // A hundred beats a second of 6 ms leave 4 ms of each 10 for the frames.
+    for (const double hertz : {30.0, 60.0, 90.0, 120.0, 144.0, 165.0, 240.0, 600.0})
+        for (const double own : {0.0, 0.002, 0.004}) {
+            if (own * hertz > 0.6) continue;
+            INFO(hertz << " frames a second, " << own * 1000 << " ms of their own");
+            const auto p = play(60, 10, 0, 1 / hertz, 0.006, 1, own);
+            CHECK(p.shown > 60 / BEAT * 10 * 0.97);
+        }
+    // Slower than that it goes by the speed as well.
+    for (const double speed : {1.6, 2.5, 4.0, 6.3}) {
+        INFO("speed " << speed);
+        CHECK(play(60, speed, 0, 1 / 144.0, 0.008, 1, 0.001).shown > 60 / BEAT * speed * 0.97);
+    }
 }
 
 TEST_CASE("one long frame is caught up, for the match was ready", "[beat-clock]") {

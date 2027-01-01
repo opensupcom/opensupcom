@@ -42,8 +42,10 @@ fs::path find_place(const fs::path& own, const fs::path& path, Change what) {
     if (what == Change::Contents) {
         place = fs::weakly_canonical(asked);
     } else {
+        // Windows has already left a "." at the end out of `asked`.
+        for (const fs::path& last : {path.filename(), asked.filename()})
+            if (last.empty() || last == "." || last == "..") return {};
         const fs::path name = asked.filename();
-        if (name.empty() || name == "." || name == "..") return {};
         place = fs::weakly_canonical(asked.parent_path()) / name;
     }
 

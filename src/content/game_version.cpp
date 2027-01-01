@@ -128,6 +128,7 @@ GameVersions log_game_versions(const std::filesystem::path& fa_root,
                  ec ? "without bin/SupremeCommander.exe" : fmt::format("a program of {} bytes", size));
 
     // One archive for each kind of FAF the client has fetched: lua.nx2, lua.nx5, ...
+    if (faf_root.empty()) return {version, {}};
     std::vector<std::filesystem::path> archives;
     std::filesystem::directory_iterator it(faf_root / "gamedata", ec);
     if (ec) return {version, {}};

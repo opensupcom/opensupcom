@@ -333,16 +333,13 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
         // Without VK_KHR_surface there is no driver. The loader has some extensions of its own,
         // so their number says nothing.
         if (!has_surface) {
-            spdlog::error("  NO VK_KHR_surface -> the loader located no ICD. "
-                          "MoltenVK is not being found; this is an environment "
-                          "difference, not a code fault, and the engine cannot "
-                          "fix it from in here.");
+            spdlog::error("Vulkan finds no driver for the graphics of this computer.");
 #ifdef __APPLE__
-            spdlog::error("  Point the loader at MoltenVK and run again:");
-            spdlog::error("    export VK_ICD_FILENAMES=<vulkan-sdk>/MoltenVK/"
-                          "MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json");
-            spdlog::error("  (needed when the SDK is hand-installed outside "
-                          "/usr/local/share/vulkan/icd.d)");
+            spdlog::info("  Point the loader at MoltenVK and run again:");
+            spdlog::info("    export VK_ICD_FILENAMES=<vulkan-sdk>/MoltenVK/"
+                         "MoltenVK/dynamic/dylib/macOS/MoltenVK_icd.json");
+            spdlog::info("  (needed when the SDK is hand-installed outside "
+                         "/usr/local/share/vulkan/icd.d)");
 #endif
         }
 
@@ -395,6 +392,13 @@ bool Renderer::init(u32 width, u32 height, const std::string& title) {
     spdlog::info("Vulkan GPU: {}", vkb_phys.name);
     VkPhysicalDeviceProperties device_properties{};
     vkGetPhysicalDeviceProperties(physical_device_, &device_properties);
+    // The shaders of units read sets 0 to 7. Vulkan itself promises only four.
+    constexpr u32 kDescriptorSets = 8;
+    if (const u32 has = device_properties.limits.maxBoundDescriptorSets; has < kDescriptorSets) {
+        spdlog::error("The graphics chip or its driver is too old for OpenSupcom: {} binds {} sets of descriptors, and {} "
+                      "are needed. A newer driver may help.", vkb_phys.name, has, kDescriptorSets);
+        return false;
+    }
 
     vkb::DeviceBuilder dev_builder(vkb_phys);
     auto dev_ret = dev_builder.build();
@@ -3970,7 +3974,7 @@ const picture::Sight* Renderer::fog(const picture::Picture& picture) const {
 void Renderer::render(lua_State* L,
                       ui::UIControlRegistry* ui_registry,
                       const std::set<u32>* selected_ids,
-                      f32 sim_blend_fraction, bool scripts) {
+                      f32 sim_blend_fraction, bool scripts, const std::function<void()>& let_go) {
     PROFILE_ZONE("Render::frame");
     last_ghost_at_.reset();
     PresentationSwitches presentation = PresentationSwitches::current();
@@ -4143,7 +4147,6 @@ void Renderer::render(lua_State* L,
         if (scripts) ui_dispatch_.run_frame(L, *ui_registry, static_cast<f64>(scripts_dt_));
         else ui_dispatch_.move_views(L, *ui_registry, static_cast<f64>(ui_dt));
     }
-    FrameMeter::lap(FrameMeter::Part::Interface);
 
     // One view for the whole picture: meshes, bars, icons and lines, and what is culled.
     f32 aspect = static_cast<f32>(window_width_) /
@@ -4157,6 +4160,34 @@ void Renderer::render(lua_State* L,
     const auto shown = picture_; // held, whatever a script does until the frame is done
     const picture::Picture& picture = *shown;
     const picture::Sight* const sight = fog(picture);
+
+    // All that the scripts do for this picture. After it nothing in this frame asks the match.
+    const auto sites = ground_ ? ordered_sites(picture, player_army_) : std::vector<OrderedSite>{};
+    if (!ui_registry) {
+        overlay_renderer_.clear_map_paint_primitives();
+        custom_world_render_active_ = false;
+    }
+    if (scripts) {
+        PROFILE_ZONE("Render::scripts");
+        // Only shown. Asking the match for a formation would reserve places.
+        ui_dispatch_.update_formation_preview(L);
+        planned_ = ui::buildings_at_mouse(
+            L, ui_registry, camera_, static_cast<f32>(ui_width()), static_cast<f32>(ui_height()),
+            static_cast<f32>(ui_dispatch_.mouse_x()), static_cast<f32>(ui_dispatch_.mouse_y()), player_army_);
+        // FAF's scripts paint on the map in this callback and nowhere else. After the input, which may
+        // change it.
+        if (ui_registry) {
+            collect_custom_world_render(L, *ui_registry, static_cast<f64>(scripts_dt_));
+            scripts_paint_ = overlay_renderer_.map_paint_primitives().size();
+            scripts_dt_ = 0.0f;
+        }
+        choose_squares(L, picture, sites, presentation, frustum);
+        if (FrameMeter::on()) performance_overlay_.look_at_match();
+        if (let_go) let_go();
+    } else if (ui_registry) {
+        overlay_renderer_.keep_map_paint(scripts_paint_);
+    }
+    FrameMeter::lap(FrameMeter::Part::Interface);
 
     // The units
     {
@@ -4204,8 +4235,6 @@ void Renderer::render(lua_State* L,
 
     if (ui_registry) draw_ui_world_meshes(*ui_registry, L, water_animation_time);
 
-    // Only shown. Asking the match for a formation would reserve places.
-    if (scripts) ui_dispatch_.update_formation_preview(L);
     if (ground_ && ui_dispatch_.formation_drag().visible()) {
         const auto& preview = ui_dispatch_.formation_drag();
         for (const auto& slot : preview.locations()) {
@@ -4222,12 +4251,7 @@ void Renderer::render(lua_State* L,
 
     // The building at the mouse: what letting go of the button here would order, all of it, and red
     // what would be left out. On the ground and not at height 0, or it would stand beside the mouse.
-    if (scripts)
-        planned_ = ui::buildings_at_mouse(
-            L, ui_registry, camera_, static_cast<f32>(ui_width()), static_cast<f32>(ui_height()),
-            static_cast<f32>(ui_dispatch_.mouse_x()), static_cast<f32>(ui_dispatch_.mouse_y()), player_army_);
-    const auto& planned = planned_;
-    if (planned) for (const auto& b : *planned) {
+    if (planned_) for (const auto& b : *planned_) {
         last_ghost_valid_ = b.allowed;
         last_ghost_tint_ = build_ghost_tint(b.allowed);
         last_ghost_at_ = b.at;
@@ -4238,10 +4262,8 @@ void Renderer::render(lua_State* L,
     }
 
     // What is ordered to be built.
-    std::vector<OrderedSite> sites;
     if (ground_) {
         PROFILE_ZONE("Render::pending_builds");
-        sites = ordered_sites(picture, player_army_);
         const auto& drag = ui_dispatch_.mark_drag();
         const auto lod_plane = camera_.lod_plane();
         for (const auto& site : sites) {
@@ -4269,19 +4291,6 @@ void Renderer::render(lua_State* L,
     FrameMeter::lap(FrameMeter::Part::Scene);
     if (ui_registry) {
         PROFILE_ZONE("Render::ui_update");
-        // FAF's scripts paint on the map in this callback and nowhere else. After the input,
-        // which may change it, and before it is drawn.
-        {
-            PROFILE_ZONE("Render::ui_world_custom");
-            if (scripts) {
-                collect_custom_world_render(L, *ui_registry, static_cast<f64>(scripts_dt_));
-                scripts_paint_ = overlay_renderer_.map_paint_primitives().size();
-            } else {
-                overlay_renderer_.keep_map_paint(scripts_paint_);
-            }
-        }
-        if (scripts) scripts_dt_ = 0.0f;
-
         // DrawCircle and DrawLine of the simulation are drawn in the same way. They last a
         // tick.
         for (const auto& drawn : picture.drawn) {
@@ -4309,9 +4318,6 @@ void Renderer::render(lua_State* L,
                                 static_cast<f32>(ui_dispatch_.mouse_x()),
                                 static_cast<f32>(ui_dispatch_.mouse_y()));
         }
-    } else {
-        overlay_renderer_.clear_map_paint_primitives();
-        custom_world_render_active_ = false;
     }
     FrameMeter::lap(FrameMeter::Part::Interface);
 
@@ -4404,8 +4410,8 @@ void Renderer::render(lua_State* L,
                                  texture_cache_, presentation_dt_, fi);
     }
 
-    update_squares(L, picture, sites, planned ? &*planned : nullptr, presentation, frustum,
-                   static_cast<f32>(ui_w), scripts);
+    if (ground_)
+        square_renderer_.update(squares_, *ground_, camera_, static_cast<f32>(ui_w), presentation.square_min_pixels, fi);
 
     {
         PROFILE_ZONE("Render::icon_update");
@@ -5232,8 +5238,12 @@ void Renderer::render(lua_State* L,
     });
 
     // 2c. The range rings lie on the ground, under everything that follows (exe 0x007fefed).
-    range_renderer_.render(cmd_buf_[fi],
-                           RangeRenderer::View::of(camera_, scene_ubo_ds_[fi]));
+    auto ring_view = RangeRenderer::View::of(camera_, scene_ubo_ds_[fi]);
+    ring_view.ground_at = [this](const std::array<f32, 4>& box, f32& low, f32& high) {
+        return ground_ && terrain_mesh_.detail().heights(ground_->heightmap(), box, low, high);
+    };
+    ring_view.picture = {camera_.view_constants(aspect).view_proj, window_width_, window_height_};
+    range_renderer_.render(cmd_buf_[fi], ring_view);
 
     // 3. Meshes. Which of them come before the water and which after it is for the technique to
     // say (renderStage), and how each pass is blended is another question: PhaseShield is a
@@ -5718,6 +5728,12 @@ void Renderer::render(lua_State* L,
                     auto rings = RangeRenderer::View::of(
                         *v.view->camera(), cartographic_renderer_.scene_ubo(target));
                     rings.whole_map = true;
+                    const auto seen_from = v.view->camera()->view_constants(v.ui.push_w() / v.ui.push_h());
+                    rings.picture = {seen_from.view_proj, v.pixels.extent.width, v.pixels.extent.height};
+                    rings.ground_at = [this](const std::array<f32, 4>&, f32& low, f32& high) {
+                        low = high = cartographic_renderer_.height();
+                        return true;
+                    };
                     range_renderer_.render(cmd_buf_[fi], rings);
                     // Retail paints this after the fog (exe 0x007d7603, 0x007d7621). Black is
                     // no darker for fog, and the fog leaves its count in the stencil.
@@ -6496,7 +6512,7 @@ void Renderer::follow_texture_detail() {
 }
 
 void Renderer::recreate_swapchain() {
-    image_waits_ = false;
+    const bool fetched = std::exchange(image_waits_, false);
     // Made small, there is nothing to draw to.
     int w = 0, h = 0;
     glfwGetFramebufferSize(window_, &w, &h);
@@ -6508,6 +6524,13 @@ void Renderer::recreate_swapchain() {
 
     vkDeviceWaitIdle(device_);
     font_cache_.free_retired_atlases();
+    if (fetched) {
+        // Nothing is drawn into that image any more, so nothing waits for its semaphore, and one that
+        // has been given its signal may not be used for another.
+        const VkSemaphoreCreateInfo again{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, nullptr, 0};
+        vkDestroySemaphore(device_, present_semaphore_[frame_index_], nullptr);
+        VK_CHECK(vkCreateSemaphore(device_, &again, nullptr, &present_semaphore_[frame_index_]));
+    }
 
     // All pictures as large as the window are made anew. The pipelines stay, because the passes
     // are of the same kind.

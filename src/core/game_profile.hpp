@@ -141,6 +141,10 @@ bool faf_mends_no_shield_that_is_off();
 /// (0x00bd9b83), 1000 in retail's (0x00c1d213). The other path_ variables are the same in both.
 bool faf_path_army_budget();
 
+/// How many buffers of 200 particles there are: 4,096 in FAF's exe since game version 3841 (0x004928ed),
+/// 400 in the original (exe 0x0049940d) and in FAF's before it.
+bool faf_has_room_for_more_particles();
+
 /// The panel of a unit works out its abilities from the blueprint (unitviewDetail.lua);
 /// vanilla's shows Display.Abilities. For tests.
 bool faf_unitview_ability_autodetect();

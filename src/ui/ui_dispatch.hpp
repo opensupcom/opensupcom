@@ -51,6 +51,8 @@ enum class UIEventType : u8 {
 };
 // These are all that retail has (MET_*).
 
+struct SeenView; ///< what the player saw when an event came (ui_dispatch.cpp)
+
 struct UIEvent {
     UIEventType type;
     i32 key_code = 0;     // GLFW key code or mouse button
@@ -62,6 +64,7 @@ struct UIEvent {
     bool is_repeat = false; // GLFW_REPEAT (held key) vs fresh press
     i32 mouse_buttons = 0;  // held-button bitmask (1<<0 L, 1<<1 R, 1<<2 M) —
                             // for motion and wheel; a button's event has key_code
+    std::shared_ptr<SeenView> seen; ///< of the mouse's
 };
 
 /// The table that scripts get for an event.
@@ -145,6 +148,7 @@ public:
         logical_w_ = w;
         logical_h_ = h;
         world_camera_ = cam;
+        seen_ = nullptr; // another picture
         drawn_ = drawn;
         pictures_ = pictures;
     }
@@ -236,7 +240,11 @@ private:
 
     /// Is one of these keys held? None is for a control that has the keyboard and asked
     /// for all of it (MAUI_KeyIsDown, EXE 0x7a4100): an edit takes the arrow keys.
-    bool key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys) const;
+    bool key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys) const {
+        return key_is_down(registry, keys, held_keys_);
+    }
+    static bool key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys,
+                            const std::set<i32>& held);
     /// The arrow keys, the sides of the screen, and Insert and Delete move the view that
     /// gets the global camera commands (CUIWorldView's frame, EXE 0x876d62..0x87702c).
     void drive_views(lua_State* L, const UIControlRegistry& registry, f64 dt);
@@ -288,6 +296,10 @@ private:
     void track_hover(lua_State* L, UIControl* root, const UIEvent& ev);
 
     std::vector<UIEvent> pending_events_;
+    std::shared_ptr<SeenView> seen_; ///< for the events that come before the next picture
+    std::shared_ptr<SeenView> what_is_seen();
+    /// So that a waiting event is looked up in the picture it was meant for.
+    void keep_what_was_seen(const UIControlRegistry& registry);
     u32 logical_w_ = 0;
     u32 logical_h_ = 0;
     renderer::Camera* world_camera_ = nullptr;
@@ -333,7 +345,8 @@ private:
     f64 held_x_ = 0.0;
     f64 held_y_ = 0.0;
 
-    std::set<i32> held_keys_;
+    std::set<i32> held_keys_;      ///< as far as the events have been dispatched
+    std::set<i32> keys_down_;      ///< as they are, for moving the view: that does not wait for the match
     i32 side_x_ = 0;
     i32 side_y_ = 0;
     u8 shift_held_ = 0; // bit 0 the left one, bit 1 the right one

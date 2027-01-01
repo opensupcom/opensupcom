@@ -9,7 +9,7 @@ endif()
 
 # The version stands here and nowhere else: osc::log::version(), Info.plist and the release
 # take it from here.
-project(OpenSupcom VERSION 0.2.0 LANGUAGES C CXX)
+project(OpenSupcom VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -198,6 +198,8 @@ add_executable(opensupcom
 if(MSVC)
     # Without it a player called Jörg has no maps, and one called Łukasz cannot start the program.
     target_sources(opensupcom PRIVATE cmake/utf8.manifest)
+    # The main thread has 1 MB otherwise, and 8 MB on a Mac and on Linux. Scripts that call each other deeply need it.
+    target_link_options(opensupcom PRIVATE /STACK:8388608)
 endif()
 target_link_libraries(opensupcom PRIVATE
     osc::scripts  # our own Lua

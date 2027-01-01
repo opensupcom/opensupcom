@@ -17,6 +17,7 @@
 #include "content/content_validation.hpp"
 #include "content/discovery.hpp"
 #include "content/discovery_internal.hpp"
+#include "scoped_env.hpp"
 
 namespace fs = std::filesystem;
 
@@ -506,6 +507,27 @@ TEST_CASE("discover returns empty on a host with no install",
     };
     CHECK(usable_first(fa));
     CHECK(usable_first(faf));
+}
+
+TEST_CASE("FAF's usual folder is in ProgramData on Windows, and there is none elsewhere",
+          "[first-run][content][discovery]") {
+    const fs::path data = fs::path(OSC_TEST_TMP_DIR) / "scratch" / "program data";
+    std::error_code ec;
+    fs::remove_all(data, ec);
+    fs::create_directories(data);
+    fs::copy(fixture("valid_faf_root"), data / "FAForever", fs::copy_options::recursive);
+    const osc::test::ScopedEnv there("ProgramData", data.string().c_str());
+#ifdef _WIN32
+    CHECK(osc::content::usual_faf_folder() == data / "FAForever");
+    const auto found = osc::content::discover(osc::content::RootKind::FafData);
+    REQUIRE_FALSE(found.empty());
+    CHECK(found[0].path == data / "FAForever");
+    CHECK(found[0].validation.usable);
+    const osc::test::ScopedEnv not_set("ProgramData", nullptr);
+    CHECK(osc::content::usual_faf_folder() == fs::path("C:/ProgramData/FAForever"));
+#else
+    CHECK(osc::content::usual_faf_folder().empty());
+#endif
 }
 
 #ifndef _WIN32

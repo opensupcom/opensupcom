@@ -19,6 +19,7 @@ edge	app	config	app/replay.cpp
 edge	app	config	main.cpp
 edge	app	config	setup_screen.cpp
 edge	app	config	windowed_session.cpp
+edge	app	content	app/host_settings.hpp
 edge	app	content	main.cpp
 edge	app	content	setup_screen.cpp
 edge	app	content	setup_screen.hpp
@@ -637,14 +638,18 @@ edge	renderer	core	renderer/multisample.hpp
 edge	renderer	core	renderer/overlay_renderer.cpp
 edge	renderer	core	renderer/overlay_renderer.hpp
 edge	renderer	core	renderer/particle_renderer.hpp
+edge	renderer	core	renderer/particle_system.cpp
 edge	renderer	core	renderer/particle_system.hpp
 edge	renderer	core	renderer/performance_overlay.cpp
 edge	renderer	core	renderer/performance_overlay.hpp
 edge	renderer	core	renderer/presentation_switches.hpp
 edge	renderer	core	renderer/profile_overlay.cpp
 edge	renderer	core	renderer/profile_overlay.hpp
+edge	renderer	core	renderer/range_outline.hpp
 edge	renderer	core	renderer/range_overlays.cpp
 edge	renderer	core	renderer/range_overlays.hpp
+edge	renderer	core	renderer/range_places.hpp
+edge	renderer	core	renderer/range_renderer.cpp
 edge	renderer	core	renderer/range_renderer.hpp
 edge	renderer	core	renderer/render_transform.hpp
 edge	renderer	core	renderer/renderer.cpp

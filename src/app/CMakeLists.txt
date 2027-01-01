@@ -19,7 +19,7 @@ target_include_directories(osc_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 target_link_libraries(osc_app
     PUBLIC osc::core osc::vfs osc::lua osc::blueprints osc::sim osc::ui
-           osc::renderer osc::audio osc::platform osc::config
+           osc::renderer osc::audio osc::platform osc::config osc::content
     PRIVATE osc::bootstrap spdlog::spdlog
 )
 

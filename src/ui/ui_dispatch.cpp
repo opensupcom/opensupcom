@@ -16,6 +16,7 @@
 #include "picture/picture_source.hpp"
 #include "renderer/camera.hpp"
 #include "renderer/command_graph.hpp"
+#include "renderer/render_transform.hpp"
 #include "ui/input_handler.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/entity_registry.hpp"
@@ -25,6 +26,7 @@
 #include "lua/lua_state.hpp"
 #include "lua/lua_value.hpp"
 #include "lua/script_task.hpp"
+#include "lua/sim_callbacks.hpp"
 #include "blueprints/blueprint_store.hpp"
 #include "sim/formation_instance.hpp"
 
@@ -46,6 +48,14 @@ extern "C" {
 }
 
 namespace osc::ui {
+
+/// What the player saw when the mouse did something: the cameras, and for a click where everything was
+/// drawn. The match may be calculated just then, and then the event waits while the view goes on.
+struct SeenView {
+    std::vector<std::pair<const renderer::Camera*, renderer::Camera>> cameras;
+    std::shared_ptr<const renderer::RenderTransformInterpolator> places;
+    bool waited = false;
+};
 
 // From the blueprint, in the interface's own state.
 static int area_selection_priority(lua_State* L, const std::string& bp_id,
@@ -314,7 +324,7 @@ void UIDispatch::issue_build_line(lua_State* L, sim::SimState* sim, ui::InputHan
         cmd.blueprint_id = p.blueprint;
         cmd.target_pos = p.at;
         const bool clear = (placed == 0) && !shift;
-        sim->send_input({.unit_ids = ids, .what = sim::SimInput::Order{cmd, clear}});
+        lua::send_in_turn(L, *sim, {.unit_ids = ids, .what = sim::SimInput::Order{cmd, clear}});
         ++placed;
         IssuedCommand issued;
         issued.type = command_type_name(cmd.type);
@@ -353,6 +363,8 @@ void UIDispatch::reset() {
     command_graph_shown_ = false;
     order_graph_.reset();
     pictures_ = nullptr;
+    seen_ = nullptr;
+    for (auto& ev : pending_events_) ev.seen = nullptr;
 }
 
 void UIDispatch::install_callbacks(GLFWwindow* window) {
@@ -543,11 +555,11 @@ void UIDispatch::follow_minimap(lua_State* L, const UIEvent& ev) {
         cam->target_location(x, z);
 }
 
-bool UIDispatch::key_is_down(const UIControlRegistry& registry,
-                             std::initializer_list<i32> keys) const {
+bool UIDispatch::key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys,
+                             const std::set<i32>& held) {
     const auto* focus = registry.keyboard_focus();
     return !(focus && focus->blocks_key_down()) &&
-           std::any_of(keys.begin(), keys.end(), [&](i32 key) { return held_keys_.count(key) != 0; });
+           std::any_of(keys.begin(), keys.end(), [&](i32 key) { return held.contains(key); });
 }
 
 void UIDispatch::drive_views(lua_State* L, const UIControlRegistry& registry, f64 dt) {
@@ -559,7 +571,7 @@ void UIDispatch::drive_views(lua_State* L, const UIControlRegistry& registry, f6
     // further: two steps are the most.
     constexpr f64 RETAIL_FRAMES = 60;
     const auto frames = static_cast<f32>(std::min(dt * RETAIL_FRAMES, 2.0));
-    const auto down = [&](std::initializer_list<i32> keys) { return key_is_down(registry, keys); };
+    const auto down = [&](std::initializer_list<i32> keys) { return key_is_down(registry, keys, keys_down_); };
 
     const bool fast = down({GLFW_KEY_LEFT_CONTROL, GLFW_KEY_RIGHT_CONTROL});
     f32 pan = console_var_float("ui_KeyboardPanSpeed", 90.0f) * frames;
@@ -680,7 +692,7 @@ u64 UIDispatch::order_under(const UIControlRegistry& registry, f64 x, f64 y) con
         view->is_minimap() || view->is_cartographic() || !view->highlight_enabled())
         return 0;
     const u64 order = renderer::order_at(
-        *order_graph_, *view->camera(), view->view_proj_matrix(), static_cast<f32>(view->viewport_width()),
+        *order_graph_, view->seen_camera(), view->view_proj_matrix(), static_cast<f32>(view->viewport_width()),
         static_cast<f32>(view->viewport_height()), static_cast<f32>(x) - view->left(),
         static_cast<f32>(y) - view->top());
     return order >> 63 ? 0 : order; // it has no number, see OrderReader::read
@@ -790,7 +802,7 @@ void UIDispatch::drop_mark(lua_State* L, const UIEvent& ev) {
         const auto* holder = holders.empty() ? nullptr : units.find(holders.front());
         if (found && holder && ((brain && brain->ignores_playable_rect()) || sim->on_playable_ground(to.target_pos)) &&
             !sim->beyond_no_rush(static_cast<const sim::Unit&>(*holder), to.target_pos)) {
-            sim->send_input({.unit_ids = holders, .what = sim::SimInput::Order{to, /*clear_existing=*/false}});
+            lua::send_in_turn(L, *sim, {.unit_ids = holders, .what = sim::SimInput::Order{to, /*clear_existing=*/false}});
         }
     }
     mark_drag_ = {};
@@ -810,7 +822,7 @@ bool UIDispatch::withdraw_order(lua_State* L, UIControlRegistry& registry, const
     sim::UnitCommand out;
     out.type = sim::CommandType::Withdraw;
     out.command_id = static_cast<u32>(order);
-    sim->send_input({.unit_ids = sim->find_order(order, ih->player_army()).units,
+    lua::send_in_turn(L, *sim, {.unit_ids = sim->find_order(order, ih->player_army()).units,
                      .what = sim::SimInput::Order{out, /*clear_existing=*/false}});
     return true;
 }
@@ -822,6 +834,7 @@ void UIDispatch::on_focus(bool focused) {
         end_spin();
         scroll_drag_ = {};
         held_keys_.clear();
+        keys_down_.clear();
         shift_held_ = 0;
         mouse_buttons_held_ = 0;
         pending_events_.clear();
@@ -952,6 +965,66 @@ bool UIDispatch::handle_formation_drag(lua_State* L, const UIEvent& ev) {
     return true;
 }
 
+namespace {
+
+/// With Cmd held a key is none of the game's (KeyMapRegistry::key_name), and what was held before it
+/// comes down ends there. Ctrl, Alt and the like are held on.
+void note_key(std::set<i32>& held, const UIEvent& ev) {
+    if (ev.type == UIEventType::KEY_DOWN && !ev.is_repeat) held.insert(ev.key_code);
+    else if (ev.type == UIEventType::KEY_UP) held.erase(ev.key_code);
+    if (ev.type == UIEventType::KEY_DOWN && (ev.modifiers & GLFW_MOD_SUPER))
+        std::erase_if(held, [](i32 key) { return key < GLFW_KEY_LEFT_SHIFT; });
+}
+
+/// While it lives the world views are looked through as they were `seen`.
+class LookingBack {
+public:
+    LookingBack(const UIControlRegistry& registry, const SeenView* seen) : registry_(seen ? &registry : nullptr) {
+        if (!seen) return;
+        for (auto* c : registry.world_views()) {
+            auto* view = static_cast<WorldView*>(c);
+            const auto at = std::find_if(seen->cameras.begin(), seen->cameras.end(),
+                                         [&](const auto& one) { return one.first == view->camera(); });
+            view->look_through(at == seen->cameras.end() ? nullptr : &at->second, seen->places.get());
+        }
+    }
+    ~LookingBack() {
+        if (registry_)
+            for (auto* c : registry_->world_views()) static_cast<WorldView*>(c)->look_through(nullptr, nullptr);
+    }
+    LookingBack(const LookingBack&) = delete;
+    LookingBack& operator=(const LookingBack&) = delete;
+
+private:
+    const UIControlRegistry* registry_;
+};
+
+} // namespace
+
+std::shared_ptr<SeenView> UIDispatch::what_is_seen() {
+    if (!seen_) {
+        seen_ = std::make_shared<SeenView>();
+        if (world_camera_) seen_->cameras.emplace_back(world_camera_, *world_camera_);
+    }
+    return seen_;
+}
+
+void UIDispatch::keep_what_was_seen(const UIControlRegistry& registry) {
+    for (const auto& ev : pending_events_) {
+        if (!ev.seen || ev.seen->waited) continue;
+        auto& seen = *ev.seen;
+        // Those that only drive_views() and the scripts move are still where they were.
+        for (const auto* c : registry.world_views()) {
+            const auto* camera = static_cast<const WorldView*>(c)->camera();
+            if (camera && std::none_of(seen.cameras.begin(), seen.cameras.end(),
+                                       [&](const auto& one) { return one.first == camera; }))
+                seen.cameras.emplace_back(camera, *camera);
+        }
+    }
+    for (const auto& ev : pending_events_)
+        if (ev.seen) ev.seen->waited = true;
+}
+
 void UIDispatch::on_key(i32 key, i32 action, i32 mods) {
     UIEvent e;
     e.type = (action == GLFW_RELEASE) ? UIEventType::KEY_UP
@@ -961,6 +1034,7 @@ void UIDispatch::on_key(i32 key, i32 action, i32 mods) {
     e.mouse_y = mouse_y_;
     e.modifiers = mods;
     e.is_repeat = (action == GLFW_REPEAT);
+    note_key(keys_down_, e);
     pending_events_.push_back(e);
 }
 
@@ -997,6 +1071,8 @@ void UIDispatch::on_mouse_button(i32 button, i32 action, i32 mods) {
         last_release_x_ = mouse_x_;
         last_release_y_ = mouse_y_;
     }
+    e.seen = what_is_seen();
+    if (drawn_ && !e.seen->places) e.seen->places = drawn_->keep_places();
     pending_events_.push_back(e);
 }
 
@@ -1010,6 +1086,7 @@ void UIDispatch::on_cursor_pos(f64 x, f64 y) {
     e.mouse_x = x;
     e.mouse_y = y;
     e.mouse_buttons = mouse_buttons_held_;
+    e.seen = what_is_seen();
     pending_events_.push_back(e);
 }
 
@@ -1019,6 +1096,7 @@ void UIDispatch::on_scroll(f64 y_offset) {
     e.mouse_x = mouse_x_;
     e.mouse_y = mouse_y_;
     e.wheel_delta = y_offset;
+    e.seen = what_is_seen();
     pending_events_.push_back(e);
 }
 
@@ -1529,7 +1607,7 @@ static void send_order(lua_State* L, sim::SimState& sim, const std::vector<u32>&
         lua_pop(L, 1);
     }
 
-    sim.send_input({.unit_ids = issued.unit_ids, .what = sim::SimInput::Order{cmd, issued.clear}});
+    lua::send_in_turn(L, sim, {.unit_ids = issued.unit_ids, .what = sim::SimInput::Order{cmd, issued.clear}});
     notify_command_issued(L, issued, &sim);
 }
 
@@ -2112,13 +2190,8 @@ void UIDispatch::dispatch_events(lua_State* L, UIControlRegistry& registry) {
     events.swap(pending_events_);
 
     for (const auto& ev : events) {
-        // A formation that is being drawn has the mouse, also over a panel.
-        if (ev.type == UIEventType::KEY_DOWN && !ev.is_repeat) held_keys_.insert(ev.key_code);
-        else if (ev.type == UIEventType::KEY_UP) held_keys_.erase(ev.key_code);
-        // With Cmd held a key is none of the game's (KeyMapRegistry::key_name), and what
-        // was held before it comes down ends there. Ctrl, Alt and the like are held on.
-        if (ev.type == UIEventType::KEY_DOWN && (ev.modifiers & GLFW_MOD_SUPER))
-            std::erase_if(held_keys_, [](i32 key) { return key < GLFW_KEY_LEFT_SHIFT; });
+        const LookingBack back(registry, ev.seen && ev.seen->waited ? ev.seen.get() : nullptr);
+        note_key(held_keys_, ev);
         if (!held_keys_.contains(GLFW_KEY_SPACE)) end_spin();
         if ((ev.key_code == GLFW_KEY_LEFT_SHIFT || ev.key_code == GLFW_KEY_RIGHT_SHIFT) &&
             (ev.type == UIEventType::KEY_DOWN || ev.type == UIEventType::KEY_UP)) {
@@ -2136,6 +2209,7 @@ void UIDispatch::dispatch_events(lua_State* L, UIControlRegistry& registry) {
         UIControl* const capturer = registry.input_capture_top();
         if (is_mouse_event(ev)) track_hover(L, capturer ? capturer : root, ev);
         if (withdraw_order(L, registry, ev)) continue;
+        // A formation that is being drawn has the mouse, also over a panel.
         if (handle_formation_drag(L, ev)) continue;
         if (handle_world_drag(L, ev)) continue;
 
@@ -2365,6 +2439,7 @@ void UIDispatch::run_frame(lua_State* L, UIControlRegistry& registry, f64 dt) {
 }
 
 void UIDispatch::move_views(lua_State* L, const UIControlRegistry& registry, f64 dt) {
+    keep_what_was_seen(registry);
     drive_views(L, registry, dt);
     moved_ += dt;
 }

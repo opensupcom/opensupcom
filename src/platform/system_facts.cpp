@@ -9,6 +9,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <psapi.h>
 #else
 #include <pwd.h>
 #include <sys/utsname.h>
@@ -172,6 +173,17 @@ std::optional<HeapUse> heap_use() {
     malloc_statistics_t all{};
     malloc_zone_statistics(nullptr, &all); // of every zone
     return HeapUse{all.size_in_use, all.size_allocated};
+#elif defined(_WIN32)
+    // Of the whole program. HeapSummary knows the heap alone, but walks through all of it: 0.1 s and more in a match.
+    PROCESS_MEMORY_COUNTERS_EX all{};
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&all), sizeof all)) return {};
+    return HeapUse{std::min(all.WorkingSetSize, all.PrivateUsage), all.PrivateUsage};
+#elif defined(__linux__)
+    // Of the whole program here as well: mallinfo2 walks through the heap, 10 ms of it with 1.4 GB. Without what it shares.
+    std::uint64_t total = 0, resident = 0, shared = 0, code = 0, lib = 0, data = 0;
+    if (!(std::ifstream("/proc/self/statm") >> total >> resident >> shared >> code >> lib >> data)) return {};
+    const auto page = static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
+    return HeapUse{std::min(resident - shared, data) * page, data * page};
 #else
     return {};
 #endif

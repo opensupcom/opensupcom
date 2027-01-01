@@ -147,6 +147,51 @@ f32 GroundDetail::error(u32 level, u32 x, u32 z) const {
     return at.nodes[size_t{z / side} * at.across + x / side].error;
 }
 
+bool GroundDetail::heights(const map::Heightmap& heightmap, const std::array<f32, 4>& box, f32& low,
+                           f32& high) const {
+    if (levels_.empty() || box[2] < 0 || box[3] < 0 || box[0] > static_cast<f32>(width_) ||
+        box[1] > static_cast<f32>(height_))
+        return false;
+    const auto within = [](f32 at, u32 side) {
+        return static_cast<u32>(std::clamp(at, 0.0f, static_cast<f32>(side)));
+    };
+    const u32 x0 = within(std::floor(box[0]), width_), x1 = within(std::ceil(box[2]), width_);
+    const u32 z0 = within(std::floor(box[1]), height_), z1 = within(std::ceil(box[3]), height_);
+    const auto& finest = levels_[0];
+    low = std::numeric_limits<f32>::max();
+    high = std::numeric_limits<f32>::lowest();
+    // A point on a border belongs to the blocks on both sides, and a piece is drawn with the
+    // points of a coarser one beside it.
+    const u32 bx0 = x0 ? (x0 - 1) / SQUARES : 0, bx1 = std::min(x1 / SQUARES, finest.across - 1);
+    const u32 bz0 = z0 ? (z0 - 1) / SQUARES : 0, bz1 = std::min(z1 / SQUARES, finest.down - 1);
+    f32 worst = 0;
+    bool drawn = false;
+    for (u32 bz = bz0; bz <= bz1; ++bz)
+        for (u32 bx = bx0; bx <= bx1; ++bx) {
+            const u8 level = drawn_[size_t{bz} * finest.across + bx];
+            if (level == NOTHING) continue;
+            drawn = true;
+            const Piece of = piece(level, (bx >> level << level) * SQUARES, (bz >> level << level) * SQUARES);
+            const u32 coarsest = std::max(level + 0u, *std::ranges::max_element(of.beside));
+            worst = std::max(worst, error(coarsest, bx * SQUARES, bz * SQUARES));
+            const Node& node = finest.nodes[size_t{bz} * finest.across + bx];
+            low = std::min(low, node.low), high = std::max(high, node.high);
+        }
+    if (!drawn) return false;
+    // A few heights are soon looked at one by one.
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) <= SQUARES * SQUARES) {
+        const u16* const samples = heightmap.samples().data();
+        u16 least = std::numeric_limits<u16>::max(), most = 0;
+        for (u32 z = z0; z <= z1; ++z)
+            for (const u16 *h = samples + size_t{z} * heightmap.grid_width() + x0, *end = h + (x1 - x0); h <= end; ++h)
+                least = std::min(least, *h), most = std::max(most, *h);
+        low = static_cast<f32>(least) * heightmap.scale();
+        high = static_cast<f32>(most) * heightmap.scale();
+    }
+    low -= worst, high += worst;
+    return true;
+}
+
 GroundDetail::Box GroundDetail::box(u32 level, u32 nx, u32 nz) const {
     const auto& at = levels_[level];
     const Node& node = at.nodes[size_t{nz} * at.across + nx];

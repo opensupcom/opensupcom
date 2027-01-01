@@ -206,7 +206,13 @@ sign() {
     check "$volume/OpenSupcom.app"
     codesign --verify --deep --strict "$volume/OpenSupcom.app"
     [ $trial = yes ] || spctl --assess --type execute --verbose=2 "$volume/OpenSupcom.app"
-    diskutil eject "$volume" > /dev/null
+    # For a moment another program may be looking into the new volume.
+    local try
+    for try in 1 2 3 4 5; do
+        diskutil eject "$volume" > /dev/null 2>&1 && break
+        [ "$try" -lt 5 ] || stop "$volume cannot be ejected."
+        sleep 3
+    done
     trap - EXIT
 
     # Only now, so that nobody takes one that Apple refused for a release. The checksum last,

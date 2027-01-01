@@ -15,7 +15,9 @@ file(REMOVE_RECURSE "${WORKDIR}")
 # The folders only have to be there. One that is not complete is shown as well, so no game is
 # needed.
 file(MAKE_DIRECTORY "${WORKDIR}/empty-home")
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+    file(MAKE_DIRECTORY "${WORKDIR}/found-home/FAForever")
+elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
     file(MAKE_DIRECTORY "${WORKDIR}/found-home/.local/share/FAForever")
 else()
     file(MAKE_DIRECTORY "${WORKDIR}/found-home/Library/Application Support/FAForever")
@@ -39,6 +41,10 @@ function(run_setup out_dir home vdf out_log)
         --unset=OSC_FAF_PATH
         --unset=OSC_INIT
         --unset=OSC_PROFILE)
+    # There the usual places are in folders with variables of their own.
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+        list(APPEND env_args "ProgramData=${home}" "LOCALAPPDATA=${home}" "ProgramFiles=${home}" "ProgramFiles(x86)=${home}")
+    endif()
     if(vdf STREQUAL "")
         list(APPEND env_args --unset=OSC_STEAM_LIBRARY_VDF)
     else()

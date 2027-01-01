@@ -180,6 +180,55 @@ TEST_CASE("the ground is one surface whatever is coarser beside what",
     CHECK(steepest == 3);
 }
 
+TEST_CASE("the heights said of a part of the ground hold the surface drawn there",
+          "[renderer][ground]") {
+    for (const auto& hm : {hills(256, 128), hills(48, 40), plain(512, 256)}) {
+        GroundDetail detail;
+        detail.build(hm);
+        const f32 width = static_cast<f32>(hm.map_width()), height = static_cast<f32>(hm.map_height());
+        for (const f32 nearest : {1.0f, 400.0f, 4000.0f}) {
+            INFO(width << "x" << height << " nearest " << nearest);
+            detail.choose(slanting(nearest), everything(), nullptr);
+            const Surface ground(detail, hm, detail.seen());
+            std::mt19937 dice(3);
+            std::uniform_real_distribution<f32> share(0, 1);
+            f64 outside = 0;
+            for (int i = 0; i < 120; ++i) {
+                const f32 x = share(dice) * width, z = share(dice) * height, side = 20 * share(dice) * share(dice);
+                f32 low = 0, high = 0;
+                // Reaches over the edge now and then.
+                REQUIRE(detail.heights(hm, {x - side, z - side, x + side, z + side}, low, high));
+                for (int n = 0; n < 12; ++n) {
+                    const auto drawn = ground.at(std::clamp(x + side * (2 * share(dice) - 1), 0.0f, width),
+                                                 std::clamp(z + side * (2 * share(dice) - 1), 0.0f, height));
+                    REQUIRE(drawn);
+                    outside = std::max({outside, low - (*drawn)[0], (*drawn)[1] - high});
+                }
+            }
+            CHECK(outside < 1e-3);
+        }
+        // Near the eye it says no more than there is.
+        detail.choose(slanting(1.0f), everything(), nullptr);
+        f32 low = 0, high = 0;
+        REQUIRE(detail.heights(hm, {2, 2, 4, 4}, low, high));
+        f32 least = hm.get_height_at_grid(2, 2), most = least;
+        for (u32 z = 2; z <= 4; ++z)
+            for (u32 x = 2; x <= 4; ++x) {
+                least = std::min(least, hm.get_height_at_grid(x, z));
+                most = std::max(most, hm.get_height_at_grid(x, z));
+            }
+        CHECK(low == least);
+        CHECK(high == most);
+        // Beside the map, and where nobody looks, there is no ground.
+        CHECK_FALSE(detail.heights(hm, {-9, 4, -5, 8}, low, high));
+        CHECK_FALSE(detail.heights(hm, {4, height + 1, 8, height + 9}, low, high));
+        detail.choose(slanting(1.0f), Frustum(Frustum::PlaneEquations{{{0, 0, 0, -1}, {0, 0, 0, 1}, {0, 0, 0, 1},
+                                                                      {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}}}),
+                      nullptr);
+        CHECK_FALSE(detail.heights(hm, {2, 2, 4, 4}, low, high));
+    }
+}
+
 TEST_CASE("every height is drawn near the eye, and few of level ground",
           "[renderer][ground]") {
     const auto hm = hills(256, 128);
