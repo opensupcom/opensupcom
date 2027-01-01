@@ -102,10 +102,14 @@ def check_even(runs: Runs) -> str:
     one, two = (runs.window(f"slow-{way}", way, "1500", match, OSC_STAGE_BEAT_MS=SLOW_MS) for way in ("off", "on"))
     (count, long), (count_beside, long_beside) = frames(one), frames(two)
     beats, meanwhile, _ = beside(two)[0]
+    # Waiting for orders too there is not enough time for all of them, and the match has to go on all the same.
+    waits = runs.window("slow-waits", "on", "1500", match, OSC_STAGE_BEAT_MS=SLOW_MS, OSC_MATCH_BEGIN_LATER=50)
+    beats_waiting = beside(waits)[0][0]
+    assert beats_waiting > beats * 0.8, f"only {beats_waiting} beats, not {beats}, when each waits 50 ms for orders"
     assert long >= count / 6 - 10, f"on one thread only {long} of {count} frames took as long as a beat"
     assert beats >= 20 and meanwhile > count_beside / 2, f"{beats} beats, {meanwhile} of {count_beside} frames during them"
     assert long_beside <= count_beside / 200 + 2, f"{long_beside} of {count_beside} frames took over 50 ms beside {beats} beats"
-    return f"beats of {SLOW_MS} ms: {long} of {count} frames over 50 ms with one thread, {long_beside} of {count_beside} with two"
+    return f"beats of {SLOW_MS} ms: {long} of {count} frames over 50 ms with one thread, {long_beside} of {count_beside} with two; {beats} beats, and {beats_waiting} when each waits for orders"
 
 
 def check_goes(runs: Runs, odd: list[int], short: bool) -> str:

@@ -123,6 +123,20 @@ TEST_CASE("a beat that takes nearly all of its time is not late, and one that ta
     CHECK(slow.busy > slow.frames / 2);
 }
 
+TEST_CASE("a match that was too slow goes on, however long a beat waits for orders", "[beat-clock]") {
+    for (const double later : {0.0, 0.02, 0.04, 0.09}) {
+        INFO("waits " << later);
+        // Always too slow: as many as can be calculated one after the other, less a frame for each.
+        const auto slow = play(60, 1, later, 1 / 240.0, 0.13);
+        CHECK(slow.shown > 60 / 0.13 * 0.9);
+        CHECK(slow.shown + slow.dropped == Approx(60 / BEAT).epsilon(0.01));
+        // Too slow only because it waits. After one that was late the next ten do not.
+        const auto waits = play(60, 1, later, 1 / 240.0, 0.08);
+        CHECK(waits.shown > 60 / BEAT * 0.9);
+        CHECK(waits.still < 60 * 0.1);
+    }
+}
+
 TEST_CASE("a fast game has the beats that there is time for, and glides or drops what is too much", "[beat-clock]") {
     // Ten times the speed is a hundred beats a second. Of 8 ms each they just fit.
     const auto fits = play(60, 10, 0, 1 / 60.0, 0.008);
