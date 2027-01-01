@@ -139,6 +139,7 @@ struct FrameLoop {
     std::chrono::steady_clock::time_point begun_at;
     std::deque<SoundOrders> unheard;  ///< of the beats whose pictures still wait
     int dropped = 0;
+    bool went_on = false; ///< the next beat had begun before the last frame with a resting match was drawn
     struct {
         u64 beats = 0, frames = 0; ///< and frames that were drawn while one was calculated
         u64 still = 0;             ///< frames in which the next picture was due and not there
@@ -148,7 +149,7 @@ struct FrameLoop {
     bool take_in_beats();
     void take_in(Beat& beat);
     void advance_beside(double dt, bool rests);
-    void begin_beats();
+    bool begin_beats();
     void rest();
 
     /// Null: everything on one thread, one after the other. The last member, for it writes into the
@@ -405,9 +406,9 @@ void FrameLoop::advance_beside(double dt, bool rests) {
     if (!match_stands) game_state_mgr.note_ticks(dt, shown, std::exchange(dropped, 0));
 }
 
-/// At the very end of a frame: nothing of it asks the match any more.
-void FrameLoop::begin_beats() {
-    if (!beside || !sim_state || !renderer.pictures()) return;
+/// As soon as nothing in a frame asks the match any more. False if none begins.
+bool FrameLoop::begin_beats() {
+    if (!beside || !sim_state || !renderer.pictures()) return false;
     auto& pictures = *renderer.pictures();
     // Another army is watched, and its picture was shown at once.
     if (pictures.waiting() < unheard.size()) {
@@ -418,9 +419,9 @@ void FrameLoop::begin_beats() {
     const auto* replay = replay_on_screen(ctx);
     if (game_state_mgr.paused() || game_state_mgr.game_over() || sim_state->game_ended() ||
         (replay && replay->finished(*sim_state)))
-        return;
+        return false;
     begun = clock.begin(static_cast<int>(pictures.waiting()), dropped);
-    if (begun == 0) return;
+    if (begun == 0) return false;
     begun_at = std::chrono::steady_clock::now();
     enough = false;
     pictures.set_match_rests(false);
@@ -431,6 +432,7 @@ void FrameLoop::begin_beats() {
             if (calculated.back().last) break;
         }
     });
+    return true;
 }
 
 /// The match is about to go, or the program: nobody hears any more of what is calculated.
@@ -720,6 +722,37 @@ bool run_windowed_session(const osc::BootContext& ctx,
                 instrument_harness->install_all_method_interceptors(sim.raw());
             }};
 
+        /// What a frame does with the match when its scripts have run: above all what they have asked for.
+        enum class Served { Nothing, OtherMatch, Leave };
+        const auto serve = [&](double dt) {
+            loop.update_title(dt, renderer.ui_dispatch().shown_selected(input_handler.selected()).size());
+
+            lua_State* uiL = ui_lua_state.raw();
+            lua_pushstring(uiL, "__osc_exit_requested");
+            lua_rawget(uiL, LUA_REGISTRYINDEX);
+            const bool leave = lua_toboolean(uiL, -1);
+            lua_pop(uiL, 1);
+            if (leave) return Served::Leave;
+
+            if (osc::serve_menu_corner(ctx)) {
+                osc::ask_for_setup(ctx, args);
+                return Served::Leave;
+            }
+
+            osc::serve_score_corner(ctx);
+            osc::serve_lan_lobby(ctx);
+
+            // The lobby's launch, RestartSession(), a LAN host's. And ExitGame(): the score screen's
+            // Continue, the menu's End Game.
+            bool other = osc::serve_launch_request(ctx, match_view);
+            if (other) loop.begin_match();
+            if (osc::serve_exit_request(ctx, &renderer, &input_handler)) {
+                loop.begin_match();
+                other = true;
+            }
+            return other ? Served::OtherMatch : Served::Nothing;
+        };
+
         osc::lua::set_replay_opener([&](const std::string& file) { return osc::ask_for_replay(ctx, file); });
         while (!renderer.should_close() && !renderer.device_lost()) {
             osc::Profiler::instance().begin_frame();
@@ -760,6 +793,16 @@ bool run_windowed_session(const osc::BootContext& ctx,
                 renderer.poll_events(dt);
                 if (!on_the_way) renderer.wait_for_image();
                 rests = loop.take_in_beats();
+                // What was asked for in a frame that had let go of the match before its end.
+                if (rests && std::exchange(loop.went_on, false)) {
+                    const auto served = serve(dt);
+                    if (served == Served::Leave) break;
+                    if (profile_enabled) loop.report_profile(dt);
+                    if (served == Served::OtherMatch) {
+                        osc::Profiler::instance().end_frame();
+                        continue;
+                    }
+                }
             }
 
             // Everything up to the drawing asks the match or runs the interface's scripts, which do.
@@ -850,6 +893,11 @@ bool run_windowed_session(const osc::BootContext& ctx,
                                        renderer.camera());
             }
 
+            // The rest of the drawing goes by its picture alone. For pictures of tests the match rests.
+            const auto let_go = [&] {
+                if (!pictures.wanted() || (capture_camera.placed() && !pictures.asks_the_match(frame_index + 1)))
+                    loop.went_on = loop.begin_beats();
+            };
             const auto& sel = renderer.ui_dispatch().shown_selected(
                 input_handler.selected());
             if (on_the_way) {
@@ -864,56 +912,30 @@ bool run_windowed_session(const osc::BootContext& ctx,
                 renderer.render(ui_lua_state.raw(),
                                 &ui_registry,
                                 sel.empty() ? nullptr : &sel,
-                                sim_blend_fraction, rests);
+                                sim_blend_fraction, rests, let_go);
             } else {
                 renderer.render_ui_only(ui_lua_state.raw(), &ui_registry);
             }
 
-            if (rests) capture_camera.place();
+            if (rests && !loop.went_on) capture_camera.place();
 
             // After it has been drawn, with the interface on it.
             if (!on_the_way) ++frame_index;
-            if (!rests && pictures.asks_the_match(frame_index)) loop.thread->wait();
+            if (loop.beside && pictures.asks_the_match(frame_index)) loop.thread->wait();
             pictures.take(frame_index);
             pictures.kill_subject(frame_index);
             if (pictures.all_taken()) break;
             if (!on_the_way) pictures.say_what_is_next(frame_index);
 
-            // What a script has asked for, and it has only run if the match rests.
-            if (rests) {
-                loop.update_title(dt, sel.size());
-
-                {
-                    lua_State* uiL = ui_lua_state.raw();
-                    lua_pushstring(uiL, "__osc_exit_requested");
-                    lua_rawget(uiL, LUA_REGISTRYINDEX);
-                    if (lua_toboolean(uiL, -1)) {
-                        lua_pop(uiL, 1);
-                        break;
-                    }
-                    lua_pop(uiL, 1);
-                }
-
-                if (osc::serve_menu_corner(ctx)) {
-                    osc::ask_for_setup(ctx, args);
-                    break;
-                }
-
-                osc::serve_score_corner(ctx);
-                osc::serve_lan_lobby(ctx);
-
-                // The lobby's launch, RestartSession(), a LAN host's.
-                if (osc::serve_launch_request(ctx, match_view)) loop.begin_match();
-
-                // ExitGame(): the score screen's Continue, the menu's End Game.
-                if (osc::serve_exit_request(ctx, &renderer, &input_handler)) loop.begin_match();
-            }
+            // What the scripts have asked for, unless the match is at work again already.
+            if (rests && !loop.went_on && serve(dt) == Served::Leave) break;
 
             osc::Profiler::instance().end_frame();
 
-            if (rests && profile_enabled) loop.report_profile(dt);
-
-            if (rests) loop.begin_beats();
+            if (rests && !loop.went_on) {
+                if (profile_enabled) loop.report_profile(dt);
+                loop.begin_beats();
+            }
             if (loop.beside && on_the_way) loop.thread->wait();
         }
         loop.rest();

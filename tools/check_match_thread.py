@@ -118,7 +118,7 @@ def check_goes(runs: Runs, odd: list[int], short: bool) -> str:
         # The commander of the second match has 40 seconds to die and to lose it.
         at = [60, 700, 760, 820, 900, 1700, 4100, 4300, 5000, 5100, 5300, 6000]
         if short:
-            # ThreadSanitizer itself ends with a bus error soon after the explosion, on one thread too (macOS 27, arm64).
+            # Nobody dies. ThreadSanitizer itself does not get through more than a few minutes, see gates.md.
             at = [60, 700, 760, 820, 900, 1100, 1150, 1250, 1900, 1950, 2050, 2700]
         log = runs.window(f"goes-{n}", "on", "9000", [], codes=(1,), # closed before its picture
                           OSC_STAGE_UI_LUA="SHORT = true\n" * short + STAGE.read_text(encoding="utf-8"), OSC_STAGE_UI_FRAME=",".join(map(str, at)),

@@ -54,12 +54,13 @@ window, their pictures and a network match do in any case, and it is off for pla
 Two things are never at the same time: a beat, and anything that asks the match. A frame goes like this:
 
 1. It waits for the image that it will draw into, which with vertical sync is most of its time.
-2. Is the beat over? Then the match rests until the end of the frame. The interface's scripts hear of the beat, get
-   what was clicked and typed, and may ask the match and change it as on one thread.
+2. Is the beat over? Then the match rests until the interface's scripts have done their part of the frame. They hear of
+   the beat, get what was clicked and typed, and may ask the match and change it as on one thread.
 3. The next picture is drawn when its time has come, 0.1 s after the one before, and not when it is ready. So the
    drawing is one beat behind the match, and an order is seen in the same frame because its line is written into the
    picture that is on the screen.
-4. The last thing in the frame is to begin the next beat, when it is due.
+4. As soon as nothing in the frame asks the match any more the next beat begins, when it is due, while the picture is
+   still being drawn. In a large battle that is the longer part of a frame.
 
 If the beat of step 2 is not over, the frame only draws. The camera goes on, clicks and keys wait for the next frame,
 and if the next picture should have been there by now, the units stand still until it is.
@@ -67,9 +68,10 @@ and if the next picture should have been there by now, the units stand still unt
 What keeps the two apart: `MatchThread` (`core/`) has one owner of the match at a time and hands over with it whatever
 it has written; `picture::Picture` never changes once somebody has it; `lua::match_of()` is the only way from the
 interface's Lua state to the match, and it says so in the log and waits when somebody comes at the wrong time. Whoever
-adds something to a frame outside of step 2 can only use the picture. `BeatClock` decides when a beat begins and when
-it is shown. `"beginLater": 40` in the same place of `config.json` lets it wait 40 ms for orders, which are carried out
-so much sooner, and leaves the beat 60 ms.
+adds something to a frame outside of step 2 can only use the picture: in `Renderer::render()` that is all that comes
+after `let_go()`. `BeatClock` decides when a beat begins and when it is shown. `"beginLater": 40` in the same place of
+`config.json` lets it wait 40 ms for orders, which are carried out so much sooner, and leaves the beat 60 ms. After a
+beat that was late the next ten do not wait.
 
 The match is the same in both ways, to the last bit: a tick goes by what was sent before it and by nothing else.
 [Verification gates](../testing/gates.md) says how that is tested.
