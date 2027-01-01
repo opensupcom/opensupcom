@@ -554,11 +554,11 @@ void UIDispatch::follow_minimap(lua_State* L, const UIEvent& ev) {
         cam->target_location(x, z);
 }
 
-bool UIDispatch::key_is_down(const UIControlRegistry& registry,
-                             std::initializer_list<i32> keys) const {
+bool UIDispatch::key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys,
+                             const std::set<i32>& held) {
     const auto* focus = registry.keyboard_focus();
     return !(focus && focus->blocks_key_down()) &&
-           std::any_of(keys.begin(), keys.end(), [&](i32 key) { return held_keys_.count(key) != 0; });
+           std::any_of(keys.begin(), keys.end(), [&](i32 key) { return held.contains(key); });
 }
 
 void UIDispatch::drive_views(lua_State* L, const UIControlRegistry& registry, f64 dt) {
@@ -570,7 +570,7 @@ void UIDispatch::drive_views(lua_State* L, const UIControlRegistry& registry, f6
     // further: two steps are the most.
     constexpr f64 RETAIL_FRAMES = 60;
     const auto frames = static_cast<f32>(std::min(dt * RETAIL_FRAMES, 2.0));
-    const auto down = [&](std::initializer_list<i32> keys) { return key_is_down(registry, keys); };
+    const auto down = [&](std::initializer_list<i32> keys) { return key_is_down(registry, keys, keys_down_); };
 
     const bool fast = down({GLFW_KEY_LEFT_CONTROL, GLFW_KEY_RIGHT_CONTROL});
     f32 pan = console_var_float("ui_KeyboardPanSpeed", 90.0f) * frames;
@@ -833,6 +833,7 @@ void UIDispatch::on_focus(bool focused) {
         end_spin();
         scroll_drag_ = {};
         held_keys_.clear();
+        keys_down_.clear();
         shift_held_ = 0;
         mouse_buttons_held_ = 0;
         pending_events_.clear();
@@ -965,6 +966,15 @@ bool UIDispatch::handle_formation_drag(lua_State* L, const UIEvent& ev) {
 
 namespace {
 
+/// With Cmd held a key is none of the game's (KeyMapRegistry::key_name), and what was held before it
+/// comes down ends there. Ctrl, Alt and the like are held on.
+void note_key(std::set<i32>& held, const UIEvent& ev) {
+    if (ev.type == UIEventType::KEY_DOWN && !ev.is_repeat) held.insert(ev.key_code);
+    else if (ev.type == UIEventType::KEY_UP) held.erase(ev.key_code);
+    if (ev.type == UIEventType::KEY_DOWN && (ev.modifiers & GLFW_MOD_SUPER))
+        std::erase_if(held, [](i32 key) { return key < GLFW_KEY_LEFT_SHIFT; });
+}
+
 /// While it lives the world views are looked through as they were `seen`.
 class LookingBack {
 public:
@@ -1023,6 +1033,7 @@ void UIDispatch::on_key(i32 key, i32 action, i32 mods) {
     e.mouse_y = mouse_y_;
     e.modifiers = mods;
     e.is_repeat = (action == GLFW_REPEAT);
+    note_key(keys_down_, e);
     pending_events_.push_back(e);
 }
 
@@ -2179,12 +2190,7 @@ void UIDispatch::dispatch_events(lua_State* L, UIControlRegistry& registry) {
 
     for (const auto& ev : events) {
         const LookingBack back(registry, ev.seen && ev.seen->waited ? ev.seen.get() : nullptr);
-        if (ev.type == UIEventType::KEY_DOWN && !ev.is_repeat) held_keys_.insert(ev.key_code);
-        else if (ev.type == UIEventType::KEY_UP) held_keys_.erase(ev.key_code);
-        // With Cmd held a key is none of the game's (KeyMapRegistry::key_name), and what
-        // was held before it comes down ends there. Ctrl, Alt and the like are held on.
-        if (ev.type == UIEventType::KEY_DOWN && (ev.modifiers & GLFW_MOD_SUPER))
-            std::erase_if(held_keys_, [](i32 key) { return key < GLFW_KEY_LEFT_SHIFT; });
+        note_key(held_keys_, ev);
         if (!held_keys_.contains(GLFW_KEY_SPACE)) end_spin();
         if ((ev.key_code == GLFW_KEY_LEFT_SHIFT || ev.key_code == GLFW_KEY_RIGHT_SHIFT) &&
             (ev.type == UIEventType::KEY_DOWN || ev.type == UIEventType::KEY_UP)) {

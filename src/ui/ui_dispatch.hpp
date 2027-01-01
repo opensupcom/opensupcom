@@ -240,7 +240,11 @@ private:
 
     /// Is one of these keys held? None is for a control that has the keyboard and asked
     /// for all of it (MAUI_KeyIsDown, EXE 0x7a4100): an edit takes the arrow keys.
-    bool key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys) const;
+    bool key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys) const {
+        return key_is_down(registry, keys, held_keys_);
+    }
+    static bool key_is_down(const UIControlRegistry& registry, std::initializer_list<i32> keys,
+                            const std::set<i32>& held);
     /// The arrow keys, the sides of the screen, and Insert and Delete move the view that
     /// gets the global camera commands (CUIWorldView's frame, EXE 0x876d62..0x87702c).
     void drive_views(lua_State* L, const UIControlRegistry& registry, f64 dt);
@@ -341,7 +345,8 @@ private:
     f64 held_x_ = 0.0;
     f64 held_y_ = 0.0;
 
-    std::set<i32> held_keys_;
+    std::set<i32> held_keys_;      ///< as far as the events have been dispatched
+    std::set<i32> keys_down_;      ///< as they are, for moving the view: that does not wait for the match
     i32 side_x_ = 0;
     i32 side_y_ = 0;
     u8 shift_held_ = 0; // bit 0 the left one, bit 1 the right one

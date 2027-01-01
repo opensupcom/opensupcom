@@ -142,6 +142,19 @@ TEST_CASE("a click while the view moves and a beat is calculated hits what was u
     CHECK(s.click_selects(BEAT_FRAMES));
 }
 
+TEST_CASE("the view stands still as soon as the key is up, also while a beat is calculated", "[beside-input]") {
+    Screen s;
+    s.dispatch.on_key(GLFW_KEY_RIGHT, GLFW_PRESS, 0);
+    s.frame_at_rest();
+    const auto at = s.camera.target_x();
+    REQUIRE(at != 256);
+    s.dispatch.on_key(GLFW_KEY_RIGHT, GLFW_RELEASE, 0);
+    for (int i = 0; i < BEAT_FRAMES; ++i) s.frame_beside();
+    INFO("it went on by " << std::abs(s.camera.target_x() - at) << " ogrids, after " << std::abs(at - 256)
+                          << " in the frame with the key");
+    CHECK(s.camera.target_x() == at);
+}
+
 TEST_CASE("a click while the camera moves by itself and a beat is calculated hits what was under it", "[beside-input]") {
     Screen s;
     s.camera.set_target(240, 250);
@@ -218,4 +231,17 @@ TEST_CASE("each waiting click goes by the picture that it was made in, and a box
         s.frame_at_rest();
         CHECK(s.input.selected() == std::set<osc::u32>{s.commander});
     }
+}
+
+TEST_CASE("a key that goes down while a beat is calculated moves the view at once", "[beside-input]") {
+    Screen s;
+    s.frame_at_rest();
+    const auto at = s.camera.target_x();
+    s.dispatch.on_key(GLFW_KEY_RIGHT, GLFW_PRESS, 0);
+    s.frame_beside();
+    CHECK(s.camera.target_x() != at);
+    s.dispatch.on_focus(false); // nobody will tell of its release
+    const auto still = s.camera.target_x();
+    s.frame_beside();
+    CHECK(s.camera.target_x() == still);
 }
