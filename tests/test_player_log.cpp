@@ -321,6 +321,7 @@ TEST_CASE("the heap's use is known on every system, and grows with what is alloc
     CHECK(before->in_use > 0);
     CHECK(before->committed >= before->in_use);
     const std::vector<char> more(64 << 20, 'x');
+    [[maybe_unused]] static const void* volatile seen = more.data(); // or the compiler leaves it out
     const auto after = osc::platform::heap_use();
     REQUIRE(after);
     CHECK(after->in_use >= before->in_use + more.size() / 2);
