@@ -406,10 +406,11 @@ void FrameLoop::advance_beside(double dt, bool rests) {
         if (ctx.sound_manager) ctx.sound_manager->hear(unheard.front());
         unheard.pop_front();
     }
-    beside_the_drawing.frames += !rests;
+    const bool counted = !rests && frame_of; // of those that the log counts as played
+    beside_the_drawing.frames += counted;
     if (!rests && !match_stands) {
         begun = clock.go_on(static_cast<int>(pictures.waiting()));
-        beside_the_drawing.still += clock.due();
+        beside_the_drawing.still += counted && clock.due();
     }
     if (!match_stands) game_state_mgr.note_ticks(dt, shown, std::exchange(dropped, 0));
 }

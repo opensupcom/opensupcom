@@ -5,8 +5,8 @@
           drawn from a number: before a picture is handed over, before it is taken, and in the middle of a beat. Every
           part of the hash of the simulation is the same at every tick where two of them say it, but for lua_state, where
           FAF keeps the time of the computer's clock.
-  even    Each beat is stretched to 60 ms. On one thread every one of them is a frame that takes as long; on two hardly
-          any frame does, while the match goes on.
+  even    Each beat is stretched to 60 ms, and the clock on the wall counts. On one thread every one of them is a frame
+          that takes as long; on two hardly any frame does, while the match has as many beats.
   goes    Matches begin, are paused, restarted, lost, left, and the window is closed, with beats stretched and at odd
           moments, so that one is always being calculated.
   fault   Something goes wrong in a beat. The program ends, and says why.
@@ -30,6 +30,7 @@ TICKS = 3000
 SHORT = 600    # ticks for a build with a sanitizer, which takes ten times as long
 EVERY = 50     # ticks from hash to hash
 SLOW_MS = 60
+SECONDS = 8
 TIMEOUT = 2400 # seconds; the tests' own limit is shorter
 
 
@@ -53,6 +54,12 @@ class Runs:
     def window(self, name: str, way: str, frames: str, options: list[str], **more: object) -> str:
         return self.run(name, options + ["--match-thread", way, "--width", "640", "--height", "360", "--capture-frames",
                                          frames, "--capture-dir", str(self.out / name)], **more)
+
+    def real(self, name: str, way: str, options: list[str], **more: object) -> str:
+        """By the clock on the wall, for SECONDS."""
+        return self.run(name, options + ["--match-thread", way, "--width", "640", "--height", "360", "--hidden-window"],
+                        OSC_STAGE_UI_FRAME=60, OSC_NO_WINDOW=1, OSC_STAGE_UI_LUA=f"ForkThread(function() "
+                        f"WaitSeconds({SECONDS}) ExitApplication() end)", **more)
 
 
 def hashes(log: str) -> dict[int, dict[str, str]]:
@@ -101,17 +108,20 @@ def check_same(runs: Runs, odd: list[int], ticks: int) -> str:
 
 def check_even(runs: Runs) -> str:
     match = ["--map", MAP, "--ai-armies", "4", "--seed", "3"]
-    one, two = (runs.window(f"slow-{way}", way, "1500", match, OSC_STAGE_BEAT_MS=SLOW_MS) for way in ("off", "on"))
+    one, two = (runs.real(f"slow-{way}", way, match, OSC_STAGE_BEAT_MS=SLOW_MS) for way in ("off", "on"))
     (count, long), (count_beside, long_beside) = frames(one), frames(two)
+    alone = int(re.search(r"\[beatcadence\] frames=\d+ sim_ticks=(\d+)", one)[1])
     beats, meanwhile, _ = beside(two)[0]
     # Waiting for orders too there is not enough time for all of them, and the match has to go on all the same.
-    waits = runs.window("slow-waits", "on", "1500", match, OSC_STAGE_BEAT_MS=SLOW_MS, OSC_MATCH_BEGIN_LATER=50)
-    beats_waiting = beside(waits)[0][0]
-    assert beats_waiting > beats * 0.8, f"only {beats_waiting} beats, not {beats}, when each waits 50 ms for orders"
-    assert long >= count / 6 - 10, f"on one thread only {long} of {count} frames took as long as a beat"
-    assert beats >= 20 and meanwhile > count_beside / 2, f"{beats} beats, {meanwhile} of {count_beside} frames during them"
-    assert long_beside <= count_beside / 200 + 2, f"{long_beside} of {count_beside} frames took over 50 ms beside {beats} beats"
-    return f"beats of {SLOW_MS} ms: {long} of {count} frames over 50 ms with one thread, {long_beside} of {count_beside} with two; {beats} beats, and {beats_waiting} when each waits for orders"
+    beats_waiting = beside(runs.real("slow-waits", "on", match, OSC_STAGE_BEAT_MS=SLOW_MS, OSC_MATCH_BEGIN_LATER=50))[0][0]
+    said = (f"beats of {SLOW_MS} ms in {SECONDS} s: {alone} on one thread, {beats} beside the drawing, {beats_waiting} when each "
+            f"waits for orders; over 50 ms {long} of {count} frames and {long_beside} of {count_beside}, {meanwhile} during beats")
+    assert min(alone, beats, beats_waiting) >= 20, f"too few beats: {said}"
+    assert beats > alone * 0.8 and beats_waiting > alone * 0.8, f"the match has lost beats: {said}"
+    assert long > alone * 0.8, f"on one thread a frame did not take as long as its beat: {said}"
+    assert count_beside / 3 < meanwhile < count_beside, f"the frames were not drawn during beats: {said}"
+    assert long_beside <= count_beside / 200 + 2, f"frames waited for beats: {said}"
+    return said
 
 
 def check_goes(runs: Runs, odd: list[int], short: bool) -> str:
