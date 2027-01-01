@@ -175,7 +175,7 @@ public:
         seen_ = seen;
         seen_places_ = places;
     }
-    const renderer::Camera& seen_camera() const { return seen_ ? *seen_ : *camera_; }
+    const renderer::Camera& seen_camera() const { return *(seen_ ? seen_ : camera_); }
     const std::string& camera_name() const { return camera_name_; }
 
     void set_terrain(const map::Terrain* t) { terrain_ = t; }
