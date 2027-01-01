@@ -1,6 +1,7 @@
 // A position that is no number. Scripts can make one (0/0), and so can a step of ours; the log
 // has to say whose it was.
 
+#include "one_tick.hpp"
 #include "hostile_bytes.hpp"
 #include "registered_entity.hpp"
 
@@ -131,7 +132,7 @@ TEST_CASE("An aircraft whose speed is no number flies on, and falls when it dies
     sim::SimContext ctx{f.sim.entity_registry(), f.lua.raw(), nullptr, nullptr,
                         nullptr, nullptr, &f.sim};
     int ticks = 0;
-    for (; ticks < 200 && plane.motion_ballistic(); ++ticks) plane.update(0.1, ctx);
+    for (; ticks < 200 && plane.motion_ballistic(); ++ticks) one_tick(plane, 0.1, ctx);
     CHECK(ticks > 5);
     CHECK(ticks < 200);
     CHECK(plane.position().y == 0); // on the ground, which is at 0 without a map

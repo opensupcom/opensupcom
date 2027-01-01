@@ -113,10 +113,10 @@ Entity* Unit::lies_on_site(const UnitCommand& cmd, const SimContext& ctx) const 
 
 /// True while there is something to be reclaimed first. When nothing is left the builder sets
 /// out for the site (0x005fdf66 to 0x005fdfbc), and does not look again.
-bool Unit::clears_site(const UnitCommand& cmd, f64 dt, SimContext& ctx) {
+bool Unit::clears_site(const UnitCommand& cmd, SimContext& ctx) {
     if (site_.order != cmd.queue_serial) site_ = {cmd.queue_serial};
     if (site_.clearing != 0) {
-        if (reclaim(site_.clearing, dt, ctx)) return true;
+        if (reclaim(site_.clearing, ctx)) return true;
         end_task(ctx.L, ctx.registry, ctx.pathfinding_grid);
         work_walk_ = {};
         site_.clearing = 0;

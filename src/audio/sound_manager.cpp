@@ -97,7 +97,6 @@ struct SoundManager::ActiveSound {
 
     bool looping = false;
     bool spatial = false;      ///< has a place in the world; false = 2D (music/UI)
-    u32 owner_entity_id = 0;   ///< Entity this loop is attached to (0 = none)
     std::string bank;          ///< Bank it came from; picks its mixer category
     std::string cue;           ///< Cue name; instance limits are per (bank, cue)
 
@@ -495,21 +494,19 @@ std::vector<u8> SoundManager::resolve_wav_audio(const std::string& bank, u32 tra
 SoundHandle SoundManager::play(const std::string& bank, const std::string& cue,
                                 const Vector3* pos, bool prepare_only,
                                 const char* cutoff_var_name) {
-    return play_internal(bank, cue, pos, false, 0, prepare_only,
+    return play_internal(bank, cue, pos, false, prepare_only,
                          cutoff_var_name);
 }
 
 SoundHandle SoundManager::play_loop(const std::string& bank, const std::string& cue,
-                                     const Vector3* pos, u32 owner_entity_id,
-                                     bool prepare_only,
+                                     const Vector3* pos, bool prepare_only,
                                      const char* cutoff_var_name) {
-    return play_internal(bank, cue, pos, true, owner_entity_id, prepare_only,
+    return play_internal(bank, cue, pos, true, prepare_only,
                          cutoff_var_name);
 }
 
 SoundHandle SoundManager::play_internal(const std::string& bank, const std::string& cue,
                                          const Vector3* pos, bool looping,
-                                         u32 owner_entity_id,
                                          bool prepare_only,
                                          const char* cutoff_var_name) {
     if (headless_) return INVALID_SOUND;
@@ -543,7 +540,6 @@ SoundHandle SoundManager::play_internal(const std::string& bank, const std::stri
     auto active = std::make_unique<ActiveSound>();
     active->looping = looping;
     active->spatial = pos != nullptr;
-    active->owner_entity_id = owner_entity_id;
     active->bank = bank;
     active->cue = cue;
     active->category_index = mapping->category_index;
@@ -700,8 +696,40 @@ void SoundManager::set_sound_position(SoundHandle handle, const Vector3& pos) {
     update_gain(*it->second);
 }
 
-bool SoundManager::may_start_loop(const Vector3& at, f32 radius) const {
-    return camera_distance_ <= 200.0f && (!shows_ || shows_(at, radius));
+void SoundManager::hear(const SoundOrders& orders) {
+    for (const auto& order : orders.list) {
+        if (const auto* once = std::get_if<SoundOrders::Once>(&order)) {
+            const auto& [bank, cue, cutoff] = once->sound;
+            play(bank, cue, &once->at, false, cutoff.empty() ? nullptr : cutoff.c_str());
+        } else if (const auto* over = std::get_if<SoundOrders::LoopEnds>(&order)) {
+            if (const auto loop = loop_of_entity_.extract(over->entity)) release(loop.mapped());
+        } else {
+            follow_loops(std::get<SoundOrders::Loops>(order).all);
+        }
+    }
+}
+
+void SoundManager::follow_loops(const std::vector<SoundOrders::Loop>& all) {
+    std::map<u32, SoundHandle> going_on;
+    for (const auto& loop : all) {
+        SoundHandle playing = INVALID_SOUND;
+        if (const auto known = loop_of_entity_.extract(loop.entity)) playing = known.mapped();
+        if (playing != INVALID_SOUND && (!loop.in_sight || !is_active(playing))) {
+            release(playing);
+            continue; // it begins again with the next beat at the earliest
+        }
+        if (playing != INVALID_SOUND) {
+            set_sound_position(playing, loop.at);
+        } else if (loop.in_sight && camera_distance_ <= 200.0f &&
+                   (!shows_ || shows_(loop.at, loop.radius))) {
+            const auto& [bank, cue, cutoff] = *loop.sound;
+            playing = play_loop(bank, cue, &loop.at, false,
+                                cutoff.empty() ? nullptr : cutoff.c_str());
+        }
+        if (playing != INVALID_SOUND) going_on[loop.entity] = playing;
+    }
+    for (const auto& [entity, playing] : loop_of_entity_) release(playing); // the entity is gone
+    loop_of_entity_ = std::move(going_on);
 }
 
 void SoundManager::frame(f32 dt) {
@@ -948,15 +976,6 @@ std::map<std::string, size_t> SoundManager::audible_voice_histogram() const {
         if (s->started && !s->suspended && curve_volume(*s, s->curves) > kSilence)
             hist[s->bank + "/" + s->cue]++;
     return hist;
-}
-
-void SoundManager::sweep_entity_loops(
-    const std::unordered_set<SoundHandle>& live_handles) {
-    std::vector<SoundHandle> orphans;
-    for (const auto& [handle, voice] : active_sounds_)
-        if (voice->owner_entity_id != 0 && live_handles.count(handle) == 0)
-            orphans.push_back(handle);
-    for (const SoundHandle handle : orphans) release(handle);
 }
 
 size_t SoundManager::stop_all() {

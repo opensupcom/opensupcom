@@ -667,8 +667,9 @@ void check_leaving(Gate& g, const osc::BootContext& ctx,
     g.check(held == 1 && ih.selected().empty(),
             fmt::format("E: OnApplicationResize ran: {} selected before, {} after", held,
                         ih.selected().size()));
-    g.check(ctx.sim_state->sound_manager() == mixer(ctx.ui_lua_state.raw()),
-            "E: the match and the menu share one mixer");
+    const auto* sound = mixer(ctx.ui_lua_state.raw());
+    g.check(sound && ctx.sim_state->has_listener() == !sound->is_headless(),
+            "E: the mixer of the menu listens to the match");
 
     // The match ends as a victory condition ends it (three seconds of it), which
     // is what hands FAF's score screen its numbers. Then the in-game Score button.

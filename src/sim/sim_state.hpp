@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/sound_orders.hpp"
 #include "map/footprint.hpp"
 #include "sim/armor_definition.hpp"
 #include "sim/army_brain.hpp"
@@ -19,6 +20,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 struct lua_State;
@@ -32,10 +34,6 @@ class Terrain;
 class PathfindingGrid;
 class Pathfinder;
 class VisibilityGrid;
-}
-
-namespace osc::audio {
-class SoundManager;
 }
 
 namespace osc::vfs {
@@ -305,18 +303,19 @@ public:
     void collect_vision_volume_circles(
         u32 army, std::vector<VisionVolumeCircle>& out) const;
 
-    // Not owned: one for the whole process. It must outlive this.
-    void set_sound_manager(audio::SoundManager* mgr) { sound_manager_ = mgr; }
-    audio::SoundManager* sound_manager() { return sound_manager_; }
-    /// Is there anybody for whom a sound is worth looking up?
-    bool has_listener() const;
+    /// Is there anybody for whom a sound is worth looking up? Whoever says so has to come for
+    /// them (take_sounds).
+    void set_listener(bool on) { has_listener_ = on; }
+    bool has_listener() const { return has_listener_; }
+    /// What there was to hear since the last time.
+    SoundOrders take_sounds() { return std::exchange(sounds_, {}); }
     /// Does the player hear what sounds where this is?
     bool hears(const Entity& e) const;
     /// Entity:PlaySound: once, where it is now.
     void play_sound(const Entity& e, const std::string& bank, const std::string& cue,
                     const std::string& cutoff);
     /// Entity:SetAmbientSound: its loop from now on, or none.
-    void set_ambient_sound(Entity& e, std::unique_ptr<Entity::AmbientSound> sound);
+    void set_ambient_sound(Entity& e, std::shared_ptr<const SoundCue> sound);
 
     void set_bone_cache(std::unique_ptr<BoneCache> cache);
     BoneCache* bone_cache() const { return bone_cache_.get(); }
@@ -719,7 +718,11 @@ private:
     void drain_destruction();
     void update_economies();
     void share_overflow(ArmyBrain& giver);
+    SimContext context();
+    void update_weapons();
+    void update_orders();
     void update_entities();
+    void update_entity(Entity& entity, SimContext& ctx);
     void update_visibility();
     void paint_intel(Entity& entity);
     void take_away_intel(Entity& entity);
@@ -766,7 +769,7 @@ private:
     void tell_detected(u32 entity_id, u32 army);
 
     lua_State* L_;
-    mutable std::shared_ptr<struct SiteRuleBook> site_rules_; // build_site.cpp
+    mutable std::shared_ptr<const struct SiteRuleBook> site_rules_; // build_site.cpp
     i32 focus_army_ = 0;
     // Before entity_registry_, which points to it and must go first.
     SimRandom sim_random_;                    // deterministic, seeded per game
@@ -783,9 +786,9 @@ private:
     u32 nan_flatten_calls_ = 0;
     std::unique_ptr<map::Pathfinder> pathfinder_;
     std::unique_ptr<map::VisibilityGrid> visibility_grid_;
-    audio::SoundManager* sound_manager_ = nullptr;
+    bool has_listener_ = false;
+    SoundOrders sounds_;
     std::unordered_set<std::string> cues_this_tick_;
-    void quiet_ambient_sound(Entity& e);
     void update_sounds();
     std::unique_ptr<BoneCache> bone_cache_;
     std::unique_ptr<AnimCache> anim_cache_;
@@ -826,12 +829,6 @@ private:
     std::vector<SimDebugDrawPrimitive> debug_draw_primitives_;
     std::vector<ResourceDeposit> resource_deposits_;
     std::vector<DeathEvent> death_events_;
-    std::string build_ghost_bp_;
-    f32 build_ghost_foot_x_ = 1.0f;
-    f32 build_ghost_foot_z_ = 1.0f;
-    bool build_ghost_in_reach_ = false;
-    Vector3 build_drag_anchor_{};
-    bool build_drag_active_ = false;
     f32 playable_x0_ = 0, playable_z0_ = 0;
     f32 playable_x1_ = 0, playable_z1_ = 0;
     bool has_playable_rect_ = false;
@@ -858,30 +855,6 @@ private:
     std::vector<BoundedProp> bounded_props_;
 
 public:
-    // Build preview ghost (set by UI, consumed by renderer). `in_reach`: only within
-    // reach of all who are to build it, the mode 'buildanchored'.
-    void set_build_ghost(const std::string& bp_id, f32 foot_x, f32 foot_z, bool in_reach = false) {
-        build_ghost_bp_ = bp_id;
-        build_ghost_foot_x_ = foot_x;
-        build_ghost_foot_z_ = foot_z;
-        build_ghost_in_reach_ = in_reach;
-    }
-    bool build_ghost_in_reach() const { return build_ghost_in_reach_; }
-    void clear_build_ghost() { build_ghost_bp_.clear(); }
-    const std::string& build_ghost_bp() const { return build_ghost_bp_; }
-    f32 build_ghost_foot_x() const { return build_ghost_foot_x_; }
-    f32 build_ghost_foot_z() const { return build_ghost_foot_z_; }
-
-    // Where the button went down when a row of buildings is dragged out. Here because the
-    // picture and the orders must come from the same place.
-    void set_build_drag_anchor(f32 x, f32 y, f32 z) {
-        build_drag_anchor_ = {x, y, z};
-        build_drag_active_ = true;
-    }
-    void clear_build_drag_anchor() { build_drag_active_ = false; }
-    bool build_drag_active() const { return build_drag_active_; }
-    const Vector3& build_drag_anchor() const { return build_drag_anchor_; }
-
     /// The army's blip of an entity, or nullptr while it has none.
     const BlipSnapshot* get_blip_snapshot(u32 entity_id, u32 army) const;
     /// That of the first army which has one; null when none has.

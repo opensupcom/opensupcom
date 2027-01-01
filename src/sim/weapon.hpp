@@ -203,6 +203,9 @@ public:
         std::string label;
         class AimManipulator* manip = nullptr;
         bool tracking = false; ///< the script has heard OnStartTracking
+        /// What it found in its last turn: the way a shot out of its barrel takes. None without a
+        /// target that it can reach (exe weapon +0x178).
+        std::optional<Vector3> way;
     };
     std::vector<AimController> aim_controllers;
 
@@ -276,15 +279,12 @@ public:
     i32 priority_place(const Entity& target, lua_State* L) const;
     int weapon_priorities_ref = -2;    // LUA_NOREF: SetWeaponPriorities Lua table ref
     int blueprint_ref = -2;     // LUA_NOREF = Lua registry ref to weapon bp table
-    /// For a shot whose target has died since OnFire.
+    /// The place that was aimed at last, for a shot whose target has died since OnFire.
     Vector3 last_aim_position;
+    u32 last_aim_tick = 0;
     /// There has been one. A weapon that never had a target shoots along its
     /// barrel, not at the corner of the map.
     bool has_aimed = false;
-
-    /// Where the turret was aimed, and in which tick. For the tests.
-    Vector3 tick_aim_position;
-    u32 tick_aim_tick = 0;
 
     /// The blueprint for which `solves_ballistic_arc` has its answer.
     std::string arc_cache_key;
@@ -397,12 +397,18 @@ public:
         return static_cast<i32>(std::nearbyint(10.0f / rate_of_fire));
     }
 
-    /// `terrain` is for ground in the way. `sim` answers who is an enemy of whom; without one
-    /// every other army is.
+    /// Its turn in a tick, before the orders. `terrain` is for ground in the way. `sim` answers who
+    /// is an enemy of whom; without one every other army is.
     void update(f64 dt, Unit& owner, EntityRegistry& registry,
                 lua_State* L,
                 const map::Terrain* terrain = nullptr,
                 SimState* sim = nullptr);
+
+    /// Before the turret's turn, when its unit has moved: tells it where to point.
+    void aim(const Unit& owner, const EntityRegistry& registry, lua_State* L);
+    /// And after it: the script hears when one begins to turn and when it is there (exe 0x0063744f,
+    /// 0x00637494).
+    void tell_of_turrets(const Unit& owner, lua_State* L);
 
     /// Makes one projectile, as `weapon:CreateProjectile(bone)`; null if it could not. The
     /// damage is put in by the script. `bone` is the muzzle, -1 for the first one.
@@ -447,6 +453,14 @@ public:
     u32 terrain_blocked_candidates = 0;
 
 private:
+    void fire(Unit& owner, EntityRegistry& registry, lua_State* L, const map::Terrain* terrain);
+    /// The speed at which it is fired at something so near.
+    f32 reduced_speed(const Vector3& from, const Vector3& to) const;
+    /// The way that was found for the barrel this bone is on.
+    std::optional<Vector3> way_out_of(i32 muzzle, const Unit& owner) const;
+    void observe_traverse(const Unit& owner, const Unit& target, const Vector3& from) const;
+    void observe_aim(const Unit& target, const EntityRegistry& registry, const Vector3& from,
+                     const Vector3& forward, f32 speed, lua_State* L) const;
     void look_for_target(Unit& owner, EntityRegistry& registry, lua_State* L,
                          const map::Terrain* terrain, SimState* sim);
     u32 pick_projectile(const Unit& owner, EntityRegistry& registry,

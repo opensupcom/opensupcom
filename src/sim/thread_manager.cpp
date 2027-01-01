@@ -10,7 +10,6 @@
 #include <climits>
 #include <cstdlib>
 #include <cstring>
-#include <set>
 #include <string>
 #include <spdlog/spdlog.h>
 
@@ -83,48 +82,24 @@ static std::string describe_value(lua_State* co, int idx) {
     }
 }
 
-// When this resume began.
-static std::chrono::steady_clock::time_point g_resume_started{};
-
-// Counters for the log, for each manager: there is one for the simulation and one for the
-// interface.
-namespace {
-constexpr u64 kThreadReportWindow = 1000;
-
-struct ThreadProfileState {
-    u64 window_ticks = 0;   // resume_all calls since last report
-    u64 live_sum = 0;       // live population walked, summed per tick
-    u64 resumed_sum = 0;    // resumes, summed per tick
-    u64 lua_us_sum = 0;     // wall time inside lua_resume, summed per tick
-    bool source_enabled = false; // OSC_THREAD_PROFILE=1 — per-fork-site buckets
-    struct SourceBucket { u64 total_us = 0; u64 calls = 0; };
-    std::map<std::string, SourceBucket> sources;
-};
-std::map<const ThreadManager*, ThreadProfileState> g_thread_profile;
-} // namespace
-
 void ThreadManager::runaway_hook(lua_State* L, lua_Debug*) {
     lua_sethook(L, nullptr, 0, 0);
+    lua_pushstring(L, "osc_thread_mgr");
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    auto* mgr = static_cast<ThreadManager*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    if (!mgr) return;
 
     // The number of instructions only says when to look; what counts is the time. Much work
     // done once is no fault.
     constexpr double kReportAfterMs = 60.0;
     const double elapsed_ms =
         std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - g_resume_started).count();
+            std::chrono::steady_clock::now() - mgr->resume_started_).count();
     if (elapsed_ms < kReportAfterMs) {
         // Not slow yet: look again after as many instructions.
-        if (auto* mgr = [&]() -> ThreadManager* {
-                lua_pushstring(L, "osc_thread_mgr");
-                lua_rawget(L, LUA_REGISTRYINDEX);
-                auto* m = static_cast<ThreadManager*>(lua_touserdata(L, -1));
-                lua_pop(L, 1);
-                return m;
-            }()) {
-            if (mgr->runaway_watchdog() > 0)
-                lua_sethook(L, runaway_hook, LUA_MASKCOUNT,
-                            mgr->runaway_watchdog());
-        }
+        if (mgr->runaway_watchdog() > 0)
+            lua_sethook(L, runaway_hook, LUA_MASKCOUNT, mgr->runaway_watchdog());
         return;
     }
 
@@ -152,9 +127,7 @@ void ThreadManager::runaway_hook(lua_State* L, lua_Debug*) {
         }
     }
 
-    // A loop would be reported on every tick, so each stack is reported once.
-    static std::set<std::string> reported;
-    if (!reported.insert(tb).second) return;
+    if (!mgr->reported_runaways_.insert(tb).second) return;
 
     spdlog::warn("[runaway-thread] a forked thread has not yielded within the "
                  "watchdog budget; the sim cannot advance while it runs:{}",
@@ -174,7 +147,7 @@ ThreadManager::ThreadManager(lua_State* L) : L_(L) {
     if (const char* env = std::getenv("OSC_THREAD_PROFILE")) {
         if (env[0] != '\0' && std::strcmp(env, "0") != 0 &&
             std::strcmp(env, "false") != 0) {
-            g_thread_profile[this].source_enabled = true;
+            tally_sources_ = true;
             spdlog::info("ThreadManager: per-source resume profiling enabled "
                          "(OSC_THREAD_PROFILE)");
         }
@@ -315,7 +288,7 @@ int ThreadManager::fork_thread(lua_State* L) {
             entry.captured_unit_ref = luaL_ref(L, LUA_REGISTRYINDEX);
         }
     }
-    entry.wait_until_tick = 0; // resume immediately on next tick
+    entry.wait_until_tick = 0; // at once, when the threads have their turn
     entry.dead = false;
     entry.source = std::move(source_info);
     entry.origin = CombatTally::current();
@@ -388,7 +361,7 @@ i32 ThreadManager::execute_thread(ThreadEntry& t, u64& lua_us_total) {
     // At first the function and its arguments are on the stack, after a yield nothing.
     int nargs = std::max(0, lua_gettop(t.coroutine) - 1);
     t.resumes++;
-    g_resume_started = std::chrono::steady_clock::now();
+    resume_started_ = std::chrono::steady_clock::now();
     ++resumed_last_tick_;
     int status;
     // One steady_clock read pair per RESUME (not per walked thread).
@@ -404,9 +377,8 @@ i32 ThreadManager::execute_thread(ThreadEntry& t, u64& lua_us_total) {
         std::chrono::microseconds>(std::chrono::steady_clock::now() -
                                    lua_start).count());
     lua_us_total += lua_us;
-    auto& profile = g_thread_profile[this];
-    if (profile.source_enabled) {
-        auto& b = profile.sources[t.source.empty() ? "<unknown>" : t.source];
+    if (tally_sources_) {
+        auto& b = tally_.sources[t.source.empty() ? "<unknown>" : t.source];
         b.total_us += lua_us;
         ++b.calls;
     }
@@ -505,107 +477,58 @@ void ThreadManager::take_turn(ThreadEntry& t, u32 current_tick, u64& lua_us_tota
     }
 }
 
-void ThreadManager::still_in_this_beat(u32 first) {
-    if (resuming_ || first == next_thread_id_) return;
-    if (this_beat_first_ == 0) this_beat_first_ = first;
-    this_beat_end_ = next_thread_id_;
-}
-
-void ThreadManager::run_in_this_beat(u32 current_tick) {
-    if (this_beat_first_ == 0) return;
-    const u32 first = std::exchange(this_beat_first_, 0);
-    size_t at = threads_.size();
-    while (at > 0 && threads_[at - 1].id != first) --at;
-    if (at == 0) return; // it has had its turn
-    --at;
-    const size_t there = threads_.size();
-    u64 lua_us = 0;
-    resuming_ = true;
-    for (;;) {
-        for (; at < threads_.size(); ++at) {
-            auto& t = threads_[at];
-            const bool asked = at >= there || (t.id >= first && t.id < this_beat_end_);
-            if (asked && !t.dead && t.wait_until_tick <= static_cast<i32>(current_tick))
-                take_turn(t, current_tick, lua_us);
-        }
-        if (pending_threads_.empty()) break;
-        threads_.insert(threads_.end(), pending_threads_.begin(), pending_threads_.end());
-        pending_threads_.clear();
-    }
-    resuming_ = false;
-    lua_resume_us_total_ += lua_us;
-}
-
 void ThreadManager::resume_all(u32 current_tick) {
     // Only lua_resume is timed here. What the scheduler itself costs is the rest of
     // Sim::threads.
-    auto& profile = g_thread_profile[this];
-    ++profile.window_ticks;
+    ++tally_.ticks;
     size_t live_this_tick = 0;
     u64 lua_us_this_tick = 0;
 
     resuming_ = true;
     resumed_last_tick_ = 0;
-    this_beat_first_ = 0;
 
-    // Threads that are forked here still have their turn in this pass. FAF's PlatoonDisband
-    // depends on it, by comparing CreationTime with the present time. The limit keeps a storm
-    // of forks from stopping the game.
-    constexpr int kMaxDrainPasses = 8;
-    int drain_passes = 0;
-    size_t i = 0;
-    for (;;) {
-    for (; i < threads_.size(); i++) {
+    // What is forked here has its turn in this pass too, and so on until nobody is left (exe
+    // 0x00409ac0). FAF's PlatoonDisband depends on it, by comparing CreationTime with the present
+    // time.
+    for (size_t i = 0; i < threads_.size(); ++i) {
         auto& t = threads_[i];
         if (!t.dead) ++live_this_tick;
-        if (t.until && (!Waitable::is_live(t.until) || t.until->is_done())) {
+        if (t.until && (!Waitable::is_live(Side::Watcher, t.until) || t.until->is_done())) {
             t.until = nullptr;
             t.suspended = t.parked = false;
             t.wait_until_tick = 0;
         }
-        if (t.dead || t.wait_until_tick > static_cast<i32>(current_tick))
-            continue;
-        take_turn(t, current_tick, lua_us_this_tick);
+        if (!t.dead && t.wait_until_tick <= static_cast<i32>(current_tick))
+            take_turn(t, current_tick, lua_us_this_tick);
+        if (i + 1 == threads_.size()) {
+            threads_.insert(threads_.end(), pending_threads_.begin(), pending_threads_.end());
+            pending_threads_.clear();
+        }
     }
-
-        if (pending_threads_.empty()) break;
-        if (++drain_passes > kMaxDrainPasses) break;
-        // i already sits at threads_.size(), i.e. the first new entry.
-        threads_.insert(threads_.end(), pending_threads_.begin(),
-                        pending_threads_.end());
-        pending_threads_.clear();
-    }
-
     resuming_ = false;
-
-    // The rest has its turn on the next tick.
-    if (!pending_threads_.empty()) {
-        threads_.insert(threads_.end(), pending_threads_.begin(),
-                        pending_threads_.end());
-        pending_threads_.clear();
-    }
 
     cleanup_dead_threads();
 
-    profile.live_sum += live_this_tick;
-    profile.resumed_sum += resumed_last_tick_;
-    profile.lua_us_sum += lua_us_this_tick;
+    tally_.live += live_this_tick;
+    tally_.resumed += resumed_last_tick_;
+    tally_.lua_us += lua_us_this_tick;
     lua_resume_us_total_ += lua_us_this_tick;
-    if (profile.window_ticks >= kThreadReportWindow) {
-        const u64 n = profile.window_ticks;
+    constexpr u64 kReportEvery = 1000;
+    if (tally_.ticks >= kReportEvery) {
+        const u64 n = tally_.ticks;
         // Only for a profile.
-        const bool asked = profile.source_enabled || Profiler::instance().enabled();
+        const bool asked = tally_sources_ || Profiler::instance().enabled();
         spdlog::log(asked ? spdlog::level::info : spdlog::level::debug,
                     "[THREADS] {} ticks: avg live {:.1f}, avg resumed "
                     "{:.1f}/tick, avg lua_resume {:.0f}us/tick",
                     n,
-                    static_cast<double>(profile.live_sum) / n,
-                    static_cast<double>(profile.resumed_sum) / n,
-                    static_cast<double>(profile.lua_us_sum) / n);
-        if (profile.source_enabled) {
+                    static_cast<double>(tally_.live) / n,
+                    static_cast<double>(tally_.resumed) / n,
+                    static_cast<double>(tally_.lua_us) / n);
+        if (tally_sources_) {
             std::vector<std::pair<u64, std::pair<u64, std::string>>> ranked;
-            ranked.reserve(profile.sources.size());
-            for (const auto& [src, b] : profile.sources)
+            ranked.reserve(tally_.sources.size());
+            for (const auto& [src, b] : tally_.sources)
                 ranked.emplace_back(b.total_us, std::make_pair(b.calls, src));
             std::sort(ranked.rbegin(), ranked.rend());
             const size_t top = std::min<size_t>(ranked.size(), 10);
@@ -615,11 +538,7 @@ void ThreadManager::resume_all(u32 current_tick) {
                              ranked[k].first, ranked[k].second.first,
                              ranked[k].second.second);
         }
-        profile.window_ticks = 0;
-        profile.live_sum = 0;
-        profile.resumed_sum = 0;
-        profile.lua_us_sum = 0;
-        if (profile.source_enabled) profile.sources.clear();
+        tally_ = {};
     }
 }
 

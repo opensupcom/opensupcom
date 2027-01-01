@@ -17,6 +17,8 @@
 
 struct lua_State;
 
+namespace osc { struct SoundCue; }
+
 namespace osc::sim {
 
 /// Radar, sonar, vision and so on. On Entity because scripts give intel to bare entities too.
@@ -318,18 +320,12 @@ public:
     int lua_position_ref() const { return lua_position_ref_; }
     void set_lua_position_ref(int ref) { lua_position_ref_ = ref; }
 
-    /// The loop its script has set for it (SetAmbientSound), none if null. When it
-    /// is heard is SimState::update_sounds()'s.
-    struct AmbientSound {
-        std::string bank, cue, cutoff;
-        bool operator==(const AmbientSound&) const = default;
-    };
-    const AmbientSound* ambient_sound() const { return ambient_sound_.get(); }
-    void set_ambient_sound(std::unique_ptr<AmbientSound> sound) {
+    /// The loop its script has set for it (SetAmbientSound), none if null. Whether it is heard
+    /// is decided where it is played.
+    const std::shared_ptr<const SoundCue>& ambient_sound() const { return ambient_sound_; }
+    void set_ambient_sound(std::shared_ptr<const SoundCue> sound) {
         ambient_sound_ = std::move(sound);
     }
-    u32 ambient_sound_handle() const { return ambient_sound_handle_; }
-    void set_ambient_sound_handle(u32 h) { ambient_sound_handle_ = h; }
 
     const BoneData* bone_data() const { return bone_data_; }
     void set_bone_data(const BoneData* bd) { bone_data_ = bd; }
@@ -456,7 +452,8 @@ public:
         return categories_.count(cat) > 0;
     }
     bool has_category(const CategoryName& cat) const {
-        return CategoryIndex::instance().matches(cat.number, categories_.index(), is_unit());
+        CategoryIndex& index = CategoryIndex::of(Side::Match);
+        return index.matches(cat.number, categories_.number_in(index, Side::Match), is_unit());
     }
     void add_category(std::string cat) { categories_.insert(std::move(cat)); }
 
@@ -537,8 +534,7 @@ private:
     std::string blueprint_id_;
     int lua_table_ref_ = -2; // LUA_NOREF
     int lua_position_ref_ = -2; // released on unregister / SimState teardown
-    std::unique_ptr<AmbientSound> ambient_sound_;
-    u32 ambient_sound_handle_ = 0; ///< Active ambient loop (SoundHandle)
+    std::shared_ptr<const SoundCue> ambient_sound_;
     const BoneData* bone_data_ = nullptr; // shared per-blueprint, not owned
     std::shared_ptr<const BoneData> own_bone_data_;
     bool do_not_target_ = false;

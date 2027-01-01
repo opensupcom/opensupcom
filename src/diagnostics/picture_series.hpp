@@ -10,6 +10,7 @@
 #include <vector>
 
 namespace osc { struct BootContext; }
+namespace osc::audio { class SoundManager; }
 namespace osc::cli { class CommandLine; }
 namespace osc::lua { class LuaState; }
 namespace osc::renderer { class Renderer; }
@@ -44,6 +45,7 @@ private:
     renderer::Renderer& renderer;
     std::unique_ptr<sim::SimState>& sim_state;
     std::unique_ptr<lua::LuaState>& sim_lua_state;
+    const audio::SoundManager* sound;
     std::vector<int> capture_frames;
     std::string capture_dir;
     size_t next_capture = 0;

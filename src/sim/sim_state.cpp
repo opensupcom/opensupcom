@@ -6,7 +6,6 @@
 #include "sim/anim_cache.hpp"
 #include "sim/blueprint_bool.hpp"
 #include "sim/bone_cache.hpp"
-#include "audio/sound_manager.hpp"
 #include "core/game_profile.hpp"
 #include "core/profiler.hpp"
 #include "core/game_profile.hpp"
@@ -154,7 +153,7 @@ SimState::SimState(lua_State* L, blueprints::BlueprintStore* store)
             if (auto* b = armies_[e.army()].get())
                 b->on_unit_released(static_cast<Unit&>(e));
         }
-        quiet_ambient_sound(e);
+        if (e.ambient_sound()) sounds_.list.push_back(SoundOrders::LoopEnds{e.entity_id()});
         // It gives back the ground it stood on and the place it was going to, whichever way it
         // leaves.
         release_ground(e.entity_id());
@@ -227,8 +226,6 @@ SimState::~SimState() {
         }
         spdlog::info("[intel-probe] live_units_total={}", live_total);
     }
-    // The mixer outlives this match; the loops its units were playing do not.
-    if (sound_manager_) sound_manager_->sweep_entity_loops({});
 }
 
 f32 SimState::water_level() const {
@@ -1126,14 +1123,16 @@ void SimState::tick() {
         pathfinder_->tick();
     }
 
+    update_economies();
+    // The weapons, the orders, the threads of the scripts, and then everything moves (exe 0x007514c3
+    // to 0x007514e6). So a thread that OnFire or OnStopBuild starts has its turn at once, one that a
+    // hit starts in the next tick, and an order that a thread gives begins in the next tick.
+    update_weapons();
+    update_orders();
     {
         PROFILE_ZONE("Sim::threads");
-        // In the original the threads have their turn after the orders, and see a unit in the tick
-        // it is finished in (exe 0x007514db, 0x005fcc74). Here they see it in the next one.
         thread_manager_.resume_all(tick_count_);
     }
-
-    update_economies();
     update_entities();
     grants_in_hand_ = false;
 
@@ -1533,78 +1532,124 @@ void SimState::tick_economy_events() {
     }
 }
 
-void SimState::update_entities() {
-    PROFILE_ZONE("Sim::entities");
+SimContext SimState::context() {
+    return {entity_registry_, L_, terrain_.get(), pathfinder_.get(), pathfinding_grid_.get(), visibility_grid_.get(), this};
+}
+
+void SimState::update_weapons() {
+    PROFILE_ZONE("Sim::weapons");
+    SimContext ctx = context();
+    size_t at = 0;
+    u32 id = 0;
+    // First how fast everybody was in the last tick, for all that aim at somebody or go with him.
+    while (auto* e = entity_registry_.next_awake(id, at)) {
+        id = e->entity_id();
+        if (e->is_unit()) static_cast<Unit*>(e)->sample_tick_velocity();
+    }
+    at = id = 0;
+    while (auto* e = entity_registry_.next_awake(id, at)) {
+        id = e->entity_id();
+        if (e->is_unit()) static_cast<Unit*>(e)->use_weapons(SECONDS_PER_TICK, ctx);
+    }
+}
+
+void SimState::update_orders() {
+    PROFILE_ZONE("Sim::orders");
     // By ascending id, which is the same on every machine; the order decides much of what
-    // happens. The list is walked live: a tree that a unit fells falls in this tick if its id
-    // is still to come. What is born meanwhile waits for the next tick, but for shots, which
-    // are put at the end of the original's list (exe 0x00409ac0).
-    const u32 born_now = entity_registry_.next_entity_id();
-
-    SimContext ctx{entity_registry_, L_, terrain_.get(),
-                   pathfinder_.get(), pathfinding_grid_.get(),
-                   visibility_grid_.get(), this};
-
+    // happens. The list is walked live, so what is begun meanwhile comes at its end.
+    SimContext ctx = context();
     size_t at = 0;
     u32 id = 0;
     while (auto* e = entity_registry_.next_awake(id, at)) {
         id = e->entity_id();
-        if (id >= born_now && !e->is_projectile()) {
-            // But what a factory has begun hangs on the pad from its first tick on.
-            if (e->is_unit() && !e->destroyed()) static_cast<Unit*>(e)->follow_parent(ctx);
+        if (!e->is_unit() || e->destroyed()) continue;
+        static_cast<Unit*>(e)->take_orders(SECONDS_PER_TICK, ctx);
+    }
+}
+
+void SimState::update_entities() {
+    PROFILE_ZONE("Sim::entities");
+    // Until nobody is left: what is born meanwhile moves in this tick as well, at the end (exe
+    // 0x00409ac0), and what hangs on something that has not moved yet waits for that, also at the
+    // end (0x0068070c). A tree that a unit fells falls in this tick if its id is still to come.
+    SimContext ctx = context();
+    const auto waits = [&](const Entity& e) {
+        const u32 on = e.is_unit() && static_cast<const Unit&>(e).transport_id() != 0
+                           ? static_cast<const Unit&>(e).transport_id() : e.parent_entity_id();
+        const auto* parent = on != 0 ? entity_registry_.find(on) : nullptr;
+        return parent && !parent->destroyed() && parent->awake() && parent->last_update_tick() != tick_count_;
+    };
+    std::vector<u32> later;
+    size_t at = 0, next = 0;
+    size_t in_vain = 0; // how many of `later` were looked at since the last one that moved
+    u32 id = 0;
+    for (;;) {
+        Entity* e = entity_registry_.next_awake(id, at);
+        const bool again = !e;
+        if (e) {
+            id = e->entity_id();
+        } else {
+            if (next == later.size()) break;
+            e = entity_registry_.find(later[next++]);
+        }
+        if (!e || e->destroyed()) continue;
+        // Two that hang on each other would wait for ever.
+        if (waits(*e) && in_vain <= later.size() - next) {
+            later.push_back(e->entity_id());
+            if (again) ++in_vain;
             continue;
         }
-        if (e->destroyed()) continue;
-        e->tick_scroller();
-        if (e->is_unit()) {
-            // Counted down after everything has seen it, or a stun of one tick would stop
-            // nothing. Looked up again, because a script may have removed the unit.
-            PROFILE_ZONE("Sim::units");
-            auto* unit = static_cast<Unit*>(e);
-            unit->update(SECONDS_PER_TICK, ctx);
-            thread_manager_.run_in_this_beat(tick_count_);
-            if (entity_registry_.find(id) == unit) {
-                unit->tick_stun();
-                unit->help_of_itself(*this);
-            }
-        } else if (e->is_projectile()) {
-            PROFILE_ZONE("Sim::projectiles");
-            static_cast<Projectile*>(e)->update(SECONDS_PER_TICK,
-                                                 entity_registry_, L_, terrain_.get());
-        } else if (e->is_collision_beam()) {
-            // A beam is cast anew, not moved.
-            PROFILE_ZONE("Sim::beams");
-            tick_collision_beam(*e, entity_registry_, L_, terrain_.get(), this);
-        } else if (e->is_prop()) {
-            static_cast<Prop*>(e)->tick_fall_motor();
-        } else if (e->is_decoy()) {
-            static_cast<Decoy*>(e)->follow();
-        } else if (e->parent_entity_id() != 0) {
-            // A plain entity on another one follows it: a shield its unit, the sphere of a
-            // flare its projectile.
-            auto* parent = entity_registry_.find(e->parent_entity_id());
-            if (parent && !parent->destroyed()) {
-                // A child comes after its parent (exe 0x0068070c), so it gets this tick's
-                // place.
-                const Place at = attached_place(*parent, *e);
-                e->set_position(at.position);
-                e->set_orientation(at.orientation);
-            }
-        }
-
-        // After the entity's own update, which would undo it. Looked up again, because a script
-        // may have removed the entity.
-        if (auto* current = entity_registry_.find(id)) {
-            if (!current->destroyed()) {
-                current->tick_sink_away_motors();
-            }
-        }
+        in_vain = 0;
+        update_entity(*e, ctx);
     }
     end_ferries();
     // All positions are published together after everything has moved (FAF 0x0074a239), so that
     // no projectile sees another's new place early.
     PROFILE_ZONE("Sim::publish");
     entity_registry_.publish_positions();
+}
+
+void SimState::update_entity(Entity& entity, SimContext& ctx) {
+    const u32 id = entity.entity_id();
+    entity.set_last_update_tick(tick_count_);
+    entity.tick_scroller();
+    if (entity.is_unit()) {
+        // A stun is counted down after the body has stood still for it. In the original that comes
+        // before (exe 0x006afafe), but there the steering has seen it already (0x005d96d0), which
+        // here is part of the motion. Looked up again, because a script may have removed the unit.
+        PROFILE_ZONE("Sim::units");
+        auto& unit = static_cast<Unit&>(entity);
+        unit.move(SECONDS_PER_TICK, ctx);
+        if (entity_registry_.find(id) == &unit) {
+            unit.tick_stun();
+            unit.help_of_itself(*this);
+        }
+    } else if (entity.is_projectile()) {
+        PROFILE_ZONE("Sim::projectiles");
+        static_cast<Projectile&>(entity).update(SECONDS_PER_TICK, entity_registry_, L_, terrain_.get());
+    } else if (entity.is_collision_beam()) {
+        // A beam is cast anew, not moved.
+        PROFILE_ZONE("Sim::beams");
+        tick_collision_beam(entity, entity_registry_, L_, terrain_.get(), this);
+    } else if (entity.is_prop()) {
+        static_cast<Prop&>(entity).tick_fall_motor();
+    } else if (entity.is_decoy()) {
+        static_cast<Decoy&>(entity).follow();
+    } else if (entity.parent_entity_id() != 0) {
+        // A plain entity on another one follows it: a shield its unit, the sphere of a
+        // flare its projectile.
+        auto* parent = entity_registry_.find(entity.parent_entity_id());
+        if (parent && !parent->destroyed()) {
+            const Place at = attached_place(*parent, entity);
+            entity.set_position(at.position);
+            entity.set_orientation(at.orientation);
+        }
+    }
+
+    // After the entity's own update, which would undo it. Looked up again, because a script
+    // may have removed the entity.
+    if (auto* current = entity_registry_.find(id); current && !current->destroyed())
+        current->tick_sink_away_motors();
 }
 
 /// Follow a unit an army has a blip of, as far as the army can tell
@@ -3059,6 +3104,10 @@ SyncDigest SimState::compute_sync_digest() const {
             for (const auto& point : nav.surface_spline_) hash_spline_point(point);
             orders.integer(id);
             orders.integer(unit.command_queue().size());
+            orders.integer(static_cast<u64>(unit.motion_.way));
+            orders.boolean(unit.navigator_.arrived());
+            orders.integer(unit.sent_.order);
+            hash_vector(orders, unit.sent_.to);
             for (const auto& command : unit.command_queue())
                 hash_command(orders, command);
 
@@ -3142,6 +3191,10 @@ SyncDigest SimState::compute_sync_digest() const {
                         weapon.shots_at_target)));
                 }
                 hash_vector(weapons, weapon.last_aim_position);
+                for (const auto& ac : weapon.aim_controllers) {
+                    weapons.boolean(ac.way.has_value());
+                    if (ac.way) hash_vector(weapons, *ac.way);
+                }
                 weapons.number(weapon.max_range);
                 weapons.number(weapon.min_range);
                 weapons.number(weapon.rate_of_fire);
@@ -3295,13 +3348,7 @@ f32 view_radius(const Entity& e) {
     return std::max(static_cast<const Unit&>(e).footprint_size_x() * 1.5f, 5.0f);
 }
 
-const char* named(const std::string& name) { return name.empty() ? nullptr : name.c_str(); }
-
 } // namespace
-
-bool SimState::has_listener() const {
-    return sound_manager_ && !sound_manager_->is_headless();
-}
 
 // Retail's FilterSound with snd_CheckLOS, which ships on (exe 0x008b19a0; FAF's
 // 0x008abbf0 is the same): what the player's army and its allies do not see now is
@@ -3319,47 +3366,26 @@ void SimState::play_sound(const Entity& e, const std::string& bank, const std::s
     if (!has_listener() || !hears(e)) return;
     // One of a kind in a beat, however many guns fire in it (exe 0x008b22a0).
     if (!cues_this_tick_.insert(bank + '/' + cue).second) return;
-    const Vector3 at = e.position();
-    sound_manager_->play(bank, cue, &at, false, named(cutoff));
+    sounds_.list.push_back(SoundOrders::Once{{bank, cue, cutoff}, e.position()});
 }
 
-void SimState::set_ambient_sound(Entity& e, std::unique_ptr<Entity::AmbientSound> sound) {
+void SimState::set_ambient_sound(Entity& e, std::shared_ptr<const SoundCue> sound) {
     // The one it has already goes on (exe 0x008b26cb compares the two).
     if (sound && e.ambient_sound() && *sound == *e.ambient_sound()) return;
+    if (e.ambient_sound()) sounds_.list.push_back(SoundOrders::LoopEnds{e.entity_id()});
     e.set_ambient_sound(std::move(sound));
-    quiet_ambient_sound(e);
 }
 
-void SimState::quiet_ambient_sound(Entity& e) {
-    if (e.ambient_sound_handle() == 0) return;
-    if (sound_manager_) sound_manager_->release(e.ambient_sound_handle());
-    e.set_ambient_sound_handle(0);
-}
-
-// The end of retail's UpdateSoundRequests, every beat (exe 0x008b2420..0x008b2951): a
-// loop out of sight stops with its own fade, and it begins again when the camera is
-// near and shows the unit, and the army sees it.
+// The end of retail's UpdateSoundRequests, every beat (exe 0x008b2420..0x008b2951).
 void SimState::update_sounds() {
     cues_this_tick_.clear();
     if (!has_listener()) return;
-    std::unordered_set<audio::SoundHandle> live_loops;
-    entity_registry_.for_each([&](Entity& e) {
-        const auto* sound = e.ambient_sound();
-        if (!sound || e.destroyed()) return;
-        const bool heard = hears(e);
-        const u32 playing = e.ambient_sound_handle();
-        if (playing != 0 && (!heard || !sound_manager_->is_active(playing))) {
-            quiet_ambient_sound(e);
-        } else if (playing != 0) {
-            sound_manager_->set_sound_position(playing, e.position());
-        } else if (heard && sound_manager_->may_start_loop(e.position(), view_radius(e))) {
-            const Vector3 at = e.position();
-            e.set_ambient_sound_handle(sound_manager_->play_loop(
-                sound->bank, sound->cue, &at, e.entity_id(), false, named(sound->cutoff)));
-        }
-        if (e.ambient_sound_handle() != 0) live_loops.insert(e.ambient_sound_handle());
+    SoundOrders::Loops loops;
+    entity_registry_.for_each([&](const Entity& e) {
+        if (e.ambient_sound() && !e.destroyed())
+            loops.all.push_back({e.entity_id(), e.ambient_sound(), e.position(), view_radius(e), hears(e)});
     });
-    sound_manager_->sweep_entity_loops(live_loops);
+    sounds_.list.push_back(std::move(loops));
 }
 
 } // namespace osc::sim

@@ -1,4 +1,5 @@
 #include "ui/ui_dispatch.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/ui_control.hpp"
 #include "ui/command_mode.hpp"
 #include "ui/console_var.hpp"
@@ -227,8 +228,9 @@ std::vector<u32> take_rally_factories(const sim::SimState& sim, sim::CommandType
 std::vector<PlannedBuilding> planned_buildings(lua_State* L, const sim::SimState& sim,
                                                f32 ax, f32 az, f32 bx, f32 bz, i32 army) {
     std::vector<PlannedBuilding> planned;
-    const std::string& building = sim.build_ghost_bp();
-    const f32 foot_x = sim.build_ghost_foot_x(), foot_z = sim.build_ghost_foot_z();
+    const BuildInHand& in_hand = build_in_hand(L);
+    const std::string& building = in_hand.blueprint;
+    const f32 foot_x = in_hand.foot_x, foot_z = in_hand.foot_z;
     const auto plan = [&](const std::string& id, f32 x, f32 z) {
         const Vector3 at = sim.build_place(id, x, z);
         planned.push_back({id, at});
@@ -251,7 +253,7 @@ std::vector<PlannedBuilding> planned_buildings(lua_State* L, const sim::SimState
                 plan(b.blueprint, s.x - 0.5f * foot_x + 0.5f + b.x, s.z - 0.5f * foot_z + 0.5f + b.z);
         return planned;
     }
-    if (!sim.build_ghost_in_reach()) return planned;
+    if (!in_hand.in_reach) return planned;
     // Within reach of everybody who is selected, by their middles (exe 0x008c73b0).
     const auto* ih = wv_get_input_handler(L);
     const auto builders = ih ? ih->commanded(sim) : std::vector<u32>{};
@@ -1630,7 +1632,7 @@ bool UIDispatch::handle_world_view_click(lua_State* L, WorldView* wv,
             if (ev.key_code == 1) {
                 if (is_press(ev)) {
                     end_world_drag();
-                    sim->clear_build_drag_anchor();
+                    build_in_hand(L).press.reset();
                     end_command_mode(L, true);
                 }
                 return true;
@@ -1652,7 +1654,7 @@ bool UIDispatch::handle_world_view_click(lua_State* L, WorldView* wv,
                 // Where the mouse is in this event (exe 0x008761c0), not where the
                 // building was drawn last: that was a frame ago, elsewhere on the
                 // screen or under another camera.
-                sync_build_ghost(L, *sim); // the mode can be as new as the click
+                sync_build_ghost(L); // the mode can be as new as the click
                 // The press goes by the deposit (0x00828b61), the end of a row by the
                 // ground alone (0x00828d1d, the camera's 0x007ae140).
                 f32 ax = 0, ay = 0, az = 0;
@@ -1665,19 +1667,17 @@ bool UIDispatch::handle_world_view_click(lua_State* L, WorldView* wv,
                     if (anchored) {
                         world_drag_ = WorldDrag::Build;
                         drag_view_ = wv;
-                        sim->set_build_drag_anchor(ax, ay, az);
+                        build_in_hand(L).press = Vector3{ax, ay, az};
                     }
                     return true;
                 }
-                // Whether there is still a row the simulation knows: sync_build_ghost() ends it
-                // when the mode is over.
+                // Whether there is still a row: sync_build_ghost() ends it when the mode is over.
                 const bool dragging = world_drag_ == WorldDrag::Build;
                 end_world_drag();
-                if (!dragging || !sim->build_drag_active()) return true;
-                const auto anchor = sim->build_drag_anchor();
-                sim->clear_build_drag_anchor();
-                if (!anchored) return true;
-                issue_build_line(L, sim, ih, anchor.x, anchor.z, ax, az, shift);
+                if (!dragging) return true;
+                const auto press = std::exchange(build_in_hand(L).press, std::nullopt);
+                if (!press || !anchored) return true;
+                issue_build_line(L, sim, ih, press->x, press->z, ax, az, shift);
                 return true;
             }
             if (wv_release) return true; // order modes issue on the press

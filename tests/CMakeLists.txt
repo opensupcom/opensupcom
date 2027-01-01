@@ -96,6 +96,7 @@ add_executable(osc_tests
     test_game_profile.cpp
     test_thread_kill.cpp
     test_thread_wait.cpp
+    test_two_sides.cpp             # the match and the interface on two threads
     test_starting_layer.cpp
     test_footprint_ground.cpp  # may this body stand here
     test_route.cpp  # units that follow a route
@@ -1286,7 +1287,7 @@ foreach(osc_vis_profile faf vanilla)
         TIMEOUT 300)
 endforeach()
 
-# What a script orders while a factory's work is broken off is not lost. Both games.
+# What a script orders while a factory's list is being cleared is cleared too. Both games.
 foreach(osc_fq_profile faf vanilla)
     add_test(
         NAME factory_requeue_gate_${osc_fq_profile}
@@ -1631,6 +1632,7 @@ foreach(osc_script
     build_on_wreck
     beat_order
     speed_multiplier
+    shell_and_barrel
 )
     foreach(osc_script_profile faf vanilla)
         add_test(

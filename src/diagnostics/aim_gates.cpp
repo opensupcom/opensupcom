@@ -1176,9 +1176,9 @@ int run_lead_gate(const osc::BootContext& ctx) {
             for (osc::i32 i = 0; i < su.weapon_count(); ++i) {
                 auto* w = su.get_weapon(i);
                 if (!w || w->damage <= 0) continue;
-                if (w->tick_aim_tick != sim_state->entity_registry().current_tick())
+                if (w->last_aim_tick != sim_state->entity_registry().current_tick())
                     continue;
-                leg_sum[leg] += w->tick_aim_position.x - te->position().x;
+                leg_sum[leg] += w->last_aim_position.x - te->position().x;
                 leg_n[leg]++;
             }
         }

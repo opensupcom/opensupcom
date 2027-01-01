@@ -92,7 +92,7 @@ static int entity_SetAmbientSound(lua_State* L) {
     auto* e = check_entity(L);
     if (!e) return 0;
 
-    auto sound = std::make_unique<sim::Entity::AmbientSound>();
+    auto sound = std::make_shared<SoundCue>();
     if (!extract_sound_table(L, 2, sound->bank, sound->cue, &sound->cutoff)) sound.reset();
     sim->set_ambient_sound(*e, std::move(sound));
     return 0;

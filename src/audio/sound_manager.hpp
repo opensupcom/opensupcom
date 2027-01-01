@@ -1,7 +1,8 @@
 #pragma once
 
-#include "core/types.hpp"
 #include "core/math_types.hpp"
+#include "core/sound_orders.hpp"
+#include "core/types.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -57,11 +58,9 @@ public:
                      const Vector3* pos = nullptr, bool prepare_only = false,
                      const char* cutoff_var_name = nullptr);
 
-    /// For stop(). `owner_entity_id` is the entity whose loop it is, or 0: the loop goes where
-    /// that goes, and ends with it.
+    /// For stop(). The loops of units are hear()'s.
     SoundHandle play_loop(const std::string& bank, const std::string& cue,
                           const Vector3* pos = nullptr,
-                          u32 owner_entity_id = 0,
                           bool prepare_only = false,
                           const char* cutoff_var_name = nullptr);
 
@@ -114,13 +113,15 @@ public:
     void frame(f32 dt);
 
     /// What the camera shows, a place and a size around it. The loops of units
-    /// begin only there and with the camera near; see may_start_loop().
+    /// begin only there and with the camera near; see hear().
     void set_view(std::function<bool(const Vector3&, f32)> shows) { shows_ = std::move(shows); }
 
-    /// Does the original begin the loop of a unit there now? Every beat it goes
-    /// over the units in the camera's view, unless that is more than 200 away
-    /// (exe 0x008b279c). What plays already goes on out of view.
-    bool may_start_loop(const Vector3& at, f32 radius) const;
+    /// Does what the match wants to be heard. A loop out of sight stops with its own fade, and it
+    /// begins again when the army sees the unit and the camera is on it, not more than 200 away
+    /// (exe 0x008b279c). What plays already goes on out of the camera's view.
+    void hear(const SoundOrders& orders);
+    /// The match is over: ends the loops that its units still have.
+    void end_match() { follow_loops({}); }
 
     /// While this sound lasts, those with a Duck curve step back: retail's
     /// PlayVoice(params, duck). In half a second, and back in as much (PushDuck,
@@ -128,13 +129,6 @@ public:
     void duck_while(SoundHandle handle);
     /// 0 for not at all, 1 for all the way.
     f32 duck() const { return duck_; }
-
-    /// For a loop that goes with its unit. Nothing for any other.
-    void set_sound_position(SoundHandle handle, const Vector3& pos);
-
-    /// Ends the loops whose entity is gone. `live_handles` are those that some entity still
-    /// has. Loops without an entity, such as music, are left alone.
-    void sweep_entity_loops(const std::unordered_set<SoundHandle>& live_handles);
 
     /// Ends every sound, loops too, and returns how many. StopAllSounds() of the score screen.
     size_t stop_all();
@@ -230,7 +224,6 @@ private:
 
     SoundHandle play_internal(const std::string& bank, const std::string& cue,
                               const Vector3* pos, bool looping,
-                              u32 owner_entity_id = 0,
                               bool prepare_only = false,
                               const char* cutoff_var_name = nullptr);
 
@@ -259,6 +252,9 @@ private:
     static bool ended(const ActiveSound& voice);
     using Voices = std::unordered_map<SoundHandle, std::unique_ptr<ActiveSound>>;
     Voices::iterator let_go(Voices::iterator voice);
+    void follow_loops(const std::vector<SoundOrders::Loop>& all);
+    /// For a loop that goes with its unit. Nothing for any other.
+    void set_sound_position(SoundHandle handle, const Vector3& pos);
     void end_duck();
 
     /// The limits of the bank and of the category. False if it must not be played. May end
@@ -297,6 +293,7 @@ private:
 
     u32 next_handle_ = 1;
     Voices active_sounds_;
+    std::map<u32, SoundHandle> loop_of_entity_; ///< by entity id, see hear()
 
     /// See plays_attempted().
     size_t plays_attempted_ = 0;

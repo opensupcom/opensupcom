@@ -1,8 +1,8 @@
 -- A weapon has one target, and it may be a place. An attack order on the ground is carried out:
 -- the unit closes in, shoots AttackGroundTries times when another order waits (exe 0x005dfba4),
 -- for ever when none does, and goes on. The order goes to the back then, so several of them go
--- round (0x0059faab). SetTargetGround aims a scripted shot; one without any aim leaves along
--- the barrel.
+-- round (0x0059faab). SetTargetGround aims the turret for a scripted shot; one without any aim
+-- leaves along the barrel.
 gate.want = 23
 gate.ticks = 6000
 
@@ -193,7 +193,12 @@ ForkThread(function()
     local speed = math.sqrt(vx * vx + vz * vz)
     gate.row(speed > 0 and vz / speed > 0.99, 'one that never aimed shoots ahead: ' .. vx / speed .. ', ' .. vz / speed)
     local mark = at(38, 60)
-    barrel:SetTargetGround(mark)
+    -- The turret has to turn there first (0x00637880).
+    for _ = 1, 50 do
+        barrel:SetTargetGround(mark)
+        WaitTicks(1)
+        if barrel.AimControl:OnTarget() then break end
+    end
     shot = barrel:CreateProjectile(bp.RackBones[1].MuzzleBones[1])
     local told = shot:GetCurrentTargetPosition()
     gate.row(told and flat(told, mark) < 0.01, 'SetTargetGround is the target of the next shot')

@@ -1,8 +1,9 @@
 -- The small habits of a turret. The script hears OnStartTracking when its yaw has some way to
 -- go and OnStopTracking when it is there (exe 0x0063744f, 0x00637494); both games' handler
 -- leaves a building's gun pointing then. Another gun goes back to rest its TargetCheckInterval
--- after it lost its target. Angles are radians, and a turn speed of zero is no turning at all.
-gate.want = 7
+-- after it lost its target, and one that is stunned stays as it is (0x00637930). Angles are
+-- radians, and a turn speed of zero is no turning at all.
+gate.want = 8
 gate.ticks = 2000
 
 local function site(size)
@@ -76,6 +77,18 @@ ForkThread(function()
     starts, stops, who, waits = watch('ueb2101')
     gate.row(starts > 0 and stops > 0, 'a tower\'s hears so too: ' .. starts .. ' and ' .. stops)
     gate.row(waits == 200, 'and its gun stays where it points: ' .. waits)
+
+    local tank, prey = place('uel0201', 'ARMY_1', 24, 24), place('ueb1101', 'ARMY_2', 38, 24)
+    tank:SetImmobile(true)
+    WaitTicks(60)
+    local before = bearing(tank, tank:GetWeapon(1))
+    tank:SetStunned(due / 10 + 3)
+    WaitTicks(due + 25)
+    local after = bearing(tank, tank:GetWeapon(1))
+    gate.row(tank:IsStunned() and math.abs(before) > 1 and math.abs(after - before) < 0.001,
+        'stunned for longer than that it still points to ' .. after .. ', as before to ' .. before)
+    tank:Destroy()
+    prey:Destroy()
 
     local tower = place('ueb2101', 'ARMY_1', 24, 24)
     local gun = tower:GetWeapon(1)

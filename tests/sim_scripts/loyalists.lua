@@ -2,10 +2,6 @@
 -- shot, and dies when that is gone, which costs the Loyalist this weapon for the rest of the match.
 -- In the original the shot is made in the tick of OnFire, before anything moves (see beat_order),
 -- so the missile is always there. Eight of them and four towers under the fire of 24 launchers.
---
--- Ours makes the shot a tick later, and some missiles have hit by then. Whoever mends that sets
--- `mended` to true.
-local mended = false
 gate.want = 4
 gate.ticks = 6000
 
@@ -81,10 +77,6 @@ ForkThread(function()
     gate.row(table.getsize(launchers) == 24, sent .. ' missiles were sent, by ' .. table.getsize(launchers) .. ' of 24 launchers')
     gate.row(table.getsize(loyalists) == 8, table.getsize(loyalists) .. ' of 8 Loyalists fired at them, ' .. asked .. ' times')
     gate.row(turned > 0, turned .. ' were sent back')
-    if mended then
-        gate.row(asked > 0 and gone == 0, 'holds: ' .. gone .. ' of ' .. asked .. ' were gone when a Loyalist made its shot')
-    else
-        gate.row(gone > 0, 'not yet: ' .. gone .. ' of ' .. asked .. ' were gone when a Loyalist made its shot')
-    end
+    gate.row(asked > 0 and gone == 0, gone .. ' of ' .. asked .. ' were gone when a Loyalist made its shot')
     gate.done()
 end)

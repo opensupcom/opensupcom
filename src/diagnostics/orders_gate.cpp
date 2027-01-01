@@ -1191,8 +1191,18 @@ void check_right_clicks(Fixture& f) {
         f.sim_ask(script::gate_warp, id, x, z);
     };
     const osc::Vector3 tank_was = f.unit(tank)->position(), flak_was = f.unit(flak)->position();
-    put(tank, at.x - 22, at.z);
-    put(flak, at.x - 22, at.z + 6);
+    // The empty ground may lie on a shore.
+    const auto& map = *f.sim().terrain();
+    osc::f32 beside = at.z;
+    for (const osc::f32 shift : {0, -8, 8, -16, 16, -24, 24}) {
+        const osc::f32 x = at.x - 22, z = at.z + shift;
+        if (z < 0 || z + 6 > static_cast<osc::f32>(map.map_height())) continue;
+        if (std::min(map.get_terrain_height(x, z), map.get_terrain_height(x, z + 6)) <= map.water_elevation()) continue;
+        beside = z;
+        break;
+    }
+    put(tank, at.x - 22, beside);
+    put(flak, at.x - 22, beside + 6);
     f.sim().tick();
     if (!f.g.check(f.unit(tank)->layer() == "Land" && f.unit(flak)->layer() == "Land", "C1 a tank and a flak on dry land"))
         return;

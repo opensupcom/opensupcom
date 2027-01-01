@@ -1,7 +1,9 @@
 #pragma once
 
+#include "core/side.hpp"
 #include "core/types.hpp"
 
+#include <array>
 #include <map>
 #include <string>
 #include <string_view>
@@ -17,10 +19,17 @@ namespace osc {
 /// every unit, thousands of times a tick. Retail has a category as the set of
 /// blueprints that are in it and looks at one bit. Equal expressions have one number
 /// however often a script writes them down, and an answer never changes, so the
-/// numbers are good for every Lua state and every match. For the main thread only.
+/// numbers are good for every match. A question writes too, the answer and new numbers;
+/// so each side has its own, and the numbers of one mean nothing to the other.
 class CategoryIndex {
 public:
-    static CategoryIndex& instance();
+    explicit CategoryIndex(Side side) : side_(side) {}
+
+    static CategoryIndex& of(Side side) {
+        static CategoryIndex both[] = {CategoryIndex(Side::Match), CategoryIndex(Side::Watcher)};
+        return both[static_cast<size_t>(side)];
+    }
+    Side side() const { return side_; }
 
     enum class Op : u8 { Name, Union, Intersection, Difference };
 
@@ -39,6 +48,7 @@ private:
         std::string text;             ///< Of a name.
         std::vector<u8> answers;      ///< By set and is_unit: 0 not asked yet, 1 no, 2 yes.
     };
+    Side side_;
     std::vector<Expression> expressions_ = std::vector<Expression>(1);
     std::vector<std::unordered_set<std::string>> sets_ =
         std::vector<std::unordered_set<std::string>>(1);
@@ -47,37 +57,40 @@ private:
     std::map<std::string, u32> set_numbers_;
 };
 
-/// A category the engine asks about by name, and often: keep one as a constant.
+/// A category the match asks about by name, and often: keep one as a constant.
 struct CategoryName {
-    explicit CategoryName(std::string_view text) : number(CategoryIndex::instance().name(text)) {}
+    explicit CategoryName(std::string_view text) : number(CategoryIndex::of(Side::Match).name(text)) {}
     u32 number;
 };
 
-/// The categories of a thing, with their number.
+/// The categories of a thing, with their number on either side.
 class CategorySet : public std::unordered_set<std::string> {
 public:
     using unordered_set::unordered_set;
     template <typename... A>
     auto insert(A&&... a) {
-        index_ = 0;
+        numbers_ = {};
         return unordered_set::insert(std::forward<A>(a)...);
     }
     template <typename... A>
     auto erase(A&&... a) {
-        index_ = 0;
+        numbers_ = {};
         return unordered_set::erase(std::forward<A>(a)...);
     }
     void clear() {
-        index_ = 0;
+        numbers_ = {};
         unordered_set::clear();
     }
-    u32 index() const {
-        if (index_ == 0) index_ = CategoryIndex::instance().set(*this);
-        return index_;
+    u32 number_in(CategoryIndex& index) const { return number_in(index, index.side()); }
+    /// `side` is the index's. Who knows it as a constant saves the question.
+    u32 number_in(CategoryIndex& index, Side side) const {
+        u32& number = numbers_[static_cast<size_t>(side)];
+        if (number == 0) number = index.set(*this);
+        return number;
     }
 
 private:
-    mutable u32 index_ = 0;
+    mutable std::array<u32, 2> numbers_{};
 };
 
 } // namespace osc

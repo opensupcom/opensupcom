@@ -1,4 +1,5 @@
 add_library(osc_ui STATIC
+    build_in_hand.cpp
     command_mode.cpp
     console_command.cpp
     control_layout.cpp

@@ -709,6 +709,8 @@ beat_order_gate_faf	install-faf
 beat_order_gate_vanilla	install-vanilla
 speed_multiplier_gate_faf	install-faf
 speed_multiplier_gate_vanilla	install-vanilla
+shell_and_barrel_gate_faf	install-faf
+shell_and_barrel_gate_vanilla	install-vanilla
 loyalists_gate_faf	install-faf
 a mark is as clear as its picture, its mask and its own alpha say	render
 a mark is lit like the ground, and shines by its second picture's alpha	render

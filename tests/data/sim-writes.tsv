@@ -7,16 +7,15 @@ src/app/match_start.cpp	set_anim_cache	the start; files that have been read
 src/app/match_start.cpp	set_bone_cache	the start; files that have been read
 src/app/match_start.cpp	set_fog_presentation_enabled	what the player can see and select, not what an army knows
 src/app/match_start.cpp	set_focus_army	the start of a replay: which army is on the screen
+src/app/match_start.cpp	set_listener	whether anybody hears it
 src/app/match_start.cpp	set_local_source	whose machine this is; nothing in the match asks for it
 src/app/match_start.cpp	set_replay	the start of a match that is played from a recording
 src/app/match_start.cpp	set_seed	the start of a match
-src/app/match_start.cpp	set_sound_manager	who hears it
 src/app/match_start.cpp	set_ticks_between_collections	the start; a recording has the distance in its head
 src/app/memory_census.cpp	thread_manager	counts the threads for the log
 src/app/replay.cpp	set_recorder	only listens
 src/app/replay.cpp	tick	a recorded match goes on, with its inputs by the gate
 src/app/session_runtime.cpp	kill_forked_since	the interface's own threads
-src/lua/bindings/ui_globals_orders.cpp	clear_build_ghost	the building at the cursor, for the renderer
 src/lua/bindings/ui_globals_orders.cpp	request_ui_refresh	tells the panels to look at a unit again
 src/lua/bindings/ui_globals_session.cpp	lua_state	reads the match's options
 src/lua/bindings/ui_globals_system.cpp	fork_thread	the interface's own threads
@@ -27,13 +26,8 @@ src/lua/sync_channel.cpp	lua_state	after each beat the scripts' Sync is read and
 src/lua/sync_channel.cpp	set_focus_army	which army is on the screen; the watcher's, see SimInput
 src/renderer/input_handler.cpp	take_ui_refresh	tells the panels to look at a unit again
 src/renderer/renderer.cpp	clear_camera_shake_events	the camera has shaken; nothing in the match asks for them
-src/ui/command_mode.cpp	clear_build_drag_anchor	the row of buildings that is dragged out, for the renderer
-src/ui/command_mode.cpp	clear_build_ghost	the building at the cursor, for the renderer
-src/ui/command_mode.cpp	set_build_ghost	the building at the cursor, for the renderer
-src/ui/ui_dispatch.cpp	clear_build_drag_anchor	the row of buildings that is dragged out, for the renderer
-src/ui/ui_dispatch.cpp	set_build_drag_anchor	the row of buildings that is dragged out, for the renderer
 src/windowed_session.cpp	leave	the match is over; a recording ends before it
 src/windowed_session.cpp	resume_all	the interface's own threads
-src/windowed_session.cpp	sound_manager	where the ear is
+src/windowed_session.cpp	take_sounds	what the match wants to be heard; it does not know whether it is
 src/windowed_session.cpp	thread_manager	reads how long the scripts took
 src/windowed_session.cpp	tick	the match goes on

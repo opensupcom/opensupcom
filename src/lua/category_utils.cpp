@@ -45,13 +45,24 @@ int category_compound(lua_State* L, const char* op) {
     return 1;
 }
 
-/// What the userdata holds: the number of its expression (CategoryIndex), so that its fields
-/// need not be read for every unit; 0 when an operand is a table made by hand. `self` tells it
-/// from the userdata of others.
+/// What the userdata holds: the number of its expression in the index of its side, so that its
+/// fields need not be read for every unit; 0 when an operand is a table made by hand. `self` tells
+/// it from the userdata of others.
 struct CategoryTag {
     const CategoryTag* self;
+    CategoryIndex* index;
     u32 expression;
 };
+
+constexpr const char* kCategoryIndex = "osc_category_index";
+
+CategoryIndex& index_of(lua_State* L) {
+    lua_pushstring(L, kCategoryIndex);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    auto* index = static_cast<CategoryIndex*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    return index ? *index : CategoryIndex::of(Side::Match);
+}
 
 const CategoryTag* category_tag(lua_State* L, int idx) {
     if (lua_type(L, idx) != LUA_TUSERDATA) return nullptr;
@@ -59,20 +70,24 @@ const CategoryTag* category_tag(lua_State* L, int idx) {
     return tag && tag->self == tag ? tag : nullptr;
 }
 
-u32 expression_of(lua_State* L, int idx) {
+u32 expression_of(lua_State* L, int idx, CategoryIndex& index) {
     if (lua_type(L, idx) == LUA_TSTRING)
-        return CategoryIndex::instance().name({lua_tostring(L, idx), lua_strlen(L, idx)});
+        return index.name({lua_tostring(L, idx), lua_strlen(L, idx)});
     const auto* tag = category_tag(L, idx);
     return tag ? tag->expression : 0;
 }
 
 /// Makes the table of fields on the stack the metatable of a new category object, with the
 /// operators added.
-void box_fields_as_category(lua_State* L, u32 expression) {
-    // Here too, because a test may use a state that was not set up in full.
-    install_category_metatable(L);
+void box_fields_as_category(lua_State* L, CategoryIndex& index, u32 expression) {
     lua_pushstring(L, "osc_category_mt");
     lua_rawget(L, LUA_REGISTRYINDEX);
+    if (lua_isnil(L, -1)) { // a test may use a state that was not set up in full
+        lua_pop(L, 1);
+        install_category_metatable(L);
+        lua_pushstring(L, "osc_category_mt");
+        lua_rawget(L, LUA_REGISTRYINDEX);
+    }
     if (lua_istable(L, -1)) {
         for (const char* k : kCategoryMetamethods) {
             lua_pushstring(L, k);
@@ -85,6 +100,7 @@ void box_fields_as_category(lua_State* L, u32 expression) {
     lua_pop(L, 1);                  // proto (or whatever was there)
     auto* tag = static_cast<CategoryTag*>(lua_newuserdata(L, sizeof(CategoryTag))); // fields, ud
     tag->self = tag;
+    tag->index = &index;
     tag->expression = expression;
     lua_pushvalue(L, -2);           // fields, ud, fields
     lua_setmetatable(L, -2);        // fields, ud
@@ -93,11 +109,18 @@ void box_fields_as_category(lua_State* L, u32 expression) {
 
 } // namespace
 
+void set_category_side(lua_State* L, Side side) {
+    lua_pushstring(L, kCategoryIndex);
+    lua_pushlightuserdata(L, &CategoryIndex::of(side));
+    lua_rawset(L, LUA_REGISTRYINDEX);
+}
+
 void install_category_metatable(lua_State* L) {
     lua_pushstring(L, "osc_category_mt");
     lua_rawget(L, LUA_REGISTRYINDEX);
     if (lua_istable(L, -1)) { lua_pop(L, 1); return; }   // already installed
     lua_pop(L, 1);
+    set_category_side(L, index_of(L).side()); // written down, or each question would make the key anew
 
     lua_newtable(L);
     lua_pushstring(L, "__add");      lua_pushcfunction(L, category_add);
@@ -120,7 +143,8 @@ void push_category_name(lua_State* L, const char* name) {
     lua_pushstring(L, "__name");
     lua_pushstring(L, name ? name : "");
     lua_rawset(L, -3);
-    box_fields_as_category(L, CategoryIndex::instance().name(name ? name : ""));
+    CategoryIndex& index = index_of(L);
+    box_fields_as_category(L, index, index.name(name ? name : ""));
 }
 
 void push_category_op(lua_State* L, const char* op, int left_idx,
@@ -136,13 +160,14 @@ void push_category_op(lua_State* L, const char* op, int left_idx,
     lua_rawset(L, -3);
     using Op = CategoryIndex::Op;
     const std::string_view what = op;
-    const u32 left = expression_of(L, left_idx), right = expression_of(L, right_idx);
-    box_fields_as_category(
-        L, left == 0 || right == 0 ? 0
-           : CategoryIndex::instance().combine(what == "union"          ? Op::Union
-                                               : what == "intersection" ? Op::Intersection
-                                                                        : Op::Difference,
-                                               left, right));
+    CategoryIndex& index = index_of(L);
+    const u32 left = expression_of(L, left_idx, index), right = expression_of(L, right_idx, index);
+    box_fields_as_category(L, index,
+                           left == 0 || right == 0 ? 0
+                           : index.combine(what == "union"          ? Op::Union
+                                           : what == "intersection" ? Op::Intersection
+                                                                    : Op::Difference,
+                                           left, right));
 }
 
 void push_category_field(lua_State* L, int idx, const char* key) {
@@ -246,7 +271,7 @@ static bool match_impl(lua_State* L, int cat_idx,
 static bool match_numbered(lua_State* L, int cat_idx, const CategorySet& cats,
                            bool is_unit) {
     if (const auto* tag = category_tag(L, cat_idx); tag && tag->expression != 0)
-        return CategoryIndex::instance().matches(tag->expression, cats.index(), is_unit);
+        return tag->index->matches(tag->expression, cats.number_in(*tag->index), is_unit);
     return match_impl(L, cat_idx, cats, is_unit, 0);
 }
 

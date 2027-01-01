@@ -83,6 +83,7 @@ ForkThread(function()
         end
         return unit:BeenDestroyed()
     end)
+    WaitTicks(1) -- it goes at the end of that tick
     local text = said()
     gate.row(text == 'victim OnStartSacrifice, victim OnStopSacrifice, victim OnDestroy', 'it hears: ' .. text)
     local got = building:GetFractionComplete() - before
@@ -105,11 +106,11 @@ ForkThread(function()
         and lost <= 17 * 0.1 / math.max(other.BuildCostEnergy, other.BuildCostMass, other.BuildTime),
         'an order that is taken away: ' .. text .. ', and the factory has only lost ' .. lost)
 
-    -- The last bit finishes the building.
+    -- The last bit finishes the building, which falls to pieces a little until they are there.
     listen(building, 'building', { 'OnStopBeingBuilt' })
     said()
     local crew = {}
-    for i = 1, math.ceil((1 - before) / share) do table.insert(crew, victim(3 + 3 * math.mod(i, 4), 18 + 2 * math.floor(i / 4))) end
+    for i = 1, math.ceil((1 - before) / share + 0.2) do table.insert(crew, victim(3 + 3 * math.mod(i, 4), 18 + 2 * math.floor(i / 4))) end
     WaitTicks(3)
     IssueSacrifice(crew, building)
     wait(900, function() return building:GetFractionComplete() == 1 end)

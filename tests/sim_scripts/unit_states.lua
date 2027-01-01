@@ -2,7 +2,7 @@
 -- nothing else (exe 0x0061ec9f and 0x0061fdb1 are all that set it): of an order to move, and of
 -- the walk of an engineer to its work. A patrol and an attack-move are one task (0x006219eb)
 -- with the state Patrolling. FAF's fighter-bombers ask for the first.
-gate.want = 7
+gate.want = 9
 gate.ticks = 3000
 
 ForkThread(function()
@@ -54,6 +54,20 @@ ForkThread(function()
             WaitTicks(2)
         end
     end
+
+    -- The state ends with the order, and the next order begins in the next tick (exe 0x007514d0).
+    local tank = make('uel0201', 4.5, 12.5)
+    WaitTicks(5)
+    IssueMove({ tank }, at(90.5, 12.5))
+    WaitTicks(30)
+    local before = says(tank)
+    IssueClearCommands({ tank })
+    IssueMove({ tank }, at(90.5, 20.5))
+    gate.row(before == 'Moving ' and says(tank) == '', 'its order is replaced: it was ' .. before .. 'and is ' .. says(tank))
+    WaitTicks(1)
+    gate.row(says(tank) == 'Moving ', 'in the next tick it is ' .. says(tank))
+    tank:Destroy()
+    WaitTicks(2)
 
     -- An engineer on an attack-move walks to a stone beside its way: that is a move.
     brain:TakeResource('Mass', brain:GetEconomyStored('MASS'))

@@ -1,3 +1,5 @@
+#include "one_tick.hpp"
+
 #include "sim/air_flight.hpp"
 #include "sim/unit.hpp"
 #include "sim/manipulator.hpp"
@@ -45,17 +47,17 @@ TEST_CASE("Air landing publishes transitions once and departure restores Air in 
         u.set_lua_table_ref(luaL_ref(lua.raw(),LUA_REGISTRYINDEX));
         sim.entity_registry().register_entity(std::move(owner));
         SimContext ctx{sim.entity_registry(),lua.raw(),nullptr,nullptr,nullptr,nullptr,&sim};
-        for (int n=0;n<30;++n) u.update(.1,ctx);
+        for (int n=0;n<30;++n) one_tick(u, .1, ctx);
         REQUIRE(u.navigator().air_landed());
         CHECK(u.layer()=="Land");
         REQUIRE(lua.do_string("assert(table.getn(changes)==1 and changes[1]=='Land>Air')").ok());
         u.set_auto_land_time(0);u.set_elevation_target(20);
         u.navigator().set_goal({0,20,100});
-        u.update(.1,ctx);
+        one_tick(u, .1, ctx);
         CHECK_FALSE(u.navigator().air_landed());
         CHECK(u.layer()=="Air");
         REQUIRE(lua.do_string("assert(table.getn(changes)==2 and changes[2]=='Air>Land')").ok());
-        u.update(.1,ctx);
+        one_tick(u, .1, ctx);
         REQUIRE(lua.do_string("assert(table.getn(changes)==2)").ok());
     }
 }

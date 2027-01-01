@@ -26,6 +26,7 @@
 #include "renderer/frustum.hpp"
 #include "map/pathfinding_grid.hpp"
 #include "map/visibility_grid.hpp"
+#include "ui/build_in_hand.hpp"
 #include "ui/world_view.hpp"
 #include "ui/lua_call.hpp"
 
@@ -4235,7 +4236,8 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
     }
 
     // The building at the mouse.
-    const auto& ghost_bp = sim.build_ghost_bp();
+    const auto& in_hand = ui::build_in_hand(L);
+    const auto& ghost_bp = in_hand.blueprint;
     bool placing = false;
     std::vector<ui::PlannedBuilding> planned;
     if (!ghost_bp.empty() && sim.terrain()) {
@@ -4248,7 +4250,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             : nullptr;
         const bool own_view = under && under->has_own_camera();
         const f32 vw = static_cast<f32>(ui_width()), vh = static_cast<f32>(ui_height());
-        const bool row = sim.build_drag_active();
+        const bool row = in_hand.press.has_value();
         const auto sx = static_cast<f32>(ui_dispatch_.mouse_x());
         const auto sy = static_cast<f32>(ui_dispatch_.mouse_y());
         if (!own_view ? ui::pick_terrain_point(camera_, sim.terrain(), sx, sy, vw, vh, wx, wy, wz)
@@ -4257,7 +4259,7 @@ void Renderer::render(sim::SimState& sim, lua_State* L,
             if (!own_view && !row) ui::draw_to_deposit(L, sim, camera_, vw, vh, wx, wy, wz);
             // What letting go of the button here would order, all of it, and red what would be
             // left out.
-            const sim::Vector3 press = row ? sim.build_drag_anchor() : sim::Vector3{wx, wy, wz};
+            const sim::Vector3 press = in_hand.press.value_or(sim::Vector3{wx, wy, wz});
             planned = ui::planned_buildings(L, sim, press.x, press.z, wx, wz, player_army_);
             placing = true;
             for (const auto& b : planned) {

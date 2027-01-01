@@ -1,5 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include "one_tick.hpp"
+
 #include "lua/lua_state.hpp"
 #include "sim/manipulator.hpp"
 #include "sim/sim_state.hpp"
@@ -52,7 +54,7 @@ struct FuelFixture {
     void tick() {
         osc::sim::SimContext ctx{sim.entity_registry(), lua.raw(), nullptr,
                                  nullptr, nullptr, nullptr, &sim};
-        plane->update(0.1, ctx);
+        one_tick(*plane, 0.1, ctx);
     }
     void check(const char* code) { REQUIRE(lua.do_string(code).ok()); }
 };

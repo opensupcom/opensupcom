@@ -59,9 +59,10 @@ public:
     /// On the way to its goal. A unit that only brakes, or steps aside, still
     /// remembers the goal of the order it has lost, and is not on the way to it.
     bool is_under_way() const { return status_ == Status::Moving; }
+    /// It has come to the end of its last way, and nobody has called that off or sent it on since.
+    bool arrived() const { return arrived_; }
     /// Its last way ended somewhere else than where it was sent.
     bool ended_short() const { return problem_flagged_; }
-    // Reset before the orders run, because a unit without an order still steers and slides.
     void begin_motion_tick() { updated_this_tick_ = false; }
     bool updated_this_tick() const { return updated_this_tick_; }
     void note_contact_interruption() {
@@ -166,6 +167,7 @@ private:
     friend class SimState;
     const Unit* owner_ = nullptr; // stable owning entity, never serialized
     bool sidestep_ = false;
+    bool arrived_ = false;
     bool just_placed_ = true;
     Vector3 local_target_{};
     unsigned local_stop_type_ = 0;

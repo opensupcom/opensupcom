@@ -157,7 +157,7 @@ void ParticleSystem::sync_effects(const sim::SimState& sim,
     const auto& effects = sim.effect_registry().all();
     // A tick or a script changes effects, and who sees what; most frames are between two.
     const Seen now{sim::SimState::sim_generation(), sim.tick_count(), vis, player_army,
-                   sim::IEffect::changes()};
+                   sim.effect_registry().changes()};
     const bool changed = seen_ != now;
     if (seen_ && seen_->generation != now.generation) { // another match, with ids from one again
         emitters_.clear();

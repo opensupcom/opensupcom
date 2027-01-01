@@ -142,8 +142,8 @@ public:
     /// (0x007aea50, 0x007b1130).
     class Arrival final : public sim::Waitable {
     public:
-        Arrival() = default;
-        Arrival(const Arrival& other) : Waitable(), there(other.there) {}
+        Arrival() : Waitable(Side::Watcher) {}
+        Arrival(const Arrival& other) : Waitable(Side::Watcher), there(other.there) {}
         Arrival& operator=(const Arrival& other) {
             there = other.there;
             return *this;

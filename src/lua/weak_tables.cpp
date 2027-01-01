@@ -173,7 +173,7 @@ Handle handle_on_top(lua_State* L, sim::SimState& sim) {
         h.living = "platoons";
     } else if (const TObject* p = raw_field(L, t, "_c_object");
                !raw_field(L, t, "_c_unit") && ttislightuserdata(p) && pvalue(p) &&
-               sim::Waitable::is_live(static_cast<sim::Waitable*>(pvalue(p)))) {
+               sim::Waitable::is_live(Side::Match, static_cast<sim::Waitable*>(pvalue(p)))) {
         h.living = "events";
     } else if (!surely_over(L, sim, t, h.id)) {
         h.living = "unrecognised"; // nothing passes for dead because it was not understood

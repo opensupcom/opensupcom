@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -53,10 +55,60 @@ struct ProfileZoneStats {
 ///   { PROFILE_ZONE("Sim"); ... }
 ///   { PROFILE_ZONE("Render"); ... }
 ///   Profiler::instance().end_frame();
+///
+/// The frames are the main thread's. Another thread writes into a Track of its own, and what is in it
+/// comes to a frame with take_over().
 class Profiler {
+    struct StackEntry {
+        u32 zone;
+        f64 start;
+        u32 depth;
+        f64 inside_us; // of the zones that were opened and closed inside
+    };
+
+    struct FrameZone {
+        f64 elapsed_us = 0;
+        f64 inside_us = 0;
+        u32 call_count = 0;
+        u32 depth = 0;
+    };
+
+    static constexpr u32 MAX_STACK = 16;
+
 public:
     static constexpr u32 HISTORY_SIZE = 120;  // ~2 seconds at 60fps
     static constexpr u32 MAX_ZONES = 160;
+
+    /// What one thread has measured and no frame has yet.
+    class Track {
+        friend class Profiler;
+        u32 depth = 0;
+        u32 stack_depth = 0;
+        StackEntry stack[MAX_STACK] = {};
+        FrameZone zones[MAX_ZONES] = {}; // by the zone's number
+        u64 counts[MAX_ZONES] = {};      // by the counter's
+        u32 tick = 0;
+    };
+
+    /// The calling thread writes into this one from now on; null is the main thread's own.
+    static void use(Track* track) { track_ = track; }
+
+    /// Everything in `track` belongs to this frame, and it is empty again. On the main thread, while
+    /// nobody writes into it.
+    void take_over(Track& track) {
+        for (u32 i = 0; i < persistent_zone_count_; ++i) {
+            const auto& from = track.zones[i];
+            if (from.call_count == 0) continue;
+            auto& z = main_.zones[i];
+            if (z.call_count == 0) z.depth = from.depth;
+            z.elapsed_us += from.elapsed_us;
+            z.inside_us += from.inside_us;
+            z.call_count += from.call_count;
+        }
+        for (u32 i = 0; i < counter_count_; ++i) main_.counts[i] += track.counts[i];
+        if (track.tick != 0) main_.tick = track.tick;
+        track = {};
+    }
 
     static Profiler& instance() {
         static Profiler s_instance;
@@ -68,9 +120,9 @@ public:
     }
 
     void set_enabled(bool e) { on_ = e; }
-    bool enabled() const { return on_; }
+    bool enabled() const { return on(); }
     /// What a zone asks when nothing is measured: one load and one branch.
-    static bool on() { return on_; }
+    static bool on() { return on_.load(std::memory_order_relaxed); }
 
     /// Before the first zone. The thread's instructions or cycles, in thousands, stand
     /// where the microseconds do. False where the system does not count them, or will not.
@@ -100,18 +152,18 @@ public:
         rows_zones_ = rows_counters_ = 0;
         return rows_ != nullptr;
     }
-    void set_tick(u32 tick) { tick_ = tick; }
+    void set_tick(u32 tick) { mine().tick = tick; }
 
     /// At the beginning of each frame.
     void begin_frame() {
-        if (!on_) return;
-        for (u32 i = 0; i < persistent_zone_count_; ++i) frame_zones_[i] = {};
-        depth_ = 0;
+        if (!on()) return;
+        for (u32 i = 0; i < persistent_zone_count_; ++i) main_.zones[i] = {};
+        main_.depth = 0;
     }
 
     /// At its end.
     void end_frame() {
-        if (!on_) return;
+        if (!on()) return;
         frame_count_++;
 
         auto frame_end = clock::now();
@@ -125,7 +177,7 @@ public:
 
         // A zone that did not run has no sample.
         for (u32 i = 0; i < persistent_zone_count_; ++i) {
-            const auto& sample = frame_zones_[i];
+            const auto& sample = main_.zones[i];
             const bool ran = sample.call_count > 0;
             auto& zone = zones_[i];
             if (ran) zone.depth = sample.depth;
@@ -158,9 +210,9 @@ public:
         // And for the next frame from 0.
         for (u32 i = 0; i < counter_count_; ++i) {
             auto& c = counters_[i];
-            c.last = frame_counts_[i];
-            c.total += frame_counts_[i];
-            counter_history_[i][history_index_] = frame_counts_[i];
+            c.last = main_.counts[i];
+            c.total += main_.counts[i];
+            counter_history_[i][history_index_] = main_.counts[i];
             u64 sum = 0, mx = 0;
             const u32 window = std::min(frame_count_, HISTORY_SIZE);
             for (u32 j = 0; j < window; ++j) {
@@ -170,7 +222,7 @@ public:
             }
             c.avg = window ? static_cast<f64>(sum) / window : 0;
             c.max = mx;
-            frame_counts_[i] = 0;
+            main_.counts[i] = 0;
         }
 
         // A frame that took more than twice the median is logged with all its counters.
@@ -205,30 +257,35 @@ public:
 
     /// Start timing a named zone (typically called via PROFILE_ZONE macro).
     /// `slot` is where the caller keeps the zone's number; 0 is "not known yet".
-    /// False when the zone could not be opened: then it must not be closed either.
-    bool push_zone(const char* name, u32& slot) {
-        if (stack_depth_ >= MAX_STACK) return false;
-        if (slot == 0) slot = find_or_create_zone(name);
-        if (slot == 0) return false;
-        stack_[stack_depth_++] = {slot - 1, now(), depth_, 0};
-        depth_++;
-        return true;
+    /// The track it is on, for pop_zone(). Null when it could not be opened: then there is nothing to end.
+    Track* push_zone(const char* name, std::atomic<u32>& slot) {
+        Track& t = mine();
+        if (t.stack_depth >= MAX_STACK) return nullptr;
+        u32 number = slot.load(std::memory_order_relaxed);
+        if (number == 0) {
+            number = find_or_create_zone(name);
+            slot.store(number, std::memory_order_relaxed);
+        }
+        if (number == 0) return nullptr;
+        t.stack[t.stack_depth++] = {number - 1, now(), t.depth, 0};
+        t.depth++;
+        return &t;
     }
 
     /// Ends the zone that is running.
-    void pop_zone() {
-        if (stack_depth_ == 0) return;
-        const auto& entry = stack_[--stack_depth_];
+    void pop_zone(Track& t) {
+        if (t.stack_depth == 0) return;
+        const auto& entry = t.stack[--t.stack_depth];
         const f64 elapsed = now() - entry.start;
-        depth_ = entry.depth;
-        if (stack_depth_ > 0) stack_[stack_depth_ - 1].inside_us += elapsed;
-        add_to(entry.zone, elapsed, entry.inside_us, entry.depth);
+        t.depth = entry.depth;
+        if (t.stack_depth > 0) t.stack[t.stack_depth - 1].inside_us += elapsed;
+        add_to(t, entry.zone, elapsed, entry.inside_us, entry.depth);
     }
 
     /// A time that was measured elsewhere, by the GPU's clock for one.
     void add_sample(const char* name, f64 us) {
-        if (!on_) return;
-        if (const u32 slot = find_or_create_zone(name)) add_to(slot - 1, us, 0, 0);
+        if (!on()) return;
+        if (const u32 slot = find_or_create_zone(name)) add_to(mine(), slot - 1, us, 0, 0);
     }
 
     const ProfileZoneStats* zone_stats() const { return zones_; }
@@ -240,19 +297,8 @@ public:
 
     /// Costs next to nothing when nothing is measured.
     void count(const char* name, u64 n = 1) {
-        if (!on_ || n == 0) return;
-        for (u32 i = 0; i < counter_count_; ++i) {
-            if (std::strcmp(counters_[i].name, name) == 0) {
-                frame_counts_[i] += n;
-                return;
-            }
-        }
-        if (counter_count_ < MAX_ZONES) {
-            counters_[counter_count_].name = name;
-            frame_counts_[counter_count_] = n;
-            counter_history_[counter_count_].fill(0);
-            counter_count_++;
-        }
+        if (!on() || n == 0) return;
+        if (const u32 number = find_or_create_counter(name)) mine().counts[number - 1] += n;
     }
 
     const ProfileCounter* counter_stats() const { return counters_; }
@@ -345,38 +391,22 @@ private:
         return to_us(clock::now() - since_);
     }
 
-    struct StackEntry {
-        u32 zone;
-        f64 start;
-        u32 depth;
-        f64 inside_us; // of the zones that were opened and closed inside
-    };
-
-    struct FrameZone {
-        f64 elapsed_us = 0;
-        f64 inside_us = 0;
-        u32 call_count = 0;
-        u32 depth = 0;
-    };
-
-    static constexpr u32 MAX_STACK = 16;
-
-    static inline bool on_ = false;
+    static inline std::atomic<bool> on_ = false;
     ProfileUnit unit_ = ProfileUnit::Microseconds;
     clock::time_point since_ = clock::now();
-    u32 depth_ = 0;
-    u32 stack_depth_ = 0;
-    StackEntry stack_[MAX_STACK] = {};
 
-    FrameZone frame_zones_[MAX_ZONES] = {}; // by the zone's number
+    Track main_;
+    static inline thread_local Track* track_ = nullptr;
+    Track& mine() { return track_ ? *track_ : main_; }
 
+    // Any thread may name a new zone or counter. The row is complete before the number goes up.
+    std::mutex naming_;
     ProfileZoneStats zones_[MAX_ZONES] = {};
-    u32 persistent_zone_count_ = 0;
+    std::atomic<u32> persistent_zone_count_ = 0;
 
     ProfileCounter counters_[MAX_ZONES] = {};
-    u64 frame_counts_[MAX_ZONES] = {};
     std::array<u64, HISTORY_SIZE> counter_history_[MAX_ZONES] = {};
-    u32 counter_count_ = 0;
+    std::atomic<u32> counter_count_ = 0;
 
     std::array<f64, HISTORY_SIZE> zone_history_[MAX_ZONES] = {};
     f64 frame_time_history_[HISTORY_SIZE] = {};
@@ -389,10 +419,9 @@ private:
     std::FILE* rows_ = nullptr;
     u32 rows_zones_ = 0;    // of zones_, how many the file knows
     u32 rows_counters_ = 0; // of counters_
-    u32 tick_ = 0;
 
-    void add_to(u32 zone, f64 elapsed, f64 inside, u32 depth) {
-        auto& z = frame_zones_[zone];
+    static void add_to(Track& track, u32 zone, f64 elapsed, f64 inside, u32 depth) {
+        auto& z = track.zones[zone];
         if (z.call_count == 0) z.depth = depth;
         z.elapsed_us += elapsed;
         z.inside_us += inside;
@@ -402,55 +431,67 @@ private:
     void write_row(f64 frame_us) {
         for (; rows_zones_ < persistent_zone_count_; ++rows_zones_)
             std::fprintf(rows_, "Z %u %u %s\n", rows_zones_,
-                         frame_zones_[rows_zones_].depth, zones_[rows_zones_].name);
+                         main_.zones[rows_zones_].depth, zones_[rows_zones_].name);
         for (; rows_counters_ < counter_count_; ++rows_counters_)
             std::fprintf(rows_, "N %u %s\n", rows_counters_, counters_[rows_counters_].name);
-        std::fprintf(rows_, "F %u %.0f", tick_, frame_us);
+        std::fprintf(rows_, "F %u %.0f", main_.tick, frame_us);
         for (u32 i = 0; i < persistent_zone_count_; ++i)
-            if (const auto& z = frame_zones_[i]; z.call_count > 0)
+            if (const auto& z = main_.zones[i]; z.call_count > 0)
                 std::fprintf(rows_, " %u:%.1f:%.1f:%u", i, z.elapsed_us,
                              z.elapsed_us - z.inside_us, z.call_count);
         for (u32 i = 0; i < counter_count_; ++i)
-            if (frame_counts_[i] > 0)
+            if (main_.counts[i] > 0)
                 std::fprintf(rows_, " %u=%llu", i,
-                             static_cast<unsigned long long>(frame_counts_[i]));
+                             static_cast<unsigned long long>(main_.counts[i]));
         std::fputc('\n', rows_);
     }
 
-    /// The zone's number plus one, or 0 when there is no room for another.
+    /// The number of `name` in `rows` plus one, or 0 when there is no room for another.
+    template <class Row, class Prepare>
+    u32 number_of(const char* name, Row (&rows)[MAX_ZONES], std::atomic<u32>& count, Prepare prepare) {
+        const auto find = [&]() -> u32 {
+            for (u32 i = 0, n = count.load(std::memory_order_acquire); i < n; ++i)
+                if (std::strcmp(rows[i].name, name) == 0) return i + 1;
+            return 0;
+        };
+        if (const u32 known = find()) return known;
+        const std::lock_guard lock(naming_);
+        if (const u32 known = find()) return known;
+        const u32 next = count.load(std::memory_order_relaxed);
+        if (next >= MAX_ZONES) return 0;
+        rows[next].name = name;
+        prepare(next);
+        count.store(next + 1, std::memory_order_release);
+        return next + 1;
+    }
     u32 find_or_create_zone(const char* name) {
-        for (u32 i = 0; i < persistent_zone_count_; ++i) {
-            if (std::strcmp(zones_[i].name, name) == 0) return i + 1;
-        }
-        if (persistent_zone_count_ >= MAX_ZONES) return 0;
-        zones_[persistent_zone_count_].name = name;
-        zone_history_[persistent_zone_count_].fill(-1.0);
-        frame_zones_[persistent_zone_count_] = {};
-        return ++persistent_zone_count_;
+        return number_of(name, zones_, persistent_zone_count_, [&](u32 i) { zone_history_[i].fill(-1.0); });
+    }
+    u32 find_or_create_counter(const char* name) {
+        return number_of(name, counters_, counter_count_, [&](u32 i) { counter_history_[i].fill(0); });
     }
 };
 
 /// A zone for as long as it lives.
 struct ProfileScope {
-    ProfileScope(const char* name, u32& slot)
-        : open_(Profiler::on() && Profiler::instance().push_zone(name, slot)) {}
+    ProfileScope(const char* name, std::atomic<u32>& slot)
+        : track_(Profiler::on() ? Profiler::instance().push_zone(name, slot) : nullptr) {}
     ~ProfileScope() {
-        if (open_) Profiler::instance().pop_zone();
+        if (track_) Profiler::instance().pop_zone(*track_);
     }
     ProfileScope(const ProfileScope&) = delete;
     ProfileScope& operator=(const ProfileScope&) = delete;
 
 private:
-    const bool open_;
+    Profiler::Track* const track_;
 };
 
 } // namespace osc
 
-/// For the main thread only. Where nothing is measured it costs a load and a branch, so it may
-/// stand in what runs for every unit.
+/// Where nothing is measured it costs a load and a branch, so it may stand in what runs for every unit.
 #define PROFILE_CONCAT_(a, b) a##b
 #define PROFILE_CONCAT(a, b) PROFILE_CONCAT_(a, b)
 #define PROFILE_ZONE(name)                                          \
-    static ::osc::u32 PROFILE_CONCAT(_profile_slot_, __LINE__) = 0; \
+    static ::std::atomic<::osc::u32> PROFILE_CONCAT(_profile_slot_, __LINE__) = 0; \
     ::osc::ProfileScope PROFILE_CONCAT(_profile_scope_, __LINE__)(  \
         name, PROFILE_CONCAT(_profile_slot_, __LINE__))

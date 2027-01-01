@@ -30,6 +30,9 @@ enum class EffectType : u8 {
 /// What Create*Emitter, beams, decals and lights return to a script. Lua holds its address.
 class IEffect {
 public:
+    /// `changes` goes up whenever something is set here that is seen: IEffectRegistry::changes().
+    explicit IEffect(u64& changes) : changes_(&changes) {}
+
     u32 id() const { return id_; }
     void set_id(u32 i) { id_ = i; }
 
@@ -40,10 +43,10 @@ public:
     void set_blueprint_path(const std::string& p) { blueprint_path_ = p; }
 
     u32 entity_id() const { return entity_id_; }
-    void set_entity_id(u32 id) { entity_id_ = id; ++changes_; }
+    void set_entity_id(u32 id) { entity_id_ = id; ++*changes_; }
 
     u32 target_entity_id() const { return target_entity_id_; }
-    void set_target_entity_id(u32 id) { target_entity_id_ = id; ++changes_; }
+    void set_target_entity_id(u32 id) { target_entity_id_ = id; ++*changes_; }
 
     i32 bone_index() const { return bone_index_; }
     void set_bone_index(i32 b) { bone_index_ = b; }
@@ -52,7 +55,7 @@ public:
     void set_target_bone_index(i32 b) { target_bone_index_ = b; }
 
     i32 army() const { return army_; }
-    void set_army(i32 a) { army_ = a; ++changes_; }
+    void set_army(i32 a) { army_ = a; ++*changes_; }
 
     /// ScaleEmitter is SetEmitterParam('SCALE', s) in the engine.
     f32 scale() const { return emitter_param(EmitterParam::Scale).value_or(1.0f); }
@@ -61,7 +64,7 @@ public:
     f32 offset_x() const { return offset_x_; }
     f32 offset_y() const { return offset_y_; }
     f32 offset_z() const { return offset_z_; }
-    void set_offset(f32 x, f32 y, f32 z) { offset_x_ = x; offset_y_ = y; offset_z_ = z; ++changes_; }
+    void set_offset(f32 x, f32 y, f32 z) { offset_x_ = x; offset_y_ = y; offset_z_ = z; ++*changes_; }
 
     /// The place of an emitter on no entity: its offset is counted from here and along
     /// these axes, three numbers each.
@@ -70,14 +73,10 @@ public:
         std::array<f32, 9> axes{1, 0, 0, 0, 1, 0, 0, 0, 1};
     };
     const Frame& frame() const { return frame_; }
-    void set_frame(const Frame& f) { frame_ = f; ++changes_; }
+    void set_frame(const Frame& f) { frame_ = f; ++*changes_; }
 
     bool destroyed() const { return destroyed_; }
-    void mark_destroyed() { destroyed_ = true; ++changes_; }
-
-    /// Goes up whenever one of the things above, a parameter or a curve is set on any
-    /// effect. While it stands still nobody needs to look at the effects again.
-    static u64 changes() { return changes_; }
+    void mark_destroyed() { destroyed_ = true; ++*changes_; }
 
     int lua_table_ref() const { return lua_table_ref_; }
     void set_lua_table_ref(int r) { lua_table_ref_ = r; }
@@ -91,7 +90,7 @@ public:
     };
     void set_emitter_param(EmitterParam param, f32 value) {
         ++emitter_revision_;
-        ++changes_;
+        ++*changes_;
         for (auto& [known, current] : emitter_params_)
             if (known == param) { current = value; return; }
         emitter_params_.emplace_back(param, value);
@@ -106,7 +105,7 @@ public:
     }
     void set_emitter_curve(EmitterCurveId curve, f32 height, f32 size) {
         ++emitter_revision_;
-        ++changes_;
+        ++*changes_;
         for (auto& known : emitter_curves_)
             if (known.curve == curve) {
                 known = {curve, height, size};
@@ -153,7 +152,7 @@ public:
     void set_ramp_texture(const std::string& t) { ramp_texture_ = t; }
 
 private:
-    static inline u64 changes_ = 0;
+    u64* changes_;
     u32 id_ = 0;
     EffectType type_ = EffectType::EMITTER_AT_ENTITY;
     std::string blueprint_path_;
@@ -192,7 +191,7 @@ public:
         effects_.clear();
     }
     IEffect* create() {
-        auto fx = std::make_unique<IEffect>();
+        auto fx = std::make_unique<IEffect>(changes_);
         fx->set_id(next_id_++);
         auto* ptr = fx.get();
         by_id_[ptr->id()] = ptr;
@@ -254,9 +253,13 @@ public:
     }
 
     const std::vector<std::unique_ptr<IEffect>>& all() const { return effects_; }
+    /// Goes up whenever something is set on one of them. While it stands still nobody needs to
+    /// look at the effects again.
+    u64 changes() const { return changes_; }
     size_t count() const { return effects_.size(); }
 
 private:
+    u64 changes_ = 0;
     std::function<void(IEffect&)> on_remove_;
     std::vector<std::unique_ptr<IEffect>> effects_;
     std::unordered_map<u32, IEffect*> by_id_;   // non-owning; see gc()

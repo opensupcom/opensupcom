@@ -93,9 +93,9 @@ void track_units(lua_State* L, const std::string& camera);
 // The console's `IssueCommand <word>`; false for a word nobody knows.
 bool issue_command(lua_State* L, const std::string& word);
 
-// Shows the building of the mode under the mouse, or takes it away. Once a frame. `L` is the
-// interface's state.
-void sync_build_ghost(lua_State* L, sim::SimState& sim);
+// The building of the mode is the one in hand (build_in_hand), or there is none. Once a frame. `L`
+// is the interface's state.
+void sync_build_ghost(lua_State* L);
 
 // Would something of this blueprint beside the unit help one of them? What gamemain.lua's
 // OnDetectAdjacencyBonus(unit, blueprint) says, and that is yes as shipped (exe 0x00844a10).

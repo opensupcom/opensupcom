@@ -3,6 +3,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "one_tick.hpp"
+
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_bindings.hpp"
@@ -164,7 +166,7 @@ TEST_CASE("a killed unit stops running its command queue",
     SimContext ctx{fx.sim.entity_registry(), L, fx.sim.terrain(),
                    nullptr, nullptr, nullptr, &fx.sim};
     const auto before = u->position();
-    for (int i = 0; i < 20; ++i) u->update(0.1, ctx);
+    for (int i = 0; i < 20; ++i) one_tick(*u, 0.1, ctx);
 
     // Its orders stay, for the script to read, but it does not carry them out.
     CHECK(u->position().x == before.x);

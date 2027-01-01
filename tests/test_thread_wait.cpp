@@ -135,6 +135,7 @@ std::string sleeper(const char* letter) {
            "' SuspendCurrentThread() end";
 }
 struct TestWaitable : osc::sim::Waitable {
+    explicit TestWaitable(osc::Side side = osc::Side::Match) : Waitable(side) {}
     bool is_done() const override { return false; }
     bool is_cancelled() const override { return false; }
 };
@@ -203,6 +204,20 @@ TEST_CASE("ResumeThread leaves a WaitFor wait alone, its event ends it",
     CHECK(f.log() == "a");
     f.run(1);
     CHECK(f.log() == "aA");
+}
+
+TEST_CASE("each side knows of its own waitables", "[thread][suspend]") {
+    using osc::Side, osc::sim::Waitable;
+    const Waitable* gone = nullptr;
+    {
+        const TestWaitable event{Side::Match}, camera{Side::Watcher};
+        CHECK(Waitable::is_live(Side::Match, &event));
+        CHECK_FALSE(Waitable::is_live(Side::Watcher, &event));
+        CHECK(Waitable::is_live(Side::Watcher, &camera));
+        CHECK_FALSE(Waitable::is_live(Side::Match, &camera));
+        gone = &event;
+    }
+    CHECK_FALSE(Waitable::is_live(Side::Match, gone));
 }
 
 TEST_CASE("CurrentThread is the handle ForkThread returned",

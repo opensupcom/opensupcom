@@ -46,7 +46,7 @@ TEST_CASE("an eligible ordered target preempts an automatic lock for the lifetim
                 cmd.target_id = target->entity_id();
                 owner->push_command(cmd, true);
                 // The weapons have it when the unit has closed in (exe 0x005fa4fe).
-                REQUIRE(owner->attack(cmd.target_id, {}, nullptr, 0.1, ctx));
+                REQUIRE(owner->attack(cmd.target_id, {}, nullptr, ctx));
             };
             attack(ordered);
             for (int i=0; i<20; ++i) {

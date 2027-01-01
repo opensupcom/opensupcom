@@ -2506,7 +2506,7 @@ static int l_IsDestroyed(lua_State* L) {
     } else {
         alive = check_brain(L, 1) != nullptr ||
                 (object && sim::Waitable::is_live(
-                               static_cast<const sim::Waitable*>(object)));
+                               Side::Match, static_cast<const sim::Waitable*>(object)));
     }
     lua_pushboolean(L, !alive);
     return 1;
@@ -4074,7 +4074,7 @@ static int l_WaitFor(lua_State* L) {
     lua_pop(L, 1);
 
     // The table may be older than the object.
-    if (!sim::Waitable::is_live(waitable)) return 0;
+    if (!sim::Waitable::is_live(Side::Match, waitable)) return 0;
 
     if (waitable->is_cancelled()) return 0;
 
