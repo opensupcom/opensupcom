@@ -11,6 +11,7 @@ Work by others that is in this repository, that the build fetches, or that ends 
 | [pl_mpeg](https://github.com/phoboslab/pl_mpeg), changed | `third_party/pl_mpeg.h` | [MIT](LICENSES/third-party/pl_mpeg.txt) | Dominic Szablewski |
 | [miniaudio](https://github.com/mackron/miniaudio) 0.11.24 | `third_party/miniaudio` | [MIT-0, or public domain](LICENSES/third-party/miniaudio.txt) | 2025 David Reid |
 | stb_truetype 1.26 and stb_vorbis 1.22, of [stb](https://github.com/nothings/stb) | `third_party/stb` | [MIT, or public domain](LICENSES/third-party/stb.txt) | 2017 Sean Barrett |
+| Ten files of [CORE-MATH](https://core-math.gitlabpages.inria.fr/), for `sin`, `atan2` and their like | `third_party/core-math` | [MIT](LICENSES/third-party/core-math.txt) | 2022-2026 Alexei Sibidanov, Paul Zimmermann |
 | [Chakra Petch](https://github.com/google/fonts/tree/main/ofl/chakrapetch) Regular 1.000, a font | `src/bootstrap/assets` | [SIL Open Font License 1.1](src/bootstrap/assets/OFL-ChakraPetch.txt) | 2018 The Chakra Petch Project Authors |
 | Pictures of the setup screen | `src/bootstrap/assets`, [the list](src/bootstrap/assets/PROVENANCE-visual-package.txt) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode) | none claimed |
 
@@ -18,13 +19,15 @@ Work by others that is in this repository, that the build fetches, or that ends 
 one of them), hexadecimal numbers, hints about the size in the constructor of a table, loops over a table without `pairs`,
 one table of fields for all values of a type, an order between values of different types, numbers of 32 bits. Besides: a
 script that is already compiled is refused, `lua_pushthread` as Lua 5.1 has it, and a way to return from an error that does
-not ask the system for its signals.
+not ask the system for its signals. And `math.*` calculates the same on every system, `math.random` included, as do numbers that
+do not fit into 32 bits or are none.
 
 **Changes to pl_mpeg.** A missing include; the decoder remembers whether it has had a complete picture; and two for damaged
 films: some bytes more behind the picture, where the decoder reads past its end, and a block that lies before the picture is
 refused. All but the include are marked `OSC local patch` in the file.
 
-These changes, too, are under the licence of the library that they change. miniaudio and the two stb files are unchanged.
+These changes, too, are under the licence of the library that they change. miniaudio, the two stb files
+and those of CORE-MATH are unchanged.
 
 The font names its manufacturer, Cadson Demak, and its designer, Katatrad Aksorn. Nothing in it was changed.
 

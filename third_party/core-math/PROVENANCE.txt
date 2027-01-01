@@ -1,0 +1,26 @@
+third_party/core-math
+=====================
+
+Ten files of CORE-MATH, https://core-math.gitlabpages.inria.fr/, by Alexei Sibidanov, Paul
+Zimmermann and others, under MIT. The text is at the head of each file and in
+LICENSES/third-party/core-math.txt.
+
+They are unchanged, as they are in https://gitlab.inria.fr/core-math/core-math at commit
+441f0ee772d5643ff21b223ebdaf320505302694 (22 December 2026):
+
+  atan2f.c    src/binary32/atan2     13f6f7bef048a0db290f8b199fe3c8806e3707dded55b89adba7b771a3e80bf7
+  atanf.c     src/binary32/atan      29032ad8862b3be39b14a9e302e11b1abfde066a2096c56a4d54aab996b85f88
+  cosf.c      src/binary32/cos       3ea4c6d03d32e225a8fd31ee37eb785cefda0f8940c4e826352fc9103a275dcf
+  exp2f.c     src/binary32/exp2      5b5ff9d09a19d118e520b5fd2f34fe8afd58d206c00602f2547f98aac72eb7a0
+  log10f.c    src/binary32/log10     1a6c83703332c8d5516b73a2bada5553dee35ff35c9757b7e1184debee56b37d
+  log2.c      src/binary64/log2      924216bc130978639a83d9128c25b928da1e25b75470f343889dc348ad0582e2
+  logf.c      src/binary32/log       92c878fb172d9125fb6a20e04fb2fa84f03bc4decb4f483d74bc6d13dae26067
+  sincosf.c   src/binary32/sincos    9c609d0c602ef37716d7863d31db8e80e8aed4961a7f7c727c9abdca3074de11
+  sinf.c      src/binary32/sin       f27c4baa849b1d9982153c69719c912a3058bc9d86d7d01e7385e2aee56c4278
+  tanf.c      src/binary32/tan       f58f91f351af54af1f4284e139b369da8480b68fc4cd347492c81e38b1081fea
+
+The numbers are SHA-256.
+
+  Used by     src/core/maths.h, and by nothing else directly
+  Ours        CMakeLists.txt, core_math.h, and visual_c++.hpp, which is put before each file when
+              Visual C++ compiles it.

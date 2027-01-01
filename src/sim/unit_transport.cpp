@@ -4,6 +4,7 @@
 // whose same functions are easier to read. Units of time are sim ticks.
 
 #include "core/game_profile.hpp"
+#include "core/maths.h"
 #include "lua/sim_bindings.hpp"
 #include "map/pathfinding_grid.hpp"
 #include "map/terrain.hpp"
@@ -58,11 +59,11 @@ bool still_has_order(const Unit& unit, const UnitCommand& cmd) {
 }
 
 Vector3 along(const Vector3& from, const Vector3& to) {
-    const f32 x = to.x - from.x, z = to.z - from.z, d = std::hypot(x, z);
+    const f32 x = to.x - from.x, z = to.z - from.z, d = maths::length(x, z);
     return d > 1e-6f ? Vector3{x / d, 0, z / d} : Vector3{};
 }
 
-f32 ground_distance(const Vector3& a, const Vector3& b) { return std::hypot(a.x - b.x, a.z - b.z); }
+f32 ground_distance(const Vector3& a, const Vector3& b) { return maths::length(a.x - b.x, a.z - b.z); }
 
 /// A method of the army's brain without arguments, if the script has it.
 void tell_brain(lua_State* L, SimState* sim, i32 army, const char* method) {
@@ -96,7 +97,7 @@ void tell_of_unit_and_bone(lua_State* L, const Unit& self, const char* method, c
 }
 
 Quaternion looking_along(const Vector3& way) {
-    return way.x == 0 && way.z == 0 ? Quaternion{} : euler_to_quat(std::atan2(way.x, way.z), 0, 0);
+    return way.x == 0 && way.z == 0 ? Quaternion{} : euler_to_quat(maths::atan2(way.x, way.z), 0, 0);
 }
 
 Quaternion conjugate(const Quaternion& q) { return {-q.x, -q.y, -q.z, q.w}; }
@@ -109,9 +110,9 @@ Quaternion blend(Quaternion a, const Quaternion& b, f32 t) {
     }
     f32 wa = 1 - t, wb = t;
     if (d < 0.9999f) {
-        const f32 angle = std::acos(d), s = std::sin(angle);
-        wa = std::sin(wa * angle) / s;
-        wb = std::sin(wb * angle) / s;
+        const f32 angle = maths::acos(d), s = maths::sin(angle);
+        wa = maths::sin(wa * angle) / s;
+        wb = maths::sin(wb * angle) / s;
     }
     const Quaternion q{a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb, a.w * wa + b.w * wb};
     const f32 n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
@@ -473,7 +474,7 @@ int Unit::board_step(BoardTask& task, const UnitCommand& cmd, SimContext& ctx) {
     }
     case Step::Lift: {
         if (task.lift > 1) {
-            const f32 way = 0.5f + 0.5f * std::cos(task.lift * std::numbers::pi_v<f32> * 0.1f);
+            const f32 way = 0.5f + 0.5f * maths::cos(task.lift * std::numbers::pi_v<f32> * 0.1f);
             Vector3 to = entity_bone_world_position(*transport, reserved_slot_.anchor);
             to.y -= blueprint_size().y;
             set_position({task.from.x + (to.x - task.from.x) * way, task.from.y + (to.y - task.from.y) * way,

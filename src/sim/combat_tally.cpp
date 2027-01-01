@@ -1,5 +1,6 @@
 #include "sim/combat_tally.hpp"
 
+#include "core/maths.h"
 #include "sim/army_brain.hpp"
 #include "sim/projectile.hpp"
 #include "sim/sim_state.hpp"
@@ -68,7 +69,7 @@ void CombatTally::shot(u32 projectile, Weapon& weapon, const Unit& owner, const 
                      "at {:.1f} {:.1f} {:.1f}, {} away",
                      owner.last_update_tick(), owner.blueprint_id(), owner.entity_id(), owner.layer(), a.x, a.y, a.z,
                      vain.shots, weapon.label, whom, target->entity_id(), b.x, b.y, b.z,
-                     static_cast<int>(std::hypot(a.x - b.x, a.z - b.z)));
+                     static_cast<int>(maths::length(a.x - b.x, a.z - b.z)));
     }
 }
 
@@ -178,7 +179,7 @@ void CombatTally::killed(const SimState& sim, const Entity* instigator, const Un
 }
 
 void CombatTally::look(const SimState& sim) {
-    const auto far_from = [](const Vector3& a, const Vector3& b) { return std::hypot(a.x - b.x, a.z - b.z); };
+    const auto far_from = [](const Vector3& a, const Vector3& b) { return maths::length(a.x - b.x, a.z - b.z); };
     sim.entity_registry().for_each_unit([&](const Entity& e) {
         const auto* own = e.army() >= 0 && static_cast<size_t>(e.army()) < sim.army_count()
                               ? sim.army_at(static_cast<size_t>(e.army())) : nullptr;

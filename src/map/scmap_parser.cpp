@@ -1,4 +1,5 @@
 #include "map/scmap_parser.hpp"
+#include "core/maths.h"
 
 #include <spdlog/spdlog.h>
 
@@ -409,7 +410,7 @@ bool skip_to_props(BinaryReader& r, i32 version_minor, u32 map_width, u32 map_he
         auto& sky = result.sky;
         const f32 half_x = static_cast<f32>(map_width) * 0.5f, half_z = static_cast<f32>(map_height) * 0.5f;
         sky.center = {half_x, 0, half_z};
-        sky.radius = std::hypot(half_x, half_z) / std::cos(sky.angle);
+        sky.radius = maths::length(half_x, half_z) / maths::cos(sky.angle);
         sky.base = has_water ? result.water_elevation
                              : static_cast<f32>(*std::min_element(result.heightmap.begin(), result.heightmap.end())) *
                                    result.height_scale;

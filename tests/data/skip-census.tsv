@@ -699,6 +699,11 @@ out_of_sight_gate_faf	install-faf
 out_of_sight_gate_vanilla	install-vanilla
 build_on_wreck_gate_faf	install-faf
 build_on_wreck_gate_vanilla	install-vanilla
+beat_order_gate_faf	install-faf
+beat_order_gate_vanilla	install-vanilla
+speed_multiplier_gate_faf	install-faf
+speed_multiplier_gate_vanilla	install-vanilla
+loyalists_gate_faf	install-faf
 a mark is as clear as its picture, its mask and its own alpha say	render
 a mark is lit like the ground, and shines by its second picture's alpha	render
 the marks on water, those that glow and those that cover glow	render

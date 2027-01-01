@@ -4,13 +4,14 @@
 game's files. Nobody has seen a picture of it there yet.** It was built with Visual C++ 14.51 (Visual Studio 2026) for x64,
 and run on Windows for ARM, which emulates x64, on a computer without Vulkan.
 
-A match is not the same as on a Mac to the last bit. The small one of the test `determinism_digest_pin` is, but a real one
-parts within its first ten seconds, because `sin`, `cos` and others are rounded differently by each system. A replay from a
-Mac therefore stops there after a while, and the other way round.
+What a match calculates with gives the same here as on a Mac, to the last bit, so that a replay from one plays on the other
+([the rules](../same-on-every-system.md)). Four matches of computer players, 6,000 ticks each, had the same checksums as on a
+Mac.
 
 Not tried yet:
 
-- Visual Studio 2022, and a computer with an Intel or AMD processor
+- Visual Studio 2022 for the whole program (only the maths was built and checked with its compiler), and a computer with an
+  Intel or AMD processor
 - drawing, and so a match that somebody plays, and replays, whose tests need a window
 - *Change...* in the menu, which starts the program again, and the button that shows a file in its folder. Both build
 - FAF, and the tests that need its files
@@ -113,9 +114,8 @@ that as passed. Some of the tests are shell scripts, which run in the `bash` tha
 
 With the original game, set `OSC_FA_PATH` to its folder and `OSC_VANILLA_INIT` to `src\bootstrap\lua\init_retail.lua` of this
 repository. Without FAF, or to leave yours alone, set `OSC_FAF_PATH` to an empty folder, or the program looks for one itself.
-`overcharge_gate_vanilla` fails there and not on a Mac. Under emulation a few tests are too slow: `acu_path_gate_vanilla` runs
-into its limit, and `start_gate_vanilla` has to run alone. A test of the profiler measures short times and may fail once on a
-busy computer; run it again by itself.
+Under emulation a few tests are too slow: `acu_path_gate_vanilla` runs into its limit, and `start_gate_vanilla` has to run
+alone.
 
 With the game, start `build-release\Release\opensupcom.exe`. The setup screen asks for its folder. The log is in
 `%LOCALAPPDATA%\OpenSupcom\logs`. [The first match](../../README.md#the-first-match) is the same as on a Mac.

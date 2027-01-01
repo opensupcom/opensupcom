@@ -7,6 +7,7 @@ faults, and please tell us how far you get ([how](../../CONTRIBUTING.md#builds-o
 |---|---|
 | Ubuntu 24.04 with GCC 13 and with Clang 18 | builds, passes the tests, draws the setup screen |
 | Debian 13 with GCC 14 | the same |
+| Ubuntu 24.04 with GCC 13 and the files of the original game | whole matches of computer players, a replay, pictures of the game |
 
 ## What to install
 
@@ -56,6 +57,21 @@ The first takes a minute or two, the second six. Nothing appears on the screen. 
 draws where there is no Vulkan driver; `ctest` counts that as passed. Some tests draw in a hidden window: on a computer
 without a screen put `xvfb-run -a` before `ctest` (package `xvfb`).
 
+**With the original game** more of them run. Set the variables in the shell that starts `ctest`:
+
+```bash
+export OSC_FA_PATH="/path/to/Supreme Commander Forged Alliance"
+export OSC_VANILLA_INIT="$PWD/src/bootstrap/lua/init_retail.lua"
+export OSC_FAF_PATH="$(mktemp -d)"      # empty: without FAF, or to leave yours alone
+export VK_ICD_FILENAMES="$(ls /usr/share/vulkan/icd.d/lvp*.json | head -1)"
+```
+
+The last one names the driver, here the one that calculates on the processor. The program finds drivers by itself, but some
+tests skip without the variable. On a processor from 2014 that driver draws the game about once a second, and some ten of the tests
+that draw run into their limits of time. `strategic_icon_capture` wants a display with two pixels a point: put
+`OSC_NO_SCREEN=2` before `ctest` for it. `map_sweep` and `contract_boots` ask for `OSC_INIT`, the same file as
+`OSC_VANILLA_INIT`; do not set it for the others.
+
 ## Start it
 
 You need [the files of the game](../game-files.md). Leave their names as they are, with capitals or without.
@@ -77,12 +93,12 @@ lower left of the main menu leads back there, or the option `--setup`. What the 
 
 ## What nobody has tried, and what is missing
 
-- **A match, sound, and any graphics card.** All pictures so far came from Mesa's driver that calculates on the processor.
+- **A person at the keyboard, sound, and any graphics card.** All pictures so far came from Mesa's driver that calculates on
+  the processor.
 - **Wayland.** The window is one of X11, so on a Wayland desktop it goes through XWayland.
 - **A folder chooser.** Only macOS has one. *Browse* says so, and the folder is typed in.
-- **A match with a player on another system, or a replay from one.** The simulation has to calculate the same everywhere.
-  The small match of the test `determinism_digest_pin` comes out as on a Mac, but it has no paths, no weapons and none of the
-  game's scripts.
+- **A match with a player on another system, or a replay from one.** The simulation calculates
+  [the same everywhere](../same-on-every-system.md), but nobody has tried either yet.
 - A deleted profile's folder stays where it is, and the program says nothing in a window of its own when it cannot start:
   look into the log.
 - There is no package and no `make install`. The program needs the libraries in `build-rel/vcpkg_installed` and the folder
@@ -92,7 +108,7 @@ lower left of the main menu leads back there, or the option `--setup`. What the 
 
 - A disk of Linux tells `SCMP_009` from `scmp_009`, and the game's scripts do not. The virtual file system looks for a name
   whatever its capitals; code that opens a file by itself has to do so too.
-- The library of the system may calculate the last bit of a sine or an `atan2` for floats in its own way.
-  `src/core/float_functions_linux.cpp` has our own. If a match needs one that is not there, add it.
+- Whatever a match calculates takes sines, lengths and the like from `src/core/maths.h` and not from the library of the
+  system, which rounds the last bit in its own way ([all the rules](../same-on-every-system.md)).
 - GNU's linker reads each library once, in the order of the command line. If it does not find a function that is there, a
   library in some `CMakeLists.txt` does not name another one that it uses.

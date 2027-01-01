@@ -834,7 +834,9 @@ int run_overcharge_gate(const osc::BootContext& ctx) {
         }
         next_site_z = uz + 70.0f;
         // With energy in store, which FAF's CanOvercharge needs.
-        if (!ask(gL, script::gate_put_unit, "__osc_ocu", id, 1, ux, uz, 1e6).logged("overcharge").id() ||
+        const auto shooter =
+            ask(gL, script::gate_put_unit, "__osc_ocu", id, 1, ux, uz, 1e6).logged("overcharge").id();
+        if (!shooter ||
             !ask(gL, script::gate_put_unit, "__osc_oct", "uel0201", 2, ux + 12.0f, uz).logged("overcharge").id()) {
             spdlog::error("[FAIL] overcharge {}: could not stage the order "
                           "probe", id);
@@ -876,16 +878,14 @@ int run_overcharge_gate(const osc::BootContext& ctx) {
             "return tostring(math.floor(__osc_oct:GetMaxHealth() - "
             "__osc_oct:GetHealth()))");
 
-        // From the weapons themselves.
+        // From the weapons themselves, and of the unit with the order: another one of its kind
+        // still stands there from the steps above.
         int oc_shots = 0, zd_weapons = 0, zd_shots = 0;
-        bool found = false;
         std::string zd_names;
-        sim_state->entity_registry().for_each([&](osc::sim::Entity& e) {
-            if (found || !e.is_unit() || e.destroyed()) return;
-            auto& u = static_cast<osc::sim::Unit&>(e);
-            if (u.blueprint_id() != id || u.army() != 0) return;
-            found = true;
-            for (const auto& w : u.weapons()) {
+        const auto* unit = sim_state->entity_registry().find(shooter);
+        const bool found = unit && unit->is_unit() && !unit->destroyed();
+        if (found) {
+            for (const auto& w : static_cast<const osc::sim::Unit*>(unit)->weapons()) {
                 if (w->overcharge_weapon)
                     oc_shots += static_cast<int>(w->shots_fired);
                 if (w->damage <= 0) {
@@ -899,7 +899,7 @@ int run_overcharge_gate(const osc::BootContext& ctx) {
                     }
                 }
             }
-        });
+        }
         if (!found) {
             spdlog::error("[FAIL] overcharge {}: the order probe's unit was not "
                           "in the registry after the order — it measured "

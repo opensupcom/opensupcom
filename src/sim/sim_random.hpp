@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/maths.h"
 #include "core/types.hpp"
 
 #include <cmath>
@@ -61,7 +62,7 @@ public:
             y = static_cast<f32>(next_u32() * (2 * kPerU32) - 1);
             s = x * x + y * y;
         } while (s >= 1.0f);
-        const f32 scale = std::sqrt(-2.0f * std::log(s) / s);
+        const f32 scale = std::sqrt(-2.0f * maths::log(s) / s);
         spare_ = y * scale;
         has_spare_ = true;
         return x * scale;

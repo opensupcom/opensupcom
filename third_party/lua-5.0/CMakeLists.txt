@@ -38,6 +38,9 @@ set_target_properties(lua50 PROPERTIES LINKER_LANGUAGE C)
 # Public include directory so consumers can #include <lua.h>
 target_include_directories(lua50 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# math.sin and its like are those of the simulation
+target_link_libraries(lua50 PRIVATE osc_maths)
+
 # Suppress common warnings in vendored code
 if(MSVC)
     target_compile_options(lua50 PRIVATE /W0)

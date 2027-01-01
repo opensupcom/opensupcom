@@ -29,6 +29,7 @@
 #include "map/terrain.hpp"
 #include "map/visibility_grid.hpp"
 #include "blueprints/blueprint_store.hpp"
+#include "core/maths.h"
 #include "lua/category_utils.hpp"
 #include "lua/factory_queue.hpp"
 #include "lua/moho_bindings.hpp"
@@ -280,7 +281,7 @@ int entity_GetHeading(lua_State* L) {
     if (!e) { lua_pushnumber(L, 0); return 1; }
     const auto& q = e->orientation();
     // Where it looks, on a slope as well (exe 0x0056c500).
-    f32 heading = std::atan2(
+    f32 heading = maths::atan2(
         2.0f * (q.w * q.y + q.x * q.z),
         1.0f - 2.0f * (q.x * q.x + q.y * q.y));
     lua_pushnumber(L, heading);

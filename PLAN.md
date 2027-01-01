@@ -12,14 +12,11 @@ yet in the [known issues](docs/known-issues.md).
 
 1. **Measure:** where the time goes in large, late matches with both games, and what makes a frame come late. The same
    matches again at the end.
-2. **The same sine on every system.** Each has a maths library of its own, and they differ in the last digit, so a
-   match does not come out the same on a Mac, on Windows and on Linux. In a trial with functions of our own it did, on
-   a Mac and on Linux. That is needed for replays between them, and to play together.
-3. **Weapons, scripts and movement take turns as in the original.** Now the scripts have theirs a moment too late, and
+2. **Weapons, scripts and movement take turns as in the original.** Now the scripts have theirs a moment too late, and
    so a Loyalist under fire can lose its missile defence.
-4. **The match is calculated beside the drawing,** so that a frame no longer waits for it.
-5. **No more short stops late in a match,** when Lua clears its memory in one go.
-6. **Graphics options that do something:** shadow quality and resolution, anti-aliasing, Fidelity, Texture Detail,
+3. **The match is calculated beside the drawing,** so that a frame no longer waits for it.
+4. **No more short stops late in a match,** when Lua clears its memory in one go.
+5. **Graphics options that do something:** shadow quality and resolution, anti-aliasing, Fidelity, Texture Detail,
    then FAF's own look of units and ground, and how fine the ground is drawn.
 
 ## After that

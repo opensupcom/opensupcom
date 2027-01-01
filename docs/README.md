@@ -9,6 +9,8 @@ These documents are for people who build, test or change the engine. The
 - [Architecture overview](architecture/README.md): runtime and subsystem
   boundaries.
 - [A match in a file](architecture/replays.md): what a replay holds, and why it is enough.
+- [The same match on every system](same-on-every-system.md): what a change of the simulation must not do, so that
+  a replay from a Mac plays on Windows and Linux.
 - [Compatibility contract](compatibility-contract.md): what compatible means here,
   and what counts as proof.
 - [Building on macOS](building/macos.md): CMake, vcpkg, MoltenVK, and local game

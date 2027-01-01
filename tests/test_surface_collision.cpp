@@ -111,6 +111,24 @@ TEST_CASE("production navigator consumes native trajectory and discards stale mo
     CHECK_FALSE(unit.pushed());
 }
 
+TEST_CASE("a speed multiplier below 1 counts twice on the ground, one above once",
+          "[motion][spline]") {
+    for (const float multiplier : {.5f, .9f, 1.f, 1.25f}) {
+        Unit unit;
+        unit.set_max_speed(4);
+        unit.set_max_acceleration(8);
+        unit.set_max_brake(8);
+        unit.set_surface_turn_rate_degrees(80);
+        unit.set_footprint_size(2, 2);
+        unit.set_speed_mult(multiplier);
+        unit.navigator().set_goal({0, 0, 1000});
+        for (int tick = 0; tick < 50; ++tick)
+            REQUIRE(unit.navigator().update(unit, unit.effective_speed(), .1, nullptr));
+        const float counted = multiplier < 1 ? multiplier * multiplier : multiplier;
+        CHECK(unit.navigator().current_speed() == Approx(unit.max_speed() * counted));
+    }
+}
+
 TEST_CASE("crossing trajectories yield without replacing either navigation order",
           "[motion][prediction]") {
     bool cancel = false;

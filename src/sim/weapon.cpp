@@ -6,6 +6,7 @@
 #include "lua/category_utils.hpp"
 #include "lua/moho_bindings.hpp"
 #include "core/game_profile.hpp"
+#include "core/maths.h"
 #include "core/profiler.hpp"
 #include "sim/blueprint_bool.hpp"
 #include "sim/blueprint_shape.hpp"
@@ -77,10 +78,10 @@ Vector3 shot_direction(const Vector3& from, const Vector3& to, f32 speed,
     const f32 root = std::sqrt(disc);
     const f32 t = high_arc ? (flat + root) / (2.0f * a)
                            : (flat - root) / (2.0f * a);
-    const f32 pitch = std::atan(t);
-    const f32 cp = std::cos(pitch);
+    const f32 pitch = maths::atan(t);
+    const auto [sp, cp] = maths::sincos(pitch);
     const f32 inv_flat = 1.0f / flat;
-    return {dx * inv_flat * cp, std::sin(pitch), dz * inv_flat * cp};
+    return {dx * inv_flat * cp, sp, dz * inv_flat * cp};
 }
 
 /// For TargetRestrictOnlyAllow and its like.
@@ -352,8 +353,8 @@ static bool apply_realistic_ordnance(Projectile& proj,
         if (target && target->is_unit() && ahead > 0)
             at = predicted_position(target->position(), Unit::tick_velocity_of(*target), ahead);
         const f32 x = at.x - unit->position().x, z = at.z - unit->position().z;
-        const f32 away = std::hypot(x, z);
-        const f32 speed = std::hypot(proj.velocity.x, proj.velocity.y, proj.velocity.z);
+        const f32 away = maths::length(x, z);
+        const f32 speed = maths::length(proj.velocity.x, proj.velocity.y, proj.velocity.z);
         proj.velocity = away > 0 ? Vector3{x / away * speed, 0, z / away * speed}
                                  : Vector3{};
     }
@@ -407,7 +408,7 @@ void apply_projectile_blueprint_physics(
     const auto vary = [&](f32 value, f32 range) {
         return drawn_around(registry, value, range);
     };
-    const auto length = [](const Vector3& v) { return std::hypot(v.x, v.y, v.z); };
+    const auto length = [](const Vector3& v) { return maths::length(v.x, v.y, v.z); };
 
     // Without one from the caller the blueprint's is drawn, before anything of its flight
     // is (exe 0x00690e4a, 0x00691366).
@@ -949,7 +950,7 @@ void Weapon::update(f64 dt, Unit& owner, EntityRegistry& registry,
         const f32 fall = root >= 0 ? (v.y + std::sqrt(root)) / g : 0.0f;
         const Vector3 release{at.x - v.x * fall, 0, at.z - v.z * fall};
         const f32 dx = release.x - pos.x, dz = release.z - pos.z;
-        const f32 off = std::hypot(dx, dz);
+        const f32 off = maths::length(dx, dz);
         const Vector3 forward = quat_rotate(owner.orientation(), {0, 0, 1});
         const bool passed = off < bomb_drop_threshold * 2.0f &&
                             dx * forward.x + dz * forward.z <= 0 &&
@@ -1035,7 +1036,7 @@ Weapon::RangeStatus Weapon::range_status(const Unit& owner, const Vector3& point
         const Vector3 from =
             bone >= 0 ? entity_bone_world_position(owner, bone) : at;
         const f32 bearing =
-            std::atan2(point.x - from.x, point.z - from.z) * kRadToDeg;
+            maths::atan2(point.x - from.x, point.z - from.z) * kRadToDeg;
         const f32 facing = owner.heading() * kRadToDeg + heading_arc_center;
         const f32 delta = std::fmod(bearing - facing + 540.0f, 360.0f) - 180.0f;
         if (std::fabs(delta) > heading_arc_range) return RangeStatus::OutOfArc;
@@ -1886,7 +1887,7 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
         auto ang = [&](const Vector3& v) {
             const f32 d = std::clamp(v.x * sol.x + v.y * sol.y + v.z * sol.z,
                                      -1.0f, 1.0f);
-            return std::acos(d) * 180.0f / 3.14159265f;
+            return maths::acos(d) * 180.0f / 3.14159265f;
         };
         Vector3 bind = owner.position();
         if (bi >= 0 && owner.bone_data()) {
@@ -2034,7 +2035,7 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
     if (solve_arc && launch_speed > 0.001f) {
         const Vector3 dir = shot_direction(spawn_pos, aim_at, launch_speed,
                                            true, high_ballistic_arc());
-        solve_pitch_deg = std::asin(std::clamp(dir.y, -1.0f, 1.0f)) /
+        solve_pitch_deg = maths::asin(std::clamp(dir.y, -1.0f, 1.0f)) /
                           3.14159265f * 180.0f;
         vel.x = dir.x * launch_speed;
         vel.y = dir.y * launch_speed;
@@ -2053,7 +2054,7 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
         const f32 pitch = pitch_g * firing_randomness * kDegToRad;
 
         // About the world's Y and then about the axis across, so the spread is a cone.
-        f32 cy = std::cos(yaw), sy = std::sin(yaw);
+        const auto [sy, cy] = maths::sincos(yaw);
         f32 nx = vel.x * cy - vel.z * sy;
         f32 nz = vel.x * sy + vel.z * cy;
         vel.x = nx;
@@ -2062,11 +2063,11 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
         const f32 flat = std::sqrt(vel.x * vel.x + vel.z * vel.z);
         if (flat > 1e-5f) {
             const f32 speed = std::sqrt(flat * flat + vel.y * vel.y);
-            const f32 elev = std::atan2(vel.y, flat) + pitch;
-            const f32 ce = std::cos(elev);
+            const f32 elev = maths::atan2(vel.y, flat) + pitch;
+            const auto [se, ce] = maths::sincos(elev);
             vel.x = vel.x / flat * speed * ce;
             vel.z = vel.z / flat * speed * ce;
-            vel.y = speed * std::sin(elev);
+            vel.y = speed * se;
         }
 
         // OSC_641_TRACE logs the speed of the solution beside that of the projectile.
@@ -2087,7 +2088,7 @@ Projectile* Weapon::spawn_projectile(Unit& owner, EntityRegistry& registry,
                     : 1.0f,
                 yaw_g, pitch_g, yaw / kDegToRad, pitch / kDegToRad,
                 solve_pitch_deg,
-                std::atan2(vel.y, std::sqrt(vel.x * vel.x + vel.z * vel.z)) /
+                maths::atan2(vel.y, std::sqrt(vel.x * vel.x + vel.z * vel.z)) /
                     kDegToRad,
                 solve_arc ? 1 : 0, high_ballistic_arc() ? 1 : 0,
                 rng_draws0, rng_draws1, rng.draws());

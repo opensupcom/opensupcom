@@ -547,7 +547,8 @@ int main(int argc, char* argv[]) {
         if (!derived.empty()) config.init_file = derived;
     }
 
-    spdlog::info("Init file: {}", config.init_file.string());
+    spdlog::info("Init file: {}", needs_first_run_setup ? "not known before the setup screen is through"
+                                                        : config.init_file.string());
     spdlog::info("FAF data:  {} [{}]", config.faf_data_path.string(),
                  osc::config::source_name(host_config.content.faf_path.source));
     if (!needs_first_run_setup)

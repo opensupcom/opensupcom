@@ -23,25 +23,14 @@ if(NOT OSC_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
         "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
 endif()
 
-# -- The same numbers on every computer --
-# In a network match all computers work out the same match and only send orders, so a sum must
-# have the same result everywhere. A compiler may turn a * b + c into one operation, which
-# rounds once and not twice, and whether it does depends on the compiler and the processor. So
-# this is switched off, and -ffast-math and /fp:fast must not be used either.
-# It is for everything, also for the Lua and the renderer, because floats of the match are
-# worked out in nearly every library, and a file that moves should not change its flags. It does
-# not reach the libraries of vcpkg, none of which works on the match. The test
-# determinism_digest_pin checks the result.
+include(cmake/same_numbers.cmake)
+
 if(MSVC)
-    # This is the default already. On ARM64 it may still join the two operations, which nobody
-    # has checked, so look at the test before a match between such a computer and others.
-    add_compile_options(/fp:precise)
     # An error of Lua leaves C++ functions by longjmp, which destroys their objects here. With
     # CMake's /EHsc the compiler takes it that no C function does so, loses count of the objects
     # and corrupts the heap. The test [unwind] looks after this.
     string(REPLACE "/EHsc" "/EHs" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 else()
-    add_compile_options(-ffp-contract=off)
     # A printf with a value too few reads whatever lies in memory.
     add_compile_options(-Werror=format)
     # A message names its place in the code from this folder on, and the program does not say
@@ -81,9 +70,10 @@ find_package(vk-bootstrap CONFIG REQUIRED)
 find_package(unofficial-shaderc CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
+add_subdirectory(third_party/core-math)
 add_subdirectory(third_party/lua-5.0)
 
-# Warnings, for our own code: everything added below, not the Lua above, and third_party/ and
+# Warnings, for our own code: everything added below, not the two above, and third_party/ and
 # the vcpkg packages are SYSTEM headers. Keep them at none. Off are the two that say nothing
 # here: a parameter that a signature has to have, and a struct whose other fields are zero on
 # purpose (Vulkan's).

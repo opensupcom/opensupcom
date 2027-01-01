@@ -704,12 +704,18 @@ static int str_format (lua_State *L) {
           break;
         }
         case 'o':  case 'u':  case 'x':  case 'X': {
-          sprintf(buff, form, (unsigned int)(luaL_checknumber(L, arg)));
+          sprintf(buff, form, lua_numbertobits(luaL_checknumber(L, arg)));
           break;
         }
         case 'e':  case 'E': case 'f':
         case 'g': case 'G': {
-          sprintf(buff, form, luaL_checknumber(L, arg));
+          lua_Number n = luaL_checknumber(L, arg);
+          if (n - n == 0) sprintf(buff, form, n);
+          else {  /* the words of tostring, which are the same everywhere */
+            lua_pushnumber(L, n);
+            strcpy(buff, lua_tostring(L, -1));
+            lua_pop(L, 1);
+          }
           break;
         }
         case 'q': {

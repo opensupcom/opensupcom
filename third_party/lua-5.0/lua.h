@@ -139,6 +139,11 @@ LUA_API int            lua_rawequal (lua_State *L, int idx1, int idx2);
 LUA_API int            lua_lessthan (lua_State *L, int idx1, int idx2);
 
 LUA_API lua_Number      lua_tonumber (lua_State *L, int idx);
+/* A number as a whole one. For one that does not fit, the processors differ
+** and the compilers do as they like. Here it is as in the original (exe
+** 0x00ac2fe0, 0x00985845): -2^31, and of the lower 32 bits none. */
+LUA_API int             lua_numbertoint (lua_Number n);
+LUA_API unsigned int    lua_numbertobits (lua_Number n);
 LUA_API int             lua_toboolean (lua_State *L, int idx);
 LUA_API const char     *lua_tostring (lua_State *L, int idx);
 LUA_API size_t          lua_strlen (lua_State *L, int idx);
