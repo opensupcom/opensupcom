@@ -9,6 +9,7 @@
 
 #include "blueprints/blueprint_store.hpp"
 #include "core/game_profile.hpp"
+#include "core/match_thread.hpp"
 #include "lua/lua_state.hpp"
 #include "map/terrain.hpp"
 #include "renderer/camera.hpp"
@@ -38,6 +39,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1504,6 +1506,47 @@ TEST_CASE("the building in hand is drawn where it is planned, also over deep wat
         CHECK(renderer.last_ghost_at()->z == planned.front().at.z);
         renderer.clear_scene();
     }
+}
+
+TEST_CASE("nothing in a frame asks the match any more when it has let go of it", "[pick][gpu]") {
+    if (!osc::test::GpuProbe::instance()) SKIP(osc::test::GpuProbe::reason());
+    osc::test::RealWindow window(800, 600);
+    auto& renderer = window.renderer();
+    Placing s;
+    s.sea(20);
+    auto& camera = renderer.camera();
+    camera.init(512, 512);
+    camera.set_terrain(s.sim.terrain());
+    camera.set_target(60, 256);
+    camera.set_distance(80);
+    camera.set_pitch(0.7f);
+    s.view.register_camera("WorldCamera", &camera);
+    s.view.set_viewport(renderer.ui_width(), renderer.ui_height());
+    renderer.set_player_army(0);
+    renderer.build_scene(std::make_unique<osc::picture::PictureSource>(s.sim), nullptr, s.L, nullptr);
+    s.place("yard"); // where it may stand only the match can say
+    f32 mx = 0, my = 0;
+    REQUIRE(s.view.project(60.5f, 20, 256.5f, mx, my));
+    window.point_at(mx, my);
+
+    osc::MatchThread match;
+    const auto before = osc::MatchThread::intrusions();
+    int let_go = 0;
+    for (int frame = 0; frame < 20; ++frame) {
+        renderer.render(s.L, nullptr, nullptr, 0, true, [&] {
+            ++let_go;
+            match.start([] { std::this_thread::sleep_for(std::chrono::milliseconds(3)); });
+        });
+        match.finish();
+    }
+    CHECK((let_go > 10 && let_go <= 20)); // the first frames of a scene are black
+    CHECK(renderer.last_ghost_at());
+    CHECK(osc::MatchThread::intrusions() == before);
+    // Without the scripts there is nothing to let go of.
+    const int with_scripts = let_go;
+    renderer.render(s.L, nullptr, nullptr, 0, false, [&] { ++let_go; });
+    CHECK(let_go == with_scripts);
+    renderer.clear_scene();
 }
 
 TEST_CASE("a template is drawn to mass in FAF only, and to hydrocarbon in neither",

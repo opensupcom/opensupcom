@@ -68,6 +68,7 @@ struct CaptureCamera {
     void pan(long frame_index);
     /// Once, when there is a scene. OSC_STAGE_LUA runs then, too.
     void place();
+    bool placed() const { return camera_placed; }
 
 private:
     renderer::Renderer& renderer;

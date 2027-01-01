@@ -443,6 +443,7 @@ naval_gate_faf	install-faf
 naval_gate_vanilla	install-vanilla
 attack_precedence_faf	install-faf
 # These draw on a real graphics card, but show nothing (tests/gpu_probe.hpp).
+nothing in a frame asks the match any more when it has let go of it	render
 the sun highlight peaks where the sun mirrors into the eye	render
 The water below High is a tint by its depth, and the crests of the waves on it	render
 Range rings are drawn as the outline of all of a group	render

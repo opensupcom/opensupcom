@@ -48,18 +48,15 @@ void Renderer::update_range_rings(lua_State* L, const picture::Picture& picture,
     range_renderer_.update(range_overlays_.collect(L, picture, request), frame_index_);
 }
 
-void Renderer::update_squares(lua_State* L, const picture::Picture& picture,
-                              const std::vector<OrderedSite>& sites,
-                              const std::vector<ui::PlannedBuilding>* planned,
-                              const PresentationSwitches& switches,
-                              const Frustum& frustum, f32 view_width, bool scripts) {
+void Renderer::choose_squares(lua_State* L, const picture::Picture& picture, const std::vector<OrderedSite>& sites,
+                              const PresentationSwitches& switches, const Frustum& frustum) {
     if (!ground_) return;
     SquaresShown shown;
     if (switches.draws_ui()) {
         shown.army = player_army_;
-        if (planned || ui_dispatch_.command_graph_shown()) shown.ordered = &sites;
+        if (planned_ || ui_dispatch_.command_graph_shown()) shown.ordered = &sites;
         if (ui_dispatch_.command_graph_shown()) shown.dragged = &ui_dispatch_.mark_drag();
-        shown.planned = planned;
+        shown.planned = planned_ ? &*planned_ : nullptr;
     }
     // Near is a unit in view, at a distance at which the building in hand is drawn as itself and not
     // as its icon.
@@ -71,9 +68,7 @@ void Renderer::update_squares(lua_State* L, const picture::Picture& picture,
         return lod_metric(lod_plane, at.x, at.y, at.z) < reach && in_view(unit, frustum);
     };
     // They ask a script which neighbours would help.
-    if (scripts) squares_ = build_squares(L, picture, shown);
-    square_renderer_.update(squares_, *ground_, camera_,
-                            view_width, switches.square_min_pixels, frame_index_);
+    squares_ = build_squares(L, picture, shown);
 }
 
 } // namespace osc::renderer

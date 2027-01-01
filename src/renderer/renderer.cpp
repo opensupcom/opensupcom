@@ -3970,7 +3970,7 @@ const picture::Sight* Renderer::fog(const picture::Picture& picture) const {
 void Renderer::render(lua_State* L,
                       ui::UIControlRegistry* ui_registry,
                       const std::set<u32>* selected_ids,
-                      f32 sim_blend_fraction, bool scripts) {
+                      f32 sim_blend_fraction, bool scripts, const std::function<void()>& let_go) {
     PROFILE_ZONE("Render::frame");
     last_ghost_at_.reset();
     PresentationSwitches presentation = PresentationSwitches::current();
@@ -4143,7 +4143,6 @@ void Renderer::render(lua_State* L,
         if (scripts) ui_dispatch_.run_frame(L, *ui_registry, static_cast<f64>(scripts_dt_));
         else ui_dispatch_.move_views(L, *ui_registry, static_cast<f64>(ui_dt));
     }
-    FrameMeter::lap(FrameMeter::Part::Interface);
 
     // One view for the whole picture: meshes, bars, icons and lines, and what is culled.
     f32 aspect = static_cast<f32>(window_width_) /
@@ -4157,6 +4156,33 @@ void Renderer::render(lua_State* L,
     const auto shown = picture_; // held, whatever a script does until the frame is done
     const picture::Picture& picture = *shown;
     const picture::Sight* const sight = fog(picture);
+
+    // All that the scripts do for this picture. After it nothing in this frame asks the match.
+    const auto sites = ground_ ? ordered_sites(picture, player_army_) : std::vector<OrderedSite>{};
+    if (!ui_registry) {
+        overlay_renderer_.clear_map_paint_primitives();
+        custom_world_render_active_ = false;
+    }
+    if (scripts) {
+        PROFILE_ZONE("Render::scripts");
+        // Only shown. Asking the match for a formation would reserve places.
+        ui_dispatch_.update_formation_preview(L);
+        planned_ = ui::buildings_at_mouse(
+            L, ui_registry, camera_, static_cast<f32>(ui_width()), static_cast<f32>(ui_height()),
+            static_cast<f32>(ui_dispatch_.mouse_x()), static_cast<f32>(ui_dispatch_.mouse_y()), player_army_);
+        // FAF's scripts paint on the map in this callback and nowhere else. After the input, which may
+        // change it.
+        if (ui_registry) {
+            collect_custom_world_render(L, *ui_registry, static_cast<f64>(scripts_dt_));
+            scripts_paint_ = overlay_renderer_.map_paint_primitives().size();
+            scripts_dt_ = 0.0f;
+        }
+        choose_squares(L, picture, sites, presentation, frustum);
+        if (let_go) let_go();
+    } else if (ui_registry) {
+        overlay_renderer_.keep_map_paint(scripts_paint_);
+    }
+    FrameMeter::lap(FrameMeter::Part::Interface);
 
     // The units
     {
@@ -4204,8 +4230,6 @@ void Renderer::render(lua_State* L,
 
     if (ui_registry) draw_ui_world_meshes(*ui_registry, L, water_animation_time);
 
-    // Only shown. Asking the match for a formation would reserve places.
-    if (scripts) ui_dispatch_.update_formation_preview(L);
     if (ground_ && ui_dispatch_.formation_drag().visible()) {
         const auto& preview = ui_dispatch_.formation_drag();
         for (const auto& slot : preview.locations()) {
@@ -4222,12 +4246,7 @@ void Renderer::render(lua_State* L,
 
     // The building at the mouse: what letting go of the button here would order, all of it, and red
     // what would be left out. On the ground and not at height 0, or it would stand beside the mouse.
-    if (scripts)
-        planned_ = ui::buildings_at_mouse(
-            L, ui_registry, camera_, static_cast<f32>(ui_width()), static_cast<f32>(ui_height()),
-            static_cast<f32>(ui_dispatch_.mouse_x()), static_cast<f32>(ui_dispatch_.mouse_y()), player_army_);
-    const auto& planned = planned_;
-    if (planned) for (const auto& b : *planned) {
+    if (planned_) for (const auto& b : *planned_) {
         last_ghost_valid_ = b.allowed;
         last_ghost_tint_ = build_ghost_tint(b.allowed);
         last_ghost_at_ = b.at;
@@ -4238,10 +4257,8 @@ void Renderer::render(lua_State* L,
     }
 
     // What is ordered to be built.
-    std::vector<OrderedSite> sites;
     if (ground_) {
         PROFILE_ZONE("Render::pending_builds");
-        sites = ordered_sites(picture, player_army_);
         const auto& drag = ui_dispatch_.mark_drag();
         const auto lod_plane = camera_.lod_plane();
         for (const auto& site : sites) {
@@ -4269,19 +4286,6 @@ void Renderer::render(lua_State* L,
     FrameMeter::lap(FrameMeter::Part::Scene);
     if (ui_registry) {
         PROFILE_ZONE("Render::ui_update");
-        // FAF's scripts paint on the map in this callback and nowhere else. After the input,
-        // which may change it, and before it is drawn.
-        {
-            PROFILE_ZONE("Render::ui_world_custom");
-            if (scripts) {
-                collect_custom_world_render(L, *ui_registry, static_cast<f64>(scripts_dt_));
-                scripts_paint_ = overlay_renderer_.map_paint_primitives().size();
-            } else {
-                overlay_renderer_.keep_map_paint(scripts_paint_);
-            }
-        }
-        if (scripts) scripts_dt_ = 0.0f;
-
         // DrawCircle and DrawLine of the simulation are drawn in the same way. They last a
         // tick.
         for (const auto& drawn : picture.drawn) {
@@ -4309,9 +4313,6 @@ void Renderer::render(lua_State* L,
                                 static_cast<f32>(ui_dispatch_.mouse_x()),
                                 static_cast<f32>(ui_dispatch_.mouse_y()));
         }
-    } else {
-        overlay_renderer_.clear_map_paint_primitives();
-        custom_world_render_active_ = false;
     }
     FrameMeter::lap(FrameMeter::Part::Interface);
 
@@ -4404,8 +4405,8 @@ void Renderer::render(lua_State* L,
                                  texture_cache_, presentation_dt_, fi);
     }
 
-    update_squares(L, picture, sites, planned ? &*planned : nullptr, presentation, frustum,
-                   static_cast<f32>(ui_w), scripts);
+    if (ground_)
+        square_renderer_.update(squares_, *ground_, camera_, static_cast<f32>(ui_w), presentation.square_min_pixels, fi);
 
     {
         PROFILE_ZONE("Render::icon_update");
