@@ -10,6 +10,7 @@
   goes    Matches begin, are paused, restarted, lost, left, and the window is closed, with beats stretched and at odd
           moments, so that one is always being calculated.
   fault   Something goes wrong in a beat. The program ends, and says why.
+  stuck   A beat never comes to its end, and the window is closed. The program ends all the same.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 import capture_dirs
 
@@ -147,11 +149,19 @@ def check_fault(runs: Runs) -> str:
     return "a fault in a beat ends the program with a word"
 
 
+def check_stuck(runs: Runs) -> str:
+    begin = time.monotonic()
+    log = runs.window("stuck", "on", "3000", ["--map", MAP, "--ai-armies", "2", "--seed", "3"], codes=(1,),
+                      OSC_STAGE_BEAT_MS=3600_000, OSC_STAGE_CLOSE_AT=200)
+    assert "so the program ends without it" in log, "the log does not say that the beat did not end"
+    return f"a beat without an end does not keep the program, which was there for {time.monotonic() - begin:.0f} s"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--engine", type=Path, required=True)
     parser.add_argument("--profile", choices=("faf", "vanilla"), required=True)
-    parser.add_argument("--part", choices=("same", "even", "goes", "fault"), action="append", help="all without it")
+    parser.add_argument("--part", choices=("same", "even", "goes", "fault", "stuck"), action="append", help="all without it")
     parser.add_argument("--short", action="store_true", help="for a build with a sanitizer")
     parser.add_argument("--odd", type=int, nargs="+", default=[1, 2], help="the numbers for the odd moments")
     args = parser.parse_args()
@@ -161,7 +171,7 @@ def main() -> int:
         return SKIP
     runs = Runs(args.engine, init, fa, capture_dirs.new_dir("osc-match-thread-"))
     parts = {"same": lambda: check_same(runs, args.odd, SHORT if args.short else TICKS), "even": lambda: check_even(runs),
-             "goes": lambda: check_goes(runs, args.odd, args.short), "fault": lambda: check_fault(runs)}
+             "goes": lambda: check_goes(runs, args.odd, args.short), "fault": lambda: check_fault(runs), "stuck": lambda: check_stuck(runs)}
     for name in args.part or parts:
         print(f"match thread ({args.profile}), {name}: {parts[name]()}", flush=True)
     return 0

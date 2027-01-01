@@ -69,6 +69,8 @@ namespace {
 
 /// Seconds of a frame, of the 16 ms that it has at 60 a second.
 constexpr double kTimeForTicks = 0.012;
+/// So long a window that is closed waits for a beat at most. None that ends takes as long.
+constexpr std::chrono::seconds kLongestBeat{10};
 /// See BeatClock::at_work().
 constexpr std::chrono::microseconds kTimeForItsEnd{static_cast<int>(BeatClock::TIME_FOR_ITS_END * 1e6)};
 
@@ -446,7 +448,15 @@ bool FrameLoop::begin_beats() {
 void FrameLoop::rest() {
     if (!thread) return;
     enough = true;
-    thread->wait();
+    if (!thread->wait_for(std::chrono::seconds(1))) {
+        spdlog::warn("A beat of the match is still being calculated. The program waits {} s for it.", kLongestBeat.count());
+        if (!thread->wait_for(kLongestBeat)) {
+            // A script that never comes back. Nobody else can end it, and the match is its own.
+            spdlog::error("It has not come to its end, so the program ends without it.");
+            spdlog::shutdown();
+            std::_Exit(1);
+        }
+    }
     calculated.clear();
     unheard.clear();
 }
@@ -793,6 +803,8 @@ bool run_windowed_session(const osc::BootContext& ctx,
             loop.count_frame(dt);
 
             if (capture_lobby_launch && frame_index == 120) osc::diagnostics::click_launch(ctx);
+            static const char* const close_at = std::getenv("OSC_STAGE_CLOSE_AT"); // for a test, by its frame
+            if (close_at && frame_index == std::atol(close_at)) renderer.ask_to_close();
 
             // With the match beside the drawing the frame waits first for its image, which is most of
             // its time, and then asks whether the beat is over.
