@@ -107,6 +107,7 @@ void follows_the_window(RealWindow& window) {
     renderer.render_ui_only(L, &ui.registry);
     CHECK(window.picture().width == 320);
 
+    CHECK(renderer.wait_for_image()); // fetched for a picture that is not drawn any more
     window.resize(550, 400);
     REQUIRE(renderer.width() == 550);
     REQUIRE(renderer.ui_height() == 400);
