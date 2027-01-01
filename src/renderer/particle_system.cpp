@@ -4,6 +4,7 @@
 #include "renderer/growing_buffer.hpp"
 #include "renderer/presentation_switches.hpp"
 #include "renderer/render_transform.hpp"
+#include "core/game_profile.hpp"
 
 #include "map/terrain.hpp"
 
@@ -103,6 +104,8 @@ static void copy_script_parameters(const picture::Effect& fx, EmitterState& es) 
             c.curve, c.ticks ? es.blueprint->curve(c.curve).lasting(*c.ticks)
                              : EmitterCurve{0.0f, {{0.0f, c.height, c.size}}});
 }
+
+u32 ParticleSystem::most_particles() { return (faf_has_room_for_more_particles() ? 4096 : 400) * 200; }
 
 void ParticleSystem::sync_effects(const picture::Picture& picture, EmitterBlueprintCache& bp_cache,
                                   lua_State* L, const RenderTransformInterpolator& transforms,
@@ -687,10 +690,10 @@ void ParticleSystem::spawn_particle(EmitterState& es, f64 birth, f32 time,
 
     const f32 age = static_cast<f32>(es.clock - birth);
     if (!(age < p.lifetime)) return; // over before this frame
-    if (running_total >= MAX_PARTICLES) {
+    if (running_total >= most_particles()) {
         // The particle is lost, not owed: a debt paid out later is a burst nobody authored.
         ++dropped_particles_;
-        say_limit_once(said_cap_, "Particles", MAX_PARTICLES);
+        say_limit_once(said_cap_, "Particles", most_particles());
         return;
     }
     ++running_total;

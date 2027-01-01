@@ -23,6 +23,7 @@
 
 #include "particle_stage.hpp"
 
+#include "core/game_profile.hpp"
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_bindings.hpp"
@@ -879,19 +880,37 @@ TEST_CASE("a full particle budget loses particles, it does not "
           "[particles][emitter]") {
     // Six ticks of this fill the budget three times over.
     EmitterFixture f(kEndless +
-                     curve("EmitRateCurve", static_cast<f32>(ParticleSystem::MAX_PARTICLES) / 2) +
+                     curve("EmitRateCurve", static_cast<f32>(ParticleSystem::most_particles()) / 2) +
                      curve("LifetimeCurve", 6));
     osc::u32 most = 0;
     for (int i = 0; i < 6; ++i) {
         f.advance(1);
         most = std::max(most, f.particles.particle_count());
     }
-    CHECK(most == ParticleSystem::MAX_PARTICLES);
+    CHECK(most == ParticleSystem::most_particles());
     CHECK(f.particles.dropped_particles() > 0);
     REQUIRE(f.run("fx:SetEmitterCurveParam('EMITRATE_CURVE', 10, 0)") == "");
     for (int i = 0; i < 8; ++i) f.advance(1);
     // Ten a tick for six ticks each, less the one that is six ticks old now.
     CHECK(f.particles.particle_count() == 59);
+}
+
+TEST_CASE("FAF has room for particles that the original would lose", "[particles][emitter]") {
+    struct Guard {
+        osc::GameProfile was = osc::game_profile();
+        ~Guard() { osc::set_game_profile(was); }
+    } guard;
+    osc::set_game_profile(osc::GameProfile::VanillaExe);
+    const auto original = ParticleSystem::most_particles();
+    for (const auto profile : {osc::GameProfile::VanillaExe, osc::GameProfile::FafExe}) {
+        osc::set_game_profile(profile);
+        const bool faf = profile == osc::GameProfile::FafExe;
+        CAPTURE(faf);
+        EmitterFixture f(kEndless + curve("EmitRateCurve", static_cast<f32>(original) / 2) + curve("LifetimeCurve", 6));
+        for (int i = 0; i < 5; ++i) f.advance(1);
+        CHECK((f.particles.particle_count() > original) == faf);
+        CHECK((f.particles.dropped_particles() == 0) == faf);
+    }
 }
 
 TEST_CASE("an emitter that is not there is read once and makes nothing",

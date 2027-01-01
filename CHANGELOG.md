@@ -34,6 +34,7 @@ What is new for players, the newest version first. The [known issues](docs/known
 - Large battles slow the game down less, most of all with FAF.
 - Buttons and hotkeys are as quick as the mouse in a large battle, and a Stop just before a click no longer takes the
   click's order away.
+- FAF: large battles have all of their fire and smoke. Beyond 80,000 particles the rest was left out.
 - The air shimmers over fires, explosions and behind strategic missiles, where there were whirls of red and green. Only with
   *Fidelity* at High, as in the original.
 - With *Shadow Fidelity* Off the picture costs less.
