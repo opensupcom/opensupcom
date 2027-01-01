@@ -144,6 +144,10 @@ struct FrameLoop {
         u64 still = 0;             ///< frames in which the next picture was due and not there
     } beside_the_drawing;
 
+    /// What buttons, keys and scripts have sent goes to the match, before the next beat begins.
+    void hand_over_orders();
+    sim::SimCallbackQueue* sent = nullptr;
+
     void choose_way();
     bool take_in_beats();
     void take_in(Beat& beat);
@@ -319,6 +323,10 @@ void FrameLoop::advance_match(double dt) {
     paused_beat_accumulator = sim_accumulator;
 }
 
+void FrameLoop::hand_over_orders() {
+    if (sent && sim_state && sim_lua_state) lua::drain_sim_callbacks(*sent, *sim_state);
+}
+
 /// Which way the match on the screen goes, before anything of a frame. A network match keeps to one
 /// thread, because its ticks wait for the other players.
 void FrameLoop::choose_way() {
@@ -407,6 +415,7 @@ void FrameLoop::advance_beside(double dt, bool rests) {
 /// As soon as nothing in a frame asks the match any more. False if none begins.
 bool FrameLoop::begin_beats() {
     if (!beside || !sim_state || !renderer.pictures()) return false;
+    hand_over_orders();
     auto& pictures = *renderer.pictures();
     // Another army is watched, and its picture was shown at once.
     if (pictures.waiting() < unheard.size()) {
@@ -675,6 +684,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
             renderer.set_water_enabled(false);
 
         FrameLoop loop{ctx, renderer, input_handler};
+        loop.sent = &sim_callback_queue;
         if (way.on && (!capturing || way.also_for_pictures)) {
             loop.clock = {osc::sim::SimState::SECONDS_PER_TICK, way.begin_later};
             loop.thread = std::make_unique<osc::MatchThread>();
@@ -818,14 +828,13 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
                 loop.announce_end();
 
+                loop.hand_over_orders();
                 if (loop.beside) loop.advance_beside(dt, true);
                 else loop.advance_match(dt);
 
                 osc::log_memory_while_playing(ctx, &renderer);
 
-                if (sim_state && sim_lua_state) {
-                    osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state);
-                }
+                loop.hand_over_orders();
 
                 if (sim_state) loop.drop_dead_selection();
 

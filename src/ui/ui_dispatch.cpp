@@ -26,6 +26,7 @@
 #include "lua/lua_state.hpp"
 #include "lua/lua_value.hpp"
 #include "lua/script_task.hpp"
+#include "lua/sim_callbacks.hpp"
 #include "blueprints/blueprint_store.hpp"
 #include "sim/formation_instance.hpp"
 
@@ -323,7 +324,7 @@ void UIDispatch::issue_build_line(lua_State* L, sim::SimState* sim, ui::InputHan
         cmd.blueprint_id = p.blueprint;
         cmd.target_pos = p.at;
         const bool clear = (placed == 0) && !shift;
-        sim->send_input({.unit_ids = ids, .what = sim::SimInput::Order{cmd, clear}});
+        lua::send_in_turn(L, *sim, {.unit_ids = ids, .what = sim::SimInput::Order{cmd, clear}});
         ++placed;
         IssuedCommand issued;
         issued.type = command_type_name(cmd.type);
@@ -801,7 +802,7 @@ void UIDispatch::drop_mark(lua_State* L, const UIEvent& ev) {
         const auto* holder = holders.empty() ? nullptr : units.find(holders.front());
         if (found && holder && ((brain && brain->ignores_playable_rect()) || sim->on_playable_ground(to.target_pos)) &&
             !sim->beyond_no_rush(static_cast<const sim::Unit&>(*holder), to.target_pos)) {
-            sim->send_input({.unit_ids = holders, .what = sim::SimInput::Order{to, /*clear_existing=*/false}});
+            lua::send_in_turn(L, *sim, {.unit_ids = holders, .what = sim::SimInput::Order{to, /*clear_existing=*/false}});
         }
     }
     mark_drag_ = {};
@@ -821,7 +822,7 @@ bool UIDispatch::withdraw_order(lua_State* L, UIControlRegistry& registry, const
     sim::UnitCommand out;
     out.type = sim::CommandType::Withdraw;
     out.command_id = static_cast<u32>(order);
-    sim->send_input({.unit_ids = sim->find_order(order, ih->player_army()).units,
+    lua::send_in_turn(L, *sim, {.unit_ids = sim->find_order(order, ih->player_army()).units,
                      .what = sim::SimInput::Order{out, /*clear_existing=*/false}});
     return true;
 }
@@ -1606,7 +1607,7 @@ static void send_order(lua_State* L, sim::SimState& sim, const std::vector<u32>&
         lua_pop(L, 1);
     }
 
-    sim.send_input({.unit_ids = issued.unit_ids, .what = sim::SimInput::Order{cmd, issued.clear}});
+    lua::send_in_turn(L, sim, {.unit_ids = issued.unit_ids, .what = sim::SimInput::Order{cmd, issued.clear}});
     notify_command_issued(L, issued, &sim);
 }
 

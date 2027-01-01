@@ -6,8 +6,10 @@
 #include "lua/lua_state.hpp"
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_bindings.hpp"
+#include "lua/sim_callbacks.hpp"
 #include "renderer/camera.hpp"
 #include "sim/manipulator.hpp"
+#include "sim/sim_callback_queue.hpp"
 #include "sim/sim_state.hpp"
 #include "sim/unit.hpp"
 #include "sim/weapon.hpp"
@@ -46,6 +48,7 @@ struct Screen {
     osc::renderer::Camera camera;
     osc::ui::UIDispatch dispatch;
     osc::ui::WorldView* view = nullptr;
+    osc::sim::SimCallbackQueue sent; ///< what buttons and keys order
     osc::u32 commander = 0;
 
     Screen() {
@@ -74,6 +77,9 @@ struct Screen {
         view->set_viewport(1600, 900);
         view->set_global_camera_commands(true);
 
+        lua_pushstring(L, "__osc_sim_callback_queue");
+        lua_pushlightuserdata(L, &sent);
+        lua_rawset(L, LUA_REGISTRYINDEX);
         input.set_player_army(0);
         sim.add_army("ARMY_1", "a");
         commander = unit(256, 256);
@@ -244,4 +250,25 @@ TEST_CASE("a key that goes down while a beat is calculated moves the view at onc
     const auto still = s.camera.target_x();
     s.frame_beside();
     CHECK(s.camera.target_x() == still);
+}
+
+TEST_CASE("an order by the mouse goes after what a button has ordered before it", "[beside-input]") {
+    Screen s;
+    s.sim.set_local_source(0);
+    s.frame_at_rest();
+    s.input.set_selected({s.commander});
+    auto& unit = static_cast<osc::sim::Unit&>(*s.sim.entity_registry().find(s.commander));
+    unit.add_command_cap("RULEUCC_Move");
+    unit.set_motion_type("RULEUMT_Land");
+    osc::sim::UnitCommand stop;
+    stop.type = osc::sim::CommandType::Stop;
+    s.sent.push({.unit_ids = {s.commander}, .what = osc::sim::SimInput::Order{stop, true}});
+    const auto to = s.at(270, 262);
+    s.dispatch.on_cursor_pos(to.first, to.second);
+    s.dispatch.on_mouse_button(GLFW_MOUSE_BUTTON_RIGHT, GLFW_PRESS, 0);
+    s.dispatch.on_mouse_button(GLFW_MOUSE_BUTTON_RIGHT, GLFW_RELEASE, 0);
+    s.frame_at_rest();
+    osc::lua::drain_sim_callbacks(s.sent, s.sim); // before the beat, as the frame loop does
+    REQUIRE(unit.command_queue().size() == 1);
+    CHECK(unit.command_queue().front().type == osc::sim::CommandType::Move);
 }
