@@ -26,6 +26,7 @@ What is new for players, the newest version first. The [known issues](docs/known
   on water.
 - Engineers that repair or guard a shield generator mend its shield, too, and the bar over an engineer that repairs shows how
   far the repair is.
+- Engineers that repair an aircraft on the ground give it fuel, too.
 - Artillery no longer shoots flat over the ground at what no shell of it can reach. It holds its fire.
 - FAF: a Loyalist under heavy fire of tactical missiles goes on turning them away. It could stop for the rest of the match.
 - FAF: buildings on uneven ground stand on it. Some leaned to one side and hung over the ground.

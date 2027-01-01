@@ -1588,6 +1588,7 @@ foreach(osc_script
     unit_flags
     shield_switch
     shield_help
+    repair_refuels
     rotators
     captured
     fell_this_tick
