@@ -14,8 +14,8 @@ What is new for players, the newest version first. The [known issues](docs/known
 - How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
 - A replay that becomes another match says in the log when that happened and in which part of the match.
 - Mac: macOS can turn on its Game Mode when you play in full screen.
-- FAF: made for today's version, 3841, as well as for the one of July: the new chat with its commands, and the shell of
-  the Aeon's heavy artillery that drills through a shield.
+- FAF: made for its version 3841, as well as for 3836 from July: the new chat with its commands, and the shell of the
+  Aeon's heavy artillery that drills through a shield.
 - A new player begins with the finest picture: units keep their details further away, the ground has more of them, and in FAF
   shadows are seen from higher up. If you have played before, your options stay as you have them.
 - Nothing outside of OpenSupcom's own folders is changed any more. The folders of the game and of FAF are only read.
@@ -43,8 +43,8 @@ What is new for players, the newest version first. The [known issues](docs/known
   took most of each picture's time.
 - With more than 127 units of the same range selected, a second circle showed inside their outline where there is none.
 - With *Shadow Fidelity* Off the picture costs less.
-- Nuclear explosions look as in the original: the ball of fire and the clouds grow, and the smoke runs over the ground from the
-  first second. It came five seconds late. Many smaller effects begin at the right moment now, too.
+- Nuclear explosions are closer to the original: the ball of fire and the clouds grow, and the smoke runs over the ground from
+  the first second. It came five seconds late. Many smaller effects begin at the right moment now, too.
 - Windows: folders may have names in any letters, and FAF can be updated while OpenSupcom is open.
 - The setup screen always comes at the first start, with the folders of the game and of FAF filled in if they were found. On
   a computer with FAF's client the original game could begin without a question.

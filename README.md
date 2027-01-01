@@ -62,8 +62,8 @@ It plays like the original, but not every detail is the same. See the [known iss
   [read your files](SECURITY.md).
 
 **Windows and Linux are the goal too.** The engine builds on both and passes the tests that need no files of the game, but
-nobody has played it there yet. Want to be the first? Build it on [Linux](docs/building/linux.md) or on
-[Windows](docs/building/windows.md), and tell us how far you get.
+nobody has played it there yet. What we need most is somebody who plays for half an hour on an ordinary PC with a graphics
+card. Build it on [Linux](docs/building/linux.md) or on [Windows](docs/building/windows.md), and tell us how far you get.
 
 ## Download
 

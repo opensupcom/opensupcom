@@ -7,7 +7,7 @@ faults, and please tell us how far you get ([how](../../CONTRIBUTING.md#builds-o
 |---|---|
 | Ubuntu 24.04 with GCC 13 and with Clang 18 | builds, passes the tests, draws the setup screen |
 | Debian 13 with GCC 14 | the same |
-| Ubuntu 24.04 with GCC 13 and the files of the original game | whole matches of computer players, a replay, pictures of the game |
+| Ubuntu 24.04 with GCC 13 and the files of the game, without and with FAF's | whole matches of computer players, the same as on a Mac; replays from a Mac and from Windows; pictures of the game |
 
 ## What to install
 
@@ -97,8 +97,8 @@ lower left of the main menu leads back there, or the option `--setup`. What the 
   the processor.
 - **Wayland.** The window is one of X11, so on a Wayland desktop it goes through XWayland.
 - **A folder chooser.** Only macOS has one. *Browse* says so, and the folder is typed in.
-- **A match with a player on another system, or a replay from one.** The simulation calculates
-  [the same everywhere](../same-on-every-system.md), but nobody has tried either yet.
+- **A match with a player on another system.** The simulation calculates
+  [the same everywhere](../same-on-every-system.md), and replays show it, but nobody has tried to play together yet.
 - A deleted profile's folder stays where it is, and the program says nothing in a window of its own when it cannot start:
   look into the log.
 - There is no package and no `make install`. The program needs the libraries in `build-rel/vcpkg_installed` and the folder

@@ -1,20 +1,21 @@
 # Trying it on Windows
 
-**The program builds, its unit tests pass, and matches of the computer and missions of the campaign run with the original
-game's files. Nobody has seen a picture of it there yet.** It was built with Visual C++ 14.51 (Visual Studio 2026) for x64,
-and run on Windows for ARM, which emulates x64, on a computer without Vulkan.
+**The program builds, its unit tests pass, and matches of the computer, replays and missions of the campaign run. Nobody has
+played it on a computer with a graphics card yet.** It was built with Visual C++ 14.51 (Visual Studio 2026) for x64, and run on
+Windows for ARM, which emulates x64, on a computer whose graphics have no Vulkan driver. The few pictures so far came from Mesa's
+driver that calculates on the processor.
 
 What a match calculates with gives the same here as on a Mac, to the last bit, so that a replay from one plays on the other
-([the rules](../same-on-every-system.md)). Four matches of computer players, 6,000 ticks each, had the same checksums as on a
-Mac.
+([the rules](../same-on-every-system.md)). Seven matches of computer players, 6,000 to 9,000 ticks each and three of them with
+FAF's files, had the same checksums as on a Mac.
 
 Not tried yet:
 
 - Visual Studio 2022 for the whole program (only the maths was built and checked with its compiler), and a computer with an
   Intel or AMD processor
-- drawing, and so a match that somebody plays, and replays, whose tests need a window
+- a graphics card, and so a match that somebody plays
 - *Change...* in the menu, which starts the program again, and the button that shows a file in its folder. Both build
-- FAF, and the tests that need its files
+- the larger tests that need FAF's files
 - a build for ARM64 itself. The presets build for x64
 
 **If you try one of these, please tell us how it went,** also when it did not work.
@@ -118,7 +119,7 @@ that as passed. Some of the tests are shell scripts, which run in the `bash` tha
 With the original game, set `OSC_FA_PATH` to its folder and `OSC_VANILLA_INIT` to `src\bootstrap\lua\init_retail.lua` of this
 repository. Without FAF, or to leave yours alone, set `OSC_FAF_PATH` to an empty folder, or the program looks for one itself.
 Under emulation a few tests are too slow: `acu_path_gate_vanilla` runs into its limit, and `start_gate_vanilla` has to run
-alone.
+alone, on a computer that is not busy.
 
 With the game, start `build-release\Release\opensupcom.exe`. The setup screen asks for its folder. The log is in
 `%LOCALAPPDATA%\OpenSupcom\logs`. [The first match](../../README.md#the-first-match) is the same as on a Mac.
