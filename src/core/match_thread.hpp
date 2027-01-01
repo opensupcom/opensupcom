@@ -53,8 +53,9 @@ private:
     static inline std::atomic<unsigned long> intrusions_ = 0;
     static inline thread_local bool here_ = false; ///< this is the thread that calculates
 
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::condition_variable wake_;
+    mutable std::condition_variable over_; ///< a piece of work
     std::function<void()> work_;
     std::exception_ptr fault_;
     bool ends_ = false;

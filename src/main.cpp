@@ -1020,7 +1020,7 @@ int main(int argc, char* argv[]) {
         osc::lua::set_engine_stats(osc::engine_stats(boot_ctx, *boot_renderer));
         const auto& match = host_config.match;
         const osc::MatchWay way{
-            .on = match.own_thread.value,
+            .on = match.own_thread.value && !instrument_harness, // that one counts in both states without a lock
             .begin_later = match.begin_later.value / 1000.0,
             .also_for_pictures = match.own_thread.source == osc::config::ValueSource::CommandLine ||
                                  match.own_thread.source == osc::config::ValueSource::Environment};
