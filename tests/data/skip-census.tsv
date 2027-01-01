@@ -736,3 +736,5 @@ a mark's normal turns with the mark, and its red says how much it counts	render
 the normal of the strata is turned by the slope of the ground	render
 sky_capture_faf	install-faf,render
 sky_capture_vanilla	install-vanilla,render
+match_thread_gate_faf	install-faf
+match_thread_gate_vanilla	install-vanilla
