@@ -32,13 +32,11 @@ in them are not ours, and must not be published.
 A test should read a value from the installed game and check what follows from it
 ([CONTRIBUTING.md](../../CONTRIBUTING.md#changing-the-code)). These are the exceptions that we know of.
 
-**They depend on the version of FAF.** With another than 3836 they can be red without a fault of yours;
-say in a pull request which version you have.
+**They depend on the version of FAF.** They pass with 3836 and 3841. With another they can be red without a fault of
+yours; say in a pull request which version you have.
 
 - `water_surface_capture` compares a picture of water with a coarse one that was recorded (16 x 16
-  values of brightness, `tests/data/water-surface-capture.json`). It has one for game version 3836 and one for a
-  version of 2023, and none for any other.
-- `artillery_gate_faf` knows the same two versions, by the size of `units.nx2`, and stops at any other.
+  values of brightness, `tests/data/water-surface-capture.json`), one for all versions.
 - `error_invariant_threads` and `error_invariant_naval_threads` know some faults in FAF's own scripts, by a
   checksum of the line (`tests/data/shipped-script-faults.tsv`). When FAF has changed such a line, they ask
   for the entry to be taken out.
@@ -68,17 +66,24 @@ python3 tools/include_boundary.py check
 python3 tools/audit_sim_writes.py --check
 python3 tools/audit_unordered_iteration.py --check
 python3 tools/audit_system_maths.py --check
+python3 tools/audit_file_writes.py --check
 python3 tools/binding_ledger.py --check
 ```
 
 A headless, hidden or capturing run keeps `Game.prefs`, `savegames/` and
 `replays/` in an empty temporary folder that is removed when it exits. It neither
 reads nor writes the player's own. FAF's init file gets the same folder as
-`LOCAL_APPDATA`; it deletes the original game's cache of shaders there. Pass
+`LOCAL_APPDATA`; it deletes the original game's cache of shaders there, and can
+change nothing anywhere else (`src/lua/start_script_files.hpp`). Pass
 `--config <dir>/config.json` to choose the folder, for example to start from a
 prepared profile. `config.json` itself (where the game is installed) is still the
 usual one. Its log is `opensupcom-unattended.log` in the usual folder, so the
 player's last six stay as they are.
+
+`own_folders_gate_*` goes from the setup screen to a watched replay in a made-up home
+folder and compares everything outside our folders before and after. A new place in the
+source that writes a file fails `file_writes` until `tests/data/file-writes.tsv` says
+where it goes.
 
 The engine's options are one table, `src/config/command_line.cpp`; `--help-tests`
 prints it. Exit codes: 0 passed; 1 failed; 2 did not do what the command line asks
@@ -130,11 +135,55 @@ set -a; source ./.opensupcom.env; set +a
 tests/run_asan_smoke.sh
 ```
 
-This builds `build-asan` (1.4 GB) with AddressSanitizer and UBSan, then runs
-`osc_tests`, the front end, a 200-tick FAF skirmish and a launch from the FAF
-lobby. It lists each distinct error and leaves the full reports in
-`build-asan/asan-logs`. Name one run (`unit`, `frontend`, `skirmish`, `lobby`)
-to repeat only that. Leak checking is not available with AppleClang.
+This builds `build-asan` with AddressSanitizer and UBSan, then runs
+`osc_tests`, the front end, a 200-tick FAF skirmish, a launch from the FAF
+lobby, and a match of ten minutes with each game. It lists each distinct error and
+leaves the full reports in `build-asan/asan-logs`. Name one run (`unit`,
+`frontend`, `skirmish`, `lobby`, `matches`) to repeat only that. Leak checking is
+not available with AppleClang.
+
+`matches` is for what two processors do differently: a number that is too large for a
+whole one, and memory that nobody has written. Fresh memory is filled with a pattern
+there, and the matches have to be the same as those of the ordinary program in
+`build-rel`. Run it on a Mac and on an Intel or AMD computer before a release.
+
+## The match beside the drawing
+
+```bash
+python3 tools/check_match_thread.py --engine build-rel/opensupcom --profile faf   # or vanilla; ctest -R match_thread
+OSC_MATCH_THREAD=on ctest --test-dir build-rel -R 'replay_gate|match_end_capture'   # any test with a window
+tests/run_tsan_smoke.sh
+```
+
+The first plays the same match without a window, on one thread and on two, and compares its hashes. It stretches each
+beat to 60 ms and counts the frames that wait for one, lets matches begin, be left and be lost in the middle of a beat,
+and has something go wrong in one. Two threads that disagree do so once in a thousand runs, so a number
+(`OSC_STAGE_ODD_MOMENTS`) draws pauses for the places where one hands over to the other; `--odd 1 2 3` tries three.
+
+The last builds `build-tsan` with ThreadSanitizer, which finds memory that both use without an order between them, also
+when they do not meet. It is slow. `tests/data/tsan-suppressions.txt` may only name libraries that are not ours.
+
+## What Vulkan's validation layer says
+
+MoltenVK forgives much that a driver on Windows or Linux need not. The layer names it, without another build; it comes with
+the Vulkan SDK, or on Debian and Ubuntu as `vulkan-validationlayers`. There and on Windows the program asks for it by itself
+when it is installed. For a Mac, and to have it check what waits for what, make a folder with this file
+`vk_layer_settings.txt`:
+
+```
+khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG
+khronos_validation.log_filename = /tmp/layer.txt
+khronos_validation.report_flags = error,warn
+khronos_validation.validate_sync = true
+```
+
+```bash
+VK_LAYER_SETTINGS_PATH=<that folder> VK_LAYER_PATH=<folder with VkLayer_khronos_validation.json> \
+  VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ./build-rel/opensupcom <options, with --capture-frames>
+```
+
+Run it after a change to the passes, the copies or the descriptor sets. `UNASSIGNED-non-acquired-swapchain-image-used` and
+`SYNC-HAZARD-WRITE-AFTER-PRESENT` come from saving a picture that is on the screen already, which only tests do.
 
 ## Hostile files and packets
 

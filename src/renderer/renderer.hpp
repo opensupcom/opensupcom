@@ -45,6 +45,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -122,6 +123,8 @@ public:
     void take_picture();
     /// Something else than a tick or a player has changed the match, such as a test.
     void look_again() { if (pictures_) pictures_->look_again(); }
+    /// Those of the match of build_scene(), or null.
+    picture::PictureSource* pictures() { return pictures_.get(); }
     /// The ground as it is drawn, or null.
     const map::Terrain* terrain() const { return ground_.get(); }
     const RenderTransformInterpolator& render_transforms() const {
@@ -131,11 +134,17 @@ public:
     /// Stage the meshes that scripts of the UI put in the world (rally points).
     void draw_ui_world_meshes(ui::UIControlRegistry& registry, lua_State* ui_L, f32 tick);
 
-    /// One frame of the match of build_scene(). There is no way from here into the simulation.
+    /// Until there is an image to draw the next frame into: with vertical sync that is where a frame
+    /// spends its time. render() does it by itself. False if this frame cannot be drawn.
+    bool wait_for_image();
+
+    /// One frame of the match of build_scene(). There is no way from here into the simulation. Without
+    /// `scripts` none of the interface's runs, and clicks and keys wait for the next frame: they may
+    /// ask the match, and somebody is calculating it.
     void render(lua_State* ui_L,
                 ui::UIControlRegistry* ui_registry = nullptr,
                 const std::set<u32>* selected_ids = nullptr,
-                f32 sim_blend_fraction = 0.0f);
+                f32 sim_blend_fraction = 0.0f, bool scripts = true);
 
     /// Only the interface, as in the menu.
     void render_ui_only(lua_State* L, ui::UIControlRegistry* ui_registry);
@@ -174,6 +183,8 @@ public:
     FontCache& font_cache() { return font_cache_; }
 
     bool should_close() const;
+    /// As a click on the window's own button does.
+    void ask_to_close();
     /// The graphics chip was reset while we used it, by us or by another program. Nothing more
     /// can be drawn: whoever runs the frames has to end.
     bool device_lost() const { return device_lost_; }
@@ -182,8 +193,12 @@ public:
     /// own input.
     GLFWwindow* window() const { return window_; }
 
-    /// `match_dt` is what has passed in the match, for a camera that goes by that.
-    void poll_events(f64 dt, f64 match_dt = 0);
+    /// What the system has for the window: clicks and keys for the interface's next frame, and options
+    /// that change what is drawn into.
+    void poll_events(f64 dt);
+    /// After whatever a script of a beat has told it. `match_dt` is what has passed in the match, for a
+    /// camera that goes by that.
+    void move_camera(f64 dt, f64 match_dt = 0);
 
     void shutdown();
 
@@ -198,6 +213,8 @@ public:
     const Camera& camera() const { return camera_; }
     void set_player_army(i32 army) { player_army_ = army; }
     i32 player_army() const { return player_army_; }
+    /// Up to where the match is drawn. Behind it lies the beat before.
+    u32 drawn_tick() const { return picture_ ? picture_->tick : 0; }
     void set_fog_enabled(bool enabled) { fog_enabled_ = enabled; }
     bool fog_enabled() const { return fog_enabled_; }
     const FowSubmissionCensus& fow_submission_census() const {
@@ -244,6 +261,20 @@ public:
         u32 post_scene_submitted = 0; ///< of `submitted`, post-build_scene
         u32 rebuilds = 0;        ///< how often the list was made
         u32 rebuild_us = 0;      ///< wall time of the last rebuild
+
+        /// The counts of some more marks, but for the rebuilds.
+        void add(const RuntimeDecalCensus& other) {
+            records += other.records;
+            unseen += other.unseen;
+            normal_only += other.normal_only;
+            normal_stored += other.normal_stored;
+            undrawable += other.undrawable;
+            drawable += other.drawable;
+            no_geometry += other.no_geometry;
+            texture_missing += other.texture_missing;
+            stored += other.stored;
+            post_scene += other.post_scene;
+        }
     };
     const RuntimeDecalCensus& runtime_decal_census() const {
         return runtime_decal_census_;
@@ -365,7 +396,7 @@ public:
 private:
     void render_ui_only_with_switch(lua_State* L,
                                     ui::UIControlRegistry* ui_registry,
-                                    bool draw_ui, bool in_match = false);
+                                    bool draw_ui, bool in_match = false, bool scripts = true);
     /// Before quads are staged outside render() or render_ui_only().
     void begin_ui_overlay();
     bool create_swapchain(u32 width, u32 height);
@@ -373,6 +404,7 @@ private:
     void create_depth_image();
     void create_render_pass();
     void create_framebuffers();
+    void destroy_framebuffers();
     void create_pipelines();
     void destroy_pipelines();
     void recreate_swapchain();
@@ -406,8 +438,11 @@ private:
     VkPhysicalDevice physical_device_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;
     bool device_lost_ = false;
-    /// Hand a picture to the queue, and see whether there still is a device.
-    void submit_frame(const VkSubmitInfo& submit, VkFence fence);
+    /// Hand the commands of frame `fi` to the queue, which draw to this image of the swapchain,
+    /// and see whether there still is a device.
+    void submit_frame(u32 fi, u32 image);
+    /// Show it once it is drawn.
+    VkResult present(u32 image);
     VkQueue graphics_queue_ = VK_NULL_HANDLE;
     u32 graphics_queue_family_ = 0;
     GpuTimer gpu_timer_;
@@ -436,13 +471,15 @@ private:
 
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> framebuffers_;
+    /// For each image of the swapchain, not for each frame: nothing says when showing one is
+    /// done with its semaphore, except that the same image is handed out again.
+    std::vector<VkSemaphore> image_drawn_;
 
     VkCommandPool cmd_pool_ = VK_NULL_HANDLE;
     VkCommandBuffer cmd_buf_[FRAMES_IN_FLIGHT] = {};
 
     VkFence render_fence_[FRAMES_IN_FLIGHT] = {};
     VkSemaphore present_semaphore_[FRAMES_IN_FLIGHT] = {};
-    VkSemaphore render_semaphore_[FRAMES_IN_FLIGHT] = {};
 
     VkPipeline terrain_pipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout terrain_layout_ = VK_NULL_HANDLE;
@@ -568,6 +605,9 @@ private:
     ui::UIDispatch ui_dispatch_;
     /// When the last frame was shown, of a match, a menu or a loading screen.
     f64 last_shown_ = 0.0;
+    f32 scripts_dt_ = 0.0f; ///< since the interface's scripts had their last frame
+    u32 image_index_ = 0;
+    bool image_waits_ = false; ///< wait_for_image() has got one, and nothing is in it yet
     bool vertical_sync_ = true; // what the swapchain was made with
     std::chrono::steady_clock::time_point last_poll_{};
     void pace_frame(f32 at_least_ms);
@@ -648,12 +688,24 @@ private:
         f32 cut_off_lod = 1000.0f;
         f32 near_cut_off_lod = 0.0f;
     };
-    std::vector<RuntimeDecal> runtime_decals_;
-    std::vector<RuntimeDecal> runtime_normal_decals_; ///< types 2 and 7
+    /// What there is to draw of a piece of the picture's effects. A battle leaves hundreds of thousands
+    /// of marks, so only those pieces are made anew that are other ones than before.
+    struct MarkPiece {
+        std::shared_ptr<const picture::Effects::Piece> of;
+        u32 seen = 0;  ///< which the player has found, by the bits of picture::MarksFound,
+        u32 shown = 0; ///< and which of them are there
+        std::vector<RuntimeDecal> decals, normals; ///< these of types 2 and 7
+        RuntimeDecalCensus census;                 ///< of these marks alone
+    };
+    std::vector<MarkPiece> runtime_marks_; ///< by rising number
+    void make_mark(MarkPiece& piece, const picture::Effect& mark);
+    /// All of them, one after the other in the order of their numbers.
+    static auto all_of(auto& marks, std::vector<RuntimeDecal> MarkPiece::*list) {
+        return marks | std::views::transform(list) | std::views::join;
+    }
     /// By path. They stay for the next match, as the textures do, because each call would make
     /// a new set.
     std::unordered_map<std::string, VkDescriptorSet> runtime_decal_texture_sets_;
-    u64 runtime_decal_signature_ = 0;
     /// What the set of decals to draw follows from.
     struct DecalInputs {
         picture::Picture::Match match;
@@ -706,6 +758,8 @@ private:
     VkSampler shadow_mask_linear_sampler_ = VK_NULL_HANDLE;
     u32 shadow_map_size_ = PresentationSwitches{}.shadow_size;
     u32 most_shadow_map_size_ = 0; ///< that the graphics chip can have
+    std::array<bool, FRAMES_IN_FLIGHT> shadow_maps_begun_{}; ///< drawn to since they were made
+    bool shadows_drawn_ = false; ///< whether the last frame drew to them
     VkRenderPass shadow_render_pass_ = VK_NULL_HANDLE;
     VkRenderPass shadow_blur_render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer shadow_framebuffer_[FRAMES_IN_FLIGHT]{};
@@ -749,6 +803,7 @@ private:
     void destroy_terrain_normal_resources();
     void update_terrain_normal_descriptors();
 
+    EmitterBlueprintCache emitter_blueprints_; ///< see match_emitter_blueprints()
     ParticleSystem particle_system_;
     ParticleRenderer particle_renderer_;
     BeamRenderer beam_renderer_;
@@ -775,6 +830,10 @@ private:
     SkyRenderer sky_renderer_;
     SquareRenderer square_renderer_;
     RangeOverlays range_overlays_;
+    // What the interface's scripts have said last, for a frame without them.
+    std::optional<std::vector<ui::PlannedBuilding>> planned_;
+    std::vector<BuildSquare> squares_;
+    size_t scripts_paint_ = 0; ///< so many of the map's painted lines are theirs
     void update_range_rings(lua_State* L, const picture::Picture& picture,
                             const ui::UIControlRegistry* registry,
                             const std::set<u32>* selected, u32 hovered,
@@ -785,7 +844,7 @@ private:
                         const std::vector<OrderedSite>& sites,
                         const std::vector<ui::PlannedBuilding>* planned,
                         const PresentationSwitches& switches,
-                        const Frustum& frustum, f32 view_width);
+                        const Frustum& frustum, f32 view_width, bool scripts);
     bool in_view(const picture::Unit& unit, const Frustum& frustum) const;
     std::array<SelectionRenderer, MAX_CARTOGRAPHIC_VIEWS>
         cartographic_selection_;
@@ -825,11 +884,17 @@ private:
     VkRenderPass whole_scene_pass() const {
         return scene_once_render_pass_ ? scene_once_render_pass_ : scene_render_pass_;
     }
+    /// And the same of the pass that goes on.
+    VkRenderPass scene_last_render_pass_ = VK_NULL_HANDLE;
+    /// Ends the pass of the scene, copies what is drawn so far into water_refraction_image_ and
+    /// goes on with the pass, for the last time or not.
+    void copy_scene_and_go_on(VkCommandBuffer cmd, bool last);
+    u32 scene_copies_ = 0; ///< in this frame
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
     SampledPictures scene_sampled_{};
     SampledPictures water_reflection_sampled_{};
     VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
-    AllocatedImage water_refraction_image_{};
+    AllocatedImage water_refraction_image_{}; ///< what shimmering air bends, too
     AllocatedImage water_reflection_image_{};
     AllocatedImage water_reflection_depth_image_{};
     VkFramebuffer water_reflection_framebuffer_ = VK_NULL_HANDLE;
@@ -857,6 +922,7 @@ private:
 
     VkDescriptorPool bloom_ds_pool_ = VK_NULL_HANDLE;
     VkDescriptorSet scene_ds_ = VK_NULL_HANDLE;        // samples scene_color_image_
+    VkDescriptorSet scene_behind_ds_ = VK_NULL_HANDLE; // samples water_refraction_image_
     VkDescriptorSet bloom_bright_ds_ = VK_NULL_HANDLE;  // samples bloom_bright_image_
     VkDescriptorSet bloom_blur_h_ds_ = VK_NULL_HANDLE;  // samples bloom_blur_h_image_
     VkDescriptorSet bloom_blur_v_ds_ = VK_NULL_HANDLE;  // samples bloom_blur_v_image_

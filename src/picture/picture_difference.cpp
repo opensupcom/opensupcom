@@ -50,14 +50,10 @@ bool same(const Deposit& a, const Deposit& b) {
 }
 
 bool same(const Effect& a, const Effect& b) {
-    const auto alike = [](const Effect::Curve& x, const Effect::Curve& y) {
-        return x.curve == y.curve && x.height == y.height && x.size == y.size;
-    };
     return a.id == b.id && a.what == b.what && a.army == b.army && a.blueprint == b.blueprint && a.on == b.on &&
            a.to == b.to && a.bone == b.bone && a.to_bone == b.to_bone && a.offset == b.offset &&
            a.position == b.position && a.axes == b.axes && a.params == b.params &&
-           std::equal(a.curves.begin(), a.curves.end(), b.curves.begin(), b.curves.end(), alike) &&
-           a.revision == b.revision && a.length == b.length && a.thickness == b.thickness &&
+           a.curves == b.curves && a.revision == b.revision && a.length == b.length && a.thickness == b.thickness &&
            a.light_size == b.light_size && a.light_ticks == b.light_ticks && a.texture == b.texture &&
            a.ramp == b.ramp && a.turn == b.turn && a.width == b.width && a.depth == b.depth &&
            a.lod_cutoff == b.lod_cutoff && a.made == b.made;

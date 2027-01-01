@@ -99,6 +99,15 @@ public:
         });
     }
 
+    /// The same for those that bend what is behind them, which is this texture.
+    Rgba bent_over(ParticleSystem& system, const Rgba& scene, const char* behind) {
+        particles_.update(system.build_instances(0, 0, 0), system, textures_, 0);
+        return gpu_.pass(scene, [&](VkCommandBuffer commands) {
+            if (particles_.bends())
+                particles_.render_bends(commands, scene_set_, textures_.get(behind)->descriptor_set, 0);
+        });
+    }
+
 private:
     VkDescriptorSetLayout layout(VkDescriptorType type) {
         VkDescriptorSetLayoutBinding binding{};

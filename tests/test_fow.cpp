@@ -346,6 +346,88 @@ TEST_CASE("FOW remembers structures until their location is re-observed",
     CHECK(input.selected().empty());
 }
 
+// The order of the end of a tick: an army looks around, then all new places are published, and only then
+// the circles of sight go along (exe 0x0075154f, 0x00751615, 0x0067fb5b).
+TEST_CASE("Who looks around sees where everybody was when the tick began", "[fow]") {
+    osc::sim::SimState sim(nullptr, nullptr);
+    sim.add_army("ARMY_1", "ARMY_1");
+    sim.add_army("ARMY_2", "ARMY_2");
+    sim.set_victory_condition("sandbox");
+    osc::map::Heightmap hm(256, 256, 0.1f, std::vector<osc::u16>(257 * 257, 0));
+    sim.set_terrain(std::make_unique<osc::map::Terrain>(std::move(hm), 0.0f, false));
+    sim.build_visibility_grid();
+    constexpr float kSight = 24, kHere = 64, kThere = kHere + 3 * kSight;
+    const auto unit = [&](int army, float x) -> osc::sim::Unit& {
+        auto u = std::make_unique<osc::sim::Unit>();
+        u->set_army(army);
+        u->set_position({x, 0.0f, 64.0f});
+        u->add_category("VISIBLETORECON");
+        if (army == 0) u->init_intel("Vision", kSight);
+        const auto id = sim.entity_registry().register_entity(std::move(u));
+        return static_cast<osc::sim::Unit&>(*sim.entity_registry().find(id));
+    };
+    auto& eyes = unit(0, kHere);
+    auto& foe = unit(1, kHere);
+    const auto go = [](osc::sim::Unit& u, float x) { u.set_position({x, 0.0f, 64.0f}); };
+    const auto warp = [&](osc::sim::Unit& u, float x) {
+        go(u, x);
+        u.snap_sim_position();
+        u.note_warp();
+    };
+    // The next tick is the one in which the first army looks around.
+    const auto wait = [&] {
+        do sim.tick();
+        while (sim.tick_count() % 2 == 0);
+    };
+    const auto looks = [&] {
+        wait();
+        sim.tick();
+        return (foe.recon(0) & osc::sim::kReconLosNow) != 0;
+    };
+    const auto sees_at_once = [&](auto&& what_happens) {
+        wait();
+        what_happens();
+        sim.tick();
+        return (foe.recon(0) & osc::sim::kReconLosNow) != 0;
+    };
+
+    eyes.enable_intel("Vision");
+    REQUIRE(looks());
+    SECTION("somebody walks out of sight, and in again") {
+        CHECK(sees_at_once([&] { go(foe, kThere); }));
+        CHECK_FALSE(looks());
+        CHECK_FALSE(sees_at_once([&] { go(foe, kHere); }));
+        CHECK(looks());
+    }
+    SECTION("the eyes go away, and come back") {
+        CHECK(sees_at_once([&] { go(eyes, kThere); }));
+        CHECK_FALSE(looks());
+        CHECK_FALSE(sees_at_once([&] { go(eyes, kHere); }));
+        CHECK(looks());
+    }
+    SECTION("a warp counts at once") {
+        CHECK_FALSE(sees_at_once([&] { warp(foe, kThere); }));
+        CHECK(sees_at_once([&] { warp(eyes, kThere); }));
+    }
+    SECTION("a sensor that is switched counts at once, where its unit was") {
+        CHECK_FALSE(sees_at_once([&] { eyes.disable_intel("Vision"); }));
+        CHECK(sees_at_once([&] {
+            go(eyes, kThere);
+            eyes.enable_intel("Vision");
+        }));
+        CHECK_FALSE(looks());
+    }
+    SECTION("what is born is seen at once, and what dies sees to the end of the tick") {
+        osc::sim::Unit* born = nullptr;
+        CHECK(sees_at_once([&] {
+            born = &unit(1, kHere + 4);
+            sim.queue_destroy(eyes);
+        }));
+        CHECK((born->recon(0) & osc::sim::kReconLosNow) != 0);
+        CHECK_FALSE(looks());
+    }
+}
+
 TEST_CASE("the blip knows who has been seen, and who died while it was detected", "[fow]") {
     using Presentation = osc::sim::BlipSnapshot::Presentation;
     osc::sim::SimState sim(nullptr, nullptr);

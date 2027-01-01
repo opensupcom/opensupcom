@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -15,6 +17,13 @@ int glfw_key_to_vk(int key);
 /// What `event.KeyCode` has: a numbering of its own (exe 0x009a8eb0). Enter, Escape, Tab,
 /// Space, letters and digits are the same in both; F1 is 342 and Delete 127.
 int vk_to_key_code(int vk);
+
+/// And back: GLFW's keys for such a number, two for Shift. One that the numbering has not is a
+/// virtual-key code already (exe 0x009a92c0): FAF asks IsKeyDown for 16, 17 and 18.
+std::vector<int> glfw_keys_of(int key_code);
+
+/// The number of a key by its name in the original without the MKEY_, in any case.
+std::optional<int> key_code_by_name(std::string_view name);
 
 /// As keyNames.lua has it: 1 left, 2 right, 4 middle.
 int glfw_button_to_vk(int button);

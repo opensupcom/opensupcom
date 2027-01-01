@@ -10,7 +10,9 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <set>
+#include <utility>
 
 extern "C" {
 #include <lua.h>
@@ -99,6 +101,40 @@ int vk_to_key_code(int vk) {
     case 0xDE: return '\'';
     default:   return vk;
     }
+}
+
+std::vector<int> glfw_keys_of(int key_code) {
+    int vk = key_code;
+    if (key_code == 127 || key_code > 302)
+        for (int i = 0; i < 256; ++i)
+            if (vk_to_key_code(i) == key_code) vk = i;
+    std::vector<int> keys;
+    if (vk > 255) return keys;
+    for (int key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key) {
+        const bool same = key == GLFW_KEY_SPACE || (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z');
+        if (glfw_key_to_vk(key) == vk && (key != vk || same)) keys.push_back(key); // else GLFW has no such key
+    }
+    return keys;
+}
+
+std::optional<int> key_code_by_name(std::string_view name) {
+    std::string upper(name);
+    std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    constexpr std::pair<std::string_view, int> kAlone[] = {
+        {"BACK", 8}, {"TAB", 9}, {"RETURN", 13}, {"ESCAPE", 27}, {"SPACE", 32}, {"DELETE", 127}};
+    for (const auto& [known, code] : kAlone)
+        if (upper == known) return code;
+    // ALT is a number that no key has, there too: the scripts ask for MENU.
+    constexpr std::string_view kFrom300[] = {
+        "START", "LBUTTON", "RBUTTON", "CANCEL", "MBUTTON", "CLEAR", "SHIFT", "ALT", "CONTROL", "MENU",
+        "PAUSE", "CAPITAL", "PRIOR", "NEXT", "END", "HOME", "LEFT", "UP", "RIGHT", "DOWN",
+        "SELECT", "PRINT", "EXECUTE", "SNAPSHOT", "INSERT", "HELP",
+        "NUMPAD0", "NUMPAD1", "NUMPAD2", "NUMPAD3", "NUMPAD4", "NUMPAD5", "NUMPAD6", "NUMPAD7", "NUMPAD8", "NUMPAD9",
+        "MULTIPLY", "ADD", "SEPARATOR", "SUBTRACT", "DECIMAL", "DIVIDE",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
+    const auto* at = std::ranges::find(kFrom300, upper);
+    if (at == std::end(kFrom300)) return std::nullopt;
+    return 300 + static_cast<int>(at - std::begin(kFrom300));
 }
 
 int glfw_button_to_key_code(int button) {

@@ -82,10 +82,10 @@ TEST_CASE("global tranche resolves all eight fallback thunks",
 local implemented = {
     'DrawCircle','DrawLine','DrawLinePop','SetArmyColorIndex',
     'SubmitXMLArmyStats','FlushIntelInRect','IssueFactoryAssist','SplitProp',
-    'CheatsEnabled','IsBlip',
+    'CheatsEnabled','IsBlip','IssuePause','IssueDestroySelf','IssueTeleportToBeacon',
 }
 for _, name in implemented do assert(type(rawget(_G,name)) == 'function') end
-local deleted = {'IssuePause','SimConExecute'}
+local deleted = {'SimConExecute'}
 for _, name in deleted do assert(rawget(_G,name) == nil) end
 )"));
 }

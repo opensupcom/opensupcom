@@ -44,6 +44,8 @@ inline constexpr CommandName kCommandNames[] = {
     {CommandType::Upgrade,           27, "Upgrade",           nullptr},
     {CommandType::Script,            28, "Script",            "RULEUCC_Script"},
     {CommandType::AssistCommander,   29, "AssistCommander",   nullptr},
+    {CommandType::KillSelf,          30, "KillSelf",          nullptr},
+    {CommandType::DestroySelf,       31, "DestroySelf",       nullptr},
     {CommandType::Sacrifice,         32, "Sacrifice",         "RULEUCC_Sacrifice"},
     {CommandType::Pause,             33, "Pause",             nullptr},
     {CommandType::Overcharge,        34, "OverCharge",        "RULEUCC_Overcharge"},

@@ -1,0 +1,6 @@
+# For tests/run_tsan_smoke.sh. Only what is not ours: these libraries are built without ThreadSanitizer, so it
+# cannot see how their own threads agree.
+race:libMoltenVK.dylib
+race:AGXMetal
+# Volumes that its own thread reads while they are set; it takes one or the other.
+race:ma_gainer_process_pcm_frames

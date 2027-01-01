@@ -45,6 +45,35 @@ The front end and a match have different lifetimes. `AppRuntime` and
 the tests that need a running engine are still compiled into the main executable, and
 some of a match's state lives as long as the program.
 
+## The match beside the drawing
+
+With `"match": {"ownThread": true}` in `config.json`, or `--match-thread on`, the match is calculated on a thread of
+its own, as in the original. Without it a beat and the frames take turns on one thread. That is what the tests without a
+window, their pictures and a network match do in any case, and it is off for players until it has been played enough.
+
+Two things are never at the same time: a beat, and anything that asks the match. A frame goes like this:
+
+1. It waits for the image that it will draw into, which with vertical sync is most of its time.
+2. Is the beat over? Then the match rests until the end of the frame. The interface's scripts hear of the beat, get
+   what was clicked and typed, and may ask the match and change it as on one thread.
+3. The next picture is drawn when its time has come, 0.1 s after the one before, and not when it is ready. So the
+   drawing is one beat behind the match, and an order is seen in the same frame because its line is written into the
+   picture that is on the screen.
+4. The last thing in the frame is to begin the next beat, when it is due.
+
+If the beat of step 2 is not over, the frame only draws. The camera goes on, clicks and keys wait for the next frame,
+and if the next picture should have been there by now, the units stand still until it is.
+
+What keeps the two apart: `MatchThread` (`core/`) has one owner of the match at a time and hands over with it whatever
+it has written; `picture::Picture` never changes once somebody has it; `lua::match_of()` is the only way from the
+interface's Lua state to the match, and it says so in the log and waits when somebody comes at the wrong time. Whoever
+adds something to a frame outside of step 2 can only use the picture. `BeatClock` decides when a beat begins and when
+it is shown. `"beginLater": 40` in the same place of `config.json` lets it wait 40 ms for orders, which are carried out
+so much sooner, and leaves the beat 60 ms.
+
+The match is the same in both ways, to the last bit: a tick goes by what was sent before it and by nothing else.
+[Verification gates](../testing/gates.md) says how that is tested.
+
 ## Compatibility boundary
 
 The engine offers a function to the scripts because the original's program or FAF's
@@ -64,9 +93,10 @@ order that differs between computers would let a match drift apart, and
 ## What a picture is made of
 
 A frame is drawn in the order of the original: the sky, the ground, the bodies on it, effects and
-bodies under the water, the water, bodies that can be seen through, effects, and shields
-last. Which of these a body belongs to is not our choice; the game's shader files say it for
-each technique, and `src/blueprints/technique_table.cpp` has it.
+bodies under the water, the water, bodies that can be seen through, effects, and shields. Then come
+the fog and shimmering air, which bends a copy of all that. Which of these a body belongs to is not
+our choice; the game's shader files say it for each technique, and
+`src/blueprints/technique_table.cpp` has it.
 
 How far away a body is drawn is in its blueprint: as long as the view, at the depth of the
 body, is no more than 16 ogrids wider than the last `LODCutoff` of its mesh. The option Level Of

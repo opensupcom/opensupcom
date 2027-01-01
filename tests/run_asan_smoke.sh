@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# The unit tests and three short runs of the program with AddressSanitizer and UBSan. Slow, so
-# it is not in ctest.
+# The unit tests, three short runs of the program and two whole matches with AddressSanitizer and
+# UBSan. Slow, so it is not in ctest.
 #     set -a; source ./.opensupcom.env; set +a
 #     tests/run_asan_smoke.sh          # everything
-#     tests/run_asan_smoke.sh lobby    # one run: unit, frontend, skirmish, lobby
+#     tests/run_asan_smoke.sh lobby    # one run: unit, frontend, skirmish, lobby, matches
 # A run goes on after an error. The full reports are in $BUILD_DIR/asan-logs/<run>.log, and the
 # end of the output lists each error once with its count. Exit 1 on any error, 77 without a game
 # or a Vulkan driver.
+# The matches have to be those of the ordinary program: else one of the two reads what nobody has
+# written, which is another thing on every computer.
 #   BUILD_DIR   <repo>/build-asan; if it is configured already it stays as it is
+#   PLAIN_DIR   <repo>/build-rel, with the ordinary program of the same source
 #   ASAN_JOBS   6
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$REPO/build-asan}"
+PLAIN_DIR="${PLAIN_DIR:-$REPO/build-rel}"
 LOGS="$BUILD_DIR/asan-logs"
 MAP=/maps/SCMP_009/SCMP_009_scenario.lua
 
@@ -85,12 +89,43 @@ windowed() {  # like engine(), for runs that draw into a hidden window
     engine "$@" --capture-dir "$scratch/$1"
 }
 
-for name in ${@:-unit frontend skirmish lobby}; do
+# FAF's scripts keep the time of the clock, so its lua_state, and with it the total, differ in every run.
+checksums() { grep -a '^SYNC' "$1" | sed -E 's/ (total|lua_state)=[0-9a-f]+//g'; }
+
+match() {  # name, FAF's data, init file: 6000 ticks of computer players, by both programs
+    local name="$1" faf="$2" init="$3"
+    if [ ! -d "${OSC_FA_PATH:-}" ] || [ ! -f "$init" ] || [ ! -x "$PLAIN_DIR/opensupcom" ]; then
+        echo "== $name == SKIPPED: OSC_FA_PATH, an init file and $PLAIN_DIR/opensupcom are needed"
+        skipped=1
+        return
+    fi
+    local args=(--init "$init" --fa-path "$OSC_FA_PATH" --config "$scratch/$name.json" --map "$MAP"
+                --ai-skirmish --seed 4711 --sync-digest --ticks 6000)
+    export OSC_FAF_PATH="$faf"
+    run "$name" "$BUILD_DIR/opensupcom" "${args[@]}"
+    "$PLAIN_DIR/opensupcom" "${args[@]}" > "$LOGS/$name-plain.log" 2>&1 < /dev/null
+    checksums "$LOGS/$name.log" > "$scratch/here"
+    checksums "$LOGS/$name-plain.log" > "$scratch/plain"
+    if [ -s "$scratch/here" ] && cmp -s "$scratch/here" "$scratch/plain"; then
+        echo "   the same match as that of $PLAIN_DIR"
+    else
+        echo "   ANOTHER match than that of $PLAIN_DIR: $LOGS/$name-plain.log"
+        failed=1
+    fi
+}
+
+for name in ${@:-unit frontend skirmish lobby matches}; do
     case "$name" in
         unit)     run unit "$BUILD_DIR/tests/osc_tests" --order lex ;;
         frontend) windowed frontend --capture-frames 60,180 ;;
         skirmish) engine skirmish --map "$MAP" --ticks 200 ;;
         lobby)    windowed lobby --capture-lobby-launch --capture-frames 900 ;;
+        matches)
+            faf="${OSC_FAF_PATH:-}"
+            mkdir -p "$scratch/no-faf"
+            match match-vanilla "$scratch/no-faf" "$REPO/src/bootstrap/lua/init_retail.lua"
+            match match-faf "$faf" "${OSC_FAF_INIT:-}"
+            export OSC_FAF_PATH="$faf" ;;
         *) echo "unknown run '$name'" >&2; exit 2 ;;
     esac
 done

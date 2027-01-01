@@ -1,5 +1,6 @@
-// The init file against folders that a test makes: what it mounts, and what the
-// player's own fa_path.lua can and cannot change about it. No game is needed.
+// The init file against folders that a test makes: what it mounts, what the fa_path.lua of
+// FAF's client can and cannot change about it, and what it cannot do to the player's files. No
+// game is needed.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdlib>
@@ -46,6 +47,10 @@ struct Folders {
 
     void start(const std::string& fa_path_lua) {
         write(faf / "fa_path.lua", fa_path_lua + "GameType = 'faf'\n");
+        run();
+    }
+
+    void run() {
         osc::lua::LuaState init(osc::lua::StandardLibraries::OsIo);
         const auto done = osc::lua::InitLoader().execute_init(
             init, {faf / "bin" / "init_faf.lua", game, faf, ours}, vfs);
@@ -73,23 +78,38 @@ TEST_CASE("without a vault there is none, whatever fa_path.lua says", "[init][vf
     CHECK_FALSE(f.vfs.file_exists("/vault/map.txt"));
 }
 
-TEST_CASE("folders in fa_path.lua that are here do count", "[init][vfs]") {
+TEST_CASE("the game is where our settings say, and the maps where FAF's client has them", "[init][vfs]") {
     Folders f("named-here");
     write(f.vault / "map.txt", "x");
     write(f.root / "maps" / "mine.txt", "x");
     f.start("fa_path = '" + f.other.generic_string() + "'\ncustom_vault_path = '" +
             (f.root / "maps").generic_string() + "'\n");
-    CHECK(f.vfs.file_exists("/other.txt"));
-    CHECK_FALSE(f.vfs.file_exists("/ours.txt"));
+    CHECK(f.vfs.file_exists("/ours.txt"));
+    CHECK_FALSE(f.vfs.file_exists("/other.txt"));
     CHECK(f.vfs.file_exists("/vault/mine.txt"));
     CHECK_FALSE(f.vfs.file_exists("/vault/map.txt"));
+}
+
+TEST_CASE("without fa_path.lua, or with half of it, FAF starts and nobody writes that file", "[init][vfs]") {
+    Folders f("no-client");
+    write(f.vault / "map.txt", "x");
+    // The rest of the init file asks for GameType, which the engine has set as well.
+    for (const std::string half : {"", "fa_path = \"C:\\\\Games\\\\Forg"}) {
+        fs::remove(f.faf / "fa_path.lua");
+        if (!half.empty()) write(f.faf / "fa_path.lua", half);
+        f.vfs = {};
+        f.run();
+        CHECK(f.vfs.file_exists("/ours.txt"));
+        CHECK(f.vfs.file_exists("/vault/map.txt"));
+        CHECK(fs::exists(f.faf / "fa_path.lua") == !half.empty());
+    }
 }
 
 TEST_CASE("an init file that empties a folder in LOCAL_APPDATA empties ours", "[init][sandbox]") {
     // FAF's does so with the cache of the original game, which is the player's. The home folder
     // is made up. Windows does not go by it, so the name in it is one that no program has.
     Folders f("local-appdata");
-    const fs::path home = f.root / "home", cache = "OpenSupcom test of the init file/cache";
+    const fs::path home = f.root / "home", cache = "Gas Powered Games/OpenSupcom test/cache";
 #ifdef _WIN32
     const osc::test::ScopedEnv system("LOCALAPPDATA", home.string().c_str());
     const fs::path theirs = home / cache;
@@ -126,7 +146,9 @@ TEST_CASE("folders and files have names in any letters", "[init][vfs]") {
     Folders f("letters");
     const fs::path home = f.root / exact;
     write(home / "maps" / exact / "map.txt", "a map");
-    write(home / "gone" / exact, "x");
+    // The one folder in which the init file may delete something.
+    const fs::path gone = f.ours / "Gas Powered Games" / exact;
+    write(gone, "x");
     const osc::test::ScopedEnv environment("OSC_TEST_HOME", home.string().c_str());
     CHECK(fs::path(std::getenv("OSC_TEST_HOME")) == home);
 
@@ -137,8 +159,8 @@ TEST_CASE("folders and files have names in any letters", "[init][vfs]") {
             "local file = io.open(custom_vault_path .. '/' .. found[1] .. '/map.txt', 'rb')\n"
             "if not file or file:read('*a') != 'a map' then error('io.open') end\n"
             "file:close()\n"
-            "if not os.remove('" + home.generic_string() + "/gone/" + name + "') then error('os.remove') end\n");
-    CHECK_FALSE(fs::exists(home / "gone" / exact));
+            "if not os.remove(SHGetFolderPath('LOCAL_APPDATA') .. 'Gas Powered Games/" + name + "') then error('os.remove') end\n");
+    CHECK_FALSE(fs::exists(gone));
     CHECK(f.vfs.file_exists("/vault/" + name + "/map.txt"));
     const auto map = f.vfs.read_file("/vault/" + name + "/map.txt");
     CHECK((map && std::string(map->begin(), map->end()) == "a map"));

@@ -12,9 +12,11 @@
 #include "sim/sim_state.hpp"
 #include "vfs/virtual_file_system.hpp"
 
+#include <spdlog/fmt/ranges.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <fstream>
 #include <initializer_list>
@@ -125,7 +127,7 @@ void ReplayRecorder::ticked(const sim::SimState& sim) {
     game_over_ = sim.game_ended();
     if (!file_ || last_tick_ % kTicksPerChecksum != 0) return;
     PROFILE_ZONE("Replay::checksum");
-    write(replay_checksum(last_tick_, sim.compute_sync_checksum()));
+    write(replay_checksum(last_tick_, sim.compute_sync_parts()));
 }
 
 bool ReplayRecorder::copy_to(const fs::path& file) const {
@@ -186,11 +188,36 @@ std::string record_file(const cli::CommandLine& args) { return args.text("--reco
 
 // -- Playing --
 
+namespace {
+
+/// What whoever reads the log calls each part of a match.
+constexpr std::array<const char*, sim::SyncParts::Count> kPartNames = {
+    "chance and what was made",
+    "mass and energy",
+    "places and health",
+    "orders",
+    "weapons",
+    "scripts",
+};
+
+} // namespace
+
 void ReplayPlayer::compare(const sim::SimState& sim) {
     const u32 tick = sim.tick_count();
     if (parted_ || tick % kTicksPerChecksum != 0) return;
     const size_t at = tick / kTicksPerChecksum;
-    if (at < replay_.checksums.size() && replay_.checksums[at] != sim.compute_sync_checksum()) parted_ = tick;
+    if (at >= replay_.checksums.size()) return;
+    const sim::SyncParts here = sim.compute_sync_parts(), &recorded = replay_.checksums[at];
+    const bool scripts_agree = here.of[sim::SyncParts::Scripts] == recorded.of[sim::SyncParts::Scripts];
+    if (here.together() != recorded.together()) {
+        parted_ = tick;
+        for (size_t part = 0; part < sim::SyncParts::Count; ++part) {
+            // Who watches another army than the player did has other threads all the time.
+            if (part == sim::SyncParts::Scripts && !scripts_agreed_) continue;
+            (here.of[part] == recorded.of[part] ? same_ : other_).push_back(kPartNames[part]);
+        }
+    }
+    scripts_agreed_ = scripts_agree;
 }
 
 void ReplayPlayer::tick(sim::SimState& sim) {
@@ -202,11 +229,21 @@ void ReplayPlayer::tick(sim::SimState& sim) {
     compare(sim);
 }
 
+std::string ReplayPlayer::how_it_parted() const {
+    if (!parted_) return "";
+    std::string text =
+        fmt::format("From tick {} on ({}) this is not the match that was recorded", *parted_, time_of(*parted_));
+    if (*parted_ > 0) text += fmt::format(", and at tick {} it still was", *parted_ - kTicksPerChecksum);
+    text += fmt::format(". What differs: {}.", fmt::join(other_, ", "));
+    if (!same_.empty()) text += fmt::format(" What is still the same: {}.", fmt::join(same_, ", "));
+    return text;
+}
+
 bool ReplayPlayer::over(const sim::SimState& sim) const { return sim.tick_count() >= replay_.last_tick; }
 
 void ReplayPlayer::log_end(const sim::SimState& sim) const {
     if (parted_)
-        spdlog::error("From tick {} on ({}) this is not the match that was recorded", *parted_, time_of(*parted_));
+        spdlog::error("{}", how_it_parted());
     else if (over(sim))
         spdlog::info("The replay is the match that was recorded, to its last tick {} ({}): {} inputs, {} "
                      "checksums. {}",

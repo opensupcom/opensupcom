@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "one_tick.hpp"
 
 #include "lua/lua_state.hpp"
@@ -211,6 +212,9 @@ TEST_CASE("Patrol staging reserves lands refuels departs and retains the parent 
     a.set_fuel_use_time(100); a.set_fuel_recharge_rate(2); a.set_fuel_ratio(.1f);
     a.add_command_cap("RULEUCC_Dock");
     a.air_destination_parameters().start_turn_distance=9;
+    // A script may lower the most that it can have below what it has. The original compares for equal and
+    // keeps it on the pad for ever (FAF's patch RefuelUndockFix.hook).
+    a.set_max_health(GENERATE(100.0f,80.0f));
     osc::sim::UnitCommand patrol;
     patrol.type=osc::sim::CommandType::Patrol; patrol.target_pos={8,18,100}; patrol.command_id=77;
     a.push_command(patrol,true);

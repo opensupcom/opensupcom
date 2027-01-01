@@ -23,8 +23,7 @@ set(faf_env --unset=OSC_FAF_PATH)
 set(says "\\[profile\\] vanilla-exe")
 if(PROFILE STREQUAL "faf")
     # A FAF folder as it comes from a Windows computer: its archives, what starts it, and
-    # its client's settings, which name folders of that computer. No maps. A folder of our
-    # own, because the setup screen writes into it.
+    # its client's settings, which name folders of that computer. No maps.
     get_filename_component(bin "${INIT}" DIRECTORY)
     get_filename_component(tree "${bin}" DIRECTORY)
     set(FAF "${WORKDIR}/FAF Björn")
@@ -88,13 +87,15 @@ endif()
 expect_menu(first)
 
 if(PROFILE STREQUAL "faf")
-    # What the client wrote is still there, and the game's folder is ours.
-    file(READ "${FAF}/fa_path.lua" written)
-    if(NOT written MATCHES "GameVersion" OR NOT written MATCHES "fa_path = '[^\n]*'")
-        message(FATAL_ERROR "fa_path.lua after setup:\n${written}")
+    # The game was found all the same, and nothing was written into the client's folder.
+    file(GLOB_RECURSE there RELATIVE "${FAF}" "${FAF}/bin/*" "${FAF}/fa_path*")
+    file(SHA256 "${client}" before)
+    file(SHA256 "${FAF}/fa_path.lua" after)
+    if(NOT there STREQUAL "bin/init_faf.lua;fa_path.lua" OR NOT after STREQUAL before)
+        message(FATAL_ERROR "the FAF folder is another one after the setup: ${there}")
     endif()
-    # The folder is brought up to date from the other computer, with its settings.
-    file(COPY_FILE "${client}" "${FAF}/fa_path.lua")
+    # Also without that file.
+    file(REMOVE "${FAF}/fa_path.lua")
 endif()
 
 start(second --unset=OSC_FAF_PATH --capture-frames 300 --capture-dir "${WORKDIR}/second")

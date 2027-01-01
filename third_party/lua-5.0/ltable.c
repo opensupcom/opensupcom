@@ -49,9 +49,11 @@
 #define toobig(x)	((((x)-1) >> MAXBITS) != 0)
 
 
-/* function to convert a lua_Number to int (with any rounding method) */
+/* function to convert a lua_Number to int (with any rounding method). What has no int gives the smallest
+** one, which is never equal to it, so that such a key is looked for by its value on every processor */
 #ifndef lua_number2int
-#define lua_number2int(i,n)	((i)=(int)(n))
+#define lua_number2int(i,n) \
+	((i) = ((n) >= -2147483648.0f && (n) < 2147483648.0f) ? (int)(n) : (-2147483647 - 1))
 #endif
 
 
@@ -329,7 +331,7 @@ static void rehash (lua_State *L, Table *t) {
 Table *luaH_new (lua_State *L, int narray, int lnhash) {
   Table *t = luaM_new(L, Table);
   luaC_link(L, valtogco(t), LUA_TTABLE);
-  t->metatable = hvalue(defaultmeta(L));
+  t->metatable = cast(Table *, defaultmeta(L)->value.gc);  /* none yet for the first */
   t->flags = cast(lu_byte, ~0);
   /* temporary values (kept only if some malloc fails) */
   t->array = NULL;

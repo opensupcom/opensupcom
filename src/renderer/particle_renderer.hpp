@@ -28,6 +28,8 @@ struct ParticleTextureStats {
 };
 
 /// Draws particles and trails, by their textures and the way they are blended.
+/// Those that bend what is behind them (_REFRACT) come apart from the others: they need a copy
+/// of the scene, so the renderer asks bends() first and calls render_bends() when it has one.
 class ParticleRenderer {
 public:
     void init(VkDevice device, VmaAllocator allocator,
@@ -48,6 +50,13 @@ public:
     /// the water surface for what lies under it, after it for the rest.
     void render(VkCommandBuffer cmd, VkDescriptorSet scene_ubo_ds, u32 fi,
                 bool below_water = false);
+
+    /// Is there one that bends the scene?
+    bool bends() const { return !bend_groups_.empty(); }
+    u32 bending() const; ///< how many
+    /// `scene_behind` is a texture as large as the picture, with all that is drawn so far.
+    void render_bends(VkCommandBuffer cmd, VkDescriptorSet scene_ubo_ds,
+                      VkDescriptorSet scene_behind, u32 fi);
 
     void destroy(VkDevice device, VmaAllocator allocator);
 
@@ -77,10 +86,13 @@ private:
     static constexpr u32 BLEND_MODES = ParticleBlend_PremodAlpha + 1;
     using BlendPipelines = std::array<VkPipeline, BLEND_MODES>;
     static VkPipeline for_mode(const BlendPipelines& pipelines, u32 mode);
+    void draw(VkCommandBuffer cmd, VkPipelineLayout layout, const DrawGroup& group, u32 fi);
 
     BlendPipelines ramp_pipelines_{};
     VkPipeline light_additive_pipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkPipeline bend_pipeline_ = VK_NULL_HANDLE;
+    VkPipelineLayout bend_layout_ = VK_NULL_HANDLE;
     BlendPipelines trail_pipelines_{};
     VkPipelineLayout trail_layout_ = VK_NULL_HANDLE;
 
@@ -88,6 +100,7 @@ private:
     GrowingBuffer trail_vertices_;
 
     std::vector<DrawGroup> groups_;
+    std::vector<DrawGroup> bend_groups_;
     std::vector<TrailDrawGroup> trail_groups_;
     u32 draw_count_ = 0;
     u32 instance_count_ = 0;

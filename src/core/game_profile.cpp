@@ -11,6 +11,8 @@ bool faf_air_skips_ground_contact() { return game_profile()==GameProfile::FafExe
 bool faf_landing_on_water_by_category() { return game_profile() == GameProfile::FafExe; }
 bool faf_cargo_weighs_nothing() { return game_profile() == GameProfile::FafExe; }
 bool faf_reclaims_only_what_obstructs() { return game_profile() == GameProfile::FafExe; }
+bool faf_mends_shields_as_paid() { return game_profile() == GameProfile::FafExe; }
+bool faf_mends_no_shield_that_is_off() { return game_profile() == GameProfile::FafExe; }
 bool faf_path_army_budget() { return game_profile() == GameProfile::FafExe; }
 namespace {
 
@@ -92,6 +94,7 @@ bool faf_mass_deposit_draws_templates() {
 bool faf_ground_before_water() {
     return g_profile == GameProfile::FafExe;
 }
+bool faf_ground_beyond_the_map() { return g_profile == GameProfile::FafExe; }
 bool faf_unitview_ability_autodetect() {
     return g_profile == GameProfile::FafExe;
 }

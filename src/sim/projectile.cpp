@@ -509,6 +509,8 @@ void Projectile::update(f64 dt, EntityRegistry& registry, lua_State* L,
     }
 
     fly(dt, registry, L, terrain);
+    if (scale_velocity.x != 0 || scale_velocity.y != 0 || scale_velocity.z != 0) // exe 0x006a2973
+        set_scale(scale_x() + 0.1f * scale_velocity.x, scale_y() + 0.1f * scale_velocity.y, scale_z() + 0.1f * scale_velocity.z);
 
     // Its life ends after its last move: only when it met nothing is the tick compared with its
     // last one (exe 0x006a2f93).
@@ -712,21 +714,16 @@ void Projectile::fly(f64 dt, EntityRegistry& registry, lua_State* L,
                           angular_velocity.z * angular_velocity.z;
     // RotationalVelocity (exe 0x006a2d94). About the nose under VelocityAlign or TrackTarget,
     // about its own up under StayUpright, else about the axis it was given, always at the same
-    // rate. The axis is in the frame of the body and the rate in radians a second.
+    // rate. The axis is in the frame of the body and the rate in radians a second. It stays what it
+    // has become: a script that takes VelocityAlign away has one that rolls on.
     if (rot_rate2 > 0.0f) {
         const f32 rate = std::sqrt(rot_rate2);
-        Vector3 axis;
-        if (velocity_align || tracking) {
-            axis = {0, 0, 1};  // roll about the nose
-        } else if (stay_upright) {
-            axis = {0, 1, 0};  // yaw about own up
-        } else {
-            axis = {angular_velocity.x / rate, angular_velocity.y / rate,
-                    angular_velocity.z / rate};  // free tumble
-        }
+        if (velocity_align || tracking) angular_velocity = {0, 0, rate};
+        else if (stay_upright) angular_velocity = {0, rate, 0};
         const f32 half = rate * static_cast<f32>(dt) * 0.5f;
         const auto [s, c] = maths::sincos(half);
-        const Quaternion delta{axis.x * s, axis.y * s, axis.z * s, c};
+        const Quaternion delta{angular_velocity.x / rate * s, angular_velocity.y / rate * s,
+                               angular_velocity.z / rate * s, c};
         turn = quat_multiply(turn, delta);
     }
     set_orientation(turn);
@@ -746,13 +743,15 @@ void Projectile::fly(f64 dt, EntityRegistry& registry, lua_State* L,
             delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
         const f32 hit_dist = terrain_hit_distance(from, pos, *terrain);
         if (hit_dist <= step_len) {
-            terrain_hit = true;
-            terrain_t = step_len > 1e-4f
-                            ? std::clamp(hit_dist / step_len, 0.0f, 1.0f)
-                            : 0.0f;
-            terrain_at = Vector3{from.x + delta.x * terrain_t,
-                                 from.y + delta.y * terrain_t,
-                                 from.z + delta.z * terrain_t};
+            const f32 t = step_len > 1e-4f ? std::clamp(hit_dist / step_len, 0.0f, 1.0f) : 0.0f;
+            const Vector3 at{from.x + delta.x * t, from.y + delta.y * t, from.z + delta.z * t};
+            if (faf_ground_beyond_the_map() ||
+                (at.x >= 0 && at.z >= 0 && at.x <= static_cast<f32>(terrain->map_width()) &&
+                 at.z <= static_cast<f32>(terrain->map_height()))) {
+                terrain_hit = true;
+                terrain_t = t;
+                terrain_at = at;
+            }
         }
     }
 

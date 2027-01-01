@@ -71,7 +71,7 @@ struct ParticleBatch;
 struct EmitterState {
     const EmitterBlueprintData* blueprint = nullptr;
     // The blueprint's parameter block with whatever ScaleEmitter, SetEmitterParam and
-    // SetEmitterCurveParam replaced in it.
+    // those for curves replaced in it.
     sim::EmitterParams params{};
     std::vector<std::pair<sim::EmitterCurveId, EmitterCurve>> replaced_curves;
     u32 param_revision = 0; // Effect::revision already copied
@@ -320,7 +320,9 @@ private:
     static void add_particle(EmitterState& es, const Particle& p);
     static void drop_ended(EmitterState& es, f64 now);
     ParticleBatch* batch_of(const EmitterState& es);
-    void add_instances(const EmitterState& es, const Frustum* frustum);
+    /// `each_in_sight`: without those of its particles that are not in the picture. For what
+    /// bends the scene, because one of them is enough to have the scene copied.
+    void add_instances(const EmitterState& es, const Frustum* frustum, bool each_in_sight);
     void add_ribbon(const EmitterState& es, u32 batch_offset);
     void add_light(const LightParticleState& light);
     bool within_lod(const EmitterState& es) const;

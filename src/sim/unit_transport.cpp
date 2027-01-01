@@ -195,7 +195,11 @@ void Unit::begin_transport_order(const UnitCommand& cmd, SimContext& ctx) {
         break;
     case CommandType::TransportUnload:
     case CommandType::TransportUnloadSpecific:
-        if (has_transport_controller()) begin_unload(cmd.target_pos, together, ctx);
+        if (has_transport_controller()) {
+            // At a unit: where that is by now, and nowhere if it is gone (0x005e9560).
+            const auto* at = ctx.registry.find(cmd.target_id);
+            if (at || !cmd.target_id) begin_unload(at ? at->position() : cmd.target_pos, together, ctx);
+        }
         break;
     case CommandType::Ferry: begin_ferry(cmd, ctx); break;
     case CommandType::AssistMove:

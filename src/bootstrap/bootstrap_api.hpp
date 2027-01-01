@@ -46,8 +46,7 @@ public:
     virtual bool browse(content::RootKind kind) = 0;
     virtual platform::DirectoryPicker::Result poll_browse() = 0;
 
-    // Saves and goes on: config.json, then <fafRoot>/fa_path.lua, by which FAF's init file
-    // finds the game, then Validated. False if anything failed; report() says what, and the
+    // Saves config.json and goes on: Validated. False if anything failed; report() says what, and the
     // screen stays.
     virtual bool apply() = 0;
 

@@ -39,17 +39,32 @@ else()
 endif()
 
 # AddressSanitizer and UBSan, for tests/run_asan_smoke.sh. Slow. It goes on after an error
-# unless ASAN_OPTIONS says otherwise.
+# unless ASAN_OPTIONS says otherwise. A float that fits no whole number is another one on ARM
+# than on Intel; and variables that nobody has set begin with a pattern, so that a match that
+# reads one comes out another.
 option(OSC_ENABLE_ASAN "Build with AddressSanitizer + UBSan" OFF)
 if(OSC_ENABLE_ASAN)
     add_compile_definitions(OSC_SANITIZERS=1)
     if(MSVC)
         add_compile_options(/fsanitize=address /Zi)
     else()
-        add_compile_options(-fsanitize=address,undefined
-            -fsanitize-recover=address -fno-omit-frame-pointer -g)
+        add_compile_options(-fsanitize=address,undefined,float-cast-overflow
+            -fsanitize-recover=address -fno-omit-frame-pointer -g
+            -ftrivial-auto-var-init=pattern)
         add_link_options(-fsanitize=address,undefined)
     endif()
+endif()
+
+# ThreadSanitizer, for tests/run_tsan_smoke.sh: two threads at the same memory without an order between
+# them. Very slow.
+option(OSC_ENABLE_TSAN "Build with ThreadSanitizer" OFF)
+if(OSC_ENABLE_TSAN)
+    if(MSVC OR OSC_ENABLE_ASAN)
+        message(FATAL_ERROR "OSC_ENABLE_TSAN needs Clang or GCC, and a build without OSC_ENABLE_ASAN")
+    endif()
+    add_compile_definitions(OSC_SANITIZERS=1)
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=thread)
 endif()
 
 # The build packs small archives for the tests with it, and most tests run it.
@@ -116,6 +131,7 @@ add_subdirectory(src/bootstrap)
 add_executable(opensupcom
     src/main.cpp
     src/setup_screen.cpp
+    src/match_beat.cpp
     src/windowed_session.cpp
     src/diagnostics/aa_contract_gate.cpp
     src/diagnostics/ai_suite.cpp

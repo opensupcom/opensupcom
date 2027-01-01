@@ -2,6 +2,7 @@
 // itself, without weapons and blueprints, so that nothing of theirs comes in between.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "drawn_match.hpp"
 #include "lua/lua_state.hpp"
@@ -624,24 +625,51 @@ TEST_CASE("SetBallisticAcceleration(x,y,z) takes Y, not X",
     CHECK(p->ballistic_accel == -3.25f);
 }
 
-// SetScaleVelocity takes one number or three.
-TEST_CASE("SetScaleVelocity scales per axis when given three",
+// SetScaleVelocity takes one number or three. It lets the thing grow and leaves its flight alone.
+TEST_CASE("SetScaleVelocity lets a projectile grow, and does not change how it flies",
           "[projectile][physics][contract]") {
     Fixture f;
     flat_terrain(f.sim);
     auto* p = make_probe(f.sim, f.lua, "proj");
+    p->set_position({10.0f, 20.0f, 10.0f});
+    p->velocity = {1.0f, 0.0f, 0.0f};
+    p->collide_entity = false;
+    p->set_scale(1.0f, 1.0f, 1.0f);
 
-    p->velocity = {1.0f, 1.0f, 1.0f};
     REQUIRE(f.lua.do_string("proj:SetScaleVelocity(2, 3, 4) return true").ok());
-    CHECK(p->velocity.x == 2.0f);
-    CHECK(p->velocity.y == 3.0f);
-    CHECK(p->velocity.z == 4.0f);
+    tick_n(f.sim, f.lua, 10);
+    CHECK(p->velocity.x == 1.0f);
+    CHECK(std::abs(p->scale_x() - 3.0f) < 0.001f);
+    CHECK(std::abs(p->scale_y() - 4.0f) < 0.001f);
+    CHECK(std::abs(p->scale_z() - 5.0f) < 0.001f);
 
-    p->velocity = {1.0f, 1.0f, 1.0f};
-    REQUIRE(f.lua.do_string("proj:SetScaleVelocity(5) return true").ok());
-    CHECK(p->velocity.x == 5.0f);
-    CHECK(p->velocity.y == 5.0f);
-    CHECK(p->velocity.z == 5.0f);
+    REQUIRE(f.lua.do_string("proj:SetScaleVelocity(-1) return true").ok());
+    tick_n(f.sim, f.lua, 10);
+    CHECK(std::abs(p->scale_x() - 2.0f) < 0.001f);
+    CHECK(std::abs(p->scale_z() - 4.0f) < 0.001f);
+}
+
+// The fire of the UEF's nuclear explosion: ten of these in a ring, which the script turns along it after a second. They
+// roll on about their own noses then, and throw the fire inwards, and outwards, and inwards.
+TEST_CASE("a projectile rolls on about its nose when VelocityAlign is taken away", "[projectile][physics][contract]") {
+    Fixture f;
+    flat_terrain(f.sim);
+    auto* p = make_probe(f.sim, f.lua, "proj");
+    p->set_position({10.0f, 20.0f, 10.0f});
+    p->velocity = {1.0f, 0.0f, 0.0f};
+    p->collide_entity = false;
+    p->velocity_align = true;
+    p->angular_velocity = {0.6f, 0.8f, 0.0f}; // as it was drawn, 1 radian a second
+    tick_n(f.sim, f.lua, 5);
+
+    REQUIRE(f.lua.do_string("proj:SetVelocityAlign(false) return true").ok());
+    p->set_orientation(osc::sim::orientation_facing({0, 0, 1}));
+    tick_n(f.sim, f.lua, 10);
+    const auto nose = osc::sim::quat_rotate(p->orientation(), osc::Vector3{0, 0, 1});
+    CHECK(std::abs(nose.z - 1.0f) < 0.001f);
+    const auto side = osc::sim::quat_rotate(p->orientation(), osc::Vector3{1, 0, 0});
+    CHECK(std::abs(side.x - std::cos(1.0f)) < 0.001f);
+    CHECK(std::abs(side.y - std::sin(1.0f)) < 0.001f);
 }
 
 // There is no drag: nothing but MaxSpeed ever takes speed away.
@@ -1289,6 +1317,28 @@ TEST_CASE("ChangeDetonateAboveHeight(-1) reverts to the blueprint",
 }
 
 // The ground stops it.
+// The ridge is at the edge, so what flies out below its top has to know how high the ground is there.
+TEST_CASE("a shell that leaves the map meets the ground out there in FAF only",
+          "[projectile][physics][contract]") {
+    const auto saved = osc::game_profile();
+    const auto profile = GENERATE(osc::GameProfile::VanillaExe, osc::GameProfile::FafExe);
+    osc::set_game_profile(profile);
+    Fixture f;
+    ridge_terrain(f.sim, 0, 300); // 30 ogrids high all over
+    auto* p = make_probe(f.sim, f.lua, "proj");
+    p->set_position({126.0f, 34.0f, 10.0f});
+    p->velocity = {40.0f, -20.0f, 0.0f}; // over the edge in the first tick, down to 30 in the second
+    p->collide_entity = false;
+    p->set_lifetime(1.0f, f.sim.tick_count());
+    tick_n(f.sim, f.lua, 12);
+    CHECK(lua_int(f.lua, "__osc_impacts") == 1);
+    const bool faf = profile == osc::GameProfile::FafExe;
+    CHECK(lua_str(f.lua, "__osc_impact_type") == (faf ? "Terrain" : "Air"));
+    // Told in the tick after the one that takes it to the ground, or when its second is over.
+    CHECK((lua_int(f.lua, "__osc_impact_tick") < 5) == faf);
+    osc::set_game_profile(saved);
+}
+
 TEST_CASE("a projectile fired into a ridge impacts 'Terrain'",
           "[projectile][physics][contract]") {
     Fixture f;

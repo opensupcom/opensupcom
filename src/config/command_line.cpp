@@ -54,6 +54,10 @@ const std::vector<Option>& options() {
          "settings file, instead of the player's own"},
         {"--log-level", Text, Game, Needs::Nothing, false, "level",
          "trace, debug, info (default), warn or error"},
+        {"--match-thread", Text, Game, Needs::Nothing, false, "on|off",
+         "calculate the match beside the drawing (default: off)"},
+        {"--match-begin-later", Text, Game, Needs::Nothing, false, "ms",
+         "with that: how long a beat waits for orders before it begins (0 to 90)"},
         {"--map", Text, Game, Needs::Nothing, false, "path",
          "start on this *_scenario.lua, not in the main menu"},
         {"--ticks", Int, Game, Needs::Nothing, false, "n",
@@ -522,7 +526,8 @@ std::vector<std::string> CommandLine::lasting() const {
     std::vector<std::string> out;
     for (const std::string_view name :
          {"--fa-path", "--faf-data", "--content-profile", "--config", "--log-level", "--no-fow", "--no-fog",
-          "--no-decals", "--no-water", "--window-mode", "--width", "--height", "--show-window", "--lan"}) {
+          "--no-decals", "--no-water", "--window-mode", "--width", "--height", "--show-window", "--lan",
+          "--match-thread", "--match-begin-later"}) {
         const auto it = given_.find(row(name).name);
         if (it == given_.end()) continue;
         out.emplace_back(name);

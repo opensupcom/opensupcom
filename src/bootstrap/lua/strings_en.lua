@@ -19,10 +19,10 @@ BootstrapStrings.keys = {
     ["setup.intro.again"] = "What OpenSupcom plays with, and how it starts. You also get here when you hold the Option key while it starts.",
 
     ["field.fa.label"] = "Forged Alliance folder",
-    ["field.fa.help"]  = "The folder your Forged Alliance installation is in. OpenSupcom reads it and never modifies it.",
+    ["field.fa.help"]  = "The folder your Forged Alliance installation is in. OpenSupcom reads it and never changes it.",
 
     ["field.faf.label"] = "FAF data folder (optional)",
-    ["field.faf.help"]  = "Only needed to play with FAF content: the folder of the FAF client, with bin and gamedata in it. OpenSupcom writes one small file here.",
+    ["field.faf.help"]  = "Only needed to play with FAF content: the folder of the FAF client, with bin and gamedata in it. OpenSupcom reads it and never changes it.",
 
     ["button.browse"]      = "Browse...",
     ["button.browse.help"] = "Pick a folder using your system's folder chooser.",
@@ -117,8 +117,6 @@ BootstrapStrings.keys = {
 
     ["diag.faf_path_unset_for_faf_profile"] =
         "Choose a FAF data folder, or switch to Forged Alliance only.",
-    ["diag.faf_root_not_recordable"] =
-        "OpenSupcom cannot write to that FAF folder, so it cannot record where Forged Alliance is.",
     ["diag.profile_unchosen"] =
         "Choose whether to play Forged Alliance only, or Forged Alliance with FAF.",
     ["diag.validator_not_implemented"] =

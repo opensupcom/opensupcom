@@ -275,13 +275,15 @@ bool read_blueprint_string(lua_State* L, const std::string& bp_id,
 }
 
 bool read_blueprint_number(lua_State* L, const std::string& bp_id,
-                           const char* section, const char* key, f32& out) {
+                           std::initializer_list<const char*> path, f32& out) {
     if (!L || bp_id.empty()) return false;
 
     const int top = lua_gettop(L);
     lua_pushstring(L, "__blueprints");
     lua_rawget(L, LUA_GLOBALSINDEX);
-    for (const char* step : {bp_id.c_str(), section, key}) {
+    lua_pushstring(L, bp_id.c_str());
+    if (lua_istable(L, -2)) lua_gettable(L, -2);
+    for (const char* step : path) {
         if (!step) continue;
         if (!lua_istable(L, -1)) break;
         lua_pushstring(L, step);
@@ -291,6 +293,11 @@ bool read_blueprint_number(lua_State* L, const std::string& bp_id,
     if (found) out = static_cast<f32>(lua_tonumber(L, -1));
     lua_settop(L, top);
     return found;
+}
+
+bool read_blueprint_number(lua_State* L, const std::string& bp_id,
+                           const char* section, const char* key, f32& out) {
+    return read_blueprint_number(L, bp_id, {section, key}, out);
 }
 
 /// Has it a builder at all (CUnit+0x554, exe 0x006aca9f to 0x006acb52)? A guard does not
@@ -3132,6 +3139,16 @@ void Unit::carry_out_orders(f64 dt, bool on_its_way_to_a_pad, SimContext& ctx) {
             continue;
         }
 
+        case CommandType::KillSelf: // by its own hand and of no kind of damage (exe 0x00612320)
+            lua::kill_entity_through_lua(L, *this, this, "");
+            if (is_killed() || destroyed()) return;
+            drop_order(cmd);
+            continue;
+
+        case CommandType::DestroySelf: // what the scripts' Destroy does (exe 0x00610e94)
+            if (ctx.sim) ctx.sim->queue_destroy(*this);
+            return;
+
         case CommandType::AssistCommander:
             if (assist_commander(dt, econ_eff, ctx)) return;
             drop_order(cmd);
@@ -4686,7 +4703,7 @@ bool Unit::repair(u32 target_id, f64 dt, f32 efficiency, SimContext& ctx) {
     if (helps(command_queue_.front().type) && !under_way &&
         target->has_unit_state("Upgrading") && target->is_building())
         return repair(target->build_target_id(), dt, efficiency, ctx);
-    if (!needs_work(*target)) return false;
+    if (!needs_work(*target, registry, L)) return false;
 
     if (!under_way || task_.engaged)
         if (const auto there = walk_up(*target, ctx)) return *there;
@@ -5056,6 +5073,7 @@ void Unit::find_guard_work(Unit& guarded, bool helper, const SimContext& ctx) {
     if (!has_category("REPAIR") && !has_category("REBUILDER")) return;
     if (guarded.has_moved()) return;
     if (guarded.health() < guarded.max_health() ||
+        (guarded.hurt_shield(registry) && guarded.script_says(ctx.L, "ShieldIsOn")) || // (0x00619dc5)
         (!guarded.is_paused() && guarded.is_enhancing()))
         return set_out(CommandType::Repair, guarded.entity_id());
     const auto* focus = guarded.is_reclaiming() ? nullptr : registry.find(guarded.focus_entity_id());
@@ -5375,9 +5393,51 @@ bool Unit::has_closed_in_on(const WeaponTarget& target) const {
 }
 
 /// Is there anything a repairer could do for this unit?
-bool Unit::needs_work(const Unit& unit) const {
+bool Unit::needs_work(const Unit& unit, const EntityRegistry& registry, lua_State* L) const {
     return unit.is_being_built() || unit.health() < unit.max_health() || unit.is_enhancing() ||
-           unit.has_unit_state("SiloBuildingAmmo");
+           unit.has_unit_state("SiloBuildingAmmo") || unit.hurt_shield(registry) || unit.takes_fuel(L);
+}
+
+std::optional<f32> Unit::takes_fuel(lua_State* L) const {
+    f32 lasts = 0, rate = 0;
+    if (fuel_ratio_ >= 1 || !is_air_unit() ||
+        !read_blueprint_number(L, blueprint_id(), "Physics", "FuelUseTime", lasts) || lasts <= 0)
+        return std::nullopt;
+    read_blueprint_number(L, blueprint_id(), "Physics", "FuelRechargeRate", rate);
+    return rate / lasts * 0.1f;
+}
+
+Entity* Unit::hurt_shield(const EntityRegistry& registry) const {
+    if (!has_category("SHIELD")) return nullptr;
+    Entity* shield = registry.find(focus_entity_id_);
+    return shield && !shield->destroyed() && shield->health() < shield->max_health() ? shield : nullptr;
+}
+
+// Exe 0x005fca59 to 0x005fcb9e, FAF 0x005f5f89 with its patches ShieldRepairEfficiency and
+// ShieldRepairRegenFix.
+bool Unit::mend_shield(Unit& target, f32 efficiency, f32& work, EntityRegistry& registry, lua_State* L) {
+    if (!target.has_category("SHIELD") || !registry.find(target.focus_entity_id())) return true;
+    const bool hurt = target.health() < target.max_health();
+    if (!target.script_says(L, "ShieldIsOn")) {
+        if (!hurt) return false;
+        // The original asks only for a whole unit, and so mends the shield of a hurt one also while it
+        // is off or down.
+        if (faf_mends_no_shield_that_is_off()) return true;
+    }
+    Entity* shield = target.hurt_shield(registry);
+    if (!shield) return true;
+    f32 divisor = 1;
+    read_blueprint_number(L, target.blueprint_id(), {"Defense", "Shield", "RegenAssistMult"}, divisor);
+    if (divisor == 0) return true;
+    if (hurt) {
+        work *= 0.5f;
+        divisor *= 2;
+    }
+    f32 health = static_cast<f32>(script_number(L, *shield, "RegenRate")) * 0.1f * build_rate_;
+    // An army that can pay for a hundredth of the work gets the whole of this in the original.
+    if (faf_mends_shields_as_paid()) health *= efficiency;
+    shield->adjust_health(health / divisor, L);
+    return true;
 }
 
 bool Unit::start_repair(const UnitCommand& cmd, EntityRegistry& registry,
@@ -5388,11 +5448,12 @@ bool Unit::start_repair(const UnitCommand& cmd, EntityRegistry& registry,
 
     // A unit that is not finished stays a target at full health: the work raises both together
     // (FAF 0x005f9419).
-    if (!needs_work(*target_unit)) return false;
+    if (!needs_work(*target_unit, registry, L)) return false;
     // A guard helps with a missile when there is nothing else to do for the silo
     // (exe 0x0061a6b8).
-    const bool silo = target->health() >= target->max_health() &&
-                      !target_unit->is_being_built() && !target_unit->is_enhancing();
+    const bool silo = target->health() >= target->max_health() && !target_unit->is_being_built() &&
+                      !target_unit->is_enhancing() && !target_unit->hurt_shield(registry) &&
+                      !target_unit->takes_fuel(L);
     if (silo && (command_queue_.empty() || !helps(command_queue_.front().type)))
         return false;
 
@@ -5487,13 +5548,23 @@ bool Unit::progress_repair(f64 dt, EntityRegistry& registry, lua_State* L,
         return true;
     }
 
-    const f32 work = build_rate_ / static_cast<f32>(repair_build_time_) *
-                     static_cast<f32>(dt) * efficiency;
-    if (!helped->take_work(work, L)) {
+    f32 work = build_rate_ / static_cast<f32>(repair_build_time_) * static_cast<f32>(dt) * efficiency;
+    const bool hurt = helped->health() < helped->max_health();
+    const bool works_on = mend_shield(*helped, efficiency, work, registry, L);
+    // An aircraft on the ground gets fuel as well, the same from everyone and whatever the army pays (exe
+    // 0x005fcba8 to 0x005fcc41).
+    if (const auto fuel = works_on ? helped->takes_fuel(L) : std::nullopt) {
+        if (hurt) work *= 0.5f;
+        helped->fuel_ratio_ = std::min(1.0f, helped->fuel_ratio_ + (hurt ? *fuel * 0.5f : *fuel));
+    }
+    if (!works_on || !helped->take_work(work, L)) {
         end_task(L, registry, grid);
         return false;
     }
-    if (helped->is_being_built()) work_progress_ = helped->fraction_complete(); // (DLL 0x101e1f73)
+    // Of what is finished the health (exe 0x005fccee): the bar over the engineer, and the percentage in
+    // the panel of the unit.
+    work_progress_ = helped->is_being_built() ? helped->fraction_complete() // (DLL 0x101e1f73)
+                                              : helped->health() / helped->max_health();
     if (helped->is_being_built() && helped->fraction_complete() >= 1.0f) {
         // Whoever did the last bit, the unit is finished here. The repair ends as its own task.
         complete_build_target(target_id, registry, L, grid);
@@ -5502,8 +5573,8 @@ bool Unit::progress_repair(f64 dt, EntityRegistry& registry, lua_State* L,
 
     target = registry.find(target_id);
     if (!target || target->destroyed() ||
-        (target->health() >= target->max_health() &&
-         static_cast<Unit*>(target)->fraction_complete() >= 1.0f)) {
+        (target->health() >= target->max_health() && static_cast<Unit*>(target)->fraction_complete() >= 1.0f &&
+         !static_cast<Unit*>(target)->hurt_shield(registry) && !static_cast<Unit*>(target)->takes_fuel(L))) { // (0x005fcd0f)
         spdlog::debug("repair complete: entity #{} finished repairing #{}",
                      entity_id(), target_id);
         end_task(L, registry, grid);

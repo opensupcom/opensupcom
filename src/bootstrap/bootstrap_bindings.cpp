@@ -99,7 +99,6 @@ void push_validation(lua_State* L, const content::RootValidation& v) {
     set_field_bool(L, "usable", v.usable);
     set_field_string(L, "detectedProfile",
                      config::profile_name(v.detected_profile));
-    set_field_bool(L, "canRecordFaPath", v.can_record_fa_path);
     lua_pushstring(L, "diagnoses");
     lua_newtable(L);
     for (size_t i = 0; i < v.diagnoses.size(); ++i) {

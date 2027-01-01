@@ -282,6 +282,7 @@ private:
 
     // The pool in use; there are more when it is full.
     VkDescriptorPool descriptor_pool_ = VK_NULL_HANDLE;   // current
+    u32 descriptors_left_ = 0;                            // in it
     std::vector<VkDescriptorPool> retired_descriptor_pools_; // full, still live
     bool create_descriptor_pool();
     VkDescriptorSetLayout ds_layout_ = VK_NULL_HANDLE;

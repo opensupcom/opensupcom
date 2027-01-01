@@ -3,7 +3,6 @@
 #include "bootstrap/bootstrap_audio.hpp"
 #include "bootstrap/bootstrap_host.hpp"
 #include "bootstrap/bootstrap_resources.hpp"
-#include "bootstrap/fa_path_record.hpp"
 #include "bootstrap/renderer_painter.hpp"
 #include "bootstrap/setup_shell.hpp"
 #include "bootstrap/shell_input.hpp"

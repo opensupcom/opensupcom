@@ -27,6 +27,8 @@ Pictures and more: **[opensupcom.org](https://opensupcom.org)**
 - **Open, and made to be changed:** about 200,000 lines in [clearly separated parts](docs/architecture/README.md), and more
   than 1,800 tests that need no files of the game. It is under the GPL, and
   [whoever contributes](CONTRIBUTING.md#licence-of-your-contribution) keeps the copyright of what they write.
+- **It leaves your files alone:** the folders of the game and of FAF are only read, so the original and the FAF client go on as
+  before. [What a script can do on your computer](SECURITY.md#what-a-script-can-do-on-your-computer)
 - **Written anew:** no decompiled engine code, no copied shaders and no game files. We studied how the original program behaves
   and then wrote our own. [How this was made](docs/how-it-was-made.md) tells you exactly what we read.
 
@@ -55,8 +57,9 @@ It plays like the original, but not every detail is the same. See the [known iss
 
 - **A Mac with Apple Silicon**. Made for macOS 26 and later, tested on macOS 27
 - **Supreme Commander: Forged Alliance**, tested with version 1.6.6. [How to get the files onto a Mac](docs/game-files.md)
-- **Optional: the data folder of the FAF client**, tested with game version 3836. Treat it like a program: use the one from
-  your own FAF client, not a copy from a stranger, because it contains scripts that can [access your files](SECURITY.md).
+- **Optional: the data folder of the FAF client**, tested with the game versions 3836 and 3841. Treat it like a program: use the
+  one from your own FAF client, not a copy from a stranger, because it contains scripts that can
+  [read your files](SECURITY.md).
 
 **Windows and Linux are the goal too.** The engine builds on both and passes the tests that need no files of the game, but
 nobody has played it there yet. Want to be the first? Build it on [Linux](docs/building/linux.md) or on

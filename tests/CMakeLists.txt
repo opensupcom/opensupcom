@@ -23,6 +23,7 @@ add_executable(osc_tests
     test_lua_state.cpp
     test_binding_placement.cpp
     test_init_loader.cpp
+    test_start_script_files.cpp
     test_blueprint_loading.cpp
     test_unit_script_class.cpp  # the script class of factories
     test_map.cpp
@@ -148,6 +149,8 @@ add_executable(osc_tests
     test_overlay_context.cpp
     test_frame_lengths.cpp
     test_frame_meter.cpp
+    test_match_thread.cpp
+    test_beat_clock.cpp
     test_missing_bindings.cpp
     test_map_painting.cpp  # UI_Draw* and OnRenderWorld
     test_command_graph.cpp  # the lines of orders
@@ -782,6 +785,14 @@ add_test(
 add_test(
     NAME system_maths
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_system_maths.py" --check)
+
+# Every place that can write, delete or rename a file is listed with where that goes.
+add_test(
+    NAME file_writes_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/test_audit_file_writes.py")
+add_test(
+    NAME file_writes
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/audit_file_writes.py" --check)
 
 # No shader of ours is a copy of one of the game's, also not in other words.
 add_test(
@@ -1576,6 +1587,8 @@ foreach(osc_script
     trees
     unit_flags
     shield_switch
+    shield_help
+    repair_refuels
     rotators
     captured
     fell_this_tick
@@ -1667,6 +1680,7 @@ foreach(osc_script
     beat_order
     speed_multiplier
     shell_and_barrel
+    last_orders
 )
     foreach(osc_script_profile faf vanilla)
         add_test(
@@ -1690,6 +1704,17 @@ add_test( # Only FAF's Loyalist has the script that this is about.
             -DSCRIPT=loyalists.lua
             -P ${CMAKE_SOURCE_DIR}/tests/check_sim_script_gate.cmake)
 set_tests_properties(loyalists_gate_faf PROPERTIES
+    SKIP_RETURN_CODE 77
+    TIMEOUT 300)
+
+add_test( # The shell that drills is one of FAF's.
+    NAME shell_strikes_twice_gate_faf
+    COMMAND "${CMAKE_COMMAND}"
+            -DENGINE=$<TARGET_FILE:opensupcom>
+            -DPROFILE=faf
+            -DSCRIPT=shell_strikes_twice.lua
+            -P ${CMAKE_SOURCE_DIR}/tests/check_sim_script_gate.cmake)
+set_tests_properties(shell_strikes_twice_gate_faf PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 300)
 
@@ -1752,6 +1777,15 @@ foreach(osc_replay_profile faf vanilla)
         SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 
+# The match beside the drawing is the same match, no frame waits for it, and it can be left at any moment.
+foreach(osc_thread_profile faf vanilla)
+    add_test(NAME match_thread_gate_${osc_thread_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_match_thread.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_thread_profile})
+    set_tests_properties(match_thread_gate_${osc_thread_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900 RUN_SERIAL TRUE)
+endforeach()
+
 # Replays in the menu: found in the list, watched, meddled with, and what cannot be played.
 foreach(osc_replay_profile faf vanilla)
     add_test(NAME replay_menu_gate_${osc_replay_profile}
@@ -1759,6 +1793,18 @@ foreach(osc_replay_profile faf vanilla)
                 --engine $<TARGET_FILE:opensupcom> --profile ${osc_replay_profile})
     set_tests_properties(replay_menu_gate_${osc_replay_profile} PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
+# From the setup screen to a watched replay, nothing changes outside our own folders.
+add_test(
+    NAME own_folders_fixtures
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_own_folders.py" --selftest)
+foreach(osc_own_profile faf vanilla)
+    add_test(NAME own_folders_gate_${osc_own_profile}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/check_own_folders.py"
+                --engine $<TARGET_FILE:opensupcom> --profile ${osc_own_profile})
+    set_tests_properties(own_folders_gate_${osc_own_profile} PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 900)
 endforeach()
 
 # A garbage collection takes nothing that is alive out of FAF's weak tables.
@@ -2403,7 +2449,7 @@ foreach(osc_oc_game faf vanilla)
 endforeach()
 
 # The options for the quality of the picture: more of it at each step, in pictures of one match.
-foreach(osc_pq_option antialiasing shadows textures ground fidelity)
+foreach(osc_pq_option antialiasing shadows textures ground fidelity shimmer)
     add_test(NAME picture_quality_capture_${osc_pq_option}
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_SOURCE_DIR}/tools/check_picture_quality_capture.py"

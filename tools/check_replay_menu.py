@@ -47,9 +47,9 @@ class Log:
         self.text = text
         self.states = {}
         for name, *values in re.findall(r"\[watcher\] ([\w ]+): tick (\d+), speed (-?\d+), army (-?\d+), replay (\w+), "
-                                        r"paused (\w+), over (\w+)", text):
+                                        r"paused (\w+), over (\w+), again (\w+)", text):
             self.states.setdefault(name, []).append(
-                dict(zip(("tick", "speed", "army", "replay", "paused", "over"),
+                dict(zip(("tick", "speed", "army", "replay", "paused", "over", "again"),
                          [int(v) if v.lstrip("-").isdigit() else v == "true" for v in values])))
 
     def seen(self, name: str) -> str:
@@ -131,6 +131,7 @@ def main() -> int:
     played = run("play", str(FRAMES), 0)
     now = played.state("played")
     assert (now["speed"], now["army"], now["replay"]) == (0, 1, False), f"a player has got what only a watcher may: {now}"
+    assert now["again"], "a match that was started here cannot be started again, say the scripts"
     stands, still, on = played.state("pause"), played.state("pause", 1), played.state("no pause")
     assert stands["paused"] and still["tick"] == stands["tick"] < on["tick"] and not on["paused"], f"a pause: {played.states}"
     said = [("Game Paused" in played.seen(name), "Game Resumed" in played.seen(name)) for name in ("played", "pause", "no pause")]
@@ -168,6 +169,7 @@ def main() -> int:
 
     begin = log.state("begin")
     assert (begin["speed"], begin["army"], begin["replay"]) == (0, -1, True), f"the replay begins with {begin}"
+    assert not begin["again"], "a replay can be started again like a match, say the scripts"
     assert log.state("army 2")["army"] == 2 and log.state("all")["army"] == -1, f"the panel shows {log.states}"
     assert 0 < log.state("faster")["speed"] <= 10, f"the slider set {log.state('faster')}"
     stands, still = log.state("paused"), log.state("paused", 1)

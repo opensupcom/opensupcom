@@ -9,9 +9,9 @@
     "invented"
   ],
   "global": {
-    "missing": 238,
+    "missing": 234,
     "misplaced": 2,
-    "stubbed": 12,
+    "stubbed": 11,
     "shadowed": 1,
     "invented": 0
   },
@@ -143,7 +143,7 @@
       "invented": 0
     },
     "Sim|<global>": {
-      "missing": 19,
+      "missing": 16,
       "misplaced": 0,
       "stubbed": 0,
       "shadowed": 0,
@@ -311,7 +311,7 @@
       "invented": 0
     },
     "Sim|IEffect": {
-      "missing": 3,
+      "missing": 2,
       "misplaced": 0,
       "stubbed": 0,
       "shadowed": 0,
@@ -369,7 +369,7 @@
     "User|<global>": {
       "missing": 27,
       "misplaced": 0,
-      "stubbed": 9,
+      "stubbed": 8,
       "shadowed": 0,
       "invented": 0
     },

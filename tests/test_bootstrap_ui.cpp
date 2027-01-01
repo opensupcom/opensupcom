@@ -20,7 +20,6 @@
 #include "bootstrap/bootstrap_audio.hpp"
 #include "bootstrap/bootstrap_host.hpp"
 #include "bootstrap/bootstrap_resources.hpp"
-#include "bootstrap/fa_path_record.hpp"
 #include "bootstrap/renderer_painter.hpp"
 #include "bootstrap/setup_shell.hpp"
 #include "bootstrap/shell_model.hpp"
@@ -75,7 +74,6 @@ content::RootValidation usable_root(content::RootKind kind,
     v.detected_profile = kind == content::RootKind::ForgedAlliance
                              ? cfg::ContentProfile::RetailOnly
                              : cfg::ContentProfile::Faf;
-    v.can_record_fa_path = true;
     return v;
 }
 
@@ -104,17 +102,14 @@ content::DiscoveryCandidate candidate(content::RootKind kind,
     c.validation.detected_profile = kind == content::RootKind::ForgedAlliance
                                         ? cfg::ContentProfile::RetailOnly
                                         : cfg::ContentProfile::Faf;
-    c.validation.can_record_fa_path = true;
     return c;
 }
 
-// Notes what it was asked to save, and in which order.
+// Notes what it was asked to save.
 struct RecordingPersistence {
     std::vector<std::string> steps;
     fs::path config_path;
     std::string fa_at_save;
-    fs::path faf_root;
-    fs::path fa_recorded;
     bool config_fails = false;
 
     bs::PersistConfigFn config_fn() {
@@ -126,15 +121,6 @@ struct RecordingPersistence {
                 return PersistOutcome{false, "config_write_failed",
                                       "injected failure"};
             }
-            return PersistOutcome{true, "", ""};
-        };
-    }
-
-    bs::RecordFaPathFn fa_path_fn() {
-        return [this](const fs::path& root, const fs::path& fa) {
-            steps.push_back("fa_path.lua");
-            faf_root = root;
-            fa_recorded = fa;
             return PersistOutcome{true, "", ""};
         };
     }
@@ -180,7 +166,6 @@ struct Fixture {
         services.paths = paths.get();
         services.picker = other_picker ? other_picker : &picker;
         services.persist_config = persistence.config_fn();
-        services.record_fa_path = persistence.fa_path_fn();
         services.discover = std::move(discover);
         if (permissive_validator) {
             services.validate_root = usable_root;
@@ -1331,7 +1316,7 @@ TEST_CASE("the line below the two games is about the one that is chosen", "[firs
     CHECK(help() == "choice.retail.help");
 }
 
-TEST_CASE("the FAF route persists in order: config.json, then fa_path.lua",
+TEST_CASE("the FAF route saves both folders in config.json and nothing else",
           "[first-run][bootstrap]") {
     Fixture fx("faf-route");
     REQUIRE(fx.start());
@@ -1352,11 +1337,9 @@ TEST_CASE("the FAF route persists in order: config.json, then fa_path.lua",
     click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.apply"));
 
     CHECK(fx.shell->state() == BootState::Validated);
-    // First config.json, which counts, and then FAF's file.
-    CHECK(fx.persistence.steps ==
-          std::vector<std::string>{"config.json", "fa_path.lua"});
-    CHECK(fx.persistence.faf_root == fs::path("/games/FAF"));
-    CHECK(fx.persistence.fa_recorded == fs::path("/games/FA"));
+    CHECK(fx.persistence.steps == std::vector<std::string>{"config.json"});
+    CHECK(fx.persistence.fa_at_save == "/games/FA");
+    CHECK(fx.host->config().content.faf_path.value == "/games/FAF");
 }
 
 TEST_CASE("a failed save keeps the user on the repair surface",
@@ -1387,244 +1370,6 @@ TEST_CASE("the default persistence refuses rather than claiming success",
     CHECK_FALSE(outcome.ok);
     CHECK(outcome.code == "persist_not_implemented");
     CHECK_FALSE(fs::exists(dir / "config.json"));
-}
-
-// -- FAF's fa_path.lua --
-
-TEST_CASE("fa_path.lua is written atomically and escapes awkward paths",
-          "[first-run][bootstrap]") {
-    // init_faf.lua runs this file, and it sets fa_path anew, so the choice has to be written
-    // there.
-    const fs::path faf_root = fresh_dir("fa-path-record");
-
-    const auto outcome = bs::record_fa_path_file(
-        faf_root, "/Users/someone/Bob's Games/Forged Alliance");
-    INFO(outcome.message);
-    REQUIRE(outcome.ok);
-
-    const fs::path written = faf_root / "fa_path.lua";
-    REQUIRE(fs::exists(written));
-    std::ifstream in(written);
-    const std::string body((std::istreambuf_iterator<char>(in)),
-                           std::istreambuf_iterator<char>());
-    CHECK(body.find("fa_path = '/Users/someone/Bob\\'s Games/Forged Alliance'") !=
-          std::string::npos);
-
-    // No other file is left. It is written in the same folder and then renamed.
-    CHECK_FALSE(fs::exists(faf_root / "fa_path.lua.osc-tmp"));
-
-    // Only the paths, and not the versions, which the engine sets.
-    CHECK(body.find("GameVersion") == std::string::npos);
-    CHECK(body.find("ClientVersion") == std::string::npos);
-
-    // Only if there is one.
-    CHECK(body.find("custom_vault_path") == std::string::npos);
-    const auto with_vault = bs::render_fa_path_lua("/games/FA", "/games/vault");
-    CHECK(with_vault.find("custom_vault_path = '/games/vault'") !=
-          std::string::npos);
-
-    // With forward slashes.
-    CHECK(bs::lua_quote_path(fs::path("C:/Games/FA")) == "C:/Games/FA");
-}
-
-TEST_CASE("fa_path.lua merge keeps every unowned line byte-identical",
-          "[first-run][bootstrap]") {
-    // FAF's client writes this file, too, with more in it than ours, and init_faf.lua reads all
-    // of that. Only our own lines may change. The example has invented paths, comments, empty
-    // lines, a name nobody knows and one that contains ours.
-    const fs::path fixture_path =
-        fs::path(OSC_TEST_SOURCE_DIR) / "data" / "fa_path_client_fixture.lua";
-    std::ifstream fixture_in(fixture_path);
-    REQUIRE(fixture_in.is_open());
-    const std::string fixture((std::istreambuf_iterator<char>(fixture_in)),
-                              std::istreambuf_iterator<char>());
-    REQUIRE(fixture.find("GameVersion = \"3750\"") != std::string::npos);
-    REQUIRE(fixture.find("FutureFeature") != std::string::npos);
-
-    const fs::path faf_root = fresh_dir("fa-path-merge");
-    fs::copy_file(fixture_path, faf_root / "fa_path.lua");
-
-    const auto outcome = bs::record_fa_path_file(
-        faf_root, "/games/Forge", "/games/vault");
-    INFO(outcome.message);
-    REQUIRE(outcome.ok);
-
-    std::ifstream in(faf_root / "fa_path.lua");
-    const std::string body((std::istreambuf_iterator<char>(in)),
-                           std::istreambuf_iterator<char>());
-
-    // Byte for byte.
-    const std::string expected =
-        "-- An invented example of the fa_path.lua that the FAF client writes: its keys, with\n"
-        "-- made-up folders and values, and some lines it does not write. For the tests.\n"
-        "\n"
-        "fa_path = '/games/Forge'\n"
-        "custom_vault_path = '/games/vault'\n"
-        "\n"
-        "GameType = \"faf\"\n"
-        "GameVersion = \"3750\"\n"
-        "ClientVersion = \"2023.1.2\"\n"
-        "ForceAffinity = \"7\"\n"
-        "FutureFeature = \"a value with \\\"nested\\\" quotes\"\n"
-        "custom_vault_path_bak = \"E:/backup vault\"\n"
-        "TrailingSpaces = \"x\"    \n";
-    CHECK(body == expected);
-
-    // And every value of the client once, counted apart.
-    const std::vector<std::string> unowned_values = {
-        "\"faf\"", "\"3750\"", "\"2023.1.2\"", "\"7\"",
-        "\"a value with \\\"nested\\\" quotes\"", "\"E:/backup vault\"",
-        "\"x\"    ",
-    };
-    for (const auto& v : unowned_values) {
-        std::size_t count = 0;
-        for (std::size_t at = body.find(v); at != std::string::npos;
-             at = body.find(v, at + 1)) {
-            ++count;
-        }
-        CHECK(count == 1);
-    }
-    CHECK(body.find("custom_vault_path_bak") != std::string::npos);
-}
-
-TEST_CASE("fa_path.lua merge handles empty, newline-less and stale files",
-          "[first-run][bootstrap]") {
-    // (a) An empty file: only our lines, without a comment.
-    {
-        const fs::path faf_root = fresh_dir("fa-path-merge-empty");
-        std::ofstream empty(faf_root / "fa_path.lua", std::ios::binary);
-        empty.close();
-        const auto outcome = bs::record_fa_path_file(faf_root, "/games/FA");
-        REQUIRE(outcome.ok);
-        std::ifstream in(faf_root / "fa_path.lua");
-        const std::string body((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        CHECK(body == "fa_path = '/games/FA'\n");
-    }
-    // (b) No end of line at the end: ours begins a new one.
-    {
-        const fs::path faf_root = fresh_dir("fa-path-merge-nonl");
-        {
-            std::ofstream out(faf_root / "fa_path.lua", std::ios::binary);
-            out << "GameType = \"faf\"\nClientVersion = \"2023.1.2\"";
-        }
-        const auto outcome = bs::record_fa_path_file(
-            faf_root, "/games/FA", "/games/vault");
-        REQUIRE(outcome.ok);
-        std::ifstream in(faf_root / "fa_path.lua");
-        const std::string body((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        CHECK(body == "GameType = \"faf\"\nClientVersion = \"2023.1.2\"\n"
-                      "fa_path = '/games/FA'\n"
-                      "custom_vault_path = '/games/vault'\n");
-    }
-    // (c) Our own file from before: the line is replaced where it is.
-    {
-        const fs::path faf_root = fresh_dir("fa-path-merge-ours");
-        const auto first = bs::record_fa_path_file(faf_root, "/games/Old");
-        REQUIRE(first.ok);
-        const auto second = bs::record_fa_path_file(
-            faf_root, "/games/New", "/games/vault");
-        REQUIRE(second.ok);
-        std::ifstream in(faf_root / "fa_path.lua");
-        const std::string body((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        CHECK(body.find("fa_path = '/games/New'") != std::string::npos);
-        CHECK(body.find("fa_path = '/games/Old'") == std::string::npos);
-        CHECK(body.find("-- Written by OpenSupcom.") != std::string::npos);
-        CHECK(body.find("custom_vault_path = '/games/vault'") !=
-              std::string::npos);
-    }
-    // (d) Two lines with fa_path: both are replaced, because the last one would count.
-    {
-        const fs::path faf_root = fresh_dir("fa-path-merge-dup");
-        {
-            std::ofstream out(faf_root / "fa_path.lua", std::ios::binary);
-            out << "fa_path = \"/games/First\"\n"
-                   "fa_path = \"/games/Second\"\n"
-                   "GameType = \"faf\"\n";
-        }
-        const auto outcome =
-            bs::record_fa_path_file(faf_root, "/games/Final");
-        REQUIRE(outcome.ok);
-        std::ifstream in(faf_root / "fa_path.lua");
-        const std::string body((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        CHECK(body == "fa_path = '/games/Final'\n"
-                      "fa_path = '/games/Final'\n"
-                      "GameType = \"faf\"\n");
-    }
-    // (e) Without a vault of ours the client's stays.
-    {
-        const fs::path faf_root = fresh_dir("fa-path-merge-vault-keep");
-        {
-            std::ofstream out(faf_root / "fa_path.lua", std::ios::binary);
-            out << "GameType = \"faf\"\n"
-                   "custom_vault_path = \"/games/StaleVault\"\n";
-        }
-        const auto outcome = bs::record_fa_path_file(faf_root, "/games/FA");
-        REQUIRE(outcome.ok);
-        std::ifstream in(faf_root / "fa_path.lua");
-        const std::string body((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        CHECK(body == "GameType = \"faf\"\n"
-                      "custom_vault_path = \"/games/StaleVault\"\n"
-                      "fa_path = '/games/FA'\n");
-    }
-    // (f) With one it is replaced.
-    {
-        const fs::path faf_root = fresh_dir("fa-path-merge-vault-replace");
-        {
-            std::ofstream out(faf_root / "fa_path.lua", std::ios::binary);
-            out << "custom_vault_path = \"/client/vault\"\n"
-                   "GameType = \"faf\"\n";
-        }
-        const auto outcome = bs::record_fa_path_file(
-            faf_root, "/games/FA", "/games/vault");
-        REQUIRE(outcome.ok);
-        std::ifstream in(faf_root / "fa_path.lua");
-        const std::string body((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        CHECK(body == "custom_vault_path = '/games/vault'\n"
-                      "GameType = \"faf\"\n"
-                      "fa_path = '/games/FA'\n");
-    }
-}
-
-TEST_CASE("an unreadable existing fa_path.lua is a diagnosis, not a clobber",
-          "[first-run][bootstrap]") {
-    // A file that cannot be read is not replaced, though it could be.
-    const fs::path faf_root = fresh_dir("fa-path-unreadable");
-    const fs::path lua = faf_root / "fa_path.lua";
-    {
-        std::ofstream out(lua, std::ios::binary);
-        out << "GameType = \"faf\"\n";
-    }
-    std::error_code ec;
-    fs::permissions(lua, fs::perms::none, fs::perm_options::replace, ec);
-    REQUIRE(!ec);
-    if (std::ifstream(lua)) {
-        fs::permissions(lua, fs::perms::all, fs::perm_options::replace, ec);
-        SKIP("host does not enforce permission bits (Windows, or running as root)");
-    }
-
-    const auto outcome = bs::record_fa_path_file(faf_root, "/games/FA");
-    CHECK_FALSE(outcome.ok);
-    CHECK(outcome.code == "fa_path_unreadable");
-
-    fs::permissions(lua, fs::perms::all, fs::perm_options::replace, ec);
-    std::ifstream in(lua);
-    const std::string body((std::istreambuf_iterator<char>(in)),
-                           std::istreambuf_iterator<char>());
-    CHECK(body == "GameType = \"faf\"\n");
-}
-
-TEST_CASE("an unwritable FAF root is a diagnosis, not an exception",
-          "[first-run][bootstrap]") {
-    const auto outcome =
-        bs::record_fa_path_file("/definitely/not/a/directory", "/games/FA");
-    CHECK_FALSE(outcome.ok);
-    CHECK(outcome.code == "faf_root_not_a_directory");
 }
 
 // -- An error in the script --
@@ -2017,7 +1762,6 @@ TEST_CASE("the recognised profile is displayed",
             v.path = p;
             v.usable = !p.empty();
             v.detected_profile = cfg::ContentProfile::Faf;
-            v.can_record_fa_path = true;
             return v;
         };
         Fixture fx("recognised-faf", true, no_candidates, faf_everywhere);

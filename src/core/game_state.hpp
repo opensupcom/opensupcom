@@ -138,25 +138,29 @@ inline bool push_gamemain_or_global(lua_State* L, const char* name) {
 // what it returns (Moho 0x10403560).
 inline constexpr const char* kUIMainModule = "/lua/ui/uimain.lua";
 
-// Loads the module if it is not there yet, as retail does: a match from --map has no menu that
-// would have loaded it.
-inline bool push_uimain_module_fn(lua_State* L, const char* name) {
-    if (push_module_fn(L, kUIMainModule, name)) return true;
+// Loads the module if it is not there yet, as retail does at each such call (exe 0x004d9d50).
+inline bool push_imported_fn(lua_State* L, const char* module_path, const char* name) {
+    if (push_module_fn(L, module_path, name)) return true;
     lua_pushstring(L, "import");
     lua_rawget(L, LUA_GLOBALSINDEX);
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 1);
         return false;
     }
-    lua_pushstring(L, kUIMainModule);
+    lua_pushstring(L, module_path);
     if (lua_pcall(L, 1, 0, 0) != 0) {
         const char* raw = lua_tostring(L, -1);
-        spdlog::warn("import('{}') error: {}", kUIMainModule,
+        spdlog::warn("import('{}') error: {}", module_path,
                      raw ? raw : "(unknown error)");
         lua_pop(L, 1);
         return false;
     }
-    return push_module_fn(L, kUIMainModule, name);
+    return push_module_fn(L, module_path, name);
+}
+
+// A match from --map has no menu that would have loaded it.
+inline bool push_uimain_module_fn(lua_State* L, const char* name) {
+    return push_imported_fn(L, kUIMainModule, name);
 }
 
 // Calls a function of uimain.lua, or a global one of that name. Without SetupUI there would be

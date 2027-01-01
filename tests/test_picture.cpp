@@ -23,6 +23,8 @@
 #include <algorithm>
 #include <memory>
 #include <random>
+#include <set>
+#include <thread>
 #include <string>
 #include <utility>
 #include <vector>
@@ -498,6 +500,109 @@ TEST_CASE("a source makes a picture when there is something new", "[picture]") {
     CHECK(source.now(0) == last); // nobody has told it
     source.look_again();
     CHECK(source.now(0)->find(tank.entity_id())->health == 3);
+}
+
+TEST_CASE("when the match is ahead each picture waits for its time, and an order is seen at once", "[picture]") {
+    Match m;
+    auto& tank = m.unit(20, 30, 0);
+    auto& other = m.unit(60, 60, 1);
+    const u32 id = tank.entity_id();
+    picture::PictureSource source(m.sim);
+    source.go_ahead(true);
+    const auto beat = [&](f32 x) { // as the thread does it
+        source.set_match_rests(false);
+        m.sim.tick();
+        tank.set_position({x, 0, 30});
+        source.look_again();
+        source.wait_for_its_time(source.now(0));
+        source.set_match_rests(true);
+    };
+    const auto first = source.to_draw(0);
+    beat(21);
+    CHECK(source.to_draw(0) == first); // one beat behind the match
+    CHECK((source.waiting() == 1 && source.to_draw(0)->find(id)->place.position.x == 20));
+    source.show_next();
+    CHECK((source.waiting() == 0 && source.to_draw(0)->find(id)->place.position.x == 21));
+
+    beat(22);
+    const auto drawn = source.to_draw(0);
+    REQUIRE_FALSE(drawn->find_unit(id)->orders);
+    const auto go = [&](f32 x) {
+        sim::UnitCommand move;
+        move.type = sim::CommandType::Move;
+        move.target_pos = {x, 0, 50};
+        m.sim.send_input({.unit_ids = {id}, .what = sim::SimInput::Order{move, false}});
+    };
+    const auto leads_to = [&] {
+        std::vector<f32> to;
+        if (const auto& orders = source.to_draw(0)->find_unit(id)->orders)
+            for (const auto& order : orders->queue) to.push_back(order.place.x);
+        return to;
+    };
+    go(50);
+    CHECK(leads_to() == std::vector<f32>{50}); // in the same frame, and all else as it was
+    CHECK((source.to_draw(0)->tick == drawn->tick && source.to_draw(0)->find(id)->place.position.x == 21));
+    CHECK_FALSE(drawn->find_unit(id)->orders); // whoever has the one before keeps it as it is
+    go(70);
+    CHECK((source.waiting() == 1 && leads_to() == std::vector<f32>{50, 70}));
+    source.show_next();
+    CHECK((leads_to() == std::vector<f32>{50, 70} && source.to_draw(0)->find(id)->place.position.x == 22));
+
+    // Several of a fast replay, in their order.
+    for (const f32 x : {23.0f, 24.0f, 25.0f}) beat(x);
+    for (const f32 x : {23.0f, 24.0f, 25.0f}) {
+        source.show_next();
+        CHECK(source.to_draw(0)->find(id)->place.position.x == x);
+    }
+
+    // Who looks at another army sees it at once, and nothing of the old view afterwards.
+    beat(26);
+    CHECK(source.to_draw(1)->viewer == 1);
+    CHECK((source.waiting() == 0 && source.to_draw(1)->find(id)->place.position.x == 26));
+
+    // While the match is calculated nobody looks at it.
+    source.set_match_rests(false);
+    const auto shown = source.to_draw(1);
+    other.set_position({1, 0, 1});
+    source.look_again();
+    CHECK(source.to_draw(1) == shown);
+    source.go_ahead(false);
+    source.set_match_rests(true);
+    CHECK(source.to_draw(1)->find(other.entity_id())->place.position.x == 1);
+}
+
+TEST_CASE("the memory of a picture is used again when nobody has it any more", "[picture]") {
+    Match m;
+    for (int i = 0; i < 50; ++i) m.unit(static_cast<f32>(10 + i), 30, 0);
+    PictureMaker maker;
+    auto first = maker.make(m.sim, 0);
+    m.sim.tick();
+    auto second = maker.make(m.sim, 0);
+    const auto* rows = first->units.data();
+    const size_t room = first->units.capacity();
+    std::set<const void*> kept{first->units.data(), second->units.data()};
+    for (int beat = 0; beat < 20; ++beat) { // both are still in somebody's hands
+        m.sim.tick();
+        CHECK_FALSE(kept.contains(maker.make(m.sim, 0)->units.data()));
+    }
+    CHECK((first->units.size() == 50 && first->units[7].id == second->units[7].id));
+    // Whoever lets go of it last, and wherever.
+    std::thread([given = std::move(first)]() mutable { given.reset(); }).join();
+#ifndef OSC_SANITIZERS
+    // Were its memory given up, one of these would have it.
+    std::vector<std::vector<picture::Unit>> others(16);
+    for (auto& other : others) other.reserve(room);
+    bool again = false;
+    for (int beat = 0; beat < 3; ++beat) {
+        m.sim.tick();
+        again |= maker.make(m.sim, 0)->units.data() == rows;
+    }
+    CHECK(again);
+#endif
+    // One outlives its maker.
+    auto last = std::make_unique<PictureMaker>()->make(m.sim, 0);
+    CHECK(last->units.size() == 50);
+    last.reset();
 }
 
 TEST_CASE("a picture that was carried on equals one that is made anew", "[picture]") {

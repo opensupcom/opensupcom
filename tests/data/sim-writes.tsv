@@ -24,6 +24,9 @@ src/lua/bindings/ui_globals_system.cpp	kill_thread_by_coroutine	the interface's 
 src/lua/mp_net_state.cpp	set_network_sink	where orders go before the gate in a network match
 src/lua/sync_channel.cpp	lua_state	after each beat the scripts' Sync is read and emptied, by the original's own script, and NoteFocusArmyChanged is called; the watcher's, see SimInput
 src/lua/sync_channel.cpp	set_focus_army	which army is on the screen; the watcher's, see SimInput
+src/match_beat.cpp	take_sounds	what the match wants to be heard; it does not know whether it is
+src/match_beat.cpp	thread_manager	reads how long the scripts took
+src/match_beat.cpp	tick	the match goes on
 src/ui/input_handler.cpp	take_ui_refresh	tells the panels to look at a unit again
 src/windowed_session.cpp	leave	the match is over; a recording ends before it
 src/windowed_session.cpp	resume_all	the interface's own threads

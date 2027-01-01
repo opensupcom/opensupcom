@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 
 import capture_dirs
@@ -49,15 +50,18 @@ class Match:
 
 
 class Picture:
-    """The brightness of the middle of a picture."""
+    """The middle of a picture: how bright each pixel is, and its colours."""
 
     def __init__(self, path: Path):
         width, height, pixels = read_rgba8_png(path)
+        self.whole = (width, height)
         self.width, self.height = width // 3, height // 3
-        self.rows = []
+        self.rows, self.colours = [], []
         for y in range(self.height, 2 * self.height):
             row = pixels[(y * width + self.width) * 4:(y * width + 2 * self.width) * 4]
-            self.rows.append([r + g + b for r, g, b in zip(row[0::4], row[1::4], row[2::4])])
+            colours = [row[channel::4] for channel in range(3)]
+            self.colours.append(colours)
+            self.rows.append([r + g + b for r, g, b in zip(*colours)])
 
     def changed(self, other: Picture, least: int = 0) -> list[tuple[int, int]]:
         """Where two pictures differ by more than that, without the outermost pixels."""
@@ -163,8 +167,57 @@ def fidelity(args: argparse.Namespace) -> None:
         assert not high.changed(again), "set back, something is left"
 
 
+def shimmer(args: argparse.Namespace) -> None:
+    """Shimmering air, which only High has: behind it the picture is moved and not coloured. So each
+    pixel that it changes has a colour of the picture without it, from as near as an effect can
+    reach, which is half a hundredth of the picture. It takes one copy of the picture, beside the one
+    for the water, and none when it is out of sight."""
+    air = """local x, z = 341, 665
+        for at = -1, 1 do
+            local e = import('/lua/sim/Entity.lua').Entity()
+            Warp(e, {x + at * 3, GetTerrainHeight(x, z) + 1, z})
+            CreateEmitterAtEntity(e, 1, '/effects/emitters/hydrocarbon_heatshimmer_01_emit.bp')
+        end"""
+    # Without shadows, which High has softer on the trees there, and without a glow.
+    pick = ("ConExecute('ren_Ui false') ConExecute('ren_bloom false') ConExecute('shadow_Fidelity 0') "
+            "local all = GetAntiAliasingOptions() "
+            "set('antialiasing', all[{}] or all[table.getn(all)]) set('fidelity', {})")
+    steps = [pick.format(samples, detail) for samples in (1, 2, 3, 4) for detail in (2, 1)]
+    aside = ("local c = GetCamera('WorldCamera') local s = c:SaveSettings() s.Focus[1] = s.Focus[1] + 60 "
+             "c:RestoreSettings(s) set('fidelity', 2)")
+    match = Match(args, steps + [aside],
+                  ["--width", "640", "--height", "360", "--camera-x", "341", "--camera-z", "665",
+                   "--camera-dist", "16", "--camera-pitch", "1.1"], OSC_STAGE_LUA=air)
+    drawn = [tuple(map(int, found)) for found in
+             re.findall(r"\[capture\] shimmer particles=(\d+) scene_copies=(\d+)", match.log)]
+    print(f"picture-quality: particles that bend the picture, and copies of it: {drawn}")
+    assert len(drawn) == len(steps) + 1, "a frame does not say what it drew"
+    bent, for_water = drawn[-1]
+    assert bent == 0, "it is drawn out of sight"
+    assert all(bent > 0 and copies == for_water + 1 for bent, copies in drawn[0:-1:2]), \
+        "High shows no shimmering air, or copies the picture more than once for it"
+    assert not any(map(any, drawn[1::2])), "Normal has some, or copies the picture"
+    for samples, (with_air, without) in enumerate(zip(match.pictures[0:-1:2], match.pictures[1::2])):
+        across, down = (side // 200 + 2 for side in with_air.whole)
+        changed = [(x, y) for x, y in without.changed(with_air, 6)
+                   if across <= x < without.width - across and down <= y < without.height - down]
+        foreign = 0
+        looked_at = changed[::max(1, len(changed) // 2000)]
+        for x, y in looked_at:
+            near = without.colours[y - down:y + down + 1]
+            for channel in range(3):
+                values = [v for row in near for v in row[channel][x - across:x + across + 1]]
+                if not min(values) - 2 <= with_air.colours[y][channel][x] <= max(values) + 2:
+                    foreign += 1
+                    break
+        print(f"picture-quality: at step {samples} of Anti-Aliasing it changes {len(changed)} pixels; of "
+              f"{len(looked_at)} of them {foreign} have a colour that was not there")
+        assert len(changed) > 500, "it moves nothing"
+        assert not foreign, "it colours the picture"
+
+
 OPTIONS = {"antialiasing": antialiasing, "shadows": shadows, "textures": textures, "ground": ground,
-           "fidelity": fidelity}
+           "fidelity": fidelity, "shimmer": shimmer}
 
 
 def main() -> int:

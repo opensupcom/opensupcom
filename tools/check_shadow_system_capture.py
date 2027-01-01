@@ -73,6 +73,9 @@ end
                    "[shadow-fixture] ueb1103", "[stage-ui] OSC_STAGE_UI_LUA ran"):
         if marker not in log:
             raise RuntimeError(f"population missing {marker!r}: {run}")
+    # Without shadows no work is done for them either.
+    if log.count(f"[capture] shadow_maps drawn={str(shadows).lower()} ") != len(FRAMES):
+        raise RuntimeError(f"the shadow maps are {'not ' if shadows else ''}drawn: {run}")
     for frame in FRAMES:
         if not (run / f"frame_{frame}.png").is_file():
             raise RuntimeError(f"missing frame {frame}: {run}")

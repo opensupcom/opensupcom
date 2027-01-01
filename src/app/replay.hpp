@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace osc::cli {
 class CommandLine;
@@ -58,6 +59,8 @@ public:
     /// The first tick with another checksum: from there, or up to nine ticks before, it is not the
     /// match any more that was recorded.
     std::optional<u32> parted() const { return parted_; }
+    /// When, and which parts of the match differed there: for whoever looks for the reason.
+    std::string how_it_parted() const;
     /// One or the other: there is no further tick.
     bool finished(const sim::SimState& sim) const { return parted_ || over(sim); }
     /// How it ended, for the log.
@@ -69,6 +72,8 @@ private:
     const Replay replay_;
     size_t next_input_ = 0;
     std::optional<u32> parted_;
+    std::vector<const char*> other_, same_; ///< the parts of the match, when it has parted
+    bool scripts_agreed_ = true;            ///< at the last checksum
 };
 
 /// The recordings that a window plays.

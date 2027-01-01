@@ -12,10 +12,7 @@ namespace osc::lua {
 static int l_FlushEvents(lua_State*) { return 0; }
 
 static int l_GetEconomyTotals(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<osc::sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
+    auto* sim = match_of(L);
 
     const int army = osc::lua::focus_army(L);
 

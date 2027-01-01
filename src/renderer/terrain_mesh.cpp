@@ -131,13 +131,17 @@ void TerrainMesh::build(const map::Heightmap& hm, VkDevice device,
 
     const std::array<VkDescriptorBufferInfo, 2> infos{{
         {heights_.buffer, 0, VK_WHOLE_SIZE}, {slopes_.buffer, 0, VK_WHOLE_SIZE}}};
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = set_;
-    write.descriptorCount = static_cast<u32>(infos.size());
-    write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    write.pBufferInfo = infos.data();
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    // Two writes: one may only go on from a binding to the next if the same stages read both.
+    std::array<VkWriteDescriptorSet, 2> writes{};
+    for (u32 i = 0; i < writes.size(); ++i) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = set_;
+        writes[i].dstBinding = i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[i].pBufferInfo = &infos[i];
+    }
+    vkUpdateDescriptorSets(device, static_cast<u32>(writes.size()), writes.data(), 0, nullptr);
 
     spdlog::info("Ground: {}x{} heights and {}x{} slopes, {} bytes on the "
                  "card; drawn from every one to every {}th",

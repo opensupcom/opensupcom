@@ -240,7 +240,6 @@ TEST_CASE("valid FA + valid FAF reaches FAF",
         osc::content::RootKind::FafData, fixture("valid_faf_root"));
     REQUIRE(fa.usable);
     REQUIRE(faf.usable);
-    REQUIRE(faf.can_record_fa_path);
 
     auto report = osc::content::validate_pair(
         fa, faf, osc::config::ContentProfile::Faf);
@@ -349,23 +348,23 @@ TEST_CASE("formerly-valid path that disappears takes the repair route",
 
 // -- FAF's folder --
 
-TEST_CASE("FAF root with read-only fa_path.lua clears can_record_fa_path",
+TEST_CASE("a FAF folder that nobody may write to is a good one",
           "[first-run][content]") {
     // A copy, because it changes what may be done with it.
-    const auto dir =
-        copy_fixture_to_scratch("faf_root_with_readonly_fa_path_lua",
-                                 "readonly_fa_path_lua");
-    REQUIRE(fs::exists(dir / "fa_path.lua"));
+    const auto dir = copy_fixture_to_scratch("valid_faf_root", "write_protected_faf");
+    std::error_code ec;
+    const auto writing = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+    for (const auto& folder : {dir / "gamedata", dir / "bin", dir})
+        fs::permissions(folder, writing, fs::perm_options::remove, ec);
 
     const auto result = osc::content::validate_root(
         osc::content::RootKind::FafData, dir);
-    REQUIRE(result.usable);
-    CHECK_FALSE(result.can_record_fa_path);
-    REQUIRE(find_diagnosis(result, "faf_path_not_recordable") != nullptr);
+    CHECK(result.usable);
+    CHECK(result.diagnoses.empty());
 
     // So that it can be deleted.
-    std::error_code ec;
-    fs::permissions(dir / "fa_path.lua", fs::perms::owner_all, ec);
+    for (const auto& folder : {dir, dir / "bin", dir / "gamedata"})
+        fs::permissions(folder, fs::perms::owner_write, fs::perm_options::add, ec);
 }
 
 TEST_CASE("FAF root pointing at FA-only archives -> faf_root_no_faf_markers",

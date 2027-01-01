@@ -83,6 +83,14 @@ struct LogConfig {
     Sourced<LogLevel> level;
 };
 
+// The match beside the drawing, each on a thread of its own, so that no frame waits for the match.
+struct MatchConfig {
+    Sourced<bool> own_thread;
+    // How many milliseconds after a beat is shown the next one begins, 0 to 90. More of them and orders
+    // are carried out sooner, but the beat has less time to be ready.
+    Sourced<int> begin_later;
+};
+
 struct HostConfig {
     // A larger one needs a step that brings old files up. A file with a larger one is never
     // overwritten.
@@ -93,6 +101,7 @@ struct HostConfig {
     AudioConfig audio;
     UiConfig ui;
     LogConfig log;
+    MatchConfig match;
 };
 
 // What counts when nothing else is said. Has every field.

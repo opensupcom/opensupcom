@@ -775,14 +775,27 @@ int l_SetToCurrentProfile(lua_State* L) {
     return 0;
 }
 
-/// RestartSession(): starts the present scenario again, by the way of an ordinary start.
-int l_RestartSession(lua_State* L) {
+/// The scenario that can be started again, or nothing. Only a match for one player that was started
+/// here can: a lobby's (exe 0x007c4f31) and a replay's (0x0087c7ba) never get what this needs.
+static std::string scenario_to_restart(lua_State* L) {
+    if (const auto* sim = get_sim(L); sim && (sim->replay() || sim->multiplayer())) return {};
     lua_pushstring(L, "__osc_scenario_path");
     lua_rawget(L, LUA_REGISTRYINDEX);
     std::string scenario = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
     lua_pop(L, 1);
+    return scenario;
+}
+
+/// SessionCanRestart(): would RestartSession do something (exe 0x0089dfd5, 0x00844fa9)?
+int l_SessionCanRestart(lua_State* L) {
+    lua_pushboolean(L, get_sim(L) && !scenario_to_restart(L).empty());
+    return 1;
+}
+
+/// RestartSession(): starts the present scenario again, by the way of an ordinary start.
+int l_RestartSession(lua_State* L) {
+    const std::string scenario = scenario_to_restart(L);
     if (scenario.empty()) {
-        // Nothing to start again.
         spdlog::warn("RestartSession: no active scenario to restart");
         return 0;
     }
@@ -846,10 +859,7 @@ int l_ui_IsNeutral(lua_State* L) { return push_relation(L, &sim::SimState::is_ne
 /// GetArmiesTable() -> {armiesTable, focusArmy, numArmies}. An army has ten fields, no more
 /// (exe 0x008496e4).
 int l_GetArmiesTable(lua_State* L) {
-    lua_pushstring(L, "osc_sim_state");
-    lua_rawget(L, LUA_REGISTRYINDEX);
-    auto* sim = static_cast<sim::SimState*>(lua_touserdata(L, -1));
-    lua_pop(L, 1);
+    auto* sim = match_of(L);
 
     lua_newtable(L); // result table
 

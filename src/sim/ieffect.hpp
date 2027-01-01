@@ -101,11 +101,6 @@ public:
 
     /// What a script has changed in this emitter's parameters; the rest is the blueprint's. The
     /// renderer copies it when the revision moves.
-    struct EmitterCurveOverride {
-        EmitterCurveId curve;
-        f32 height; // the value
-        f32 size;   // full random range around it
-    };
     void set_emitter_param(EmitterParam param, f32 value) {
         ++emitter_revision_;
         changed();
@@ -123,16 +118,15 @@ public:
         return emitter_params_;
     }
     void set_emitter_curve(EmitterCurveId curve, f32 height, f32 size) {
-        ++emitter_revision_;
-        changed();
-        for (auto& known : emitter_curves_)
-            if (known.curve == curve) {
-                known = {curve, height, size};
-                return;
-            }
-        emitter_curves_.push_back({curve, height, size});
+        change_curve({curve, height, size});
     }
-    const std::vector<EmitterCurveOverride>& emitter_curves() const {
+    /// A curve of one value is the same however long it is.
+    void resize_emitter_curve(EmitterCurveId curve, f32 ticks) {
+        for (const auto& known : emitter_curves_)
+            if (known.curve == curve && !known.ticks) return;
+        change_curve({curve, 0, 0, ticks});
+    }
+    const std::vector<EmitterCurveChange>& emitter_curves() const {
         return emitter_curves_;
     }
     u32 emitter_revision() const { return emitter_revision_; }
@@ -187,6 +181,16 @@ public:
     void set_ramp_texture(const std::string& t) { ramp_texture_ = t; changed(); }
 
 private:
+    void change_curve(const EmitterCurveChange& change) {
+        ++emitter_revision_;
+        changed();
+        for (auto& known : emitter_curves_)
+            if (known.curve == change.curve) {
+                known = change;
+                return;
+            }
+        emitter_curves_.push_back(change);
+    }
     /// In seconds, below 0 for ever.
     f64 time_to_live() const {
         if (birth_time_ < 0) return -1; // no auto-expiry
@@ -219,7 +223,7 @@ private:
     int lua_table_ref_ = -2; // LUA_NOREF
     std::unordered_map<std::string, f64> params_;
     std::vector<std::pair<EmitterParam, f32>> emitter_params_;
-    std::vector<EmitterCurveOverride> emitter_curves_;
+    std::vector<EmitterCurveChange> emitter_curves_;
     u32 emitter_revision_ = 0;
 
     f64 birth_time_ = -1.0; // -1 = no auto-expiry

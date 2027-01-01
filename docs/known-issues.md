@@ -19,6 +19,11 @@ Settings > Keyboard > Keyboard Shortcuts > Mission Control*.
 The game starts in a window, or in full screen if you have ticked that in the setup screen: *Change...*, at the lower left of the
 main menu. The green button and `Ctrl+Cmd+F` go back and forth.
 
+## FAF
+
+- A map from its vault that brings units or props of its own is played without them.
+- Its chat knows commands since 3837; `/help` lists them. `/save` and `/load` do nothing yet.
+
 ## The campaign
 
 It is new, and few people have played it.

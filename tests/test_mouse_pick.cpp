@@ -229,9 +229,9 @@ struct Scene {
         weapon->max_range = reach;
         u.add_weapon(std::move(weapon));
     }
-    /// A tick for every army, so that each has looked round.
+    /// A tick that publishes what a test has moved, and one for every army, so that each has looked round.
     void look_round() {
-        for (size_t i = 0; i < sim.army_count(); ++i) sim.tick();
+        for (size_t i = 0; i <= sim.army_count(); ++i) sim.tick();
     }
 };
 
@@ -835,7 +835,8 @@ TEST_CASE("a player's order lasts as long as the blip it was given for", "[pick]
         const bool dying = GENERATE(false, true); // gone, or killed and about to go
         if (dying) target.mark_killed();
         else gone();
-        mine.init_intel("Vision", 20);
+        constexpr f32 sight = 20;
+        mine.init_intel("Vision", sight);
         mine.enable_intel("Vision");
         mine.add_category("RECLAIM");
         mine.add_category("CAPTURE");
@@ -848,8 +849,10 @@ TEST_CASE("a player's order lasts as long as the blip it was given for", "[pick]
         if (dying) return;
         for (int i = 0; i < 400 && !mine.command_queue().empty(); ++i) s.sim.tick();
         CHECK(mine.command_queue().empty());
-        CHECK(std::abs(x - mine.position().x) <= 20);
-        CHECK(std::abs(x - mine.position().x) > 10);
+        CHECK(std::abs(x - mine.position().x) <= sight);
+        // Its circle has cells of 2 and follows a third of the sight behind; and it goes 1 a tick, looks every
+        // other one, and what it sees then is as the tick before left it.
+        CHECK(std::abs(x - mine.position().x) > sight - 2 - sight / 3 - 3);
         CHECK_FALSE(s.sim.get_blip_snapshot(id, 0));
     }
 }
@@ -1397,6 +1400,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         const Spot before = square(here);
         camera.set_target_distance(300);
         renderer.poll_events(dt);
+        renderer.move_camera(dt);
         REQUIRE(square(here) != before);
         s.mouse(0, here);
         CHECK(ordered() == std::vector<Spot>{square(here)});
@@ -1406,6 +1410,7 @@ TEST_CASE("A click builds where the mouse is, not where the building was drawn l
         drawn_at(here);
         s.send(UIEventType::BUTTON_PRESS, there);
         renderer.poll_events(dt);
+        renderer.move_camera(dt);
         drawn_at(there);
         s.send(UIEventType::BUTTON_RELEASE, last);
         const auto row = ordered();

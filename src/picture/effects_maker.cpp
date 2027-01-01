@@ -46,7 +46,7 @@ std::shared_ptr<const Effect> read(const sim::IEffect& fx, Names& names) {
     e.position = fx.frame().position;
     e.axes = fx.frame().axes;
     e.params = fx.emitter_params();
-    for (const auto& c : fx.emitter_curves()) e.curves.push_back({c.curve, c.height, c.size});
+    e.curves = fx.emitter_curves();
     e.revision = fx.emitter_revision();
     e.texture = names.keep(fx.glow_texture());
     e.ramp = names.keep(fx.ramp_texture());

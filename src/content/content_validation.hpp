@@ -42,9 +42,6 @@ struct RootValidation {
     // What it turned out to be.
     config::ContentProfile detected_profile = config::ContentProfile::Unknown;
 
-    // For FAF only: can <fafRoot>/fa_path.lua be written? By that file FAF finds the game.
-    bool can_record_fa_path = false;
-
     std::vector<config::FieldDiagnosis> diagnoses;
 };
 

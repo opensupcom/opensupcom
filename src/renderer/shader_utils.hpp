@@ -58,6 +58,8 @@ extern const char* line_vert;         // screen-space line (extruded segment)
 extern const char* line_frag;         // screen-space line (flat color)
 extern const char* particle_vert;     // 3D billboard particle (instanced)
 extern const char* particle_frag;     // textured particle with alpha/additive
+extern const char* particle_bend_vert; // particle.fx *_REFRACT: bends the scene behind it
+extern const char* particle_bend_frag;
 extern const char* particle_trail_vert; // retail TPolyTrail connected ribbon
 extern const char* beam_vert;
 extern const char* beam_frag;

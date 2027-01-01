@@ -23,14 +23,17 @@ void ParticleRenderer::init(VkDevice device, VmaAllocator allocator,
     instances_.init(allocator, "Particles", sizeof(ParticleInstance), 16384);
     trail_vertices_.init(allocator, "Trails", sizeof(TrailVertex), 32768);
 
-    // Two textures, the picture and the ramp of its life, and the scene at set 2.
-    VkDescriptorSetLayout set_layouts[3] = {
-        texture_ds_layout, texture_ds_layout, scene_ubo_ds_layout};
+    // Two textures, the picture and the ramp of its life, and the scene at set 2. What bends
+    // the scene has it as a third texture.
+    VkDescriptorSetLayout set_layouts[4] = {
+        texture_ds_layout, texture_ds_layout, scene_ubo_ds_layout, texture_ds_layout};
     VkPipelineLayoutCreateInfo layout_ci{};
     layout_ci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layout_ci.setLayoutCount = 3;
     layout_ci.pSetLayouts = set_layouts;
     checked_pipeline_layout(device, &layout_ci, nullptr, &layout_);
+    layout_ci.setLayoutCount = 4;
+    checked_pipeline_layout(device, &layout_ci, nullptr, &bend_layout_);
 
     // The same for trails: RepeatTexture and RampTexture.
     VkDescriptorSetLayout trail_set_layouts[3] = {
@@ -95,6 +98,19 @@ void ParticleRenderer::init(VkDevice device, VmaAllocator allocator,
     if (!light_additive_pipeline_)
         spdlog::error("ParticleRenderer: TLight pipeline creation failed");
 
+    VkShaderModule bend_vert = compile_glsl(device, shaders::particle_bend_vert,
+                                            "particle_bend_vert", true);
+    VkShaderModule bend_frag = compile_glsl(device, shaders::particle_bend_frag,
+                                            "particle_bend_frag", false);
+    if (bend_vert && bend_frag)
+        bend_pipeline_ = particle_fx_pipeline(ParticleFx::Ramp, ParticleBlend_Refract)
+                             .set_shaders(bend_vert, bend_frag)
+                             .set_vertex_input(&bind, 1, attrs, 9)
+                             .build_variant(device, render_pass, bend_layout_);
+    if (!bend_pipeline_) spdlog::error("ParticleRenderer: TRamp _REFRACT pipeline creation failed");
+    if (bend_vert) vkDestroyShaderModule(device, bend_vert, nullptr);
+    if (bend_frag) vkDestroyShaderModule(device, bend_frag, nullptr);
+
     if (trail_vert_mod && trail_frag_mod && trail_layout_) {
         VkVertexInputBindingDescription trail_bind{};
         trail_bind.binding = 0;
@@ -140,7 +156,7 @@ void ParticleRenderer::init(VkDevice device, VmaAllocator allocator,
 
 VkPipeline ParticleRenderer::for_mode(const BlendPipelines& pipelines,
                                       u32 mode) {
-    // _REFRACT is blended like _ALPHABLEND; its own shader is missing here.
+    // Only billboards bend: there is no TPolyTrail_REFRACT, and no file asks for one.
     return pipelines[mode < BLEND_MODES
                          ? mode
                          : static_cast<u32>(ParticleBlend_AlphaBlend)];
@@ -162,6 +178,7 @@ void ParticleRenderer::update(std::span<const ParticleInstance> instances,
     // is drawn until both textures are there, because the white stand-in would show as a bright
     // square. So a short effect may begin a frame late.
     groups_.clear();
+    bend_groups_.clear();
     draw_count_ = 0;
     texture_stats_ = {};
     for (const auto& ig : psys.instance_groups()) {
@@ -174,9 +191,11 @@ void ParticleRenderer::update(std::span<const ParticleInstance> instances,
         group.below_water = ig.below_water;
         group.instance_count =
             std::min(ig.instance_count, instance_count_ - ig.instance_offset);
+        const bool bends = ig.blendmode == ParticleBlend_Refract;
         // Only TLight disables the depth test, and it is always _ADD.
-        group.pipeline = ig.depth_test ? for_mode(ramp_pipelines_, ig.blendmode)
-                                       : light_additive_pipeline_;
+        group.pipeline = bends ? bend_pipeline_
+                         : ig.depth_test ? for_mode(ramp_pipelines_, ig.blendmode)
+                                         : light_additive_pipeline_;
 
         const GPUTexture* tex = ig.texture_path.empty()
             ? nullptr : tex_cache.get(ig.texture_path);
@@ -191,8 +210,9 @@ void ParticleRenderer::update(std::span<const ParticleInstance> instances,
         group.ramp_texture_ds = ramp->descriptor_set;
 
         draw_count_ += group.instance_count;
-        groups_.push_back(group);
         ++texture_stats_.billboard_ready;
+        if (!bends) groups_.push_back(group);
+        else if (bend_pipeline_) bend_groups_.push_back(group);
     }
 
     const auto& trail_vertices = psys.trail_vertices();
@@ -226,28 +246,43 @@ void ParticleRenderer::update(std::span<const ParticleInstance> instances,
     }
 }
 
+void ParticleRenderer::draw(VkCommandBuffer cmd, VkPipelineLayout layout,
+                            const DrawGroup& group, u32 fi) {
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, group.pipeline);
+    const VkDescriptorSet textures[] = {group.texture_ds, group.ramp_texture_ds};
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 2, textures,
+                            0, nullptr);
+    const VkBuffer buffer = instances_.buffer(fi);
+    const VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &buffer, &offset);
+    cmd_draw(cmd, 6, group.instance_count, 0, group.instance_offset);
+}
+
+u32 ParticleRenderer::bending() const {
+    u32 count = 0;
+    for (const DrawGroup& group : bend_groups_) count += group.instance_count;
+    return count;
+}
+
+void ParticleRenderer::render_bends(VkCommandBuffer cmd, VkDescriptorSet scene_ubo_ds,
+                                    VkDescriptorSet scene_behind, u32 fi) {
+    const VkDescriptorSet scene[] = {scene_ubo_ds, scene_behind};
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, bend_layout_, 2, 2, scene,
+                            0, nullptr);
+    for (const DrawGroup& group : bend_groups_) draw(cmd, bend_layout_, group, fi);
+}
+
 void ParticleRenderer::render(VkCommandBuffer cmd,
                               VkDescriptorSet scene_ubo_ds, u32 fi,
                               bool below_water) {
     if (instance_count_ > 0 && !groups_.empty()) {
-        VkBuffer vbufs[] = {instances_.buffer(fi)};
-        VkDeviceSize offsets[] = {0};
         if (scene_ubo_ds) {
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                     layout_, 2, 1, &scene_ubo_ds, 0, nullptr);
         }
         for (const auto& group : groups_) {
-            if (!group.pipeline || group.below_water != below_water) continue;
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                              group.pipeline);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                    layout_, 0, 1, &group.texture_ds,
-                                    0, nullptr);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                    layout_, 1, 1, &group.ramp_texture_ds,
-                                    0, nullptr);
-            vkCmdBindVertexBuffers(cmd, 0, 1, vbufs, offsets);
-            cmd_draw(cmd, 6, group.instance_count, 0, group.instance_offset);
+            if (group.pipeline && group.below_water == below_water)
+                draw(cmd, layout_, group, fi);
         }
     }
 
@@ -286,7 +321,10 @@ void ParticleRenderer::destroy(VkDevice device, VmaAllocator /*allocator*/) {
         }
     if (light_additive_pipeline_)
         vkDestroyPipeline(device, light_additive_pipeline_, nullptr);
+    if (bend_pipeline_) vkDestroyPipeline(device, bend_pipeline_, nullptr);
+    bend_pipeline_ = VK_NULL_HANDLE;
     if (layout_) vkDestroyPipelineLayout(device, layout_, nullptr);
+    if (bend_layout_) vkDestroyPipelineLayout(device, bend_layout_, nullptr);
     if (trail_layout_) vkDestroyPipelineLayout(device, trail_layout_, nullptr);
 }
 

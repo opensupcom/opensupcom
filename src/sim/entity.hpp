@@ -249,6 +249,7 @@ public:
     const std::string& custom_name() const { return custom_name_; }
     void set_custom_name(const std::string& name) { custom_name_ = name; }
 
+    /// How it is drawn, as a factor on its blueprint's Display.UniformScale.
     f32 scale_x() const { return scale_x_; }
     f32 scale_y() const { return scale_y_; }
     f32 scale_z() const { return scale_z_; }

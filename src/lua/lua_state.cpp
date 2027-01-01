@@ -2,9 +2,12 @@
 #include "lua/lua_shape.hpp"
 #include "lua/loader_trace.hpp"
 #include "lua/lua_profiler.hpp"   // note_cfunction_name
+#include "lua/start_script_files.hpp"
+#include "core/match_thread.hpp"
 #include "vfs/virtual_file_system.hpp"
 #include "blueprints/blueprint_store.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <spdlog/spdlog.h>
 
@@ -15,6 +18,15 @@ extern "C" {
 }
 
 namespace osc::lua {
+
+sim::SimState* match_of(lua_State* L) {
+    MatchThread::ask("The interface");
+    lua_pushstring(L, REG_SIM_STATE);
+    lua_rawget(L, LUA_REGISTRYINDEX);
+    auto* sim = static_cast<sim::SimState*>(lua_touserdata(L, -1));
+    lua_pop(L, 1);
+    return sim;
+}
 
 namespace {
 
@@ -43,6 +55,8 @@ int log_unprotected_error(lua_State* L) {
     spdlog::critical("Lua error outside a protected call, the engine cannot go "
                      "on: {}", message ? message : "(no message)");
     spdlog::default_logger()->flush();
+    // What ends with the program is still in use by the thread that draws.
+    if (MatchThread::here()) std::_Exit(EXIT_FAILURE);
     return 0;
 }
 
@@ -62,7 +76,10 @@ LuaState::LuaState(StandardLibraries libs) {
     luaopen_base(L_);
     luaopen_table(L_);
     // luaopen_io registers `os` as well as `io` (liolib.c).
-    if (libs == StandardLibraries::OsIo) luaopen_io(L_);
+    if (libs == StandardLibraries::OsIo) {
+        luaopen_io(L_);
+        guard_start_script_files(L_);
+    }
     luaopen_string(L_);
     luaopen_math(L_);
     luaopen_debug(L_);

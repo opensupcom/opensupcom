@@ -21,8 +21,7 @@ enum ParticleBlendMode : u32 {
     ParticleBlend_Modulate2xInv   = 2, // _MODULATE2XINVERSE  14
     ParticleBlend_Add             = 3, // _ADD                1579 + 151
     ParticleBlend_PremodAlpha     = 4, // _PREMODALPHA        21 + 3
-    ParticleBlend_Refract         = 5, // _REFRACT            21; its background
-                                       // There is no distortion yet.
+    ParticleBlend_Refract         = 5, // _REFRACT            21 + 0, bends what is behind it
 };
 
 /// A point of a curve: time (x), value (y), and how far it may vary (z), as y + z * (random -
@@ -41,11 +40,11 @@ struct EmitterCurve {
     f32 x_range = 0;              // total time range
     std::vector<CurveKey> keys;
 
-    /// The value at t, between two points on a line, without chance.
-    f32 sample(f32 t) const;
-
-    /// With chance: y + z * random(-0.5, +0.5).
+    /// The value at t, between two points on a line, and chance: y + z * random(-0.5, +0.5).
     f32 sample_random(f32 t) const;
+
+    /// The same course from 0 to this end (exe 0x0051bb90).
+    EmitterCurve lasting(f32 ticks) const;
 };
 
 /// Which of the three functions the file calls. Each kind is drawn by a shader of its own:
@@ -145,9 +144,10 @@ private:
     std::unordered_set<std::string> invalid_;
 };
 
-/// The one for all: the renderer draws by it, and the simulation asks it when an emitter ends
-/// (emitter_lifetime_seconds). Loaded when it is needed.
-EmitterBlueprintCache& shared_emitter_blueprints();
+/// The match's own, which it asks when an emitter ends (emitter_lifetime_seconds) and whether there is
+/// such a blueprint. The renderer has another, for it draws while the match is calculated. Until
+/// release_match().
+EmitterBlueprintCache& match_emitter_blueprints();
 
 /// After how many seconds an emitter ends by itself; below 0 means never. The blueprint's
 /// Lifetime is in ticks (Moho 0x10241700, 0x10241fd0). Both sides have to use this one.

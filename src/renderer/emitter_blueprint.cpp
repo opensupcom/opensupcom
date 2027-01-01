@@ -14,30 +14,12 @@ extern "C" {
 
 namespace osc::renderer {
 
-EmitterBlueprintCache& shared_emitter_blueprints() {
-    static EmitterBlueprintCache c;
-    return c;
+EmitterBlueprintCache& match_emitter_blueprints() {
+    static EmitterBlueprintCache of_match;
+    return of_match;
 }
 
 // -- Curves --
-
-f32 EmitterCurve::sample(f32 t) const {
-    if (keys.empty()) return 0.0f;
-    if (keys.size() == 1) return keys[0].y;
-
-    t = std::clamp(t, 0.0f, x_range);
-
-    // The two points around t.
-    for (size_t i = 0; i + 1 < keys.size(); ++i) {
-        if (t <= keys[i + 1].x) {
-            f32 span = keys[i + 1].x - keys[i].x;
-            if (span <= 0.0f) return keys[i].y;
-            f32 frac = (t - keys[i].x) / span;
-            return keys[i].y + frac * (keys[i + 1].y - keys[i].y);
-        }
-    }
-    return keys.back().y;
-}
 
 f32 random_fraction() {
     static std::mt19937 stream;
@@ -46,29 +28,25 @@ f32 random_fraction() {
 
 f32 EmitterCurve::sample_random(f32 t) const {
     if (keys.empty()) return 0.0f;
-    if (keys.size() == 1) {
-        f32 variance = keys[0].z;
-        f32 r = random_fraction();
-        // y + z * (random - 0.5): z is the whole width, not half of it (Moho 0x101031d0).
-        return keys[0].y + variance * (r - 0.5f);
+    // Before the first point its value counts, and after the last one that of the last (Moho 0x101031d0).
+    const auto next = std::find_if(keys.begin(), keys.end(), [t](const CurveKey& key) { return key.x > t; });
+    CurveKey now = next == keys.end() ? keys.back() : *next;
+    if (next != keys.end() && next != keys.begin()) {
+        const CurveKey& last = *(next - 1);
+        const f32 part = (t - last.x) / (next->x - last.x);
+        now.y = last.y + part * (next->y - last.y);
+        now.z = last.z + part * (next->z - last.z);
     }
+    // z is the whole width, not half of it.
+    return now.y + now.z * (random_fraction() - 0.5f);
+}
 
-    t = std::clamp(t, 0.0f, x_range);
-
-    for (size_t i = 0; i + 1 < keys.size(); ++i) {
-        if (t <= keys[i + 1].x) {
-            f32 span = keys[i + 1].x - keys[i].x;
-            f32 frac = (span > 0.0f) ? (t - keys[i].x) / span : 0.0f;
-            f32 y = keys[i].y + frac * (keys[i + 1].y - keys[i].y);
-            f32 z = keys[i].z + frac * (keys[i + 1].z - keys[i].z);
-            f32 r = random_fraction();
-            return y + z * (r - 0.5f);
-        }
-    }
-
-    f32 variance = keys.back().z;
-    f32 r = random_fraction();
-    return keys.back().y + variance * (r - 0.5f);
+EmitterCurve EmitterCurve::lasting(f32 ticks) const {
+    if (x_range <= 0.0f) return *this;
+    EmitterCurve stretched = *this;
+    for (auto& key : stretched.keys) key.x *= ticks / x_range;
+    stretched.x_range = ticks;
+    return stretched;
 }
 
 // -- For a running emitter --
