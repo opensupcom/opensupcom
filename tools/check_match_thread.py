@@ -103,18 +103,25 @@ def check_same(runs: Runs, odd: list[int], ticks: int) -> str:
             busy += ways[0][1]
             told.append(f"{name} {ways[0][1]}")
     if busy <= 50:
-        # Where the processor draws, a frame takes longer than the beat that began in it. So beats take four frames here.
-        long_ms = 4 * max(1, round(float(re.search(r"\[frames\] playing: .*?middle ([\d.]+) ms", log)[1])))
-        name = f"beats of {long_ms} ms"
-        log = runs.window("long-beats", "on", "400", match, OSC_STAGE_BEAT_SYNC=EVERY, OSC_STAGE_BEAT_MS=long_ms)
-        there = hashes(log)
-        assert there.keys() & alone.keys(), f"{name}: no hash to compare"
-        for tick in there.keys() & alone.keys():
-            assert there[tick] == alone[tick], f"{name}: at tick {tick} it is another match"
-        busy = beside(log)[0][1]
+        name, busy = check_long_beats(runs, match, alone)
         told.append(f"{name} {busy}")
     assert busy > 50, f"hardly any frame was drawn while a beat was calculated: {told}"
     return f"{len(common)} hashes to tick {common[-1]} are the same; frames during beats: {', '.join(told)}"
+
+
+def check_long_beats(runs: Runs, match: list[str], alone: dict[int, dict[str, str]]) -> tuple[str, int]:
+    """Where the processor draws, a frame takes longer than the beat that began in it, and none is drawn during beats. So
+    here a beat takes four frames, as long as they are when each of them is drawn."""
+    drawn = re.search(r"\[frames\] playing: .*?middle ([\d.]+) ms", runs.window("each-drawn", "on", "60", match))
+    assert drawn, "the log does not say how long a frame was"
+    long_ms = 4 * max(1, round(float(drawn[1])))
+    name = f"beats of {long_ms} ms"
+    log = runs.window("long-beats", "on", "400", match, OSC_STAGE_BEAT_SYNC=EVERY, OSC_STAGE_BEAT_MS=long_ms)
+    there = hashes(log)
+    assert there.keys() & alone.keys(), f"{name}: no hash to compare"
+    for tick in there.keys() & alone.keys():
+        assert there[tick] == alone[tick], f"{name}: at tick {tick} it is another match"
+    return name, beside(log)[0][1]
 
 
 def check_even(runs: Runs) -> str:
