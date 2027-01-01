@@ -2,8 +2,11 @@
 #include "vfs/virtual_file_system.hpp"
 #include "vfs/directory_mount.hpp"
 
+#include <array>
 #include <fstream>
 #include <memory>
+#include <string>
+#include <thread>
 
 using namespace osc::vfs;
 
@@ -273,4 +276,17 @@ TEST_CASE("a mounted archive can be replaced, and what is mounted stays the old 
     CHECK(fs::copy_file(fresh, used, copied));
     CHECK(letter_in(mounted) == 'o');
     CHECK(letter_in(ZipMount(used)) == 'n');
+}
+
+TEST_CASE("two threads may ask for files at the same time", "[vfs]") {
+    VirtualFileSystem vfs;
+    std::array<int, 2> found{};
+    const auto ask = [&](size_t who) { // each for its own and for the other's, which nobody has asked for before
+        for (int i = 0; i < 20000; ++i)
+            found[who] += vfs.get_file_info("/lua/" + std::to_string(i % 2 == 0 ? i : i * 2 + static_cast<int>(who))).has_value();
+    };
+    std::thread other(ask, 1);
+    ask(0);
+    other.join();
+    CHECK((found[0] == 0 && found[1] == 0));
 }

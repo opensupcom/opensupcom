@@ -3,6 +3,7 @@
 #include "vfs/mount_point.hpp"
 
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -72,6 +73,8 @@ private:
 
     /// What get_file_info() has found, and what it has not: asking the disk for a missing file
     /// takes long, and scripts do so in every frame. Emptied by mount() and clear().
+    /// The match's scripts and the interface's may ask at the same time.
+    std::unique_ptr<std::mutex> info_mutex_ = std::make_unique<std::mutex>();
     mutable std::unordered_map<std::string, std::optional<FileInfo>> info_cache_;
 
     u64 generation_ = 0;
