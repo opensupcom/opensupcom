@@ -714,21 +714,16 @@ void Projectile::fly(f64 dt, EntityRegistry& registry, lua_State* L,
                           angular_velocity.z * angular_velocity.z;
     // RotationalVelocity (exe 0x006a2d94). About the nose under VelocityAlign or TrackTarget,
     // about its own up under StayUpright, else about the axis it was given, always at the same
-    // rate. The axis is in the frame of the body and the rate in radians a second.
+    // rate. The axis is in the frame of the body and the rate in radians a second. It stays what it
+    // has become: a script that takes VelocityAlign away has one that rolls on.
     if (rot_rate2 > 0.0f) {
         const f32 rate = std::sqrt(rot_rate2);
-        Vector3 axis;
-        if (velocity_align || tracking) {
-            axis = {0, 0, 1};  // roll about the nose
-        } else if (stay_upright) {
-            axis = {0, 1, 0};  // yaw about own up
-        } else {
-            axis = {angular_velocity.x / rate, angular_velocity.y / rate,
-                    angular_velocity.z / rate};  // free tumble
-        }
+        if (velocity_align || tracking) angular_velocity = {0, 0, rate};
+        else if (stay_upright) angular_velocity = {0, rate, 0};
         const f32 half = rate * static_cast<f32>(dt) * 0.5f;
         const auto [s, c] = maths::sincos(half);
-        const Quaternion delta{axis.x * s, axis.y * s, axis.z * s, c};
+        const Quaternion delta{angular_velocity.x / rate * s, angular_velocity.y / rate * s,
+                               angular_velocity.z / rate * s, c};
         turn = quat_multiply(turn, delta);
     }
     set_orientation(turn);
