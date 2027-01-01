@@ -4,6 +4,10 @@
 #include <shaderc/shaderc.hpp>
 #include <spdlog/spdlog.h>
 
+#include <string>
+#include <unordered_map>
+#include <vector>
+
 namespace osc::renderer {
 
 namespace {
@@ -14,10 +18,16 @@ const shaderc::Compiler& glsl_compiler() {
     static const auto* compiler = new shaderc::Compiler;
     return *compiler;
 }
-} // namespace
 
-VkShaderModule compile_glsl(VkDevice device, const char* source,
-                            const char* name, bool is_vertex) {
+/// What has been translated already. The pipelines are made again when the window changes its size
+/// or the player the number of samples, and translating is most of the time that takes.
+std::unordered_map<std::string, std::vector<uint32_t>>& translated() {
+    static std::unordered_map<std::string, std::vector<uint32_t>> programs;
+    return programs;
+}
+
+bool translate(const char* source, const char* name, bool is_vertex,
+               std::vector<uint32_t>& program) {
     const shaderc::Compiler& compiler = glsl_compiler();
     shaderc::CompileOptions options;
     options.SetTargetEnvironment(shaderc_target_env_vulkan,
@@ -36,13 +46,23 @@ VkShaderModule compile_glsl(VkDevice device, const char* source,
     if (result.GetCompilationStatus() != shaderc_compilation_status_success) {
         spdlog::error("Shader compile error ({}): {}", name,
                       result.GetErrorMessage());
-        return VK_NULL_HANDLE;
+        return false;
     }
+
+    program.assign(result.begin(), result.end());
+    return true;
+}
+} // namespace
+
+VkShaderModule compile_glsl(VkDevice device, const char* source,
+                            const char* name, bool is_vertex) {
+    std::vector<uint32_t>& program = translated()[(is_vertex ? "v" : "f") + std::string(source)];
+    if (program.empty() && !translate(source, name, is_vertex, program)) return VK_NULL_HANDLE;
 
     VkShaderModuleCreateInfo ci{};
     ci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    ci.codeSize = (result.end() - result.begin()) * sizeof(uint32_t);
-    ci.pCode = result.begin();
+    ci.codeSize = program.size() * sizeof(uint32_t);
+    ci.pCode = program.data();
 
     VkShaderModule mod = VK_NULL_HANDLE;
     if (checked_shader_module(device, &ci, nullptr, &mod, name) != VK_SUCCESS) {
@@ -187,15 +207,14 @@ namespace shaders {
 #define OSC_SUN_MASK(SET) \
 "layout(set = " #SET ", binding = 1) uniform LightUBO {\n" \
 "    mat4 lightViewProj;\n" \
-"    vec4 shadowParams; // texel.xy, bias, blur-enabled\n" \
+"    vec4 forMeshes;\n" \
 "} lightUbo;\n" \
 "layout(set = " #SET ", binding = 2) uniform sampler2D shadowMaskRaw;\n" \
 "layout(set = " #SET ", binding = 3) uniform sampler2D shadowMaskBlurred;\n" \
 "float sunReaches(vec3 at) {\n" \
 "    vec2 uv = (lightUbo.lightViewProj * vec4(at, 1.0)).xy * 0.5 + 0.5;\n" \
 "    if (uv != clamp(uv, 0.0, 1.0)) return 1.0;\n" \
-"    return lightUbo.shadowParams.w > 0.5 ? textureLod(shadowMaskBlurred, uv, 0.0).r\n" \
-"                                         : textureLod(shadowMaskRaw, uv, 0.0).r;\n" \
+"    return textureLod(shadowMaskBlurred, uv, 0.0).r;\n" \
 "}\n"
 
 // What the ground and the marks on it share: the normal that the pass before
@@ -518,13 +537,14 @@ void main() {
 "layout(set = " #SET ", binding = 0) uniform sampler2D shadowDepth;\n" \
 "layout(set = " #SET ", binding = 1) uniform LightUBO {\n" \
 "    mat4 toLight;\n" \
-"    vec4 grain; // size of a texel, bias, 1 for the soft edge\n" \
+"    vec4 grain; // size of a texel, steps of the depth or 0, bias, 1 for the soft edge\n" \
 "} light;\n" \
 "layout(set = " #SET ", binding = 2) uniform sampler2D shadowMaskRaw;\n" \
 "layout(set = " #SET ", binding = 3) uniform sampler2D shadowMaskBlurred;\n" \
 "float seenDepth(vec2 at, float right, float down) {\n" \
-"    return textureLod(shadowDepth, at + vec2(right, down) * light.grain.xy, 0.0).r\n" \
-"         + light.grain.z;\n" \
+"    float depth = textureLod(shadowDepth, at + vec2(right, down) * light.grain.x, 0.0).r;\n" \
+"    if (light.grain.y > 0.0) depth = round(depth * light.grain.y) / light.grain.y;\n" \
+"    return depth + light.grain.z;\n" \
 "}\n" \
 "float sunReaching(vec3 place, bool softly) {\n" \
 "    vec4 lit = light.toLight * vec4(place, 1.0);\n" \
@@ -695,6 +715,38 @@ void main() {
 }
 )glsl";
 
+// The water below High: a tint that is thicker where it is deep, and the crests of the waves over
+// it. They are two passes in the original, and one here: blended with the factors 1 and 1 - alpha.
+const char* plain_water_frag = R"glsl(
+#version 450
+)glsl" OSC_SCENE_UBO(0) R"glsl(
+layout(set = 1, binding = 0) uniform sampler2D waveNormal0;
+layout(set = 1, binding = 1) uniform sampler2D waveNormal1;
+layout(set = 1, binding = 2) uniform sampler2D waveNormal2;
+layout(set = 1, binding = 3) uniform sampler2D waveNormal3;
+layout(set = 1, binding = 4) uniform sampler2D utilityTexture;
+
+layout(location = 0) in vec2 mapUV;
+layout(location = 1) in vec4 waveUV01;
+layout(location = 2) in vec4 waveUV23;
+
+layout(location = 0) out vec4 outColor;
+
+)glsl" OSC_DISTANCE_FOG R"glsl(
+void main() {
+    float depth = texture(utilityTexture, mapUV).g;
+    // FAF has a colour of its own, and it covers more.
+    bool vanilla = scene.camBack.w > 0.5;
+    vec3 tint = vanilla ? vec3(0.7647, 0.8784, 0.9647) : vec3(0.1, 0.5, 1.0);
+    float cover = vanilla ? min(depth, 0.3) : max(depth, 0.1);
+    float crest = clamp(texture(waveNormal0, waveUV01.xy).a + texture(waveNormal1, waveUV01.zw).a
+                        + texture(waveNormal2, waveUV23.xy).a + texture(waveNormal3, waveUV23.zw).a
+                        - 1.0, 0.0, 1.0);
+    outColor = vec4(mix(cover * distanceFog(tint), distanceFog(vec3(1.0)), crest),
+                    1.0 - (1.0 - cover) * (1.0 - crest));
+}
+)glsl";
+
 // Both masks write alpha only, where the picture is to have water. This one goes
 // by a mask of the land in squares of two ogrids, and leaves out every square with
 // a corner on land; shoreline_mask_frag fills those in.
@@ -727,6 +779,7 @@ layout(push_constant) uniform PushConstants {
     uint materialFamily;
     uint materialPass;
     float normalOffset; // how far this pass stands off the mesh, in world units
+    uint hardShadows;
 } pc;
 
 // Of the vertex: both texture places, the first of four bone indices, the authored basis.
@@ -856,6 +909,7 @@ layout(push_constant) uniform PushConstants {
     uint materialFamily;
     uint materialPass;
     float normalOffset;
+    uint hardShadows; // one reading of the shadow map at most
 } pc;
 
 // A pipeline may be made for one family. The general program asks the draw, and it alone is
@@ -932,7 +986,7 @@ float sunOn(vec3 normal) {
 
 float shadowedSun(vec3 normal) {
     float sun = sunOn(normal);
-    return sun > 0.0 ? sun * sunReaching(fragWorldPos, true) : 0.0;
+    return sun > 0.0 ? sun * sunReaching(fragWorldPos, pc.hardShadows == 0u) : 0.0;
 }
 
 // A normal map keeps x in green and y in alpha. The basis is the authored one, mirrored where
@@ -1093,7 +1147,7 @@ vec4 painted() {
     // Glass takes the plain shadow of vanilla's older programs.
     // Where the sun is behind the surface nobody asks for its shadow, but for our own look.
     float open = f.toSun > 0.0 || family() == 0u
-        ? sunReaching(fragWorldPos, family() != GlassAlpha) : 0.0;
+        ? sunReaching(fragWorldPos, family() != GlassAlpha && pc.hardShadows == 0u) : 0.0;
     float sun = finish.sun * clamp(f.toSun, 0.0, 1.0) * open;
     vec3 light = returned(scene.sunAmbience.rgb + sun * scene.sunColor.rgb,
                           finish.multiplier * scene.sun.w);

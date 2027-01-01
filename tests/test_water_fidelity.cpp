@@ -1,6 +1,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "gpu_probe.hpp"
+#include "mesh_probe.hpp"
+
 #include "blueprints/technique_table.hpp"
 #include "map/heightmap.hpp"
 #include "renderer/shader_utils.hpp"
@@ -259,4 +262,56 @@ TEST_CASE("UEF surface blends the authored glow channel, not replaces it",
                               .color_blend_attachment();
     CHECK(additive.srcAlphaBlendFactor == VK_BLEND_FACTOR_ONE);
     CHECK(additive.dstAlphaBlendFactor == VK_BLEND_FACTOR_ONE);
+}
+
+TEST_CASE("The water below High is a tint by its depth, and the crests of the waves on it",
+          "[renderer][shader][gpu][water]") {
+    using osc::test::GpuProbe;
+    using osc::test::Rgba;
+    using Kind = GpuProbe::Resource::Kind;
+    GpuProbe* gpu = GpuProbe::instance();
+    if (!gpu) SKIP(GpuProbe::reason());
+
+    const auto pixel = [&](float depth, float wave, bool vanilla, Rgba ground) {
+        std::array<float, 64> scene{};
+        scene[0] = scene[9] = scene[15] = 1.0f; // x and z of the world are those of the target
+        scene[59] = vanilla ? 1.0f : 0.0f;
+        const std::array<float, 32> constants{};
+        const std::array<float, 12> triangle{-3, 0, -3, 0, 3, 0, -3, 0, 0, 0, 5, 0};
+        const Rgba crest{0, 0, 0, wave};
+        GpuProbe::Draw draw;
+        draw.vertex_glsl = osc::renderer::shaders::water_vert;
+        draw.fragment_glsl = osc::renderer::shaders::plain_water_frag;
+        draw.state.set_depth_test(false, false)
+            .set_blend_factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+            .set_cull_mode(VK_CULL_MODE_NONE, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+        draw.bindings = {{0, 16, VK_VERTEX_INPUT_RATE_VERTEX}};
+        draw.attributes = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}};
+        draw.vertex_buffers = {osc::test::bytes_of(triangle.data(), triangle.size())};
+        GpuProbe::Set pictures;
+        for (osc::u32 i = 0; i < 4; ++i) pictures.push_back({i, Kind::Texture, {crest}, {}});
+        pictures.push_back({4, Kind::Texture, {{0, depth, 0, 0}}, {}});
+        draw.sets = {{{0, Kind::Uniform, {}, osc::test::bytes_of(scene.data(), scene.size())}}, pictures};
+        draw.push = osc::test::bytes_of(constants.data(), constants.size());
+        draw.vertex_count = 3;
+        draw.destination = ground;
+        return gpu->pixel(draw);
+    };
+    const Rgba black{0, 0, 0, 1};
+    for (const bool vanilla : {true, false}) {
+        INFO((vanilla ? "the original's" : "FAF's"));
+        // Four waves that are a quarter each lie at the threshold: no crest.
+        const float shallow = pixel(0.05f, 0.25f, vanilla, black).b;
+        const float deeper = pixel(0.25f, 0.25f, vanilla, black).b;
+        const float deep = pixel(1.0f, 0.25f, vanilla, black).b;
+        CHECK(shallow < deeper);
+        CHECK(deeper < deep);
+        // The ground is always seen through the original's, and nothing through FAF's deep water.
+        const float through = pixel(1.0f, 0.25f, vanilla, {1, 1, 1, 1}).r - pixel(1.0f, 0.25f, vanilla, black).r;
+        CHECK(through == Approx(vanilla ? 0.7f : 0.0f).margin(0.01));
+        // Half a wave above it, half white; a whole one, white.
+        const float half = pixel(1.0f, 0.375f, vanilla, black).r;
+        CHECK(half == Approx(0.5f + 0.5f * pixel(1.0f, 0.25f, vanilla, black).r).margin(0.01));
+        CHECK(pixel(0.0f, 0.5f, vanilla, black).g == Approx(1.0f).margin(0.01));
+    }
 }

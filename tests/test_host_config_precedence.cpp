@@ -66,6 +66,7 @@ std::string field_as_string(const HostConfig& cfg, std::string_view key) {
         }
     }
     if (key == "display.vsync") return cfg.display.vsync.value ? "true" : "false";
+    if (key == "display.groundDetail") return ground_detail_name(cfg.display.ground_detail.value);
     if (key == "log.level")    return log_level_name(cfg.log.level.value);
     return "<unhandled key in test>";
 }
@@ -78,6 +79,7 @@ ValueSource field_source(const HostConfig& cfg, std::string_view key) {
     if (key == "display.height")  return cfg.display.height.source;
     if (key == "display.mode")    return cfg.display.mode.source;
     if (key == "display.vsync")   return cfg.display.vsync.source;
+    if (key == "display.groundDetail") return cfg.display.ground_detail.source;
     if (key == "log.level")       return cfg.log.level.source;
     return ValueSource::Unset;
 }
@@ -160,6 +162,13 @@ TEST_CASE("precedence matrix: CLI > environment > JSON > discovery > default",
         {"mode: json beats the default", "display.mode",
          nullptr, nullptr, "borderless", nullptr,
          "borderless", ValueSource::ConfigFile},
+
+        {"ground detail: the variable beats json", "display.groundDetail",
+         nullptr, "high", "low", nullptr,
+         "high", ValueSource::Environment},
+        {"ground detail: json beats the default", "display.groundDetail",
+         nullptr, nullptr, "low", nullptr,
+         "low", ValueSource::ConfigFile},
 
         // vsync can only be set in the file.
         {"vsync: json wins", "display.vsync",

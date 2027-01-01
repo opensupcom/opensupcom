@@ -17,6 +17,7 @@ add_library(osc_renderer STATIC
     water_renderer.cpp
     mesh_cache.cpp
     mesh_extent_probe.cpp
+    multisample.cpp
     texture_cache.cpp
     dds_parser.cpp
     dds_decode.cpp

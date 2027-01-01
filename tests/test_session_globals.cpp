@@ -288,9 +288,9 @@ TEST_CASE("What the shipped scripts say in every game, and which does nothing he
           osc::ui::ConsoleResult::Ran);
     CHECK(log.all().empty());
     // One that is really missing still says so, or this would prove nothing.
-    CHECK(osc::ui::console_execute(L, "SC_AntiAliasingSamples 4") ==
+    CHECK(osc::ui::console_execute(L, "SC_PrimaryAdapter 1024,768,60") ==
           osc::ui::ConsoleResult::NotImplemented);
-    CHECK(log.naming("SC_AntiAliasingSamples") == 1);
+    CHECK(log.naming("SC_PrimaryAdapter") == 1);
 }
 
 TEST_CASE("Sim SessionIsMultiplayer follows the sim's network sink", "[session-globals]") {

@@ -7,6 +7,11 @@ What is new for players, the newest version first. The [known issues](docs/known
 **New**
 
 - A match comes out the same on a Mac, on Windows and on Linux, so a replay from one plays on the others.
+- The option *Anti-Aliasing* smooths the edges of units, buildings and hills.
+- The option *Shadow Fidelity* has its three steps. FAF: *Shadow Resolution* works, and goes up to 4096.
+- The option *Texture Detail* has its three steps. Low and Medium need less memory.
+- The option *Fidelity*: Medium has the plain water of the original and simpler shadows on units.
+- How finely the ground is drawn can be chosen in the box in the main menu: low, normal or high.
 
 **Fixed**
 

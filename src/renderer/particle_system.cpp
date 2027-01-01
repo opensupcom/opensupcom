@@ -2,6 +2,7 @@
 #include "renderer/effect_visibility.hpp"
 #include "renderer/frustum.hpp"
 #include "renderer/growing_buffer.hpp"
+#include "renderer/presentation_switches.hpp"
 #include "renderer/render_transform.hpp"
 
 #include "map/terrain.hpp"
@@ -256,6 +257,7 @@ void ParticleSystem::sync_effects(const sim::SimState& sim,
     size_t first_new = effects.size();
     while (first_new > 0 && effects[first_new - 1]->id() > newest_effect_) --first_new;
     if (first_new < effects.size()) newest_effect_ = effects.back()->id();
+    const u32 fidelity = graphics_fidelity();
     for (size_t i = first_new; i < effects.size(); ++i) {
         const auto* fx = effects[i].get();
         if (fx->destroyed()) continue;
@@ -298,7 +300,7 @@ void ParticleSystem::sync_effects(const sim::SimState& sim,
         }
 
         const auto* bp = bp_cache.get(fx->blueprint_path(), L);
-        if (!bp) continue;
+        if (!bp || !bp->at_fidelity[fidelity]) continue; // exe 0x0065cc52
 
         EmitterState es;
         es.blueprint = bp;

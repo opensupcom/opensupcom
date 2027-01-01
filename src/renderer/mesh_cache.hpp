@@ -55,6 +55,7 @@ struct GPUMesh {
     /// FALLBACK_PASSES.
     std::span<const blueprints::TechniquePass> passes = FALLBACK_PASSES;
     bool shadow_alpha_clip = false; // cut the shadow out by albedo alpha
+    bool soft_at_medium = false; // blueprints::soft_shadows_at_medium
     bool scrolling = false; // the LOD says Scrolling and its program does it
     /// The rest-pose box of the vertices, in model units (Moho RMesh+0x30).
     std::array<f32, 3> bounds_min{}, bounds_max{};

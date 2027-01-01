@@ -1174,6 +1174,49 @@ TEST_CASE("full screen is saved when somebody ticks it, and only then", "[first-
     }
 }
 
+TEST_CASE("whoever comes back to the setup screen can choose the detail of the ground", "[first-run][bootstrap]") {
+    // Each click is the next step, and after the last comes the first.
+    osc::f32 before = 0;
+    for (const int clicks : {2, 0, 1, 3}) {
+        INFO(clicks << " clicks");
+        Fixture fx("ground-detail");
+        HostServices services;
+        services.paths = fx.paths.get();
+        services.picker = &fx.picker;
+        services.persist_config = [](const fs::path& path, const cfg::HostConfig& config) {
+            return PersistOutcome{cfg::save(path, config, {}) == cfg::SaveStatus::Ok, "", ""};
+        };
+        services.discover = no_candidates;
+        services.validate_root = usable_root;
+        services.validate_pair = no_pair_problems;
+        fx.host = std::make_unique<DefaultBootstrapHost>(std::move(services), cfg::compiled_defaults(),
+                                                         cfg::ValidationReport{});
+        fx.host->set_field("content.faPath", "/games/FA");
+        fx.host->set_field("content.profile", "retail");
+        SetupShell::Options again;
+        again.asked_for = true;
+        REQUIRE(fx.start(std::move(again)));
+        REQUIRE(fx.shell->render_frame(0.016));
+        for (int i = 0; i < clicks; ++i) {
+            click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.ground"));
+            REQUIRE(fx.shell->render_frame(0.016));
+        }
+        const std::string shown = require_widget(fx.shell->frame(), "button.ground")->text;
+        click_widget(*fx.shell, require_widget(fx.shell->frame(), "button.apply"));
+        REQUIRE(fx.shell->state() == BootState::Validated);
+        const auto read = cfg::load(fx.config_dir / "config.json");
+        REQUIRE(read.status == cfg::LoadStatus::Loaded);
+        const auto& detail = read.config.display.ground_detail;
+        CHECK(detail.is_explicit() == (clicks % 3 != 0)); // once round is no choice
+        CHECK(shown.find(cfg::ground_detail_name(detail.value)) != std::string::npos);
+
+        // From low over normal to high the ground is drawn nearer to its heights.
+        const osc::f32 scale = osc::ground_error_scale(read.config);
+        if (clicks != 2 && clicks != 3) CHECK(scale < before);
+        before = scale;
+    }
+}
+
 TEST_CASE("Show the log opens its folder, or says where that is", "[first-run][bootstrap]") {
     for (const bool opens : {true, false}) {
         INFO((opens ? "with a file manager" : "without one"));

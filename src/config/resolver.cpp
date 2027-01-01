@@ -71,6 +71,8 @@ const char* expectation_for(std::string_view key) {
         return "expected a number";
     if (key == "display.mode")
         return "expected windowed, borderless or fullscreen";
+    if (key == "display.groundDetail")
+        return "expected low, normal or high";
     if (key == "display.highDpi" || key == "ui.scale")
         return "expected auto, on or off";
     if (key == "display.vsync" || key == "audio.enabled")
@@ -103,6 +105,12 @@ Applied apply_field(HostConfig& cfg, std::string_view key,
         WindowMode mode{};
         if (!parse_window_mode(raw, mode)) return Applied::ParseFailed;
         assign(cfg.display.mode, mode, source, std::move(origin));
+        return Applied::Accepted;
+    }
+    if (key == "display.groundDetail") {
+        GroundDetail detail{};
+        if (!ground_detail_from_name(raw, detail)) return Applied::ParseFailed;
+        assign(cfg.display.ground_detail, detail, source, std::move(origin));
         return Applied::Accepted;
     }
     if (key == "display.width" || key == "display.height") {

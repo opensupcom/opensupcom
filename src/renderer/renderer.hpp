@@ -5,6 +5,7 @@
 #include "renderer/camera.hpp"
 #include "renderer/cartographic_renderer.hpp"
 #include "renderer/mesh_cache.hpp"
+#include "renderer/multisample.hpp"
 #include "renderer/terrain_mesh.hpp"
 #include "renderer/terrain_technique.hpp"
 #include "renderer/texture_cache.hpp"
@@ -326,6 +327,10 @@ public:
     PerformanceOverlay& performance_overlay() { return performance_overlay_; }
     /// What draws: "Apple M1 Max".
     std::string chip_name() const;
+    /// How many samples a pixel can have on this chip, 1 first.
+    std::vector<u32> sample_counts() const {
+        return renderer::sample_counts(physical_device_);
+    }
     /// How large the picture is, how often the screen shows one, and which of the options that
     /// cost most are on. Only options that have an effect.
     std::vector<std::string> picture_facts() const;
@@ -351,7 +356,10 @@ public:
 
     bool is_mouse_pressed(int glfw_button) const;
 
-    static constexpr u32 SHADOW_MAP_SIZE = 4096;
+    /// Our own setting, the detail of the ground: this times as far from its heights as
+    /// `ren_ViewError` lets it be, whatever a script sets that to.
+    void set_ground_error_scale(f32 scale) { ground_error_scale_ = scale; }
+
     static constexpr u32 FRAMES_IN_FLIGHT = 2;
 
 private:
@@ -366,9 +374,18 @@ private:
     void create_render_pass();
     void create_framebuffers();
     void create_pipelines();
+    void destroy_pipelines();
     void recreate_swapchain();
+    /// The option Anti-Aliasing: another number of samples a pixel, which every picture and
+    /// every pipeline of the scene has to be made for.
+    void change_samples(VkSampleCountFlagBits samples);
+    /// The option Texture Detail.
+    void follow_texture_detail();
     void measure_content_scale();
     void create_shadow_resources();
+    /// The part of them that is as large as `ren_ShadowSize` says.
+    void create_shadow_maps();
+    void destroy_shadow_maps();
     void create_shadow_pipelines();
     std::array<f32, 16> compute_light_vp(const map::Terrain& terrain) const;
 
@@ -440,6 +457,7 @@ private:
     VkPipelineLayout unit_layout_ = VK_NULL_HANDLE;
     VkPipeline water_pipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout water_layout_ = VK_NULL_HANDLE;
+    VkPipeline plain_water_pipeline_ = VK_NULL_HANDLE;
     VkPipeline water_mask_pipeline_ = VK_NULL_HANDLE;
     VkPipeline shoreline_mask_pipeline_ = VK_NULL_HANDLE;
     /// One pipeline per device state among the passes of the technique table, whose program
@@ -533,6 +551,7 @@ private:
     VkSampler water_point_sampler_ = VK_NULL_HANDLE;
 
     TerrainMesh terrain_mesh_;
+    f32 ground_error_scale_ = 1.0f;
     UnitRenderer unit_renderer_;
     WaterRenderer water_renderer_;
     VisionRenderer vision_renderer_;
@@ -686,6 +705,8 @@ private:
     VkSampler shadow_sampler_ = VK_NULL_HANDLE;
     VkSampler shadow_mask_point_sampler_ = VK_NULL_HANDLE;
     VkSampler shadow_mask_linear_sampler_ = VK_NULL_HANDLE;
+    u32 shadow_map_size_ = PresentationSwitches{}.shadow_size;
+    u32 most_shadow_map_size_ = 0; ///< that the graphics chip can have
     VkRenderPass shadow_render_pass_ = VK_NULL_HANDLE;
     VkRenderPass shadow_blur_render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer shadow_framebuffer_[FRAMES_IN_FLIGHT]{};
@@ -789,6 +810,15 @@ private:
     AllocatedImage scene_color_image_{};
     VkRenderPass scene_render_pass_ = VK_NULL_HANDLE;
     VkRenderPass scene_resume_render_pass_ = VK_NULL_HANDLE;
+    /// With several samples a pixel: the same pass for a picture that no other pass goes on
+    /// with, so that its samples need not be stored.
+    VkRenderPass scene_once_render_pass_ = VK_NULL_HANDLE;
+    VkRenderPass whole_scene_pass() const {
+        return scene_once_render_pass_ ? scene_once_render_pass_ : scene_render_pass_;
+    }
+    VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
+    SampledPictures scene_sampled_{};
+    SampledPictures water_reflection_sampled_{};
     VkFramebuffer scene_framebuffer_ = VK_NULL_HANDLE;
     AllocatedImage water_refraction_image_{};
     AllocatedImage water_reflection_image_{};

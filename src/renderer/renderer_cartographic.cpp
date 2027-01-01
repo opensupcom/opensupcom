@@ -13,7 +13,7 @@
 namespace osc::renderer {
 
 void Renderer::init_cartographic() {
-    cartographic_renderer_.init(device_, allocator_, scene_render_pass_,
+    cartographic_renderer_.init(device_, allocator_, whole_scene_pass(), samples_,
                                 render_pass_, texture_ds_layout_,
                                 scene_ubo_ds_layout_, kSceneColorFormat,
                                 depth_format_, texture_sampler_);

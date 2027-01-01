@@ -859,6 +859,8 @@ private:
         follows("strat_icons_always_on", 0, 1, [&] { return now().always_icons; });
         follows("lock_fullscreen_cursor_to_window", 0, 1, [&] { return now().clip_cursor; });
         follows("vsync", 0, 1, [&] { return now().vertical_sync; });
+        follows("antialiasing", 0, 4 << 5, [&] { return now().samples == 4; });
+        option("antialiasing", 0);
         // Low sets each of them, and Ultra too, on a device without anti-aliasing.
         h.check_(h.lua("local item = import('/lua/options/optionslogic.lua')"
                        ".FindOptionItem('fidelity_presets')\n"
@@ -875,9 +877,13 @@ private:
         };
         // Two profiles from elsewhere, so that one of them is not in use.
         h.lua("local all = GetPreference('profile.profiles') or {}\n"
-              "for i = 1, 2 do table.insert(all, {Name = 'M22', options = "
-              "{primary_adapter = '1280,1024,60', antialiasing = 8}}) end\n"
-              "SetPreference('profile.profiles', all)", "M22");
+              "for i = 0, 1 do table.insert(all, {Name = 'M22', options = "
+              "{primary_adapter = '1280,1024,60', antialiasing = 8, shadow_quality = i}}) end\n"
+              "SetPreference('profile.profiles', all)\n"
+              // As from a version in which the quality of the picture could not be chosen.
+              "local known = GetPreference('options_overrides')\n"
+              "known.shadow_quality = nil\n"
+              "SetPreference('options_overrides', known)", "M22");
         ui::apply_saved_options(h.L_);
         h.lua("local all = GetPreference('profile.profiles')\n"
               "rawset(_G, '__m22', {table.remove(all).options, table.remove(all).options})\n"
@@ -888,9 +894,24 @@ private:
                            ".antialiasing == 0 and " + one + ".secondary_adapter == nil");
         h.check_(fit,
                  "M22 every profile is brought in step with the device, not only the one in use");
+        h.check_(h.truth("__m22[1].shadow_quality == 3 and __m22[2].shadow_quality == 0"),
+                 "M22 who has never had a choice goes on with the best picture, but not with "
+                 "shadows that they had switched off");
+        h.lua("local all = GetPreference('profile.profiles') or {}\n"
+              "table.insert(all, {Name = 'M22', options = {shadow_quality = 1}})\n"
+              "SetPreference('profile.profiles', all)", "M22");
+        ui::apply_saved_options(h.L_);
+        h.lua("local all = GetPreference('profile.profiles')\n"
+              "rawset(_G, '__m22_later', table.remove(all).options.shadow_quality)\n"
+              "SetPreference('profile.profiles', all)", "M22");
+        h.check_(h.number("__m22_later") == 1, "M22 and what is chosen from then on stays");
         only("primary_adapter", "windowed");
         only("secondary_adapter", "disabled");
-        only("antialiasing", "0");
+        h.check_(h.truth("import('/lua/user/prefs.lua').GetOption('antialiasing') == 0 and "
+                         "table.getn(import('/lua/options/optionslogic.lua')"
+                         ".FindOptionItem('antialiasing').custom.states) == "
+                         "table.getn(GetAntiAliasingOptions())"),
+                 "M22 antialiasing offers what the graphics chip can do");
         option("bloom_render", 0);
         option("strat_icons_always_on", 0);
         option("lock_fullscreen_cursor_to_window", 0);

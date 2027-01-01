@@ -14,7 +14,7 @@ void Renderer::choose_ground(const map::Terrain& terrain, const Frustum& camera,
     GroundDetail::Look look;
     look.width = camera_.lod_plane();
     if (terrain.has_water()) look.water = terrain.water_elevation();
-    look.error = switches.ground_error;
+    look.error = switches.ground_error * ground_error_scale_;
     look.shore_error = switches.ground_shore_error;
     const f32 x = camera_.target_x(), z = camera_.target_z();
     look.least_width =

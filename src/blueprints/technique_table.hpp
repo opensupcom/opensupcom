@@ -187,6 +187,10 @@ bool material_family_is_implemented(MeshMaterial material);
 /// first game too (`Shader = 'TMeshAlpha'`). Null for a name that is not there.
 const TechniqueRecord* find_technique(std::string_view shader_name);
 
+/// Does the technique have the soft edge of shadows at graphics_Fidelity 1 too? At 2 all have it
+/// whose program looks for shadows. A few of FAF's do, none of vanilla's.
+bool soft_shadows_at_medium(std::string_view shader_name, bool faf);
+
 /// By both kinds of bits.
 MeshBucket bucket_for_stage_mask(u8 mask);
 

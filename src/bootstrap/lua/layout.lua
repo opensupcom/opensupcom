@@ -142,14 +142,20 @@ function BootstrapLayout.build(model)
     y = y + HELP_H + GAP
 
     -- -- The window --
-    -- Its help is beside it, for there is no room below.
+    -- Its help is beside it, for there is no room below. Who comes back has read it, and gets a
+    -- button there that goes round the steps of the ground's detail.
     add(W.choice("choice.fullscreen", left, y, half, ROW_H,
                  "choice.fullscreen.label", model.fullScreen))
-    local fullScreenHelp = W.label("label.fullscreen", left + half + GAP, y, half, ROW_H,
-                                   "choice.fullscreen.help")
-    fullScreenHelp.colourRole = "textDim"
-    fullScreenHelp.textRole = "help"
-    add(fullScreenHelp)
+    if model.askedFor then
+        add(W.button("button.ground", left + half + GAP, y, half, ROW_H,
+                     "button.ground." .. model.groundDetail))
+    else
+        local fullScreenHelp = W.label("label.fullscreen", left + half + GAP, y, half, ROW_H,
+                                       "choice.fullscreen.help")
+        fullScreenHelp.colourRole = "textDim"
+        fullScreenHelp.textRole = "help"
+        add(fullScreenHelp)
+    end
     y = y + ROW_H + GAP
 
     -- -- How it stands --

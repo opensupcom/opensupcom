@@ -6,8 +6,12 @@
 
 #include <spdlog/spdlog.h>
 
-#include <utility>
+#include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <string_view>
+#include <thread>
+#include <utility>
 
 namespace osc::renderer {
 
@@ -811,6 +815,13 @@ VkDescriptorSet TextureCache::auxiliary_descriptor(VkDescriptorSet lookup,
         found != auxiliary_descriptors_.end()) return found->second;
     const VkDescriptorSet ds = allocate_descriptor(auxiliary_layout_);
     if (!ds) return VK_NULL_HANDLE;
+    copy_auxiliary(lookup, secondary, ds);
+    auxiliary_descriptors_.emplace(key, ds);
+    return ds;
+}
+
+void TextureCache::copy_auxiliary(VkDescriptorSet lookup, VkDescriptorSet secondary,
+                                  VkDescriptorSet ds) {
     const std::array<VkDescriptorSet, 2> sources{lookup, secondary};
     std::array<VkCopyDescriptorSet, 2> copies{};
     for (u32 i = 0; i < copies.size(); ++i) {
@@ -823,8 +834,6 @@ VkDescriptorSet TextureCache::auxiliary_descriptor(VkDescriptorSet lookup,
     }
     vkUpdateDescriptorSets(device_, 0, nullptr,
                             static_cast<u32>(copies.size()), copies.data());
-    auxiliary_descriptors_.emplace(key, ds);
-    return ds;
 }
 
 VkDescriptorSet TextureCache::allocate_and_write_descriptor(
@@ -863,7 +872,95 @@ VkDescriptorSet TextureCache::clamped_descriptor(const GPUTexture& texture) {
 VkDescriptorSet TextureCache::descriptor_with_sampler(const GPUTexture* texture,
                                                        VkSampler sampler) {
     if (!texture || !texture->image.view || !sampler) return VK_NULL_HANDLE;
-    return allocate_and_write_descriptor(texture->image.view, sampler);
+    const VkDescriptorSet set = allocate_and_write_descriptor(texture->image.view, sampler);
+    if (set) texture->other_sets.emplace_back(set, sampler);
+    return set;
+}
+
+/// Without its largest levels.
+static void leave_out(DDSTexture& dds, u32 levels) {
+    if (levels == 0) return;
+    dds.mips.erase(dds.mips.begin(), dds.mips.begin() + levels);
+    dds.mip_count -= levels;
+    dds.width = dds.mips.front().width;
+    dds.height = dds.mips.front().height;
+}
+
+u32 TextureCache::left_out_of(const std::string& path, u32 levels) const {
+    // The original lays the pictures of the interface out on larger sheets and reads them whole
+    // (exe 0x00447dd0).
+    constexpr std::string_view kInterface = "/textures/ui/";
+    const bool interface = std::search(path.begin(), path.end(), kInterface.begin(), kInterface.end(),
+                                       [](unsigned char a, char b) { return std::tolower(a) == b; }) !=
+                           path.end();
+    return interface || levels == 0 ? 0 : std::min(left_out_, levels - 1);
+}
+
+void TextureCache::set_left_out(u32 levels) {
+    if (levels == left_out_) return;
+    left_out_ = levels;
+    if (device_ == VK_NULL_HANDLE) return;
+    // A copy into a picture that goes now has to run first.
+    flush_and_wait();
+    std::vector<std::string> changed;
+    for (const auto& [path, texture] : cache_)
+        if (left_out_of(path, texture->levels) != texture->left_out) changed.push_back(path);
+    std::sort(changed.begin(), changed.end());
+
+    // Reading is what takes the time, so several files at once.
+    const size_t together = std::max(2u, std::thread::hardware_concurrency());
+    for (size_t first = 0; first < changed.size(); first += together) {
+        std::vector<std::future<std::optional<std::vector<char>>>> files;
+        const size_t end = std::min(changed.size(), first + together);
+        for (size_t i = first; i < end; ++i)
+            files.push_back(std::async(std::launch::async,
+                                       [this, &path = changed[i]] { return vfs_->read_file(path); }));
+        for (size_t i = first; i < end; ++i)
+            if (const auto file = files[i - first].get()) read_again(changed[i], *file);
+        flush_and_wait();
+    }
+
+    // The second sets of meshes are copies of others.
+    for (const auto& [sources, set] : auxiliary_descriptors_)
+        copy_auxiliary(sources.first, sources.second, set);
+    for (OtherWrite& other : other_writes_) {
+        const VkDescriptorImageInfo info{other.sampler, other.texture->image.view,
+                                         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        other.write.pImageInfo = &info;
+        vkUpdateDescriptorSets(device_, 1, &other.write, 0, nullptr);
+    }
+    spdlog::info("Texture detail: {} levels left out, {} pictures read again", left_out_,
+                 changed.size());
+}
+
+void TextureCache::read_again(const std::string& path, const std::vector<char>& file) {
+    GPUTexture& texture = *cache_.at(path);
+    auto dds = parse_dds(file, path, max_dimension_);
+    if (!dds) return;
+    const u32 left_out = left_out_of(path, dds->mip_count);
+    leave_out(*dds, left_out);
+    const AllocatedImage image = upload_dds(*dds);
+    if (!image.image) return;
+    vkDestroyImageView(device_, texture.image.view, nullptr);
+    vmaDestroyImage(allocator_, texture.image.image, texture.image.allocation);
+    texture.image = image;
+    texture.left_out = left_out;
+    write_descriptor(texture.descriptor_set, image.view, sampler_);
+    if (texture.clamped_set) write_descriptor(texture.clamped_set, image.view, clamp_sampler_);
+    for (const auto& [set, sampler] : texture.other_sets) write_descriptor(set, image.view, sampler);
+}
+
+void TextureCache::remember(const VkWriteDescriptorSet& write) {
+    if (!write.pImageInfo || !write.pImageInfo->imageView) return;
+    for (const auto& [path, texture] : cache_)
+        if (texture->image.view == write.pImageInfo->imageView && texture->levels > 1) {
+            other_writes_.push_back({write, write.pImageInfo->sampler, texture.get()});
+            return;
+        }
+}
+
+void TextureCache::forget(VkDescriptorSet set) {
+    std::erase_if(other_writes_, [set](const OtherWrite& other) { return other.write.dstSet == set; });
 }
 
 void TextureCache::release_scene_textures() {
@@ -878,6 +975,7 @@ void TextureCache::release(const std::string& key) {
     // A copy still recorded for this image has to run first.
     flush_and_wait();
     const AllocatedImage& image = it->second->image;
+    std::erase_if(other_writes_, [&](const OtherWrite& other) { return other.texture == it->second.get(); });
     if (image.view) vkDestroyImageView(device_, image.view, nullptr);
     if (image.image) vmaDestroyImage(allocator_, image.image, image.allocation);
     // The set goes with its pool in destroy(), because a single one cannot be given back.
@@ -1468,6 +1566,9 @@ const GPUTexture* TextureCache::finalize_load(const std::string& path,
         failed_.insert(path);
         return nullptr;
     }
+    const u32 width = dds->width, height = dds->height, levels = dds->mip_count;
+    const u32 left_out = left_out_of(path, levels);
+    leave_out(*dds, left_out);
 
     auto image = upload_dds(*dds);
     if (!image.image) {
@@ -1490,8 +1591,10 @@ const GPUTexture* TextureCache::finalize_load(const std::string& path,
     gpu->image = image;
     gpu->descriptor_set = ds;
 
-    gpu->width = dds->width;
-    gpu->height = dds->height;
+    gpu->width = width;
+    gpu->height = height;
+    gpu->levels = levels;
+    gpu->left_out = left_out;
 
     // Counted, because many at once make a frame slow.
     ::osc::Profiler::instance().count("textures uploaded");
@@ -1660,6 +1763,7 @@ void TextureCache::destroy(VkDevice device, VmaAllocator allocator) {
             vmaDestroyImage(allocator, gpu->image.image, gpu->image.allocation);
     }
     cache_.clear();
+    other_writes_.clear();
     failed_.clear();
     scene_keys_.clear();
 

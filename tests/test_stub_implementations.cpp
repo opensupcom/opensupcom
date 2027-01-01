@@ -9,6 +9,7 @@
 #include "lua/moho_bindings.hpp"
 #include "lua/sim_bindings.hpp"
 #include "sim/sim_state.hpp"
+#include "ui/saved_options.hpp"
 #include "ui/ui_control.hpp"
 
 extern "C" {
@@ -117,9 +118,21 @@ TEST_CASE("GetAntiAliasingOptions answers a list, not nil", "[options][lua]") {
         count = table.getn(samples)
         most, middle = samples[count], samples[math.ceil(count / 2)]
     )").ok());
-    // There is only "Off".
+    // Without a picture there is only "Off".
     REQUIRE(eval_number(lua, "count") == 1.0);
     REQUIRE(eval_number(lua, "most") == 0.0);
+
+    // What the chip can do, each count as the original writes it: the quality is in five bits.
+    osc::ui::offer_samples(lua.raw(), {1, 2, 4});
+    REQUIRE(lua.do_string(R"(
+        samples = GetAntiAliasingOptions()
+        count = table.getn(samples)
+        off, two, four = samples[1], samples[2], samples[3]
+    )").ok());
+    REQUIRE(eval_number(lua, "count") == 3.0);
+    REQUIRE(eval_number(lua, "off") == 0.0);
+    REQUIRE(eval_number(lua, "two") == 2 << 5);
+    REQUIRE(eval_number(lua, "four") == 4 << 5);
 }
 
 TEST_CASE("ConExecuteSave both executes and saves", "[console][lua]") {

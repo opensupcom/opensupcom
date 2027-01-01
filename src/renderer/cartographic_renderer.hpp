@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/types.hpp"
+#include "renderer/multisample.hpp"
 #include "renderer/vk_types.hpp"
 
 #include <vulkan/vulkan.h>
@@ -28,8 +29,10 @@ public:
     static constexpr u32 NO_VIEW = ~0u;
 
     /// `frame_pass` is the one the 3D scene is drawn in, so that the fog of war can be drawn
-    /// here with the scene's own pipelines; `screen_pass` the one that ends on the screen.
+    /// here with the scene's own pipelines, and has as many `samples` a pixel; `screen_pass` the
+    /// one that ends on the screen.
     void init(VkDevice device, VmaAllocator allocator, VkRenderPass frame_pass,
+              VkSampleCountFlagBits samples,
               VkRenderPass screen_pass, VkDescriptorSetLayout texture,
               VkDescriptorSetLayout scene_ubo, VkFormat color, VkFormat depth,
               VkSampler sampler);
@@ -64,7 +67,8 @@ public:
 private:
     /// What one view needs to keep. They are reused by position, and grow.
     struct Target {
-        AllocatedImage color{}, depth{};
+        AllocatedImage color{}, depth{}; ///< no depth here if a pixel has several samples
+        SampledPictures sampled{};
         VkFramebuffer framebuffer = VK_NULL_HANDLE;
         VkDescriptorSet picture = VK_NULL_HANDLE;
         u32 width = 0, height = 0;
@@ -84,6 +88,7 @@ private:
     VkDevice device_ = VK_NULL_HANDLE;
     VmaAllocator allocator_ = VK_NULL_HANDLE;
     VkRenderPass frame_pass_ = VK_NULL_HANDLE;
+    VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
     VkDescriptorSetLayout texture_layout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout ubo_layout_ = VK_NULL_HANDLE;
     VkFormat color_format_{}, depth_format_{};

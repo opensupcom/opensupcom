@@ -113,10 +113,10 @@ const std::vector<ConsoleVerb>& console_verbs() {
         // Commands that scripts call and no key is bound to.
         {"cam_SetLOD", R::Render, true,
          "<camera> <scale>. FAF's option Level Of Detail (exe 0x007b5550)."},
-        {"ren_MipSkipLevels", R::Render, false,
-         "options.lua texture-detail slider."},
-        {"SC_AntiAliasingSamples", R::Engine, false,
-         "options.lua AA slider. Device-layer."},
+        {"ren_MipSkipLevels", R::Render, true,
+         "0, 1 or 2: options.lua Texture Detail (exe 0x0043d360)."},
+        {"SC_AntiAliasingSamples", R::Engine, true,
+         "options.lua Anti-Aliasing: samples << 5, 0 for none (exe 0x0042f820)."},
         {"SC_CameraScaleLOD", R::Engine, true,
          "0, 1 or 2: options.lua Level Of Detail (exe 0x00912500)."},
         {"SC_PrimaryAdapter", R::Engine, false,
@@ -409,6 +409,12 @@ ConsoleResult console_execute(lua_State* L, const std::string& command) {
     if (lower(v->name) == "sc_verticalsync") {
         if (rest.empty()) return ConsoleResult::Empty;
         console_setting_store(v->name, std::atoi(rest.c_str()) == 1);
+        return ConsoleResult::Ran;
+    }
+
+    if (lower(v->name) == "sc_antialiasingsamples" || lower(v->name) == "ren_mipskiplevels") {
+        if (rest.empty()) return ConsoleResult::Empty;
+        console_setting_store(v->name, std::atoi(rest.c_str()));
         return ConsoleResult::Ran;
     }
 

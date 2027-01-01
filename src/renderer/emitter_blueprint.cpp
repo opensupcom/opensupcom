@@ -269,9 +269,10 @@ EmitterBlueprintData EmitterBlueprintCache::parse_from_lua(lua_State* L,
     bp.texture_repeat_rate =
         lua_field_f32(L, table_idx, "TextureRepeatRate", 1.0f);
 
-    // Switches, with the engine's own defaults (Moho 0x100fc339, 0x100fcde3). Low-, Med- and
-    // HighFidelity are not read: they say at which graphics_Fidelity an effect exists, we draw
-    // at the highest, and no shipped effect is off there.
+    // Switches, with the engine's own defaults (Moho 0x100fc339, 0x100fcde3).
+    bp.at_fidelity = {lua_field_bool(L, table_idx, "LowFidelity", true),
+                      lua_field_bool(L, table_idx, "MedFidelity", true),
+                      lua_field_bool(L, table_idx, "HighFidelity", true)};
     bp.local_velocity =
         lua_field_bool(L, table_idx, "LocalVelocity", true);
     bp.local_acceleration =

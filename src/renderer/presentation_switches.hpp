@@ -4,6 +4,10 @@
 
 namespace osc::renderer {
 
+/// `graphics_Fidelity`, the option Fidelity: 0 Low, 1 Medium, 2 High. We have the last two, and at
+/// Low only fewer effects than at Medium.
+u32 graphics_fidelity();
+
 /// The console's switches for the picture, read once a frame, because a script may change one
 /// in the middle.
 struct PresentationSwitches {
@@ -38,7 +42,20 @@ struct PresentationSwitches {
     bool sky = true; ///< ren_SkyDome (EXE 0xfb7d16), the option "Render Sky"
     /// `ui_FootprintMinThickness` (exe 0x00fb7a94): of a line round a building.
     f32 square_min_pixels = 2.0f;
+    u32 fidelity = 2; ///< graphics_fidelity()
     bool render_shadows = true;
+    /// `shadow_Fidelity`: 1 Low, 2 Medium, 3 High. The original keeps the depth of a shadow in 8
+    /// bits at 1 and in 16 at 2 and 3 (exe 0x00803fd5); at 3 alone an edge on a unit is soft (exe
+    /// 0x008049f0). The shadow on the ground is soft at every step.
+    i32 shadow_fidelity = 3;
+    /// `ren_ShadowSize`, the side of the shadow map. 1024 in the original (exe 0x00fb7d1c), and
+    /// up to 2048 with FAF's option "Shadow Resolution". Ours begins with more.
+    u32 shadow_size = 4096;
+    /// How many steps the depth in the shadow map has, 0 for as many as we have.
+    [[nodiscard]] f32 shadow_depth_steps() const {
+        return shadow_fidelity >= 3 ? 0.0f : shadow_fidelity == 2 ? 65535.0f : 255.0f;
+    }
+    [[nodiscard]] bool soft_shadows() const { return shadow_fidelity >= 3; }
     /// `ren_ShadowLOD`: nothing has a shadow in a view wider than this. FAF's option "Shadow
     /// render distance".
     f32 shadow_lod = 250.0f;
@@ -60,6 +77,13 @@ struct PresentationSwitches {
     f32 projectile_glow_min = 0.01f;
     f32 projectile_glow_max = 0.15f;
     f32 projectile_glow_period = 2.0f;
+
+    /// `SC_AntiAliasingSamples`: samples a pixel. The option's number is `count << 5 | quality`
+    /// (exe 0x008cf3be), and 0 is none.
+    u32 samples = 1;
+
+    /// `ren_MipSkipLevels`, the option Texture Detail: 0 High, 1 Medium, 2 Low.
+    u32 left_out_levels = 0;
 
     /// `cam_ShakeMult`, FAF's option "Shake intensity" (exe 0x00fb7ec4).
     f32 camera_shake = 1.0f;

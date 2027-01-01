@@ -36,6 +36,10 @@ BootstrapStrings.keys = {
     ["choice.fullscreen.label"] = "Start in full screen",
     ["choice.fullscreen.help"]  = "Control-Command-F changes it while you play.",
 
+    ["button.ground.low"]    = "Detail of the ground: low",
+    ["button.ground.normal"] = "Detail of the ground: normal",
+    ["button.ground.high"]   = "Detail of the ground: high",
+
     ["button.apply"]      = "Continue",
     ["button.apply.help"] = "Save these settings and start OpenSupcom.",
 

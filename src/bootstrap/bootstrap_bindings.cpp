@@ -174,6 +174,7 @@ int bs_config(lua_State* L) {
     lua_rawset(L, -3);
 
     set_field_bool(L, "fullScreen", config::fills_screen(cfg.display.mode.value));
+    set_field_string(L, "groundDetail", config::ground_detail_name(cfg.display.ground_detail.value));
     set_field_bool(L, "detailedLog", ctx->host->detailed_log());
     set_field_string(L, "language", cfg.ui.language.value);
     return 1;
