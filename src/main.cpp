@@ -380,7 +380,7 @@ int main(int argc, char* argv[]) {
     const osc::config::HostConfig& host_config = host_resolution.config;
     config.fa_path = host_config.content.fa_path.value;
     config.faf_data_path = host_config.content.faf_path.value.empty()
-                               ? osc::fs::path("C:/ProgramData/FAForever")
+                               ? osc::content::usual_faf_folder()
                                : osc::fs::path(host_config.content.faf_path.value);
 
     // --mp-host and --mp-join: two programs over a real connection. Needs no game and no
@@ -549,7 +549,7 @@ int main(int argc, char* argv[]) {
 
     spdlog::info("Init file: {}", needs_first_run_setup ? "not known before the setup screen is through"
                                                         : config.init_file.string());
-    spdlog::info("FAF data:  {} [{}]", config.faf_data_path.string(),
+    spdlog::info("FAF data:  {} [{}]", config.faf_data_path.empty() ? "none" : config.faf_data_path.string(),
                  osc::config::source_name(host_config.content.faf_path.source));
     if (!needs_first_run_setup)
         game_versions = osc::content::log_game_versions(config.fa_path, config.faf_data_path);

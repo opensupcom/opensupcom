@@ -19,6 +19,7 @@ edge	app	config	app/replay.cpp
 edge	app	config	main.cpp
 edge	app	config	setup_screen.cpp
 edge	app	config	windowed_session.cpp
+edge	app	content	app/host_settings.cpp
 edge	app	content	main.cpp
 edge	app	content	setup_screen.cpp
 edge	app	content	setup_screen.hpp

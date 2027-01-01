@@ -3,6 +3,7 @@
 #include "bootstrap/bootstrap_resources.hpp"
 #include "config/command_line.hpp"
 #include "config/resolver.hpp"
+#include "content/discovery.hpp"
 
 #include <fstream>
 #include <optional>
@@ -133,13 +134,15 @@ HostConfigResolution resolve_host_config(
     const osc::config::HostConfig first =
         osc::config::resolve(first_pass, probe);
 
-    const FafPathLuaLayer faf_lua(first.content.faf_path.value.empty()
-                                      ? osc::fs::path("C:/ProgramData/FAForever")
-                                      : osc::fs::path(first.content.faf_path.value));
+    const osc::fs::path faf_folder = first.content.faf_path.value.empty()
+                                         ? osc::content::usual_faf_folder()
+                                         : osc::fs::path(first.content.faf_path.value);
+    const FafPathLuaLayer faf_lua(faf_folder);
 
     std::vector<const osc::config::ConfigLayer*> layers{&cli, &env};
     if (have_file) layers.push_back(&json);
-    layers.push_back(&faf_lua);
+    // Without a folder it would be a fa_path.lua of whoever owns the working directory.
+    if (!faf_folder.empty()) layers.push_back(&faf_lua);
 
     out.config = osc::config::resolve(layers, report);
     return out;
@@ -153,8 +156,8 @@ std::unique_ptr<platform::PlatformPaths> with_config_file(std::unique_ptr<platfo
 osc::lua::InitConfig parse_args(const osc::cli::CommandLine& args) {
     osc::lua::InitConfig config;
     // Only for whoever is working on the program.
-    config.init_file =
-        args.text("--init", "C:/ProgramData/FAForever/bin/init_faf.lua");
+    const auto faf = osc::content::usual_faf_folder();
+    config.init_file = args.text("--init", faf.empty() ? std::string{} : (faf / "bin" / "init_faf.lua").string());
     return config;
 }
 
