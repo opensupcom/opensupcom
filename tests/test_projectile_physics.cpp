@@ -649,6 +649,29 @@ TEST_CASE("SetScaleVelocity lets a projectile grow, and does not change how it f
     CHECK(std::abs(p->scale_z() - 4.0f) < 0.001f);
 }
 
+// The fire of the UEF's nuclear explosion: ten of these in a ring, which the script turns along it after a second. They
+// roll on about their own noses then, and throw the fire inwards, and outwards, and inwards.
+TEST_CASE("a projectile rolls on about its nose when VelocityAlign is taken away", "[projectile][physics][contract]") {
+    Fixture f;
+    flat_terrain(f.sim);
+    auto* p = make_probe(f.sim, f.lua, "proj");
+    p->set_position({10.0f, 20.0f, 10.0f});
+    p->velocity = {1.0f, 0.0f, 0.0f};
+    p->collide_entity = false;
+    p->velocity_align = true;
+    p->angular_velocity = {0.6f, 0.8f, 0.0f}; // as it was drawn, 1 radian a second
+    tick_n(f.sim, f.lua, 5);
+
+    REQUIRE(f.lua.do_string("proj:SetVelocityAlign(false) return true").ok());
+    p->set_orientation(osc::sim::orientation_facing({0, 0, 1}));
+    tick_n(f.sim, f.lua, 10);
+    const auto nose = osc::sim::quat_rotate(p->orientation(), osc::Vector3{0, 0, 1});
+    CHECK(std::abs(nose.z - 1.0f) < 0.001f);
+    const auto side = osc::sim::quat_rotate(p->orientation(), osc::Vector3{1, 0, 0});
+    CHECK(std::abs(side.x - std::cos(1.0f)) < 0.001f);
+    CHECK(std::abs(side.y - std::sin(1.0f)) < 0.001f);
+}
+
 // There is no drag: nothing but MaxSpeed ever takes speed away.
 TEST_CASE("no drag, velocity is unchanged over 100 ticks",
           "[projectile][physics][contract]") {

@@ -40,10 +40,7 @@ struct EmitterCurve {
     f32 x_range = 0;              // total time range
     std::vector<CurveKey> keys;
 
-    /// The value at t, between two points on a line, without chance.
-    f32 sample(f32 t) const;
-
-    /// With chance: y + z * random(-0.5, +0.5).
+    /// The value at t, between two points on a line, and chance: y + z * random(-0.5, +0.5).
     f32 sample_random(f32 t) const;
 
     /// The same course from 0 to this end (exe 0x0051bb90).
