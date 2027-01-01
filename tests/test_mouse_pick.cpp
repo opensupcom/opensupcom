@@ -9,6 +9,7 @@
 
 #include "blueprints/blueprint_store.hpp"
 #include "core/game_profile.hpp"
+#include "core/frame_meter.hpp"
 #include "core/match_thread.hpp"
 #include "lua/lua_state.hpp"
 #include "map/terrain.hpp"
@@ -25,11 +26,13 @@
 #include "sim/unit.hpp"
 #include "sim/weapon.hpp"
 #include "ui/command_mode.hpp"
+#include "ui/ui_control.hpp"
 #include "ui/ui_dispatch.hpp"
 #include "ui/world_view.hpp"
 #include "vfs/virtual_file_system.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -1508,6 +1511,23 @@ TEST_CASE("the building in hand is drawn where it is planned, also over deep wat
     }
 }
 
+TEST_CASE("a building goes where the mouse was in the picture that is looked through", "[pick]") {
+    Placing s;
+    s.place("house");
+    const auto p = s.at(230, 0, 240);
+    f32 x = 0, y = 0, z = 0;
+    REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, p.x, p.y, x, y, z));
+    const auto seen = *s.view.camera();
+    s.view.camera()->target_location(300, 300);
+    f32 x1 = 0, y1 = 0, z1 = 0;
+    REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, p.x, p.y, x1, y1, z1));
+    CHECK(std::hypot(x1 - x, z1 - z) > 10);
+    s.view.look_through(&seen, nullptr);
+    REQUIRE(osc::ui::place_under_mouse(s.L, s.sim, s.view, p.x, p.y, x1, y1, z1));
+    CHECK((x1 == x && z1 == z));
+    s.view.look_through(nullptr, nullptr);
+}
+
 TEST_CASE("nothing in a frame asks the match any more when it has let go of it", "[pick][gpu]") {
     if (!osc::test::GpuProbe::instance()) SKIP(osc::test::GpuProbe::reason());
     osc::test::RealWindow window(800, 600);
@@ -1529,22 +1549,52 @@ TEST_CASE("nothing in a frame asks the match any more when it has let go of it",
     REQUIRE(s.view.project(60.5f, 20, 256.5f, mx, my));
     window.point_at(mx, my);
 
+    // With a second view, as the minimap is one, and the lines of ShowStats over it.
+    osc::ui::UIControlRegistry registry;
+    osc::ui::WorldView minimap;
+    minimap.create_camera("Second", s.sim.terrain(), 512, 512);
+    minimap.set_cartographic(true);
+    lua_newtable(s.L);
+    for (const auto& [side, where] : {std::pair{"Left", 50}, {"Top", 40}, {"Right", 250}, {"Bottom", 240}}) {
+        lua_pushstring(s.L, side);
+        lua_pushnumber(s.L, where);
+        lua_rawset(s.L, -3);
+    }
+    minimap.set_lua_table_ref(luaL_ref(s.L, LUA_REGISTRYINDEX));
+    registry.add_world_view(&minimap);
+    registry.add_world_view(&s.view);
+    int asked = 0, asked_too_late = 0;
+    renderer.performance_overlay().set_context([] { return osc::renderer::PerformanceOverlay::Context{}; }, [&] {
+        ++asked;
+        asked_too_late += !osc::MatchThread::match_rests();
+        return std::vector<std::vector<std::string>>{{"a match"}};
+    });
+    auto& meter = osc::FrameMeter::instance();
+    meter.show(osc::FrameMeter::Show::Chart);
+
     osc::MatchThread match;
     const auto before = osc::MatchThread::intrusions();
     int let_go = 0;
-    for (int frame = 0; frame < 20; ++frame) {
-        renderer.render(s.L, nullptr, nullptr, 0, true, [&] {
+    for (int frame = 0; frame < 20 && osc::MatchThread::intrusions() == before; ++frame) {
+        std::atomic<bool> drawn = false; // the beat goes on until then, so nobody can come after it
+        osc::FrameMeter::next_frame();
+        renderer.render(s.L, &registry, nullptr, 0, true, [&] {
             ++let_go;
-            match.start([] { std::this_thread::sleep_for(std::chrono::milliseconds(3)); });
+            match.start([&] {
+                for (int i = 0; i < 2000 && !drawn; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            });
         });
+        drawn = true;
         match.finish();
     }
+    meter.show(osc::FrameMeter::Show::Nothing);
     CHECK((let_go > 10 && let_go <= 20)); // the first frames of a scene are black
     CHECK(renderer.last_ghost_at());
     CHECK(osc::MatchThread::intrusions() == before);
+    CHECK((asked > 0 && asked_too_late == 0));
     // Without the scripts there is nothing to let go of.
     const int with_scripts = let_go;
-    renderer.render(s.L, nullptr, nullptr, 0, false, [&] { ++let_go; });
+    renderer.render(s.L, &registry, nullptr, 0, false, [&] { ++let_go; });
     CHECK(let_go == with_scripts);
     renderer.clear_scene();
 }

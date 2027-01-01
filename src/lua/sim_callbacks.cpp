@@ -19,6 +19,15 @@ void drain_sim_callbacks(sim::SimCallbackQueue& queue, sim::SimState& sim) {
     for (auto& input : queue.drain()) sim.send_input(std::move(input));
 }
 
+void send_in_turn(lua_State* ui_L, sim::SimState& sim, sim::SimInput input) {
+    lua_pushstring(ui_L, "__osc_sim_callback_queue");
+    lua_rawget(ui_L, LUA_REGISTRYINDEX);
+    auto* queue = static_cast<sim::SimCallbackQueue*>(lua_touserdata(ui_L, -1));
+    lua_pop(ui_L, 1);
+    if (queue) drain_sim_callbacks(*queue, sim);
+    sim.send_input(std::move(input));
+}
+
 std::optional<sim::UnitCommand> order_by_name(lua_State* L, std::string_view name, const LuaValue& params) {
     constexpr std::string_view kPrefix = "UNITCOMMAND_";
     if (name.starts_with(kPrefix)) name.remove_prefix(kPrefix.size());

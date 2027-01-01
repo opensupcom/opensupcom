@@ -117,6 +117,10 @@ void PerformanceOverlay::text(FontAtlas& font, std::string_view text, f32 right,
     }
 }
 
+void PerformanceOverlay::look_at_match() {
+    if (match_ && (opened_ < 0 || FrameMeter::now() - asked_ >= ASK_EVERY)) of_match_ = match_();
+}
+
 void PerformanceOverlay::ask_context(FontCache& fonts) {
     said_ = context_ ? context_() : Context{};
     lines_.clear();
@@ -127,6 +131,7 @@ void PerformanceOverlay::ask_context(FontCache& fonts) {
                              [&](std::string_view words) { return font->advance(words); });
         std::move(lines.begin(), lines.end(), std::back_inserter(lines_));
     };
+    said_.lines.insert(said_.lines.begin(), of_match_.begin(), of_match_.end());
     for (const auto& facts : said_.lines) add(facts);
     const size_t before = lines_.size();
     add(said_.strain);

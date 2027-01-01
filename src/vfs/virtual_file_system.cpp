@@ -182,8 +182,11 @@ std::optional<FileInfo> VirtualFileSystem::get_file_info(
     std::string_view path) const {
     auto norm = normalize(path);
 
-    auto cached = info_cache_.find(norm);
-    if (cached != info_cache_.end()) return cached->second;
+    {
+        const std::lock_guard lock(*info_mutex_);
+        auto cached = info_cache_.find(norm);
+        if (cached != info_cache_.end()) return cached->second;
+    }
 
     std::optional<FileInfo> found;
     for (const auto& entry : mounts_) {
@@ -193,6 +196,7 @@ std::optional<FileInfo> VirtualFileSystem::get_file_info(
             if (info) { found = info; break; }
         }
     }
+    const std::lock_guard lock(*info_mutex_);
     info_cache_.emplace(norm, found);
     return found;
 }

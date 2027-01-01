@@ -66,6 +66,18 @@ public:
         else too_slow_ = too_slow_ || due();
         return begun_;
     }
+    /// A frame finds them still at work, so long after they began. By then no further one is to begin, or
+    /// the interface would hardly have its turn in a fast game, and of several the end of the present one
+    /// is waited for. A single one at the ordinary speed is not waited for, however long it takes.
+    struct AtWork {
+        bool enough, wait;
+    };
+    AtWork at_work(double seconds) const {
+        const bool long_enough = seconds >= TIME_FOR_BEATS;
+        return {long_enough, long_enough && begun_ > 1};
+    }
+    static constexpr double TIME_FOR_BEATS = 0.020, TIME_FOR_ITS_END = 0.008; ///< real seconds
+
     /// There was no time for all of them.
     void cut_short() { too_slow_ = true; }
 

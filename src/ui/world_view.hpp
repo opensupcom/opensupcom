@@ -168,6 +168,14 @@ public:
                        f32 map_width, f32 map_height);
     bool has_own_camera() const { return own_camera_ != nullptr; }
     renderer::Camera* camera() const { return camera_; }
+    /// From now on a point on the screen means what it did through this camera and with these places:
+    /// those of the picture that somebody clicked into. Null for what is so now. Only for looking
+    /// things up; what moves the view takes camera().
+    void look_through(const renderer::Camera* seen, const renderer::RenderTransformInterpolator* places) {
+        seen_ = seen;
+        seen_places_ = places;
+    }
+    const renderer::Camera& seen_camera() const { return seen_ ? *seen_ : *camera_; }
     const std::string& camera_name() const { return camera_name_; }
 
     void set_terrain(const map::Terrain* t) { terrain_ = t; }
@@ -177,7 +185,7 @@ public:
     renderer::Renderer* renderer() const { return renderer_; }
     /// Where things are shown between two ticks: the renderer's. Null: where they are.
     void set_transforms(const renderer::RenderTransformInterpolator* t) { transforms_ = t; }
-    const renderer::RenderTransformInterpolator* transforms() const { return transforms_; }
+    const renderer::RenderTransformInterpolator* transforms() const { return seen_places_ ? seen_places_ : transforms_; }
 
     // -- Size --
     // The window's. A view with a camera of its own is as large as its control and stands where
@@ -296,6 +304,8 @@ public:
 
 private:
     renderer::Camera* camera_ = nullptr;
+    const renderer::Camera* seen_ = nullptr; ///< see look_through()
+    const renderer::RenderTransformInterpolator* seen_places_ = nullptr;
     std::unique_ptr<renderer::Camera> own_camera_;
     const map::Terrain* terrain_ = nullptr;
     renderer::Renderer* renderer_ = nullptr;

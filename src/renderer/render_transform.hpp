@@ -31,6 +31,8 @@ public:
     void take(const picture::Picture& picture);
     void begin_frame(f32 blend_fraction);
     void clear();
+    /// The places as they are in this frame, for somebody who asks in a later one. Without poses.
+    std::shared_ptr<const RenderTransformInterpolator> keep_places() const;
 
     RenderTransform transform(const picture::Thing& thing) const;
     Vector3 position(const picture::Thing& thing) const { return transform(thing).position; }

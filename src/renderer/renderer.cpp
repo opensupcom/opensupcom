@@ -4178,6 +4178,7 @@ void Renderer::render(lua_State* L,
             scripts_dt_ = 0.0f;
         }
         choose_squares(L, picture, sites, presentation, frustum);
+        if (FrameMeter::on()) performance_overlay_.look_at_match();
         if (let_go) let_go();
     } else if (ui_registry) {
         overlay_renderer_.keep_map_paint(scripts_paint_);
@@ -6497,7 +6498,7 @@ void Renderer::follow_texture_detail() {
 }
 
 void Renderer::recreate_swapchain() {
-    image_waits_ = false;
+    const bool fetched = std::exchange(image_waits_, false);
     // Made small, there is nothing to draw to.
     int w = 0, h = 0;
     glfwGetFramebufferSize(window_, &w, &h);
@@ -6509,6 +6510,13 @@ void Renderer::recreate_swapchain() {
 
     vkDeviceWaitIdle(device_);
     font_cache_.free_retired_atlases();
+    if (fetched) {
+        // Nothing is drawn into that image any more, so nothing waits for its semaphore, and one that
+        // has been given its signal may not be used for another.
+        const VkSemaphoreCreateInfo again{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, nullptr, 0};
+        vkDestroySemaphore(device_, present_semaphore_[frame_index_], nullptr);
+        VK_CHECK(vkCreateSemaphore(device_, &again, nullptr, &present_semaphore_[frame_index_]));
+    }
 
     // All pictures as large as the window are made anew. The pipelines stay, because the passes
     // are of the same kind.

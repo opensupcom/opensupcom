@@ -5,11 +5,12 @@
           drawn from a number: before a picture is handed over, before it is taken, and in the middle of a beat. Every
           part of the hash of the simulation is the same at every tick where two of them say it, but for lua_state, where
           FAF keeps the time of the computer's clock.
-  even    Each beat is stretched to 60 ms. On one thread every one of them is a frame that takes as long; on two hardly
-          any frame does, while the match goes on.
+  even    Each beat is stretched to 60 ms, and the clock on the wall counts. On one thread every one of them is a frame
+          that takes as long; on two hardly any frame does, while the match has as many beats.
   goes    Matches begin, are paused, restarted, lost, left, and the window is closed, with beats stretched and at odd
           moments, so that one is always being calculated.
   fault   Something goes wrong in a beat. The program ends, and says why.
+  stuck   A beat never comes to its end, and the window is closed. The program ends all the same.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 import capture_dirs
 
@@ -28,6 +30,7 @@ TICKS = 3000
 SHORT = 600    # ticks for a build with a sanitizer, which takes ten times as long
 EVERY = 50     # ticks from hash to hash
 SLOW_MS = 60
+SECONDS = 8
 TIMEOUT = 2400 # seconds; the tests' own limit is shorter
 
 
@@ -51,6 +54,12 @@ class Runs:
     def window(self, name: str, way: str, frames: str, options: list[str], **more: object) -> str:
         return self.run(name, options + ["--match-thread", way, "--width", "640", "--height", "360", "--capture-frames",
                                          frames, "--capture-dir", str(self.out / name)], **more)
+
+    def real(self, name: str, way: str, options: list[str], **more: object) -> str:
+        """By the clock on the wall, for SECONDS."""
+        return self.run(name, options + ["--match-thread", way, "--width", "640", "--height", "360", "--hidden-window"],
+                        OSC_STAGE_UI_FRAME=60, OSC_NO_WINDOW=1, OSC_STAGE_UI_LUA=f"ForkThread(function() "
+                        f"WaitSeconds({SECONDS}) ExitApplication() end)", **more)
 
 
 def hashes(log: str) -> dict[int, dict[str, str]]:
@@ -99,17 +108,20 @@ def check_same(runs: Runs, odd: list[int], ticks: int) -> str:
 
 def check_even(runs: Runs) -> str:
     match = ["--map", MAP, "--ai-armies", "4", "--seed", "3"]
-    one, two = (runs.window(f"slow-{way}", way, "1500", match, OSC_STAGE_BEAT_MS=SLOW_MS) for way in ("off", "on"))
+    one, two = (runs.real(f"slow-{way}", way, match, OSC_STAGE_BEAT_MS=SLOW_MS) for way in ("off", "on"))
     (count, long), (count_beside, long_beside) = frames(one), frames(two)
+    alone = int(re.search(r"\[beatcadence\] frames=\d+ sim_ticks=(\d+)", one)[1])
     beats, meanwhile, _ = beside(two)[0]
     # Waiting for orders too there is not enough time for all of them, and the match has to go on all the same.
-    waits = runs.window("slow-waits", "on", "1500", match, OSC_STAGE_BEAT_MS=SLOW_MS, OSC_MATCH_BEGIN_LATER=50)
-    beats_waiting = beside(waits)[0][0]
-    assert beats_waiting > beats * 0.8, f"only {beats_waiting} beats, not {beats}, when each waits 50 ms for orders"
-    assert long >= count / 6 - 10, f"on one thread only {long} of {count} frames took as long as a beat"
-    assert beats >= 20 and meanwhile > count_beside / 2, f"{beats} beats, {meanwhile} of {count_beside} frames during them"
-    assert long_beside <= count_beside / 200 + 2, f"{long_beside} of {count_beside} frames took over 50 ms beside {beats} beats"
-    return f"beats of {SLOW_MS} ms: {long} of {count} frames over 50 ms with one thread, {long_beside} of {count_beside} with two; {beats} beats, and {beats_waiting} when each waits for orders"
+    beats_waiting = beside(runs.real("slow-waits", "on", match, OSC_STAGE_BEAT_MS=SLOW_MS, OSC_MATCH_BEGIN_LATER=50))[0][0]
+    said = (f"beats of {SLOW_MS} ms in {SECONDS} s: {alone} on one thread, {beats} beside the drawing, {beats_waiting} when each "
+            f"waits for orders; over 50 ms {long} of {count} frames and {long_beside} of {count_beside}, {meanwhile} during beats")
+    assert min(alone, beats, beats_waiting) >= 20, f"too few beats: {said}"
+    assert beats > alone * 0.8 and beats_waiting > alone * 0.8, f"the match has lost beats: {said}"
+    assert long > alone * 0.8, f"on one thread a frame did not take as long as its beat: {said}"
+    assert count_beside / 3 < meanwhile < count_beside, f"the frames were not drawn during beats: {said}"
+    assert long_beside <= count_beside / 200 + 2, f"frames waited for beats: {said}"
+    return said
 
 
 def check_goes(runs: Runs, odd: list[int], short: bool) -> str:
@@ -147,11 +159,19 @@ def check_fault(runs: Runs) -> str:
     return "a fault in a beat ends the program with a word"
 
 
+def check_stuck(runs: Runs) -> str:
+    begin = time.monotonic()
+    log = runs.window("stuck", "on", "3000", ["--map", MAP, "--ai-armies", "2", "--seed", "3"], codes=(1,),
+                      OSC_STAGE_BEAT_MS=3600_000, OSC_STAGE_CLOSE_AT=200)
+    assert "so the program ends without it" in log, "the log does not say that the beat did not end"
+    return f"a beat without an end does not keep the program, which was there for {time.monotonic() - begin:.0f} s"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--engine", type=Path, required=True)
     parser.add_argument("--profile", choices=("faf", "vanilla"), required=True)
-    parser.add_argument("--part", choices=("same", "even", "goes", "fault"), action="append", help="all without it")
+    parser.add_argument("--part", choices=("same", "even", "goes", "fault", "stuck"), action="append", help="all without it")
     parser.add_argument("--short", action="store_true", help="for a build with a sanitizer")
     parser.add_argument("--odd", type=int, nargs="+", default=[1, 2], help="the numbers for the odd moments")
     args = parser.parse_args()
@@ -161,7 +181,7 @@ def main() -> int:
         return SKIP
     runs = Runs(args.engine, init, fa, capture_dirs.new_dir("osc-match-thread-"))
     parts = {"same": lambda: check_same(runs, args.odd, SHORT if args.short else TICKS), "even": lambda: check_even(runs),
-             "goes": lambda: check_goes(runs, args.odd, args.short), "fault": lambda: check_fault(runs)}
+             "goes": lambda: check_goes(runs, args.odd, args.short), "fault": lambda: check_fault(runs), "stuck": lambda: check_stuck(runs)}
     for name in args.part or parts:
         print(f"match thread ({args.profile}), {name}: {parts[name]()}", flush=True)
     return 0

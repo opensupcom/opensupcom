@@ -69,9 +69,10 @@ namespace {
 
 /// Seconds of a frame, of the 16 ms that it has at 60 a second.
 constexpr double kTimeForTicks = 0.012;
-/// In a fast game one beat follows the other. The thread gets so much time for them before the interface
-/// has its turn again, and the frame waits so long for the end of the last one.
-constexpr std::chrono::milliseconds kTimeForBeats{20}, kTimeForItsEnd{8};
+/// So long a window that is closed waits for a beat at most. None that ends takes as long.
+constexpr std::chrono::seconds kLongestBeat{10};
+/// See BeatClock::at_work().
+constexpr std::chrono::microseconds kTimeForItsEnd{static_cast<int>(BeatClock::TIME_FOR_ITS_END * 1e6)};
 
 /// What goes on from frame to frame, and the longer steps of a frame.
 struct FrameLoop {
@@ -144,6 +145,10 @@ struct FrameLoop {
         u64 beats = 0, frames = 0; ///< and frames that were drawn while one was calculated
         u64 still = 0;             ///< frames in which the next picture was due and not there
     } beside_the_drawing;
+
+    /// What buttons, keys and scripts have sent goes to the match, before the next beat begins.
+    void hand_over_orders();
+    sim::SimCallbackQueue* sent = nullptr;
 
     void choose_way();
     bool take_in_beats();
@@ -320,6 +325,10 @@ void FrameLoop::advance_match(double dt) {
     paused_beat_accumulator = sim_accumulator;
 }
 
+void FrameLoop::hand_over_orders() {
+    if (sent && sim_state && sim_lua_state) lua::drain_sim_callbacks(*sent, *sim_state);
+}
+
 /// Which way the match on the screen goes, before anything of a frame. A network match keeps to one
 /// thread, because its ticks wait for the other players.
 void FrameLoop::choose_way() {
@@ -339,10 +348,9 @@ bool FrameLoop::take_in_beats() {
     static OddMoments odd(2);
     odd.pause();
     if (!MatchThread::match_rests()) {
-        const bool several = begun > 1;
-        if (several && std::chrono::steady_clock::now() - begun_at < kTimeForBeats) return false;
-        enough = true;
-        if (!several || !thread->wait_for(kTimeForItsEnd)) return false;
+        const auto found = clock.at_work(std::chrono::duration<double>(std::chrono::steady_clock::now() - begun_at).count());
+        if (found.enough) enough = true;
+        if (!found.wait || !thread->wait_for(kTimeForItsEnd)) return false;
     }
     thread->finish();
     Profiler::instance().take_over(measured);
@@ -398,10 +406,11 @@ void FrameLoop::advance_beside(double dt, bool rests) {
         if (ctx.sound_manager) ctx.sound_manager->hear(unheard.front());
         unheard.pop_front();
     }
-    beside_the_drawing.frames += !rests;
+    const bool counted = !rests && frame_of; // of those that the log counts as played
+    beside_the_drawing.frames += counted;
     if (!rests && !match_stands) {
         begun = clock.go_on(static_cast<int>(pictures.waiting()));
-        beside_the_drawing.still += clock.due();
+        beside_the_drawing.still += counted && clock.due();
     }
     if (!match_stands) game_state_mgr.note_ticks(dt, shown, std::exchange(dropped, 0));
 }
@@ -409,6 +418,7 @@ void FrameLoop::advance_beside(double dt, bool rests) {
 /// As soon as nothing in a frame asks the match any more. False if none begins.
 bool FrameLoop::begin_beats() {
     if (!beside || !sim_state || !renderer.pictures()) return false;
+    hand_over_orders();
     auto& pictures = *renderer.pictures();
     // Another army is watched, and its picture was shown at once.
     if (pictures.waiting() < unheard.size()) {
@@ -439,7 +449,15 @@ bool FrameLoop::begin_beats() {
 void FrameLoop::rest() {
     if (!thread) return;
     enough = true;
-    thread->wait();
+    if (!thread->wait_for(std::chrono::seconds(1))) {
+        spdlog::warn("A beat of the match is still being calculated. The program waits {} s for it.", kLongestBeat.count());
+        if (!thread->wait_for(kLongestBeat)) {
+            // A script that never comes back. Nobody else can end it, and the match is its own.
+            spdlog::error("It has not come to its end, so the program ends without it.");
+            spdlog::shutdown();
+            std::_Exit(1);
+        }
+    }
     calculated.clear();
     unheard.clear();
 }
@@ -677,6 +695,7 @@ bool run_windowed_session(const osc::BootContext& ctx,
             renderer.set_water_enabled(false);
 
         FrameLoop loop{ctx, renderer, input_handler};
+        loop.sent = &sim_callback_queue;
         if (way.on && (!capturing || way.also_for_pictures)) {
             loop.clock = {osc::sim::SimState::SECONDS_PER_TICK, way.begin_later};
             loop.thread = std::make_unique<osc::MatchThread>();
@@ -785,6 +804,8 @@ bool run_windowed_session(const osc::BootContext& ctx,
             loop.count_frame(dt);
 
             if (capture_lobby_launch && frame_index == 120) osc::diagnostics::click_launch(ctx);
+            static const char* const close_at = std::getenv("OSC_STAGE_CLOSE_AT"); // for a test, by its frame
+            if (close_at && frame_index == std::atol(close_at)) renderer.ask_to_close();
 
             // With the match beside the drawing the frame waits first for its image, which is most of
             // its time, and then asks whether the beat is over.
@@ -820,14 +841,13 @@ bool run_windowed_session(const osc::BootContext& ctx,
 
                 loop.announce_end();
 
+                loop.hand_over_orders();
                 if (loop.beside) loop.advance_beside(dt, true);
                 else loop.advance_match(dt);
 
                 osc::log_memory_while_playing(ctx, &renderer);
 
-                if (sim_state && sim_lua_state) {
-                    osc::lua::drain_sim_callbacks(sim_callback_queue, *sim_state);
-                }
+                loop.hand_over_orders();
 
                 if (sim_state) loop.drop_dead_selection();
 

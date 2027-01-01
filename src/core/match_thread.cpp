@@ -112,6 +112,7 @@ void MatchThread::run() {
         if (fault) fault_ = fault;
         works_.store(false, std::memory_order_release);
         works_.notify_all();
+        over_.notify_all();
     }
 }
 
@@ -128,12 +129,8 @@ void MatchThread::start(std::function<void()> work) {
 void MatchThread::wait() const { works_.wait(true, std::memory_order_acquire); }
 
 bool MatchThread::wait_for(std::chrono::microseconds time) const {
-    const auto until = std::chrono::steady_clock::now() + time;
-    while (!match_rests()) {
-        if (std::chrono::steady_clock::now() >= until) return false;
-        std::this_thread::sleep_for(std::chrono::microseconds(50));
-    }
-    return true;
+    std::unique_lock lock(mutex_);
+    return over_.wait_for(lock, time, [] { return match_rests(); });
 }
 
 void MatchThread::finish() {

@@ -39,7 +39,14 @@ public:
         closed();
         instances_.destroy();
     }
-    void set_context(std::function<Context()> context) { context_ = std::move(context); }
+    /// `match`: the first of its lines, which only somebody may ask for while the match rests.
+    void set_context(std::function<Context()> context,
+                     std::function<std::vector<std::vector<std::string>>()> match = {}) {
+        context_ = std::move(context);
+        match_ = std::move(match);
+    }
+    /// While it does, and when there is soon something to write.
+    void look_at_match();
 
     /// `white` is a picture of one white pixel; the sizes are the interface's.
     void update(FrameMeter& meter, FontCache& fonts, VkDescriptorSet white, u32 viewport_w,
@@ -73,6 +80,8 @@ private:
 
     GrowingBuffer instances_;
     std::function<Context()> context_;
+    std::function<std::vector<std::vector<std::string>>()> match_;
+    std::vector<std::vector<std::string>> of_match_;
     Context said_;                   // what context_ told last
     std::vector<std::string> lines_; // said_, wrapped; the strain last
     size_t strain_lines_ = 0;
